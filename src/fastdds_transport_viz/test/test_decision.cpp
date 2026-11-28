@@ -3012,7 +3012,9 @@ TEST(NoteUnmeasuredPairs, IntraProcessPairsAreLeftOutAsDataSharingPairsAre)
   EXPECT_TRUE(has(stats.warnings, "rtps-sent-absent"));
 
   // without it, an intra-process-only system reports nothing and prescribes nothing
-  auto intra_only = summarize({eps[0], eps[1]});
+  // the pairs point into the endpoints: a temporary vector would leave them dangling
+  const std::vector<Endpoint> intra_eps{eps[0], eps[1]};
+  auto intra_only = summarize(intra_eps);
   StatsData s2;
   s2.enabled = true;
   s2.participants_with_stats = {eps[0].participant_guid_prefix};
