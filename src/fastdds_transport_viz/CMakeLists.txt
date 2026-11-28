@@ -171,12 +171,32 @@ if(BUILD_TESTING)
     rmw_dds_common::rmw_dds_common__rosidl_generator_cpp)
 
   find_package(launch_testing_ament_cmake REQUIRED)
-  add_launch_test(test/launch/test_same_host_shm.py TIMEOUT 60)
-  add_launch_test(test/launch/test_same_host_udp.py TIMEOUT 60)
+  # Each launch test runs on a ROS domain of its own (#265), so that CTest can run them in
+  # parallel (CI sets CTEST_PARALLEL_LEVEL) without one test's nodes showing up in another's
+  # document. Domains are handed out from 10 upward in the order below, skipping the ones a
+  # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 200-205
+  # test_observers) and staying at or below 101: higher domains put the RTPS ports in Linux's
+  # ephemeral range. Domain 0 is left to the pytest and CLI tests. A new launch test goes
+  # through ftv_add_launch_test unless it sets ROS_DOMAIN_ID itself.
+  set(FTV_NEXT_TEST_DOMAIN 10)
+  function(ftv_add_launch_test file)
+    set(domain ${FTV_NEXT_TEST_DOMAIN})
+    while(domain EQUAL 71 OR domain EQUAL 73)
+      math(EXPR domain "${domain} + 1")
+    endwhile()
+    if(domain GREATER 101)
+      message(FATAL_ERROR "no ROS domain left for ${file} (#265)")
+    endif()
+    add_launch_test(${file} ${ARGN} ENV ROS_DOMAIN_ID=${domain})
+    math(EXPR domain "${domain} + 1")
+    set(FTV_NEXT_TEST_DOMAIN ${domain} PARENT_SCOPE)
+  endfunction()
+  ftv_add_launch_test(test/launch/test_same_host_shm.py TIMEOUT 60)
+  ftv_add_launch_test(test/launch/test_same_host_udp.py TIMEOUT 60)
   # nine tests, 64 s here: the settle rule of #168 takes up to 25 s of that, and the
   # --quiet 0 and --watch runs of #200 about 20 s
-  add_launch_test(test/launch/test_stats.py TIMEOUT 150)
-  add_launch_test(test/launch/test_json_schema_live.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_stats.py TIMEOUT 150)
+  ftv_add_launch_test(test/launch/test_json_schema_live.py TIMEOUT 90)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
@@ -186,32 +206,34 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_multicast_stamping_report test/test_multicast_stamping_report.py)
   ament_add_pytest_test(test_launch_common test/test_launch_common.py)
-  add_launch_test(test/launch/test_web_live.py TIMEOUT 90)
-  add_launch_test(test/launch/test_udpv6.py TIMEOUT 90)
-  add_launch_test(test/launch/test_localhost_range.py TIMEOUT 90)
-  add_launch_test(test/launch/test_discovery_server.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_web_live.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_udpv6.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_localhost_range.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_discovery_server.py TIMEOUT 120)
+  # sets ROS_DOMAIN_ID=71 itself
   add_launch_test(test/launch/test_easy_mode.py TIMEOUT 120)
-  add_launch_test(test/launch/test_large_data_same_host.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_large_data_same_host.py TIMEOUT 90)
   # test_large_shm.py's profiles file: the shared writer profiles plus a large SHM
   # transport (#33), generated like the shipped statistics.xml (#159).
   configure_file(test/launch/large_shm_stats.xml.in
     ${CMAKE_CURRENT_BINARY_DIR}/test/large_shm_stats.xml @ONLY)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/test/large_shm_stats.xml
     DESTINATION share/${PROJECT_NAME}/test)
-  add_launch_test(test/launch/test_large_shm.py TIMEOUT 120)
-  add_launch_test(test/launch/test_datasharing_stats.py TIMEOUT 120)
-  add_launch_test(test/launch/test_shm.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_large_shm.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_datasharing_stats.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_shm.py TIMEOUT 90)
+  # sets ROS_DOMAIN_ID=73 itself
   add_launch_test(test/launch/test_shm_own_ports.py TIMEOUT 60)
-  add_launch_test(test/launch/test_watch.py TIMEOUT 150)
-  add_launch_test(test/launch/test_watch_tty.py TIMEOUT 120)
-  add_launch_test(test/launch/test_large_data_v6.py TIMEOUT 90)
-  add_launch_test(test/launch/test_multicast_locators.py TIMEOUT 90)
-  add_launch_test(test/launch/test_qos_incompatible.py TIMEOUT 90)
-  add_launch_test(test/launch/test_type_mismatch.py TIMEOUT 90)
-  add_launch_test(test/launch/test_unbounded_vs_bounded.py TIMEOUT 90)
-  add_launch_test(test/launch/test_diff.py TIMEOUT 120)
-  add_launch_test(test/launch/test_discovery_completeness.py TIMEOUT 120)
-  add_launch_test(test/launch/test_service_action.py TIMEOUT 180)
+  ftv_add_launch_test(test/launch/test_watch.py TIMEOUT 150)
+  ftv_add_launch_test(test/launch/test_watch_tty.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_large_data_v6.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_multicast_locators.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_qos_incompatible.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_type_mismatch.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_unbounded_vs_bounded.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_diff.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_discovery_completeness.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_service_action.py TIMEOUT 180)
 endif()
 
 ament_package()

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The Fast DDS-facing helpers and the observers' error paths with real participants
-// (domain 200 so that the launch tests on domain 0 are not disturbed).
+// (domains 200-205, clear of the launch tests' domains 10-101, #265).
 
 #include <unistd.h>
 
