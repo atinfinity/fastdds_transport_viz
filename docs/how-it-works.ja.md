@@ -625,18 +625,26 @@ ros2 transport diff before.json after.json
 ## Doctor: コードごとの報告
 
 `transport_viz doctor` (`ros2 transport doctor`) は一回きりの実行と同じく観測し、表の代わりに
-何が問題かを理由コード・警告コードごとにまとめて出します:
+何が問題かを理由コード・警告コードごとにまとめて出します。次の例では `/scan` の best-effort の
+publisher が reliable の subscription と出会い、listener が `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` で
+動いています:
 
 ```
-transport_viz doctor: 1 error, 1 warning (412 pairs, 96 topics)
+$ ros2 transport doctor
+transport_viz doctor: 1 error, 3 warnings (12 pairs, 4 topics)
 
-error    qos-incompatible-reliability   3 pairs on 1 topic
+error    qos-incompatible-reliability  1 pair on 1 topic
          /scan
-         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: ...
-warning  reader-no-shm-locator         14 pairs on 3 topics
-         /image_raw, /points, /tf
-         fix: Enable SHM on the reader's participant: ...
-info     5 codes on 395 pairs (see -v --explain)
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+warning  reader-no-shm-locator         6 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  writer-no-shm-locator         2 pairs on 1 topic
+         /parameter_events
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  shm-stale-files               environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     6 codes on 11 pairs (see list -v --explain)
 measurement not enabled (run with --stats)
 ```
 
@@ -654,10 +662,18 @@ measurement not enabled (run with --stats)
 
 `--list-codes` と `--json` は重大度を持たず、`doctor --json` が持ちます。
 
+1 つの問題はペアごとに 1 回だけ数えます。`*-but-delivered` の警告は、そのペアで矛盾するエラーに
+置き換わります (`qos-incompatible-but-delivered` は `qos-incompatible*` のコード、
+`type-*-mismatch-but-delivered` は型の不一致、`shm-ipc-namespace-split-but-delivered` は分断)。
+したがって実際に届いているペアはエラーではなく警告です。一般的な `qos-incompatible` は一致しない
+ポリシー (`qos-incompatible-reliability` など) と並ぶときは除き、`type-information-mismatch` は
+`type-hash-mismatch` と並ぶときは除きます。後者は同じ 2 つの定義について同じことを ROS 2 の
+言葉で言うためです。
+
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
-(相手のいないトピックの `no-matching-*`)、`environment` と出します (文書全体の警告: この
-ホストの共有メモリ、統計の欠落)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+(相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリについての
+文書全体の警告: `shm-stale-files`、`shm-nearly-full`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
 件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
 `--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
 伝えます。
@@ -677,14 +693,23 @@ doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`
 ```json
 {
   "doctor_version": 1,
-  "worst": "error",
-  "pairs": 412,
-  "topics": 96,
-  "stats": false,
+  "pairs": 12,
   "problems": [
-    {"code": "qos-incompatible-reliability", "severity": "error",
-     "description": "...", "remedy": "...", "pairs": 3, "topics": ["/scan"]}
-  ]
+    {
+      "code": "qos-incompatible-reliability",
+      "description": "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not match them.",
+      "pairs": 1,
+      "remedy": "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.",
+      "severity": "error",
+      "topics": [
+        "/scan"
+      ]
+    },
+    ...
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "error"
 }
 ```
 

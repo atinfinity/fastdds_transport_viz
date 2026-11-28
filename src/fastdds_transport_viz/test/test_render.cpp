@@ -989,7 +989,7 @@ TEST(RenderDoctor, GroupsByCodeWithCountsTopicsAndRemedies)
     "         fix: " + *remedy("reader-no-shm-locator") + "\n"
     "warning  shm-stale-files               environment\n"
     "         fix: " + *remedy("shm-stale-files") + "\n"
-    "info     2 codes on 395 pairs (see -v --explain)\n"
+    "info     2 codes on 395 pairs (see list -v --explain)\n"
     "measurement not enabled (run with --stats)\n";
   EXPECT_EQ(out, expected);
 }

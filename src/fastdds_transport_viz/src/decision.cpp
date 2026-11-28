@@ -2165,7 +2165,7 @@ const std::map<std::string, CodeInfo> & explanations()
         "writer's. The latency is write time on the writer's host minus notification time on the "
         "reader's host, so across hosts it includes their clock offset.",
         "Synchronize the clocks of the two hosts (chrony / PTP), or read the latency only between "
-        "nodes on one host.", Severity::Warning}},
+        "nodes on one host.", Severity::Info}},
     {"rtps-packets-lost", {
         "The reader's participant reported RTPS packets from the writer's participant to the "
         "reader's unicast locators as lost (RTPS_LOST, sequence-number gaps) during the "
@@ -2289,6 +2289,58 @@ int DoctorReport::exit_code() const
   return !w ? 0 : *w == Severity::Error ? 2 : *w == Severity::Warning ? 1 : 0;
 }
 
+namespace
+{
+/// The codes of one pair as doctor counts them: one problem, one code (#247).
+std::set<std::string> doctor_codes(const Verdict & v)
+{
+  std::set<std::string> codes(v.reasons.begin(), v.reasons.end());
+  codes.insert(v.warnings.begin(), v.warnings.end());
+  auto erase_if = [&codes](const auto & pred) {
+      for (auto it = codes.begin(); it != codes.end(); ) {
+        it = pred(*it) ? codes.erase(it) : std::next(it);
+      }
+    };
+  auto starts_with = [](const std::string & c, const std::string & prefix) {
+      return c.compare(0, prefix.size(), prefix) == 0;
+    };
+  // A delivery proof overrides the error it contradicts: the pair does communicate, and
+  // the *-but-delivered warning says the rules were wrong for it.
+  if (codes.count("qos-incompatible-but-delivered")) {
+    erase_if(
+      [&](const std::string & c) {
+        return starts_with(c, "qos-incompatible") && c != "qos-incompatible-but-delivered";
+      });
+  }
+  if (codes.count("type-name-mismatch-but-delivered") ||
+    codes.count("type-information-mismatch-but-delivered"))
+  {
+    for (const auto * c : {"type-name-mismatch", "type-information-mismatch",
+        "type-hash-mismatch"})
+    {
+      codes.erase(c);
+    }
+  }
+  if (codes.count("shm-ipc-namespace-split-but-delivered")) {
+    codes.erase("shm-ipc-namespace-split");
+  }
+  // One cause, two codes: the policy that does not match says more than the general
+  // qos-incompatible, and the REP-2011 hash names the cause in ROS 2 terms where the
+  // TypeInformation of Fast DDS 3.x says the same of the same definitions.
+  if (std::any_of(
+      codes.begin(), codes.end(), [&](const std::string & c) {
+        return starts_with(c, "qos-incompatible-") && c != "qos-incompatible-but-delivered";
+      }))
+  {
+    codes.erase("qos-incompatible");
+  }
+  if (codes.count("type-hash-mismatch")) {
+    codes.erase("type-information-mismatch");
+  }
+  return codes;
+}
+}  // namespace
+
 DoctorReport doctor_report(const Snapshot & snap, bool stats)
 {
   DoctorReport report;
@@ -2303,8 +2355,7 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
   for (const auto & t : snap.topics) {
     for (const auto & p : t.pairs) {
       ++report.pairs;
-      std::set<std::string> codes(p.verdict.reasons.begin(), p.verdict.reasons.end());
-      codes.insert(p.verdict.warnings.begin(), p.verdict.warnings.end());
+      const auto codes = doctor_codes(p.verdict);
       bool info = false;
       for (const auto & c : codes) {
         auto & acc = by_code[c];

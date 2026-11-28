@@ -11,7 +11,10 @@ Forthcoming
   could, a ``*-but-delivered`` code, or the shared memory of the environment needs
   attention; info: a normal state or a limit of the observation). Errors come first, then
   warnings (``--top N``, default 10, caps them and counts the rest), then one line counting
-  the info codes, and a hint when ``--stats`` was not given. ``--json`` prints a document of
+  the info codes, and a hint when ``--stats`` was not given. A problem counts once per pair:
+  a ``*-but-delivered`` warning replaces the error it contradicts, the general
+  ``qos-incompatible`` is left out next to the policy that does not match, and
+  ``type-information-mismatch`` next to ``type-hash-mismatch``. ``--json`` prints a document of
   its own (``doctor_version: 1``) with every problem. The exit status is 0 (nothing or info
   only), 1 (a warning), 2 (an error) or 3 (a usage or runtime failure). The severity is not
   added to ``--list-codes`` or the ``--json`` snapshot; the schema is unchanged.

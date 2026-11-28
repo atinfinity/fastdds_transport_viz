@@ -3779,3 +3779,52 @@ TEST(DoctorReport, ExitCodeFollowsTheWorstSeverity)
   snap.topics[0].pairs[0].verdict.reasons.push_back("no-common-transport");
   EXPECT_EQ(doctor_report(snap, true).exit_code(), 2);
 }
+
+TEST(DoctorReport, CountsOneProblemOnceOnRealVerdicts)
+{
+  auto codes_of = [](const DoctorReport & r) {
+      std::vector<std::string> out;
+      for (const auto & p : r.problems) {
+        out.push_back(p.code);
+      }
+      return out;
+    };
+  // decide() says qos-incompatible-<policy> and qos-incompatible: the policy is the problem
+  auto [w, r] = shm_pair();
+  w.qos.reliability = "BEST_EFFORT";
+  w.participant_guid_prefix = "P1";
+  Snapshot snap;
+  snap.endpoints = {w, r};
+  snap.topics = summarize(snap.endpoints);
+  ASSERT_TRUE(has(snap.topics[0].pairs[0].verdict.warnings, "qos-incompatible"));
+  auto report = doctor_report(snap, false);
+  EXPECT_EQ(report.problems.front().code, "qos-incompatible-reliability");
+  EXPECT_FALSE(has(codes_of(report), "qos-incompatible"));
+  EXPECT_EQ(report.exit_code(), 2);
+
+  // delivered anyway: the warning replaces the error
+  auto stats = stats_with(snap.endpoints[0], {}, true, &snap.endpoints[1]);
+  apply_stats(snap.topics, stats);
+  ASSERT_TRUE(has(snap.topics[0].pairs[0].verdict.warnings, "qos-incompatible-but-delivered"));
+  report = doctor_report(snap, true);
+  EXPECT_EQ(report.problems.front().code, "qos-incompatible-but-delivered");
+  EXPECT_FALSE(has(codes_of(report), "qos-incompatible-reliability"));
+  EXPECT_EQ(report.exit_code(), 1);
+
+  // Fast DDS 3.x: type-information-mismatch and type-hash-mismatch for one definition change
+  Endpoint tw = make(true, HOST_A, {shm(7415)});
+  Endpoint tr = make(false, HOST_A, {shm(7413)});
+  tw.type_hash = type_hash_of('a');
+  tr.type_hash = type_hash_of('b');
+  announce(tw, '1', '3');
+  announce(tr, '2', '4');
+  Snapshot types;
+  types.endpoints = {tw, tr};
+  types.topics = summarize(types.endpoints);
+  ASSERT_TRUE(has(types.topics[0].pairs[0].verdict.reasons, "type-information-mismatch"));
+  ASSERT_TRUE(has(types.topics[0].pairs[0].verdict.warnings, "type-hash-mismatch"));
+  report = doctor_report(types, false);
+  EXPECT_EQ(report.problems.front().code, "type-hash-mismatch");
+  EXPECT_EQ(report.problems.front().pairs, 1u);
+  EXPECT_FALSE(has(codes_of(report), "type-information-mismatch"));
+}

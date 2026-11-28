@@ -1098,7 +1098,7 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
     os << paint("info", DIM, color) << std::string(indent.size() - 4, ' ')
        << plural(infos, "code", "codes");
     if (report.info_pairs > 0) {os << " on " << plural(report.info_pairs, "pair", "pairs");}
-    os << " (see -v --explain)\n";
+    os << " (see list -v --explain)\n";
   }
   if (!report.stats) {
     os << "measurement not enabled (run with --stats)\n";

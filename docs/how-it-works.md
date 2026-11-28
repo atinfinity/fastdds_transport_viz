@@ -677,18 +677,26 @@ highlights it (it can also compare two documents itself).
 ## Doctor: a report by code
 
 `transport_viz doctor` (`ros2 transport doctor`) observes like a one-shot run and, instead of
-the table, prints what is wrong, grouped by reason or warning code:
+the table, prints what is wrong, grouped by reason or warning code. Here a best-effort
+publisher on `/scan` meets a reliable subscription, and a listener runs with
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`:
 
 ```
-transport_viz doctor: 1 error, 1 warning (412 pairs, 96 topics)
+$ ros2 transport doctor
+transport_viz doctor: 1 error, 3 warnings (12 pairs, 4 topics)
 
-error    qos-incompatible-reliability   3 pairs on 1 topic
+error    qos-incompatible-reliability  1 pair on 1 topic
          /scan
-         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: ...
-warning  reader-no-shm-locator         14 pairs on 3 topics
-         /image_raw, /points, /tf
-         fix: Enable SHM on the reader's participant: ...
-info     5 codes on 395 pairs (see -v --explain)
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+warning  reader-no-shm-locator         6 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  writer-no-shm-locator         2 pairs on 1 topic
+         /parameter_events
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  shm-stale-files               environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     6 codes on 11 pairs (see list -v --explain)
 measurement not enabled (run with --stats)
 ```
 
@@ -707,11 +715,19 @@ Every code has a severity:
 
 `--list-codes` and `--json` do not carry the severity; `doctor --json` does.
 
+One problem is counted once per pair. A `*-but-delivered` warning replaces the error it
+contradicts on that pair (`qos-incompatible-but-delivered` the `qos-incompatible*` codes,
+`type-*-mismatch-but-delivered` the type mismatches, `shm-ipc-namespace-split-but-delivered`
+the split), so a pair that does deliver is a warning, not an error. The general
+`qos-incompatible` is left out next to the policy that does not match
+(`qos-incompatible-reliability`, ...), and `type-information-mismatch` next to
+`type-hash-mismatch`, which says the same of the same two definitions in ROS 2 terms.
+
 The entries are sorted by severity, then by pair count. A code is counted once per pair
 that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
 without pairs counts topics (`no-matching-*` on a topic with no partner) or says
-`environment` (a document-level warning: the shared memory of this host, statistics
-losses). `--top N` (default 10) shows at most N error and warning entries and counts the
+`environment` (a document-level warning about the shared memory of this host:
+`shm-stale-files`, `shm-nearly-full`). `--top N` (default 10) shows at most N error and warning entries and counts the
 rest; the info codes are one line, with the number of pairs carrying one of them. Without
 `--stats` a last line says the run measured nothing, since some warnings only come from
 measurement.
@@ -732,14 +748,23 @@ runs.
 ```json
 {
   "doctor_version": 1,
-  "worst": "error",
-  "pairs": 412,
-  "topics": 96,
-  "stats": false,
+  "pairs": 12,
   "problems": [
-    {"code": "qos-incompatible-reliability", "severity": "error",
-     "description": "...", "remedy": "...", "pairs": 3, "topics": ["/scan"]}
-  ]
+    {
+      "code": "qos-incompatible-reliability",
+      "description": "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not match them.",
+      "pairs": 1,
+      "remedy": "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.",
+      "severity": "error",
+      "topics": [
+        "/scan"
+      ]
+    },
+    ...
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "error"
 }
 ```
 
