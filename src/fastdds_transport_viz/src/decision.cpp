@@ -2332,16 +2332,14 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
     problem.topics.assign(kv.second.topics.begin(), kv.second.topics.end());
     report.problems.push_back(std::move(problem));
   }
+  auto key = [](const DoctorProblem & p) {
+      return std::make_tuple(
+        -static_cast<int>(p.severity), -static_cast<int64_t>(p.pairs),
+        -static_cast<int64_t>(p.topics.size()), p.code);
+    };
   std::sort(
     report.problems.begin(), report.problems.end(),
-    [](const DoctorProblem & a, const DoctorProblem & b) {
-      return std::make_tuple(
-        -static_cast<int>(a.severity), -static_cast<int64_t>(a.pairs),
-        -static_cast<int64_t>(a.topics.size()), a.code) <
-             std::make_tuple(
-        -static_cast<int>(b.severity), -static_cast<int64_t>(b.pairs),
-        -static_cast<int64_t>(b.topics.size()), b.code);
-    });
+    [&key](const DoctorProblem & a, const DoctorProblem & b) {return key(a) < key(b);});
   return report;
 }
 

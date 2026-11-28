@@ -3750,7 +3750,7 @@ TEST(DoctorReport, GroupsByCodeAndSortsBySeverityThenPairs)
   std::vector<std::string> order;
   for (const auto & p : r.problems) {
     order.push_back(p.code);
-                                                             }
+  }
   EXPECT_EQ(
     order, (std::vector<std::string>{"qos-incompatible-reliability", "reader-no-shm-locator",
       "writer-no-shm-locator", "shm-stale-files", "both-shm-locators", "no-matching-reader"}));
