@@ -100,6 +100,8 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never]
+ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                      [--all] [--stats] [--json] [--color auto|always|never] [--top N]
 ros2 transport codes
 ```
 
@@ -133,6 +135,15 @@ of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
 with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
 way and highlights the result. Details in
 [How it works](how-it-works.md#comparing-two-snapshots).
+
+`ros2 transport doctor` observes like `list` and prints a short report instead of the
+table: each reason or warning code in use, grouped by code, with its pair and topic counts
+and its remedy, errors (the pair cannot communicate) first, then warnings, then one line
+counting the info codes. `--top N` (default 10) limits the error and warning entries shown;
+`--json` prints a document of its own (`doctor_version: 1`) with every problem. The exit
+status is 0 with nothing or info only, 1 when the worst is a warning, 2 when it is an error,
+3 on a usage or runtime failure. Details in
+[How it works](how-it-works.md#doctor-a-report-by-code).
 
 ## Documentation
 

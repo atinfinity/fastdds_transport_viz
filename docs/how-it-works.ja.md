@@ -621,3 +621,98 @@ ros2 transport diff before.json after.json
 `--changes-only` は表と同じように `topics` を刈り込みます。文書はスキーマに適合するので、
 `jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#2-つの文書の比較) はそれを強調表示します
 (viewer 自身で 2 つの文書を比較することもできます)。
+
+## Doctor: コードごとの報告
+
+`transport_viz doctor` (`ros2 transport doctor`) は一回きりの実行と同じく観測し、表の代わりに
+何が問題かを理由コード・警告コードごとにまとめて出します。次の例では `/scan` の best-effort の
+publisher が reliable の subscription と出会い、listener が `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` で
+動いています:
+
+```
+$ ros2 transport doctor
+transport_viz doctor: 1 error, 3 warnings (12 pairs, 4 topics)
+
+error    qos-incompatible-reliability  1 pair on 1 topic
+         /scan
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+warning  reader-no-shm-locator         6 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  writer-no-shm-locator         2 pairs on 1 topic
+         /parameter_events
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  shm-stale-files               environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     6 codes on 11 pairs (see list -v --explain)
+measurement not enabled (run with --stats)
+```
+
+各コードには重大度があります:
+
+- **error**: そのペアは通信できない。`no-common-transport`、`shm-ipc-namespace-split`、
+  `qos-incompatible*` のコード、型の不一致 (`type-name-mismatch`、`type-hash-mismatch`、
+  `type-information-mismatch`) です。
+- **warning**: 通信はするが本来より悪い (片側に SHM が無い、パケットの欠落、想定と違う実測
+  transport)、`*-but-delivered` のコード (規則では通信できないはずなのにサンプルが届いた)、
+  または環境の共有メモリに手当てが要る (`shm-stale-files`、`shm-nearly-full`)。
+- **info**: それ以外。正常な状態 (`different-host`、`both-shm-locators`、上限の無い型での
+  data-sharing OFF) や観測の限界 (`no-matching-reader`、`stats-not-enabled-on-writer`、
+  `shm-not-visible`) で、対処があっても info です。
+
+`--list-codes` と `--json` は重大度を持たず、`doctor --json` が持ちます。
+
+1 つの問題はペアごとに 1 回だけ数えます。`*-but-delivered` の警告は、そのペアで矛盾するエラーに
+置き換わります (`qos-incompatible-but-delivered` は `qos-incompatible*` のコード、
+`type-*-mismatch-but-delivered` は型の不一致、`shm-ipc-namespace-split-but-delivered` は分断)。
+したがって実際に届いているペアはエラーではなく警告です。一般的な `qos-incompatible` は一致しない
+ポリシー (`qos-incompatible-reliability` など) と並ぶときは除き、`type-information-mismatch` は
+`type-hash-mismatch` と並ぶときは除きます。後者は同じ 2 つの定義について同じことを ROS 2 の
+言葉で言うためです。
+
+項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
+トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
+(相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリについての
+文書全体の警告: `shm-stale-files`、`shm-nearly-full`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
+`--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
+伝えます。
+
+doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、
+`--all`、`--color`、`--json`、`--top` です。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、
+`--locators`、`--advise`、`--list-codes` は拒否し、保存した文書も読みません。詳細は同じ
+システムで `diff` か `list -v --explain` を実行してください。
+
+**終了コード**: コードが無いか info だけで 0、最悪が警告で 1、エラーで 2、使い方の誤りや
+実行時の失敗 (別の RMW、例外) で 3 です。2 つの場合は独自の値になります: `ros2` 自身が
+知らないオプションを付けた `ros2 transport doctor` は 2 (argparse)、そもそも読み込めない RMW は
+ツールが動く前に rcl が 1 で終了します。
+
+**JSON。** `doctor --json` は `--json` のスナップショットではなく、独自の文書を出します:
+
+```json
+{
+  "doctor_version": 1,
+  "pairs": 12,
+  "problems": [
+    {
+      "code": "qos-incompatible-reliability",
+      "description": "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not match them.",
+      "pairs": 1,
+      "remedy": "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.",
+      "severity": "error",
+      "topics": [
+        "/scan"
+      ]
+    },
+    ...
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "error"
+}
+```
+
+`worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
+すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
+無いコードの `remedy` は null です。

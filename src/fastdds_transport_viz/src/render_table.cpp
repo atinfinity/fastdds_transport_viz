@@ -1019,4 +1019,91 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
   return out;
 }
 
+namespace
+{
+std::string plural(size_t n, const char * one, const char * many)
+{
+  return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+}  // namespace
+
+std::string render_doctor(const DoctorReport & report, size_t top, bool color)
+{
+  size_t errors = 0, warnings = 0, infos = 0;
+  std::vector<const DoctorProblem *> shown;
+  for (const auto & p : report.problems) {
+    if (p.severity == Severity::Info) {
+      ++infos;
+      continue;
+    }
+    ++(p.severity == Severity::Error ? errors : warnings);
+    if (shown.size() < top) {shown.push_back(&p);}
+  }
+  std::ostringstream os;
+  os << "transport_viz doctor: ";
+  if (errors + warnings == 0) {
+    os << "no errors or warnings";
+  } else {
+    os << plural(errors, "error", "errors") << ", " << plural(warnings, "warning", "warnings");
+  }
+  os << " (" << plural(report.pairs, "pair", "pairs") << ", "
+     << plural(report.topics, "topic", "topics") << ")\n";
+
+  const std::string indent(9, ' ');
+  size_t code_width = 0, number_width = 0;
+  for (const auto * p : shown) {
+    code_width = std::max(code_width, p->code.size());
+    const size_t n = p->pairs > 0 ? p->pairs : p->topics.size();
+    if (n > 0) {number_width = std::max(number_width, std::to_string(n).size());}
+  }
+  if (errors + warnings + infos > 0) {os << "\n";}
+  for (const auto * p : shown) {
+    const std::string label = to_string(p->severity);
+    os << paint(label, p->severity == Severity::Error ? RED : YELLOW, color)
+       << std::string(indent.size() - label.size(), ' ') << p->code
+       << std::string(code_width - p->code.size() + 2, ' ');
+    std::string count;
+    size_t n = 0;
+    if (p->pairs > 0) {
+      n = p->pairs;
+      count = (p->pairs == 1 ? " pair on " : " pairs on ") +
+        plural(p->topics.size(), "topic", "topics");
+    } else if (!p->topics.empty()) {
+      n = p->topics.size();
+      count = p->topics.size() == 1 ? " topic" : " topics";
+    }
+    if (n > 0) {
+      const std::string number = std::to_string(n);
+      os << std::string(number_width - number.size(), ' ') << number << count << "\n";
+    } else {
+      os << "environment\n";   // a document-level warning: shared memory of this host
+    }
+    if (!p->topics.empty()) {
+      os << indent;
+      const size_t listed = std::min<size_t>(p->topics.size(), 3);
+      for (size_t i = 0; i < listed; ++i) {
+        os << (i == 0 ? "" : ", ") << p->topics[i];
+      }
+      if (p->topics.size() > listed) {os << ", +" << (p->topics.size() - listed) << " more";}
+      os << "\n";
+    }
+    if (auto r = remedy(p->code)) {
+      os << indent << "fix: " << *r << "\n";
+    }
+  }
+  if (errors + warnings > shown.size()) {
+    os << indent << "+" << (errors + warnings - shown.size()) << " more (raise --top)\n";
+  }
+  if (infos > 0) {
+    os << paint("info", DIM, color) << std::string(indent.size() - 4, ' ')
+       << plural(infos, "code", "codes");
+    if (report.info_pairs > 0) {os << " on " << plural(report.info_pairs, "pair", "pairs");}
+    os << " (see list -v --explain)\n";
+  }
+  if (!report.stats) {
+    os << "measurement not enabled (run with --stats)\n";
+  }
+  return os.str();
+}
+
 }  // namespace fastdds_transport_viz

@@ -4,6 +4,9 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport doctor`` runs ``transport_viz doctor`` (#247) with the options of
+  ``list`` that apply to it plus ``--top N``; it exits 3 when the RMW is not Fast DDS or the
+  binary cannot be run, so that 1 and 2 keep meaning a warning and an error.
 * No change to the package. ``rmw_fastrtps_dynamic_cpp`` stays accepted; it exists on
   Humble, Jazzy and Lyrical only, since Rolling removed it (ros2/rmw_fastrtps#923, #245).
 

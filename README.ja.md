@@ -101,6 +101,8 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never]
+ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                      [--all] [--stats] [--json] [--color auto|always|never] [--top N]
 ros2 transport codes
 ```
 
@@ -133,6 +135,14 @@ ros2 transport codes
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
 [docs/how-it-works.ja.md](docs/how-it-works.ja.md#2-つのスナップショットの比較)。
+
+`ros2 transport doctor` は `list` と同じく観測し、表の代わりに短い報告を出します。使われている
+理由コード・警告コードをコードごとにまとめ、ペア数とトピック数、対処を添えます。並びはエラー
+(そのペアは通信できない) が先、次に警告で、info のコードは数えて 1 行にします。`--top N`
+(既定 10) は表示するエラーと警告の件数の上限です。`--json` はすべての問題を持つ独自の文書
+(`doctor_version: 1`) を出します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
+エラーで 2、使い方の誤りや実行時の失敗で 3 です。詳細は
+[docs/how-it-works.ja.md](docs/how-it-works.ja.md#doctor-コードごとの報告)。
 
 ## ドキュメント
 

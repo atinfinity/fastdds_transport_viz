@@ -4,6 +4,20 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz doctor`` (#247): observes like a one-shot run and prints a short report
+  instead of the table, each reason or warning code in use grouped by code with its pair and
+  topic counts, up to three topic names and its remedy. Every code now has a severity in the
+  code table (error: the pair cannot communicate; warning: it communicates worse than it
+  could, a ``*-but-delivered`` code, or the shared memory of the environment needs
+  attention; info: a normal state or a limit of the observation). Errors come first, then
+  warnings (``--top N``, default 10, caps them and counts the rest), then one line counting
+  the info codes, and a hint when ``--stats`` was not given. A problem counts once per pair:
+  a ``*-but-delivered`` warning replaces the error it contradicts, the general
+  ``qos-incompatible`` is left out next to the policy that does not match, and
+  ``type-information-mismatch`` next to ``type-hash-mismatch``. ``--json`` prints a document of
+  its own (``doctor_version: 1``) with every problem. The exit status is 0 (nothing or info
+  only), 1 (a warning), 2 (an error) or 3 (a usage or runtime failure). The severity is not
+  added to ``--list-codes`` or the ``--json`` snapshot; the schema is unchanged.
 * Rolling no longer ships ``rmw_fastrtps_dynamic_cpp`` (removed upstream in
   ros2/rmw_fastrtps#923, released in rmw_fastrtps 9.6.1), which broke ``rosdep`` and the
   image build there (#245). The ``rmw_fastrtps_dynamic_cpp`` test dependency and the

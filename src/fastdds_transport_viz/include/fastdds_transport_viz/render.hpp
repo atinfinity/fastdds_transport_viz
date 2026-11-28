@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/model.hpp"
 
 namespace fastdds_transport_viz
@@ -105,6 +106,14 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt);
 std::string render_json(const Snapshot & snap, const RenderOptions & opt);
 /// One row per pair (#83): RFC 4180 quoting, LF line ends, an empty cell for a null value.
 std::string render_csv(const Snapshot & snap, const RenderOptions & opt);
+
+/// `transport_viz doctor` (#247): a summary line, then one entry per error or warning code
+/// (at most `top` of them, the rest counted), one line for the info codes, and a hint when
+/// the run was not measured (--stats).
+std::string render_doctor(const DoctorReport & report, size_t top, bool color);
+/// The same report as a standalone document (doctor_version 1): every problem, info
+/// included, whatever --top says.
+std::string render_doctor_json(const DoctorReport & report);
 
 }  // namespace fastdds_transport_viz
 

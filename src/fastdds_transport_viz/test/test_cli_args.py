@@ -37,9 +37,10 @@ def test_help_exits_zero_with_usage():
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
                     '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--watch',
-                    '--interval', '--list-codes', '--key', '--changes-only'):
+                    '--interval', '--list-codes', '--key', '--changes-only', '--top'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
+        assert 'transport_viz doctor [options]' in r.stdout
 
 
 def test_list_codes_prints_every_code_with_a_description():
@@ -348,3 +349,39 @@ def test_diff_errors_exit_2(tmp_path):
     r = run('diff', BEFORE, str(other))
     assert r.returncode == 0, r
     assert 'different domains (0 and 7)' in r.stderr, r.stderr
+
+
+def test_doctor_usage_errors_exit_3():
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['-v'], ['--verbose'],
+                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
+        r = run('doctor', *flag)
+        assert r.returncode == 3 and 'does not apply to doctor' in r.stderr, (flag, r)
+    for value in ('-1', 'x', '1.5', ''):
+        r = run('doctor', '--top', value)
+        assert r.returncode == 3 and '--top expects a non-negative integer' in r.stderr, (value, r)
+    r = run('doctor', '--top')
+    assert r.returncode == 3 and '--top requires a value' in r.stderr, r
+    r = run('doctor', '--bogus')
+    assert r.returncode == 3 and 'unknown option: --bogus' in r.stderr, r
+    r = run('doctor', '--json', '--csv')
+    assert r.returncode == 3, r
+    # --top belongs to doctor
+    r = run('--top', '3')
+    assert r.returncode == 2 and "applies to 'transport_viz doctor' only" in r.stderr, r
+    r = run('diff', '--top', '3', BEFORE, AFTER)
+    assert r.returncode == 2, r
+
+
+def test_doctor_json_is_a_document_of_its_own():
+    # whatever runs on the host decides the verdict; an empty graph is 0 (no codes at all)
+    r = run('doctor', '--json', '--timeout', '0.5', '--quiet', '0', '--top', '0')
+    assert r.returncode in (0, 1, 2), r
+    doc = json.loads(r.stdout)
+    assert set(doc) == {'doctor_version', 'worst', 'pairs', 'topics', 'stats', 'problems'}, doc
+    assert doc['doctor_version'] == 1 and doc['stats'] is False
+    assert doc['worst'] in ('none', 'info', 'warning', 'error')
+    assert r.returncode == {'none': 0, 'info': 0, 'warning': 1, 'error': 2}[doc['worst']]
+    r = run('doctor', '--timeout', '0.5', '--quiet', '0', '--color', 'never')
+    assert r.returncode in (0, 1, 2), r
+    assert r.stdout.startswith('transport_viz doctor: '), r.stdout
+    assert r.stdout.endswith('measurement not enabled (run with --stats)\n'), r.stdout

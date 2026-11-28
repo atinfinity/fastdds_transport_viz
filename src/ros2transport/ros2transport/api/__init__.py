@@ -20,57 +20,61 @@ SUPPORTED_RMW = ('rmw_fastrtps_cpp', 'rmw_fastrtps_dynamic_cpp')
 BINARY_ENV = 'TRANSPORT_VIZ_BINARY'
 
 
-def add_list_arguments(parser):
-    """Mirror the options of ``transport_viz`` (see its ``--help``)."""
-    parser.add_argument(
+def add_list_arguments(parser, exclude=()):
+    """Mirror the options of ``transport_viz`` (see its ``--help``), except ``exclude``."""
+    def add(*names, **kwargs):
+        if not set(names) & set(exclude):
+            parser.add_argument(*names, **kwargs)
+
+    add(
         '--domain', type=int, metavar='ID',
         help='DDS domain id (default: $ROS_DOMAIN_ID or 0)')
-    parser.add_argument(
+    add(
         '--timeout', type=float, metavar='SEC',
         help='max time to wait for discovery (default: 3, 30 with --stats)')
-    parser.add_argument(
+    add(
         '--quiet', type=float, metavar='SEC',
         help='stop early after this many seconds without discovery events '
              '(default: 1; with --stats also once every participant with statistics has '
              'been heard from and the traffic entries measured towards a discovered reader '
              'stop growing for max(--quiet, 3) s, never before 5 s; --watch --stats draws '
              'its first frame once discovery is quiet and 5 s have passed)')
-    parser.add_argument(
+    add(
         '--topic', metavar='REGEX',
         help='only show topics whose (ROS) name matches the regex')
-    parser.add_argument(
+    add(
         '--node', metavar='REGEX',
         help='only show pairs where the writer or the reader belongs to a node whose full '
              "name matches the regex (that node's unpaired endpoints are kept too)")
-    parser.add_argument(
+    add(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
              'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics)')
-    parser.add_argument(
+    add(
         '-v', '--verbose', action='store_true',
         help='expand writer -> reader pairs under each topic')
-    parser.add_argument(
+    add(
         '--explain', action='store_true',
         help='print a legend for every reason code used')
-    parser.add_argument(
+    add(
         '--locators', action='store_true',
         help='add a line under each pair with the locator the tool selected and the '
              'locators that actually carried packets (implies -v; ignored with --json, '
              'which always carries them)')
-    parser.add_argument(
+    add(
         '--advise', action='store_true',
         help="add a 'fix <code>: ...' line under each pair for its reason codes that have a "
              'remedy, and the remedy under each code of the legend (implies -v and --explain; '
              'ignored with --json, which always carries them as reason_code_remedies)')
-    parser.add_argument(
+    add(
         '--json', action='store_true',
         help='emit JSON (schema_version 1) instead of a table')
-    parser.add_argument(
+    add(
         '--csv', action='store_true',
         help='emit CSV instead of a table: a header row, then one row per writer -> reader '
              'pair (RFC 4180 quoting, an empty cell where --json has null); with --watch the '
              'header comes once and every frame appends its rows, told apart by observed_at')
-    parser.add_argument(
+    add(
         '--stats', action='store_true',
         help='also subscribe to the Fast DDS statistics topics and show the transport that '
              'actually carried packets; observed nodes must run with '
@@ -78,18 +82,18 @@ def add_list_arguments(parser):
              'PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;'
              'RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;'
              'NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"')
-    parser.add_argument(
+    add(
         '--color', choices=['auto', 'always', 'never'], metavar='MODE',
         help='auto|always|never: ANSI colors for transports and warnings '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
-    parser.add_argument(
+    add(
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '
              'changed (~) and removed (-) pairs; on a terminal, keys: q quit, p pause, '
              'v pairs, e legend, a all, l locators, f fixes. With --json, emits one compact '
              'document per line '
              '(JSON Lines) with a `changes` object')
-    parser.add_argument(
+    add(
         '--interval', type=float, metavar='SEC',
         help='refresh period for --watch (default: 2)')
 
@@ -196,6 +200,41 @@ def diff_argv(args):
     """Translate parsed ``diff`` arguments into transport_viz arguments."""
     argv = ['diff', args.before, args.after]
     for dest, option, has_value in _DIFF_OPTIONS:
+        value = getattr(args, dest, None)
+        if has_value:
+            if value is not None:
+                argv += [option, _format(value)]
+        elif value:
+            argv.append(option)
+    return argv
+
+
+# `doctor` observes like `list` and prints a report instead of the table (#247)
+_DOCTOR_REJECTED = ('-v', '--verbose', '--explain', '--locators', '--advise', '--csv',
+                    '--watch', '--interval')
+_DOCTOR_OPTIONS = tuple(
+    o for o in _LIST_OPTIONS
+    if o[0] not in ('verbose', 'explain', 'locators', 'advise', 'csv', 'watch', 'interval')) + (
+    ('top', '--top', True),
+)
+
+
+def add_doctor_arguments(parser):
+    """Mirror the options of ``transport_viz doctor`` (see its ``--help``)."""
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    parser.add_argument(
+        '--json', action='store_true',
+        help='emit the report as a JSON document of its own (doctor_version 1) with every '
+             'problem, info included, whatever --top says')
+    parser.add_argument(
+        '--top', type=int, metavar='N',
+        help='show at most this many error and warning codes, the rest counted (default: 10)')
+
+
+def doctor_argv(args):
+    """Translate parsed ``doctor`` arguments into transport_viz arguments."""
+    argv = ['doctor']
+    for dest, option, has_value in _DOCTOR_OPTIONS:
         value = getattr(args, dest, None)
         if has_value:
             if value is not None:
