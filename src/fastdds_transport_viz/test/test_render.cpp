@@ -956,3 +956,62 @@ TEST(RenderTable, AServiceNobodyCallsKeepsItsRow)
   EXPECT_NE(out.find("- -> -"), std::string::npos) << out;
   EXPECT_NE(out.find("no-matching-writer"), std::string::npos) << out;
 }
+
+namespace
+{
+DoctorReport doctor_sample()
+{
+  DoctorReport r;
+  r.pairs = 412;
+  r.topics = 96;
+  r.info_pairs = 395;
+  r.problems.push_back({"qos-incompatible-reliability", Severity::Error, 3, {"/scan"}});
+  r.problems.push_back(
+    {"reader-no-shm-locator", Severity::Warning, 14, {"/image_raw", "/points", "/tf", "/tf2"}});
+  r.problems.push_back({"shm-stale-files", Severity::Warning, 0, {}});
+  r.problems.push_back({"no-matching-reader", Severity::Info, 0, {"/lonely"}});
+  r.problems.push_back({"both-shm-locators", Severity::Info, 395, {"/chatter"}});
+  return r;
+}
+}  // namespace
+
+TEST(RenderDoctor, GroupsByCodeWithCountsTopicsAndRemedies)
+{
+  const std::string out = render_doctor(doctor_sample(), 10, false);
+  const std::string expected =
+    "transport_viz doctor: 1 error, 2 warnings (412 pairs, 96 topics)\n"
+    "\n"
+    "error    qos-incompatible-reliability   3 pairs on 1 topic\n"
+    "         /scan\n"
+    "         fix: " + *remedy("qos-incompatible-reliability") + "\n"
+    "warning  reader-no-shm-locator         14 pairs on 4 topics\n"
+    "         /image_raw, /points, /tf, +1 more\n"
+    "         fix: " + *remedy("reader-no-shm-locator") + "\n"
+    "warning  shm-stale-files               environment\n"
+    "         fix: " + *remedy("shm-stale-files") + "\n"
+    "info     2 codes on 395 pairs (see -v --explain)\n"
+    "measurement not enabled (run with --stats)\n";
+  EXPECT_EQ(out, expected);
+}
+
+TEST(RenderDoctor, TopCountsTheRestAndStatsDropsTheHint)
+{
+  auto r = doctor_sample();
+  r.stats = true;
+  const std::string out = render_doctor(r, 1, false);
+  EXPECT_NE(out.find("qos-incompatible-reliability"), std::string::npos);
+  EXPECT_EQ(out.find("reader-no-shm-locator"), std::string::npos);
+  EXPECT_NE(out.find("         +2 more (raise --top)\n"), std::string::npos);
+  EXPECT_EQ(out.find("--stats"), std::string::npos);
+  EXPECT_NE(render_doctor(r, 10, true).find("\033[31merror\033[0m"), std::string::npos);
+}
+
+TEST(RenderDoctor, NothingFound)
+{
+  DoctorReport r;
+  r.pairs = 1;
+  r.topics = 1;
+  r.stats = true;
+  EXPECT_EQ(
+    render_doctor(r, 10, false), "transport_viz doctor: no errors or warnings (1 pair, 1 topic)\n");
+}

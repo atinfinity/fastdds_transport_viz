@@ -673,3 +673,76 @@ and `before` (`observed_at` and `domain` of the before document). `--changes-onl
 `topics` the same way as the table. The document validates against the schema, so
 `jq .changes` extracts the bare comparison and the [web viewer](web-viewer.md#comparing-two-documents)
 highlights it (it can also compare two documents itself).
+
+## Doctor: a report by code
+
+`transport_viz doctor` (`ros2 transport doctor`) observes like a one-shot run and, instead of
+the table, prints what is wrong, grouped by reason or warning code:
+
+```
+transport_viz doctor: 1 error, 1 warning (412 pairs, 96 topics)
+
+error    qos-incompatible-reliability   3 pairs on 1 topic
+         /scan
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: ...
+warning  reader-no-shm-locator         14 pairs on 3 topics
+         /image_raw, /points, /tf
+         fix: Enable SHM on the reader's participant: ...
+info     5 codes on 395 pairs (see -v --explain)
+measurement not enabled (run with --stats)
+```
+
+Every code has a severity:
+
+- **error**: the pair cannot communicate. These are `no-common-transport`,
+  `shm-ipc-namespace-split`, the `qos-incompatible*` codes and the type mismatches
+  (`type-name-mismatch`, `type-hash-mismatch`, `type-information-mismatch`).
+- **warning**: the pair communicates, but worse than it could (no SHM on one side, packets
+  lost, a measured transport other than the expected one), a `*-but-delivered` code (the
+  rules say the pair cannot communicate, yet samples arrived), or the shared memory of the
+  environment needs attention (`shm-stale-files`, `shm-nearly-full`).
+- **info**: everything else, a normal state (`different-host`, `both-shm-locators`, data-sharing
+  off for an unbounded type) or a limit of the observation (`no-matching-reader`,
+  `stats-not-enabled-on-writer`, `shm-not-visible`), even when it has a remedy.
+
+`--list-codes` and `--json` do not carry the severity; `doctor --json` does.
+
+The entries are sorted by severity, then by pair count. A code is counted once per pair
+that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
+without pairs counts topics (`no-matching-*` on a topic with no partner) or says
+`environment` (a document-level warning: the shared memory of this host, statistics
+losses). `--top N` (default 10) shows at most N error and warning entries and counts the
+rest; the info codes are one line, with the number of pairs carrying one of them. Without
+`--stats` a last line says the run measured nothing, since some warnings only come from
+measurement.
+
+doctor takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
+`--color`, `--json` and `--top`. It refuses `--watch`, `--interval`, `--csv`, `-v`,
+`--explain`, `--locators`, `--advise` and `--list-codes`, and reads no saved document: run
+`diff`, or `list -v --explain` on the same system, for the details.
+
+**Exit status**: 0 with no code or only info codes, 1 when the worst is a warning, 2 when it
+is an error, 3 on a usage error or a runtime failure (another RMW, an exception). Two cases
+keep their own status: `ros2 transport doctor` with an option `ros2` itself does not know
+exits 2 (argparse), and an RMW that cannot be loaded at all exits 1 from rcl before the tool
+runs.
+
+**JSON.** `doctor --json` prints a document of its own, not the `--json` snapshot:
+
+```json
+{
+  "doctor_version": 1,
+  "worst": "error",
+  "pairs": 412,
+  "topics": 96,
+  "stats": false,
+  "problems": [
+    {"code": "qos-incompatible-reliability", "severity": "error",
+     "description": "...", "remedy": "...", "pairs": 3, "topics": ["/scan"]}
+  ]
+}
+```
+
+`worst` is `error`, `warning`, `info` or `none`. `problems` lists every code in use, info
+included and whatever `--top` says, in the order of the text report; `remedy` is null for a
+code without one.

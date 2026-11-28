@@ -214,9 +214,10 @@ colcon test && colcon test-result --verbose
   demangling.
 - `test_render`: gtest over the table renderer (visible width, truncation, colors, watch
   marks and ghost rows, every `measured=` cell value, the statistics and shared-memory
-  footers, the `--explain` legend, host labels).
+  footers, the `--explain` legend, host labels) and the `doctor` text report (#247).
 - `test_render_json`: gtest over the JSON renderer (every documented key, the `stats` and
-  `shm` objects, the `--watch` and `diff` `changes` objects, JSON Lines mode) and its
+  `shm` objects, the `--watch` and `diff` `changes` objects, JSON Lines mode, the `doctor`
+  document) and its
   inverse `parse_json()` (a rendered document parses back into a snapshot that renders
   identically; JSON Lines; foreign documents are rejected).
 - `test_render_csv`: gtest over the `--csv` renderer
@@ -229,13 +230,15 @@ colcon test && colcon test-result --verbose
   `rmw_fastrtps_dynamic_cpp` are accepted silently, another middleware is rejected naming it
   and the fix, an RMW that does not load is rejected with the rmw error.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +
-  added, the node key does not, several endpoints of one node, the GUID fallback.
+  added, the node key does not, several endpoints of one node, the GUID fallback; and the
+  severity of every code and `doctor_report()` (grouping, order, exit status).
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
   `transport_viz diff` on the fixture pair `web/sample/diff_before.json` /
   `diff_after.json` (node vs GUID key, `--changes-only`, the `--json` shape, filters, stdin
-  and JSON Lines input, colors, every exit status).
+  and JSON Lines input, colors, every exit status); `transport_viz doctor`'s rejected
+  options and `--top` values (exit 3) and its `--json` shape.
 - `test_stats_profiles` (pytest): the installed statistics profiles CMake generated from the
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM

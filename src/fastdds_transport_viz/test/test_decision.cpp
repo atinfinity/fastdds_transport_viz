@@ -3671,3 +3671,111 @@ TEST(ActionMember, ParsesTheFiveMembersAndNothingElse)
 
   EXPECT_FALSE(parse_action_member("rt/chatter", "std_msgs::msg::dds_::String_").matched);
 }
+
+TEST(Severity, EveryKnownCodeHasOneAndTheErrorsAreThePairsThatCannotTalk)
+{
+  // error: the pair cannot communicate; warning: it does worse than it could, or the
+  // environment needs attention; info: a normal state or an observation limit (#247)
+  std::set<std::string> errors, warnings;
+  for (const auto & c : known_codes()) {
+    const auto s = severity(c);
+    if (s == Severity::Error) {errors.insert(c);}
+    if (s == Severity::Warning) {warnings.insert(c);}
+    if (c.size() > 14 && c.compare(c.size() - 14, 14, "-but-delivered") == 0) {
+      EXPECT_EQ(s, Severity::Warning) << c;
+    }
+  }
+  EXPECT_EQ(
+    errors, (std::set<std::string>{
+    "no-common-transport", "shm-ipc-namespace-split", "qos-incompatible",
+    "qos-incompatible-reliability", "qos-incompatible-durability",
+    "qos-incompatible-deadline", "qos-incompatible-liveliness", "qos-incompatible-ownership",
+    "qos-incompatible-partition", "type-name-mismatch", "type-hash-mismatch",
+    "type-information-mismatch"}));
+  for (const auto * c : {"shm-stale-files", "shm-nearly-full", "reader-no-shm-locator",
+      "writer-no-shm-locator", "rtps-packets-lost", "measured-transport-mismatch"})
+  {
+    EXPECT_EQ(severity(c), Severity::Warning) << c;
+  }
+  // normal states and observation limits stay info even with a remedy
+  for (const auto * c : {"different-host", "no-matching-reader", "no-matching-writer",
+      "stats-not-enabled-on-writer", "both-shm-locators", "shm-not-visible"})
+  {
+    EXPECT_EQ(severity(c), Severity::Info) << c;
+  }
+  EXPECT_EQ(severity("not-a-code"), Severity::Info);
+  EXPECT_EQ(to_string(Severity::Error), "error");
+  EXPECT_EQ(to_string(Severity::Warning), "warning");
+  EXPECT_EQ(to_string(Severity::Info), "info");
+}
+
+namespace
+{
+TopicSummary doctor_topic(
+  const std::string & name, const std::vector<std::vector<std::string>> & pair_codes)
+{
+  TopicSummary t;
+  t.display_topic = name;
+  for (const auto & codes : pair_codes) {
+    Pair p;
+    p.verdict.reasons = codes;
+    t.pairs.push_back(p);
+  }
+  return t;
+}
+}  // namespace
+
+TEST(DoctorReport, GroupsByCodeAndSortsBySeverityThenPairs)
+{
+  Snapshot snap;
+  snap.topics.push_back(
+    doctor_topic(
+      "/scan", {{"qos-incompatible-reliability"}, {"qos-incompatible-reliability"},
+        {"both-shm-locators"}}));
+  snap.topics.push_back(doctor_topic("/a", {{"reader-no-shm-locator"}}));
+  snap.topics.push_back(doctor_topic("/b", {{"reader-no-shm-locator"}}));
+  snap.topics.push_back(doctor_topic("/c", {{"writer-no-shm-locator"}}));
+  snap.topics.back().pairs[0].verdict.warnings.push_back("writer-no-shm-locator");  // once
+  TopicSummary lonely;
+  lonely.display_topic = "/lonely";
+  lonely.unmatched_reasons.push_back("no-matching-reader");
+  snap.topics.push_back(lonely);
+  snap.shm.warnings.push_back("shm-stale-files");
+
+  const auto r = doctor_report(snap, false);
+  EXPECT_EQ(r.pairs, 6u);
+  EXPECT_EQ(r.topics, 5u);
+  EXPECT_FALSE(r.stats);
+  EXPECT_EQ(r.info_pairs, 1u);
+  std::vector<std::string> order;
+  for (const auto & p : r.problems) {
+    order.push_back(p.code);
+                                                             }
+  EXPECT_EQ(
+    order, (std::vector<std::string>{"qos-incompatible-reliability", "reader-no-shm-locator",
+      "writer-no-shm-locator", "shm-stale-files", "both-shm-locators", "no-matching-reader"}));
+  EXPECT_EQ(r.problems[0].pairs, 2u);
+  EXPECT_EQ(r.problems[0].topics, (std::vector<std::string>{"/scan"}));
+  EXPECT_EQ(r.problems[1].topics, (std::vector<std::string>{"/a", "/b"}));
+  EXPECT_EQ(r.problems[2].pairs, 1u);
+  EXPECT_EQ(r.problems[3].pairs, 0u);
+  EXPECT_TRUE(r.problems[3].topics.empty());
+  EXPECT_EQ(r.problems[5].pairs, 0u);
+  EXPECT_EQ(r.problems[5].topics, (std::vector<std::string>{"/lonely"}));
+  EXPECT_EQ(r.worst(), Severity::Error);
+  EXPECT_EQ(r.exit_code(), 2);
+}
+
+TEST(DoctorReport, ExitCodeFollowsTheWorstSeverity)
+{
+  Snapshot snap;
+  EXPECT_EQ(doctor_report(snap, true).worst(), std::nullopt);
+  EXPECT_EQ(doctor_report(snap, true).exit_code(), 0);
+  snap.topics.push_back(doctor_topic("/x", {{"both-shm-locators"}}));
+  EXPECT_EQ(doctor_report(snap, true).worst(), Severity::Info);
+  EXPECT_EQ(doctor_report(snap, true).exit_code(), 0);
+  snap.stats.warnings.push_back("rtps-packets-lost");
+  EXPECT_EQ(doctor_report(snap, true).exit_code(), 1);
+  snap.topics[0].pairs[0].verdict.reasons.push_back("no-common-transport");
+  EXPECT_EQ(doctor_report(snap, true).exit_code(), 2);
+}

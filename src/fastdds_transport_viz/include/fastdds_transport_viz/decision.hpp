@@ -321,6 +321,47 @@ std::optional<std::string> remedy(const std::string & code);
 /// All known reason / warning codes (for --explain listing and tests).
 std::vector<std::string> known_codes();
 
+/// How bad a code is for `transport_viz doctor` (#247): Error when the pair cannot
+/// communicate (incompatible QoS or type, no common transport, an IPC-namespace split),
+/// Warning when it communicates worse than it could or the environment needs attention,
+/// Info for a normal state or a limit of the observation itself.
+enum class Severity {Info, Warning, Error};
+
+/// The severity of a code; Info for an unknown one. Set on every entry of the code table.
+Severity severity(const std::string & code);
+
+/// "info" / "warning" / "error".
+std::string to_string(Severity severity);
+
+/// One code of a doctor report: how many pairs carry it and on which topics.
+struct DoctorProblem
+{
+  std::string code;
+  Severity severity{Severity::Info};
+  size_t pairs{0};                   // pairs with the code among their reasons or warnings
+  std::vector<std::string> topics;   // display names of the topics that carry it, sorted
+};
+
+/// `transport_viz doctor` (#247): the codes of a snapshot grouped by code.
+struct DoctorReport
+{
+  size_t pairs{0};          // pairs in the view
+  size_t topics{0};         // topics in the view
+  bool stats{false};        // observed with --stats
+  /// Severity descending, then pair count, topic count (both descending) and code.
+  std::vector<DoctorProblem> problems;
+  size_t info_pairs{0};     // pairs that carry at least one Info code
+  /// The worst severity among the problems; nullopt when there is none.
+  std::optional<Severity> worst() const;
+  /// 0 none or info only, 1 worst is a warning, 2 worst is an error.
+  int exit_code() const;
+};
+
+/// Group the codes of `snap` by code: the reasons and warnings of every pair, the
+/// unmatched reasons of the topics without pairs, and the document-level warnings of the
+/// shared-memory scan and the statistics. Pure function.
+DoctorReport doctor_report(const Snapshot & snap, bool stats);
+
 }  // namespace fastdds_transport_viz
 
 #endif  // FASTDDS_TRANSPORT_VIZ__DECISION_HPP_

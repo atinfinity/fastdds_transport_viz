@@ -1768,10 +1768,18 @@ namespace
 /// Description ("what happened") and remedy ("what to change") of a code. Every code has
 /// a remedy or an explicit std::nullopt: a normal state (same-host-guid), a measured fact
 /// (measured-shm-traffic) or a request for a bug report has nothing to change.
+///
+/// The severity of `transport_viz doctor` (#247) is stated on every entry too: Error when the
+/// pair cannot communicate, Warning when it communicates worse than it could or the
+/// environment needs attention, Info for a normal state and for the limits of the observation
+/// itself (measurement codes whose remedy is to observe differently).
 struct CodeInfo
 {
+  CodeInfo(std::string d, std::optional<std::string> r, Severity s)
+  : description(std::move(d)), remedy(std::move(r)), severity(s) {}
   std::string description;
   std::optional<std::string> remedy;
+  Severity severity;
 };
 
 const char kStatsEnv[] =
@@ -1786,33 +1794,33 @@ const std::map<std::string, CodeInfo> & explanations()
     {"same-host-guid", {
         "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS "
         "decides both participants run on the same host.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"different-host", {
         "GUID prefixes differ in the first 4 bytes, so Fast DDS treats the endpoints as being on "
         "different hosts; shared memory is not an option.",
         "For SHM between containers on one machine, run them in the host's network and IPC "
         "namespaces (--network host --ipc host); between machines only network transports "
-        "apply."}},
+        "apply.", Severity::Info}},
     {"both-shm-locators", {
         "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared "
         "memory transport exclusively for user data (discovery still goes over UDP).",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"writer-no-shm-locator", {
         "The writer's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
         "DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its "
-        "XML participant profile."}},
+        "XML participant profile.", Severity::Warning}},
     {"reader-no-shm-locator", {
         "The reader's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
         "DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its "
-        "XML participant profile."}},
+        "XML participant profile.", Severity::Warning}},
     {"shm-locators-ignored-across-hosts", {
         "Both endpoints announce SHM locators, but they are on different hosts so the SHM "
         "locators are discarded.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"shm-ipc-namespace-split", {
         "The writer and the reader have the same host id, but their shared-memory ports or "
         "data-sharing segments are in different IPC namespaces: Fast DDS still selects SHM or "
@@ -1820,107 +1828,112 @@ const std::map<std::string, CodeInfo> & explanations()
         "Put both nodes in one IPC namespace (ipc: host on both containers, or the same "
         "container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS="
         "UDPv4 on Fast DDS >= 2.11 or an XML transport profile, and data_sharing OFF in its "
-        "QoS profile)."}},
+        "QoS profile).", Severity::Error}},
     {"shm-port-collision", {
         "The writer's and the reader's participants announce the same SHM port number. Only one "
         "participant per IPC namespace can listen on a port, so the two use different /dev/shm.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"shm-reader-port-not-visible", {
         "The writer's SHM ports are open in the tool's IPC namespace and a port of the reader's "
         "is not (no lock file here, or it is one of the tool's own ports), so the two use "
         "different /dev/shm.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"shm-writer-port-not-visible", {
         "The reader's SHM ports are open in the tool's IPC namespace and a port of the writer's "
         "is not (no lock file here, or it is one of the tool's own ports), so the two use "
         "different /dev/shm.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-reader-segment-not-visible", {
         "The writer's data-sharing history is in the tool's /dev/shm and the reader's "
         "notification segment is not, so the two use different /dev/shm: the reader cannot "
         "open the writer's history and rejects the writer.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-writer-segment-not-visible", {
         "The reader's data-sharing notification segment is in the tool's /dev/shm and the "
         "writer's history is not, so the two use different /dev/shm: the reader cannot open "
         "the writer's history and rejects the writer.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"shm-ipc-namespace-split-but-delivered", {
         "HISTORY_LATENCY statistics prove that samples reached the reader although the writer and "
         "the reader were judged to be in different IPC namespaces: the tool's split detection is "
         "wrong for this setup. Please report this with the --json output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     {"shm-ipc-namespace-split-but-non-shm-traffic", {
         "RTPS_SENT statistics show non-SHM packets from the writer's participant to the "
         "reader's locators during the observation, although both announce SHM and were judged "
         "to be in different IPC namespaces: Fast DDS sends same-host traffic over SHM only, so "
         "the split detection may be wrong for this setup. Please report this with the --json "
         "output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     {"common-udpv4-locator", {
-        "The reader announces a UDPv4 locator and the writer speaks UDPv4.", std::nullopt}},
+        "The reader announces a UDPv4 locator and the writer speaks UDPv4.", std::nullopt,
+        Severity::Info}},
     {"common-udpv6-locator", {
-        "The reader announces a UDPv6 locator and the writer speaks UDPv6.", std::nullopt}},
+        "The reader announces a UDPv6 locator and the writer speaks UDPv6.", std::nullopt,
+        Severity::Info}},
     {"common-tcpv4-locator", {
-        "The reader announces a TCPv4 locator and the writer speaks TCPv4.", std::nullopt}},
+        "The reader announces a TCPv4 locator and the writer speaks TCPv4.", std::nullopt,
+        Severity::Info}},
     {"common-tcpv6-locator", {
-        "The reader announces a TCPv6 locator and the writer speaks TCPv6.", std::nullopt}},
+        "The reader announces a TCPv6 locator and the writer speaks TCPv6.", std::nullopt,
+        Severity::Info}},
     {"no-common-transport", {
         "No locator kind is shared by both endpoints; user data cannot flow between them.",
         "Give both participants a transport in common: the same FASTDDS_BUILTIN_TRANSPORTS "
         "value on both nodes (Fast DDS >= 2.11), or matching <transport_descriptor> entries in "
-        "both XML participant profiles."}},
+        "both XML participant profiles.", Severity::Error}},
     {"host-id-match-but-ip-differs", {
         "The endpoints share a host id but announce no common IP address (typical for containers "
         "with separate network namespaces on one machine). SHM works only if /dev/shm is shared "
         "(the pair gets shm-ipc-namespace-split when the tool can tell that it is not).",
         "Share /dev/shm between the containers (--ipc host on both, or --ipc container:<name>) so "
-        "that the SHM verdict holds; otherwise put them on one network for UDP."}},
+        "that the SHM verdict holds; otherwise put them on one network for UDP.",
+        Severity::Warning}},
     {"same-host-locators-hidden", {
         "Fast DDS below 2.10 (ROS 2 Humble) announces only the SHM locator of a participant on the "
         "same host to this tool, so the network locators of one side are not visible. The other "
         "side has no SHM locator, and both keep the builtin UDPv4 transport, so Fast DDS falls "
         "back to UDPv4 between them; the tool cannot see it in discovery data.",
         "Observe with Fast DDS >= 2.10 (ROS 2 Jazzy or newer) to see the network locators of "
-        "same-host participants; on Humble the verdict stays 'likely'."}},
+        "same-host participants; on Humble the verdict stays 'likely'.", Severity::Info}},
     // ---- data-sharing (prediction)
     {"datasharing-disabled-writer", {
         "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "
         "because the type is unbounded / the history memory policy is not preallocated).",
         "Enable data-sharing on the writer: <data_sharing><kind>ON</kind> in its data_writer XML "
         "profile, a bounded (fixed-size) message type and a PREALLOCATED or "
-        "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>."}},
+        "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.", Severity::Info}},
     {"datasharing-disabled-reader", {
         "The reader announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "
         "because the type is unbounded / the history memory policy is not preallocated).",
         "Enable data-sharing on the reader: <data_sharing><kind>ON</kind> in its data_reader XML "
         "profile, a bounded (fixed-size) message type and a PREALLOCATED or "
-        "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>."}},
+        "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.", Severity::Info}},
     {"datasharing-qos-unknown", {
         "The data-sharing QoS of at least one endpoint could not be read from discovery data.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-qos-enabled-both", {
         "Both endpoints announce data-sharing ON or AUTO. Fast DDS resolves AUTO before "
         "discovery, so this means both sides consider themselves data-sharing capable.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-domain-ids-match", {
         "The data-sharing domain ids announced by writer and reader intersect, which is required "
         "for zero-copy delivery to be matched.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-domain-ids-unknown", {
         "At least one side announced no data-sharing domain id; matching cannot be confirmed "
         "from discovery data alone.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-domain-ids-mismatch", {
         "Both sides are data-sharing capable but their domain ids do not intersect, so Fast DDS "
         "falls back to the transports.",
         "Make the <data_sharing><domain_ids> lists of writer and reader intersect, or leave both "
-        "empty so that Fast DDS derives the id from the host."}},
+        "empty so that Fast DDS derives the id from the host.", Severity::Warning}},
     {"datasharing-unverified-by-traffic", {
         "Zero-copy delivery produces no RTPS traffic, so discovery data alone cannot tell whether "
         "user data is sent over a transport for this pair.",
         "Run the tool with --stats (the observed nodes need FASTDDS_STATISTICS, see --help) to "
-        "confirm that no user data crosses a transport."}},
+        "confirm that no user data crosses a transport.", Severity::Info}},
     {"intra-process", {
         "Writer and reader live in one process (the first 8 bytes of their GUID prefixes are "
         "equal), so Fast DDS hands every sample over inside the process and sends no packet at "
@@ -1930,97 +1943,100 @@ const std::map<std::string, CodeInfo> & explanations()
         "not, which is why such a pair shows a delivery proof and no measured packet. The "
         "transport column keeps what the locators would carry if the two ended up in different "
         "processes.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     // ---- data-sharing (measured)
     {"datasharing-confirmed-no-traffic", {
         "HISTORY_LATENCY statistics prove samples reached the reader while no RTPS packets went to "
         "any of its locators: zero-copy data-sharing delivery is confirmed.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-confirmed-no-data-submessages", {
         "HISTORY_LATENCY statistics prove samples reached the reader while the writer's DATA_COUNT "
         "did not grow: no DATA submessage left through a transport, so zero-copy data-sharing "
         "delivery is confirmed (needs DATA_COUNT_TOPIC on the observed nodes).",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-ambiguous-mixed-readers", {
         "The writer also serves readers without data-sharing, so its DATA_COUNT mixes both "
         "delivery paths and cannot confirm zero-copy for this pair.",
         "To confirm zero-copy, observe while every reader of this writer announces data-sharing "
-        "(stop or --node-filter the others), or enable data-sharing on those readers too."}},
+        "(stop or --node-filter the others), or enable data-sharing on those readers too.",
+        Severity::Info}},
     {"datasharing-data-submessages-sent", {
         "Every reader of this writer announces data-sharing, yet the writer sent DATA submessages "
         "through a transport during the observation: Fast DDS did not use zero-copy delivery.",
         "Check that writer and reader share a data-sharing domain id and that the sample fits the "
         "preallocated payload of the writer's history; otherwise Fast DDS falls back to the "
-        "transport."}},
+        "transport.", Severity::Warning}},
     {"datasharing-not-used", {
         "Data-sharing was announced by both sides but the writer's DATA_COUNT grew while it only "
         "had data-sharing readers; the verdict shows the transport that was measured instead.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"datasharing-ambiguous-participant-traffic", {
         "The writer's participant did send packets to the reader's locators. Statistics are per "
         "participant, and reliable data-sharing endpoints still exchange heartbeats/acknacks over "
         "the transport, so this does not disprove zero-copy delivery; it just cannot confirm it.",
         "Enable DATA_COUNT_TOPIC in FASTDDS_STATISTICS on the observed nodes so that DATA "
         "submessages can be told from heartbeats and acknacks, or use BEST_EFFORT reliability on "
-        "the pair."}},
+        "the pair.", Severity::Info}},
     {"datasharing-no-delivery-observed", {
         "No HISTORY_LATENCY sample for this pair yet (needs HISTORY_LATENCY_TOPIC enabled and at "
         "least one published sample), so data-sharing remains unconfirmed.",
         "Start the observed nodes with HISTORY_LATENCY_TOPIC in FASTDDS_STATISTICS and let the "
-        "writer publish at least one sample during the observation (longer --timeout)."}},
+        "writer publish at least one sample during the observation (longer --timeout).",
+        Severity::Info}},
     // ---- QoS request/offer
     {"qos-incompatible-reliability", {
         "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not "
         "match them.",
         "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the "
-        "QoS profile passed to create_publisher / create_subscription in ROS 2."}},
+        "QoS profile passed to create_publisher / create_subscription in ROS 2.", Severity::Error}},
     {"qos-incompatible-durability", {
         "The writer offers a weaker durability (VOLATILE < TRANSIENT_LOCAL < TRANSIENT < "
         "PERSISTENT) than the reader requests; Fast DDS does not match them.",
         "Offer at least the requested durability on the writer (e.g. TRANSIENT_LOCAL) or request "
-        "VOLATILE on the reader: the durability of the ROS 2 QoS profile."}},
+        "VOLATILE on the reader: the durability of the ROS 2 QoS profile.", Severity::Error}},
     {"qos-incompatible-deadline", {
         "The writer's deadline period is longer than the one the reader requests; Fast DDS does "
         "not match them.",
         "Shorten the writer's deadline period to at most the reader's, or lengthen the reader's "
-        "request: the deadline of the ROS 2 QoS profile."}},
+        "request: the deadline of the ROS 2 QoS profile.", Severity::Error}},
     {"qos-incompatible-liveliness", {
         "The writer's liveliness kind is weaker "
         "(AUTOMATIC < MANUAL_BY_PARTICIPANT < MANUAL_BY_TOPIC) "
         "or its lease duration longer than the reader requests; Fast DDS does not match them.",
         "Offer at least the requested liveliness kind and a lease no longer than requested on the "
         "writer, or relax the reader's request: liveliness / liveliness_lease_duration of the "
-        "ROS 2 QoS profile."}},
+        "ROS 2 QoS profile.", Severity::Error}},
     {"qos-incompatible-ownership", {
         "Writer and reader announce different ownership kinds (SHARED / EXCLUSIVE); Fast DDS does "
         "not match them.",
         "Use the same ownership kind (SHARED or EXCLUSIVE) on both sides; ROS 2 does not expose "
-        "it, so check the <ownership> element of the nodes' XML profiles."}},
+        "it, so check the <ownership> element of the nodes' XML profiles.", Severity::Error}},
     {"qos-incompatible-partition", {
         "No partition name of the writer matches one of the reader (an empty list is the default "
         "partition); Fast DDS does not match them.",
         "Give writer and reader a common partition name, or none on both; ROS 2 does not set "
-        "partitions, so check the <partition> element of the nodes' XML profiles."}},
+        "partitions, so check the <partition> element of the nodes' XML profiles.",
+        Severity::Error}},
     {"qos-incompatible", {
         "The pair's QoS are incompatible, so the endpoints are never matched and no data flows; "
         "the ROS 2 side reports this as an incompatible QoS event.",
-        std::nullopt}},
+        std::nullopt, Severity::Error}},
     {"qos-incompatible-but-delivered", {
         "HISTORY_LATENCY statistics prove that samples reached the reader although the QoS were "
         "judged incompatible: the tool's matching rules disagree with this Fast DDS version. "
         "Please report this with the --json output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     // ---- type
     {"type-name-mismatch", {
         "The writer and the reader announce different type names, so Fast DDS never matches "
         "them and no data flows.",
         "Use the same message type (package and name) on both sides of the topic; ROS 2 "
-        "announces it as <pkg>::msg::dds_::<Name>_."}},
+        "announces it as <pkg>::msg::dds_::<Name>_.", Severity::Error}},
     {"type-name-mismatch-but-delivered", {
         "HISTORY_LATENCY statistics prove that samples reached the reader although the two "
         "announce different type names: the tool's matching rules disagree with this Fast DDS "
         "version. Please report this with the --json output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     {"type-hash-mismatch", {
         "Both sides announce the same type name but a different ROS 2 type hash (REP-2011), so "
         "their message definitions differ. The subscription receives nothing. Fast DDS 2.x "
@@ -2029,7 +2045,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "3.x does not match the pair at all, which the reason type-information-mismatch says.",
         "Rebuild and reinstall every node against the same version of the message package "
         "(a stale install or a different distribution on one side is the usual cause); "
-        "`ros2 topic info --verbose <topic>` prints the type hash of each endpoint."}},
+        "`ros2 topic info --verbose <topic>` prints the type hash of each endpoint.",
+        Severity::Error}},
     {"type-information-mismatch", {
         "The writer and the reader announce the same type name, but their XTypes "
         "TypeInformation describes different types: neither the complete nor the minimal type "
@@ -2039,76 +2056,78 @@ const std::map<std::string, CodeInfo> & explanations()
         "leaves out type names and annotations but not the member layout.",
         "Build both sides from the same type definition - the same members with the same names, "
         "types and order, and the same extensibility (ROS 2 generates FINAL types; a DynamicType "
-        "registered in Fast DDS is APPENDABLE unless the builder says otherwise)."}},
+        "registered in Fast DDS is APPENDABLE unless the builder says otherwise).",
+        Severity::Error}},
     {"type-information-mismatch-but-delivered", {
         "HISTORY_LATENCY statistics prove that samples reached the reader although the "
         "TypeInformation of the two describes different types: the tool's matching rules "
         "disagree with this Fast DDS version. Please report this with the --json output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     {"type-names-differ-same-type", {
         "The writer and the reader announce different type names, but their XTypes "
         "TypeInformation describes the same type (the complete or the minimal type identifiers "
         "agree). Fast DDS 3.x matches on those identifiers when both sides announce them and "
         "ignores the names, so the pair is matched.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     // ---- topics without pairs
     {"no-matching-writer", {
         "No publisher was discovered for this topic.",
         "Start a publisher on this topic, or check the topic name, namespace and remappings of "
-        "the node expected to publish it."}},
+        "the node expected to publish it.", Severity::Info}},
     {"no-matching-reader", {
         "No subscription was discovered for this topic.",
         "Start a subscription on this topic, or check the topic name, namespace and remappings of "
-        "the node expected to subscribe to it."}},
+        "the node expected to subscribe to it.", Severity::Info}},
     // ---- rmw native-buffer companion topics
     {"buffer-companion-folded", {
         "rmw_fastrtps_cpp (ROS 2 Lyrical and later) gives a writer or reader of a type with an "
         "unbounded uint8[] field a companion on the hidden topic <topic>/_buf_cpu and sends the "
         "samples there whenever every subscription supports native buffers; the statistics "
         "counters of the companions are added to this pair.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"buffer-companion", {
         "This is a native-buffer companion topic (<topic>/_buf_cpu) of rmw_fastrtps_cpp: its "
         "endpoints belong to the writers and readers of the parent topic in the same "
         "participants, whose pairs also count its statistics. The default view hides it; --all "
         "shows it with its own counters.",
-        std::nullopt}},
+        std::nullopt, Severity::Info}},
     {"buffer-companion-unmatched", {
         "An endpoint on this <topic>/_buf_cpu topic has no single writer or reader of the parent "
         "topic with the same type in its participant, so its statistics counters are not added "
         "to a parent pair.",
         "Nothing needs to change in the nodes: read the counters of this topic together with "
         "those of the writer or reader of the parent topic (the name without /_buf_cpu) in the "
-        "same participant."}},
+        "same participant.", Severity::Info}},
     // ---- measured traffic
     {"measured-udpv4-traffic", {
         "Statistics show RTPS packets from the writer's participant to the reader's UDPv4 "
-        "locator.", std::nullopt}},
+        "locator.", std::nullopt, Severity::Info}},
     {"measured-udpv6-traffic", {
         "Statistics show RTPS packets from the writer's participant to the reader's UDPv6 "
-        "locator.", std::nullopt}},
+        "locator.", std::nullopt, Severity::Info}},
     {"measured-tcpv4-traffic", {
         "Statistics show RTPS packets from the writer's participant to the reader's TCPv4 "
-        "locator.", std::nullopt}},
+        "locator.", std::nullopt, Severity::Info}},
     {"measured-tcpv6-traffic", {
         "Statistics show RTPS packets from the writer's participant to the reader's TCPv6 "
-        "locator.", std::nullopt}},
+        "locator.", std::nullopt, Severity::Info}},
     {"measured-shm-traffic", {
         "Statistics show RTPS packets from the writer's participant to the reader's SHM "
-        "locator.", std::nullopt}},
+        "locator.", std::nullopt, Severity::Info}},
     {"measured-unknown-traffic", {
-        "Statistics show RTPS packets to a locator of unknown kind.", std::nullopt}},
+        "Statistics show RTPS packets to a locator of unknown kind.", std::nullopt,
+        Severity::Info}},
     {"measured-transport-mismatch", {
         "The transport predicted from discovery data differs from the locator kind(s) that "
         "actually carried packets. Please report this with the --json output.",
-        std::nullopt}},
+        std::nullopt, Severity::Warning}},
     {"measured-locator-mismatch", {
         "The locator the tool selected from the reader's announced locators carried no packets; "
         "the traffic went to another locator of the same kind that the reader also announced - "
         "for example a multi-homed host reached over a different interface.",
         "If one interface is intended, restrict the reader's participant to it with an "
         "<interfaceWhiteList> in the <transport_descriptor> of its XML profile; otherwise nothing "
-        "needs to change."}},
+        "needs to change.", Severity::Warning}},
     // ---- statistics availability
     {"stats-writer-instance-limit-suspected", {
         "The writer's participant reports traffic to 10 or more locators but none to this reader. "
@@ -2118,13 +2137,13 @@ const std::map<std::string, CodeInfo> & explanations()
         "Start the observed nodes with FASTRTPS_DEFAULT_PROFILES_FILE (Fast DDS 2.x) or "
         "FASTDDS_DEFAULT_PROFILES_FILE (3.x, where ROS 2 nodes also accept FASTRTPS_) pointing at "
         "this package's config/statistics.xml (a data_writer profile per statistics alias whose "
-        "<resourceLimitsQos> sets max_instances to 0)."}},
+        "<resourceLimitsQos> sets max_instances to 0).", Severity::Info}},
     {"delivered-without-measured-traffic", {
         "HISTORY_LATENCY statistics prove that samples reached the reader, but RTPS_SENT reported "
         "no packets to any of the reader's locators during the observation, so the transport that "
         "carried them could not be measured (seen with large samples over SHM on slow machines).",
         "Repeat with a longer --timeout so that RTPS_SENT catches up with the delivery; if it "
-        "persists, the transport of this pair cannot be measured."}},
+        "persists, the transport of this pair cannot be measured.", Severity::Info}},
     {"no-traffic-observed", {
         "The writer's participant publishes statistics but sent no packets to any locator of the "
         "reader during the observation window. On a large system it can also mean that the tool "
@@ -2133,20 +2152,20 @@ const std::map<std::string, CodeInfo> & explanations()
         "counters are shared by all statistics readers, so the loss cannot be attributed to "
         "this pair).",
         "Make the writer publish during the observation (an idle topic has nothing to measure), "
-        "or use a longer --timeout."}},
+        "or use a longer --timeout.", Severity::Info}},
     {"stats-not-enabled-on-writer", {
         "No statistics were received from the writer's participant: it was started without "
         "FASTDDS_STATISTICS, its Fast DDS has no statistics module (ROS 2 Humble), or it has "
         "no transport in common with the tool's statistics readers, which announce no SHM "
         "locator (a participant with the SHM transport only).",
         std::string("Start the writer's node with ") + kStatsEnv +
-        " set before it creates its participant."}},
+        " set before it creates its participant.", Severity::Info}},
     {"latency-clock-skew-suspected", {
         "The mean HISTORY_LATENCY of this pair is negative: the reader's host clock is behind the "
         "writer's. The latency is write time on the writer's host minus notification time on the "
         "reader's host, so across hosts it includes their clock offset.",
         "Synchronize the clocks of the two hosts (chrony / PTP), or read the latency only between "
-        "nodes on one host."}},
+        "nodes on one host.", Severity::Warning}},
     {"rtps-packets-lost", {
         "The reader's participant reported RTPS packets from the writer's participant to the "
         "reader's unicast locators as lost (RTPS_LOST, sequence-number gaps) during the "
@@ -2156,7 +2175,7 @@ const std::map<std::string, CodeInfo> & explanations()
         "lose them.",
         "Check the link (Wi-Fi, MTU, switch), raise the socket buffers (<sendBufferSize> / "
         "<receiveBufferSize> of the transport descriptor, net.core.rmem_max), and use RELIABLE "
-        "reliability where samples must not be lost."}},
+        "reliability where samples must not be lost.", Severity::Warning}},
     {"rtps-sent-absent", {
         "Pairs whose deliveries HISTORY_LATENCY proves show no measured packet, and no lost "
         "statistics sample explains it (stats.pairs_delivered_absent of "
@@ -2170,7 +2189,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "Start the observed nodes with the installed config/statistics.xml of this package "
         "(FASTDDS_DEFAULT_PROFILES_FILE, or FASTRTPS_DEFAULT_PROFILES_FILE on older Fast "
         "DDS): it puts the statistics writers in push mode and shortens their heartbeat "
-        "period. A longer --timeout also lets more of the stalled samples arrive."}},
+        "period. A longer --timeout also lets more of the stalled samples arrive.",
+        Severity::Info}},
     {"stats-samples-lost", {
         "The tool's statistics readers lost counter samples: the writers' keep-last history "
         "overwrote them before the tool read them, or a reader resource limit refused them - "
@@ -2187,18 +2207,19 @@ const std::map<std::string, CodeInfo> & explanations()
         "measurement.",
         "Enable statistics on fewer nodes, or keep FASTDDS_STATISTICS to the aliases you need "
         "(for example RTPS_SENT_TOPIC;RTPS_LOST_TOPIC). A longer --timeout does not help: it "
-        "collects more of the loss, not less."}},
+        "collects more of the loss, not less.", Severity::Info}},
     // ---- shared memory of the environment
     {"shm-stale-files", {
         "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner "
         "process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
-        "Run 'fastdds shm clean' to remove the files whose owner is gone."}},
+        "Run 'fastdds shm clean' to remove the files whose owner is gone.", Severity::Warning}},
     {"shm-nearly-full", {
         "The shared-memory directory is at least 90% full or has less than 16 MB free. Fast DDS "
         "cannot create its segment when /dev/shm is full, so participants fail to start or fall "
         "back to UDP.",
         "Free /dev/shm ('fastdds shm clean' removes stale Fast DDS files) or enlarge it; Docker's "
-        "default is only 64 MB, so start the container with --shm-size or --ipc=host."}},
+        "default is only 64 MB, so start the container with --shm-size or --ipc=host.",
+        Severity::Warning}},
     {"shm-not-visible", {
         "Observed nodes announce SHM locators that are not open in this process's shared-memory "
         "directory (nobody holds the port's lock, the port number collides with the tool's own, "
@@ -2209,7 +2230,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "shm-ipc-namespace-split when the nodes announce the same SHM port number or the tool "
         "shares the IPC namespace of one of them, and cannot be checked from here otherwise.",
         "Run the tool where the nodes run (same host and IPC namespace: the same container, or "
-        "--ipc=host on both) if the shared-memory line should describe their /dev/shm."}},
+        "--ipc=host on both) if the shared-memory line should describe their /dev/shm.",
+        Severity::Info}},
   };
   return m;
 }
@@ -2236,6 +2258,91 @@ std::vector<std::string> known_codes()
     out.push_back(kv.first);
   }
   return out;
+}
+
+Severity severity(const std::string & code)
+{
+  const auto & m = explanations();
+  auto it = m.find(code);
+  return it == m.end() ? Severity::Info : it->second.severity;
+}
+
+std::string to_string(Severity severity)
+{
+  switch (severity) {
+    case Severity::Error: return "error";
+    case Severity::Warning: return "warning";
+    default: return "info";
+  }
+}
+
+std::optional<Severity> DoctorReport::worst() const
+{
+  // problems are sorted by severity, the worst first
+  if (problems.empty()) {return std::nullopt;}
+  return problems.front().severity;
+}
+
+int DoctorReport::exit_code() const
+{
+  const auto w = worst();
+  return !w ? 0 : *w == Severity::Error ? 2 : *w == Severity::Warning ? 1 : 0;
+}
+
+DoctorReport doctor_report(const Snapshot & snap, bool stats)
+{
+  DoctorReport report;
+  report.stats = stats;
+  report.topics = snap.topics.size();
+  struct Acc
+  {
+    size_t pairs{0};
+    std::set<std::string> topics;
+  };
+  std::map<std::string, Acc> by_code;
+  for (const auto & t : snap.topics) {
+    for (const auto & p : t.pairs) {
+      ++report.pairs;
+      std::set<std::string> codes(p.verdict.reasons.begin(), p.verdict.reasons.end());
+      codes.insert(p.verdict.warnings.begin(), p.verdict.warnings.end());
+      bool info = false;
+      for (const auto & c : codes) {
+        auto & acc = by_code[c];
+        ++acc.pairs;
+        acc.topics.insert(t.display_topic);
+        info = info || severity(c) == Severity::Info;
+      }
+      if (info) {++report.info_pairs;}
+    }
+    for (const auto & c : t.unmatched_reasons) {
+      by_code[c].topics.insert(t.display_topic);
+    }
+  }
+  // the document-level warnings: shared memory of this environment, statistics losses
+  for (const auto * warnings : {&snap.shm.warnings, &snap.stats.warnings}) {
+    for (const auto & c : *warnings) {
+      by_code[c];
+    }
+  }
+  for (auto & kv : by_code) {
+    DoctorProblem problem;
+    problem.code = kv.first;
+    problem.severity = severity(kv.first);
+    problem.pairs = kv.second.pairs;
+    problem.topics.assign(kv.second.topics.begin(), kv.second.topics.end());
+    report.problems.push_back(std::move(problem));
+  }
+  std::sort(
+    report.problems.begin(), report.problems.end(),
+    [](const DoctorProblem & a, const DoctorProblem & b) {
+      return std::make_tuple(
+        -static_cast<int>(a.severity), -static_cast<int64_t>(a.pairs),
+        -static_cast<int64_t>(a.topics.size()), a.code) <
+             std::make_tuple(
+        -static_cast<int>(b.severity), -static_cast<int64_t>(b.pairs),
+        -static_cast<int64_t>(b.topics.size()), b.code);
+    });
+  return report;
 }
 
 }  // namespace fastdds_transport_viz

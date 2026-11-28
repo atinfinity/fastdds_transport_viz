@@ -4,6 +4,7 @@
 #include <cmath>
 #include <set>
 #include <string>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -439,6 +440,31 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   shm["warnings"] = snap.shm.warnings;
   root["shm"] = shm;
   return (opt.compact ? root.dump() : root.dump(2)) + "\n";
+}
+
+std::string render_doctor_json(const DoctorReport & report)
+{
+  json root;
+  root["doctor_version"] = 1;
+  const auto worst = report.worst();
+  root["worst"] = worst ? to_string(*worst) : "none";
+  root["pairs"] = report.pairs;
+  root["topics"] = report.topics;
+  root["stats"] = report.stats;
+  json problems = json::array();
+  for (const auto & p : report.problems) {
+    json problem;
+    problem["code"] = p.code;
+    problem["severity"] = to_string(p.severity);
+    problem["description"] = explain(p.code);
+    const auto r = remedy(p.code);
+    problem["remedy"] = r ? json(*r) : json(nullptr);
+    problem["pairs"] = p.pairs;
+    problem["topics"] = p.topics;
+    problems.push_back(std::move(problem));
+  }
+  root["problems"] = std::move(problems);
+  return root.dump(2) + "\n";
 }
 
 }  // namespace fastdds_transport_viz

@@ -119,10 +119,11 @@ struct Options
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
-  std::string command;              // "" (observe) or "diff"
+  std::string command;              // "" (observe), "diff" or "doctor"
   std::vector<std::string> files;   // the two documents ('-' = stdin)
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
+  size_t top{10};                   // doctor: error and warning entries shown
 };
 
 void usage()
@@ -130,6 +131,7 @@ void usage()
   std::cout <<
     "Usage: transport_viz [options]\n"
     "       transport_viz diff <before.json> <after.json> [options]\n"
+    "       transport_viz doctor [options]\n"
     "\n"
     "Show which Fast DDS transport each ROS 2 topic is communicated over and why.\n"
     "Run it in the same environment (env vars, XML profile, network/IPC namespace)\n"
@@ -194,7 +196,18 @@ void usage()
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
     "                     by their GUIDs as --watch does\n"
     "  --changes-only     only the topics with an added, changed or removed pair (with\n"
-    "                     --json, `topics` is pruned the same way)\n";
+    "                     --json, `topics` is pruned the same way)\n"
+    "\n"
+    "doctor observes like the default command and prints a short report instead of the\n"
+    "table: every reason / warning code in use, grouped by code with its pair and topic\n"
+    "counts and its remedy, errors (the pair cannot communicate) first, then warnings (it\n"
+    "communicates worse than it could, or the environment needs attention), then a count\n"
+    "of the info codes. Exit status: 0 nothing or info only, 1 the worst is a warning, 2 an\n"
+    "error, 3 a usage or runtime failure. Takes --domain, --timeout, --quiet, --stats,\n"
+    "--topic, --node, --all, --color, --json (a document of its own, doctor_version 1,\n"
+    "with every problem whatever --top says) and:\n"
+    "  --top <n>          show at most this many error and warning codes, the rest counted\n"
+    "                     (default: 10)\n";
 }
 
 bool parse(int argc, char ** argv, Options & o)
@@ -202,14 +215,14 @@ bool parse(int argc, char ** argv, Options & o)
   auto need = [&](int & i, const char * flag) -> const char * {
       if (i + 1 >= argc) {
         std::cerr << flag << " requires a value\n";
-        std::exit(2);
+        std::exit(o.command == "doctor" ? 3 : 2);
       }
       return argv[++i];
     };
   int first = 1;
   if (argc > 1 && argv[1][0] != '-') {
     o.command = argv[1];
-    if (o.command != "diff") {
+    if (o.command != "diff" && o.command != "doctor") {
       std::cerr << "unknown command: " << o.command << "\n";
       usage();
       return false;
@@ -271,6 +284,15 @@ bool parse(int argc, char ** argv, Options & o)
       }
     } else if (a == "--changes-only") {
       o.changes_only = true;
+    } else if (a == "--top") {
+      const std::string n = need(i, "--top");
+      if (n.empty() || n.find_first_not_of("0123456789") != std::string::npos ||
+        n.size() > 9)
+      {
+        std::cerr << "--top expects a non-negative integer\n";
+        return false;
+      }
+      o.top = static_cast<size_t>(std::stoul(n));
     } else if (a == "-h" || a == "--help") {
       usage(); std::exit(0);
     } else if (a == "--ros-args") {
@@ -325,6 +347,19 @@ bool parse(int argc, char ** argv, Options & o)
         return false;
       }
     }
+  }
+  if (o.command == "doctor") {
+    for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes"})
+    {
+      if (seen.count(flag)) {
+        std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
+        return false;
+      }
+    }
+  } else if (seen.count("--top")) {
+    std::cerr << "--top applies to 'transport_viz doctor' only\n";
+    return false;
   }
   return true;
 }
@@ -979,17 +1014,8 @@ int run_diff(const Options & o)
   return differ ? 1 : 0;
 }
 
-}  // namespace
-
-int main(int argc, char ** argv)
+int observe(int argc, char ** argv, Options & o)
 {
-  Options o;
-  if (!parse(argc, argv, o)) {
-    return 2;
-  }
-  if (o.command == "diff") {
-    return run_diff(o);
-  }
   if (o.list_codes) {
     for (const auto & c : fastdds_transport_viz::known_codes()) {
       std::cout << c << "\n    " << fastdds_transport_viz::explain(c) << "\n";
@@ -1019,7 +1045,7 @@ int main(int argc, char ** argv)
       load_error);
     if (rv.kind == fastdds_transport_viz::RmwVerdictKind::Reject) {
       std::cerr << "transport_viz: " << rv.message << "\n";
-      return 1;
+      return o.command == "doctor" ? 3 : 1;
     }
   }
 
@@ -1229,9 +1255,17 @@ int main(int argc, char ** argv)
         observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
         settled_at_s);
       const auto t = prof.now();
-      const std::string out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
-        o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
-        fastdds_transport_viz::render_table(snap, ropt);
+      std::string out;
+      if (o.command == "doctor") {
+        const auto report = fastdds_transport_viz::doctor_report(snap, o.stats);
+        out = o.json ? fastdds_transport_viz::render_doctor_json(report) :
+          fastdds_transport_viz::render_doctor(report, o.top, ropt.color);
+        rc = report.exit_code();
+      } else {
+        out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
+          o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
+          fastdds_transport_viz::render_table(snap, ropt);
+      }
       prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});
       std::cout << out << std::flush;
       warn_if_incomplete(snap, o);   // after the table: the last line stays in sight
@@ -1333,4 +1367,27 @@ int main(int argc, char ** argv)
   }
   rclcpp::shutdown();
   return rc;
+}
+
+}  // namespace
+
+int main(int argc, char ** argv)
+{
+  Options o;
+  if (!parse(argc, argv, o)) {
+    return o.command == "doctor" ? 3 : 2;
+  }
+  if (o.command == "diff") {
+    return run_diff(o);
+  }
+  if (o.command != "doctor") {
+    return observe(argc, argv, o);
+  }
+  // doctor's exit status is its verdict (0 / 1 / 2), so a failure has to say itself apart
+  try {
+    return observe(argc, argv, o);
+  } catch (const std::exception & e) {
+    std::cerr << "transport_viz doctor: " << e.what() << "\n";
+    return 3;
+  }
 }

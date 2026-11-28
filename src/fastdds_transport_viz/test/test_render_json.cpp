@@ -886,3 +886,39 @@ TEST(ParseJson, AKindOrDirectionThisVersionDoesNotKnowIsDerivedAgain)
   EXPECT_EQ(topic_by_dds(parsed, "rq/add_two_intsRequest").kind, TopicKind::Service);
   EXPECT_EQ(topic_by_dds(parsed, "rr/add_two_intsReply").group, "/add_two_ints");
 }
+
+TEST(RenderDoctorJson, StandaloneDocumentWithEveryProblem)
+{
+  DoctorReport r;
+  r.pairs = 3;
+  r.topics = 2;
+  r.stats = true;
+  r.problems.push_back({"no-common-transport", Severity::Error, 2, {"/a", "/b"}});
+  r.problems.push_back({"both-shm-locators", Severity::Info, 1, {"/a"}});
+  const auto doc = json::parse(render_doctor_json(r));
+  EXPECT_EQ(doc["doctor_version"], 1);
+  EXPECT_EQ(doc["worst"], "error");
+  EXPECT_EQ(doc["pairs"], 3);
+  EXPECT_EQ(doc["topics"], 2);
+  EXPECT_EQ(doc["stats"], true);
+  ASSERT_EQ(doc["problems"].size(), 2u);
+  const auto & p = doc["problems"][0];
+  EXPECT_EQ(
+    std::set<std::string>({"code", "severity", "description", "remedy", "pairs", "topics"}),
+    [&] {
+      std::set<std::string> keys;
+      for (auto it = p.begin(); it != p.end(); ++it) {
+        keys.insert(it.key());
+      }
+      return keys;
+    }());
+  EXPECT_EQ(p["code"], "no-common-transport");
+  EXPECT_EQ(p["severity"], "error");
+  EXPECT_EQ(p["description"], explain("no-common-transport"));
+  EXPECT_EQ(p["remedy"], *remedy("no-common-transport"));
+  EXPECT_EQ(p["pairs"], 2);
+  EXPECT_EQ(p["topics"], json::array({"/a", "/b"}));
+  EXPECT_EQ(doc["problems"][1]["severity"], "info");
+  EXPECT_TRUE(doc["problems"][1]["remedy"].is_null());
+  EXPECT_EQ(json::parse(render_doctor_json(DoctorReport{}))["worst"], "none");
+}

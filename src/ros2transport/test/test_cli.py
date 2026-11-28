@@ -11,13 +11,16 @@ import subprocess
 import pytest
 
 from ros2transport.api import add_diff_arguments
+from ros2transport.api import add_doctor_arguments
 from ros2transport.api import add_list_arguments
 from ros2transport.api import BINARY_ENV
 from ros2transport.api import diff_argv
+from ros2transport.api import doctor_argv
 from ros2transport.api import find_binary
 from ros2transport.api import list_argv
 from ros2transport.api import rmw_error
 from ros2transport.verb.diff import DiffVerb
+from ros2transport.verb.doctor import DoctorVerb
 from ros2transport.verb.list import ListVerb
 
 FAKE = """#!/usr/bin/env python3
@@ -44,6 +47,12 @@ def parse(argv):
 def parse_diff(argv):
     parser = argparse.ArgumentParser()
     add_diff_arguments(parser)
+    return parser.parse_args(argv)
+
+
+def parse_doctor(argv):
+    parser = argparse.ArgumentParser()
+    add_doctor_arguments(parser)
     return parser.parse_args(argv)
 
 
@@ -74,6 +83,7 @@ def test_find_binary_override(fake_binary, monkeypatch):
 
 
 DIFF_ONLY = {'--key', '--changes-only'}
+DOCTOR_ONLY = {'--top'}
 
 
 def binary_help_options():
@@ -93,8 +103,31 @@ def mirrored_options(add_arguments):
 
 def test_options_match_binary_help():
     """Every option of `transport_viz --help` is mirrored by `list` (except diff's own)."""
-    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY == \
+    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - DOCTOR_ONLY == \
         mirrored_options(add_list_arguments)
+
+
+def test_doctor_options_match_binary_help():
+    """`doctor` mirrors `list` without the table and watch options, plus --top."""
+    assert DOCTOR_ONLY <= binary_help_options()
+    expected = mirrored_options(add_list_arguments) - {
+        '--verbose', '--explain', '--locators', '--advise', '--csv', '--watch',
+        '--interval'} | DOCTOR_ONLY
+    assert mirrored_options(add_doctor_arguments) == expected
+
+
+def test_doctor_argv():
+    assert doctor_argv(parse_doctor([])) == ['doctor']
+    args = parse_doctor(['--top', '3', '--json', '--stats', '--timeout', '5', '--topic', '^/s',
+                         '--node', 'n', '--all', '--color', 'never', '--domain', '2',
+                         '--quiet', '0.5'])
+    assert doctor_argv(args) == [
+        'doctor', '--domain', '2', '--timeout', '5', '--quiet', '0.5', '--topic', '^/s',
+        '--node', 'n', '--all', '--json', '--stats', '--color', 'never', '--top', '3']
+    for rejected in (['-v'], ['--explain'], ['--locators'], ['--advise'], ['--csv'],
+                     ['--watch'], ['--interval', '1'], ['--top', 'x']):
+        with pytest.raises(SystemExit):
+            parse_doctor(rejected)
 
 
 def test_diff_options_match_binary_help():
@@ -159,6 +192,22 @@ def test_diff_reports_a_missing_file_before_the_binary(tmp_path, capsys, monkeyp
     assert 'cannot run' in capsys.readouterr().err
 
 
+def test_ros2_transport_doctor_forwards_arguments(fake_binary):
+    proc = run_ros2(['doctor', '--top', '5', '--stats'], {BINARY_ENV: fake_binary})
+    assert proc.returncode == 3, proc.stderr           # the fake's exit code passes through
+    assert json.loads(proc.stdout) == ['doctor', '--stats', '--top', '5']
+
+
+def test_doctor_failures_exit_3(monkeypatch, capsys):
+    monkeypatch.setenv('RMW_IMPLEMENTATION', 'rmw_cyclonedds_cpp')
+    assert DoctorVerb().main(args=parse_doctor([])) == 3
+    assert capsys.readouterr().err.startswith('ros2 transport: RMW is rmw_cyclonedds_cpp;')
+    monkeypatch.delenv('RMW_IMPLEMENTATION')
+    monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
+    assert DoctorVerb().main(args=parse_doctor([])) == 3
+    assert 'cannot run' in capsys.readouterr().err
+
+
 def test_ros2_transport_codes(fake_binary):
     proc = run_ros2(['codes'], {BINARY_ENV: fake_binary})
     assert proc.returncode == 3, proc.stderr
@@ -169,6 +218,7 @@ def test_ros2_transport_without_verb_prints_help():
     proc = run_ros2([], {})
     assert proc.returncode == 0, proc.stderr
     assert 'list' in proc.stdout and 'codes' in proc.stdout and 'diff' in proc.stdout
+    assert 'doctor' in proc.stdout
 
 
 def test_rmw_error_only_for_another_middleware(monkeypatch):

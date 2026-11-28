@@ -621,3 +621,73 @@ ros2 transport diff before.json after.json
 `--changes-only` は表と同じように `topics` を刈り込みます。文書はスキーマに適合するので、
 `jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#2-つの文書の比較) はそれを強調表示します
 (viewer 自身で 2 つの文書を比較することもできます)。
+
+## Doctor: コードごとの報告
+
+`transport_viz doctor` (`ros2 transport doctor`) は一回きりの実行と同じく観測し、表の代わりに
+何が問題かを理由コード・警告コードごとにまとめて出します:
+
+```
+transport_viz doctor: 1 error, 1 warning (412 pairs, 96 topics)
+
+error    qos-incompatible-reliability   3 pairs on 1 topic
+         /scan
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: ...
+warning  reader-no-shm-locator         14 pairs on 3 topics
+         /image_raw, /points, /tf
+         fix: Enable SHM on the reader's participant: ...
+info     5 codes on 395 pairs (see -v --explain)
+measurement not enabled (run with --stats)
+```
+
+各コードには重大度があります:
+
+- **error**: そのペアは通信できない。`no-common-transport`、`shm-ipc-namespace-split`、
+  `qos-incompatible*` のコード、型の不一致 (`type-name-mismatch`、`type-hash-mismatch`、
+  `type-information-mismatch`) です。
+- **warning**: 通信はするが本来より悪い (片側に SHM が無い、パケットの欠落、想定と違う実測
+  transport)、`*-but-delivered` のコード (規則では通信できないはずなのにサンプルが届いた)、
+  または環境の共有メモリに手当てが要る (`shm-stale-files`、`shm-nearly-full`)。
+- **info**: それ以外。正常な状態 (`different-host`、`both-shm-locators`、上限の無い型での
+  data-sharing OFF) や観測の限界 (`no-matching-reader`、`stats-not-enabled-on-writer`、
+  `shm-not-visible`) で、対処があっても info です。
+
+`--list-codes` と `--json` は重大度を持たず、`doctor --json` が持ちます。
+
+項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
+トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
+(相手のいないトピックの `no-matching-*`)、`environment` と出します (文書全体の警告: この
+ホストの共有メモリ、統計の欠落)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
+`--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
+伝えます。
+
+doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、
+`--all`、`--color`、`--json`、`--top` です。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、
+`--locators`、`--advise`、`--list-codes` は拒否し、保存した文書も読みません。詳細は同じ
+システムで `diff` か `list -v --explain` を実行してください。
+
+**終了コード**: コードが無いか info だけで 0、最悪が警告で 1、エラーで 2、使い方の誤りや
+実行時の失敗 (別の RMW、例外) で 3 です。2 つの場合は独自の値になります: `ros2` 自身が
+知らないオプションを付けた `ros2 transport doctor` は 2 (argparse)、そもそも読み込めない RMW は
+ツールが動く前に rcl が 1 で終了します。
+
+**JSON。** `doctor --json` は `--json` のスナップショットではなく、独自の文書を出します:
+
+```json
+{
+  "doctor_version": 1,
+  "worst": "error",
+  "pairs": 412,
+  "topics": 96,
+  "stats": false,
+  "problems": [
+    {"code": "qos-incompatible-reliability", "severity": "error",
+     "description": "...", "remedy": "...", "pairs": 3, "topics": ["/scan"]}
+  ]
+}
+```
+
+`worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
+すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
+無いコードの `remedy` は null です。
