@@ -61,6 +61,8 @@ Forthcoming
   and ``CI result`` no longer waits for the Rolling job, which never counted (#265).
 * ``CI result`` and ``Docs result`` fail when the job that determines the changed paths does:
   the jobs it would have started were skipped, which counted as passed (#265).
+* CI's x86_64 jobs let apt prefer Azure's Ubuntu mirror, with the original hosts as the
+  fallback: fetching the indexes from archive.ubuntu.com took up to 160 s (#265).
 * CI runs the package's CTest tests in parallel (``CTEST_PARALLEL_LEVEL``, #265). Each
   launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.

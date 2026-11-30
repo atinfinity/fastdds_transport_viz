@@ -90,8 +90,27 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install git for checkout
+      # An alias in the other container jobs. Inline: the script of a checkout needs git.
+      - &install-git
+        name: Install git for checkout
         run: |
+          # x86_64: Azure's mirror, next to the runners, first. archive.ubuntu.com gave some jobs
+          # 1 MB/s, which is 30 s to 3 min for the Packages indexes (#265). curl first: a dead
+          # mirror costs 5 s there, but minutes of apt retries. After that every file falls back
+          # to the original host on an error; a slow mirror is not an error. Two lists, so that
+          # security.ubuntu.com is its own fallback. Signatures are checked as before;
+          # packages.ros.org is not touched.
+          if [ "$(dpkg --print-architecture)" = amd64 ] && curl -fsS -m 5 -o /dev/null \
+              "http://azure.archive.ubuntu.com/ubuntu/dists/$(. /etc/os-release; echo "$VERSION_CODENAME")/InRelease"; then
+            for h in archive security; do
+              printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://%s.ubuntu.com/ubuntu/\tpriority:2\n' \
+                "$h" > "/etc/apt/mirrors-$h.list"
+              # sources.list up to jammy, deb822 ubuntu.sources since noble
+              find /etc/apt '(' -name sources.list -o -name ubuntu.sources ')' -exec sed -i \
+                "s|http://$h\.ubuntu\.com/ubuntu/|mirror+file:/etc/apt/mirrors-$h.list|" {} +
+            done
+            echo 'Acquire::http::Timeout "10"; Acquire::Retries "3";' > /etc/apt/apt.conf.d/99ci-mirror
+          fi
           apt-get update
           # The ros:<distro> image lags the apt repo: rosdep then installs freshly rebuilt
           # packages (example_interfaces) next to stale preinstalled ones (service_msgs) and
@@ -138,11 +157,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install git for checkout
-        run: |
-          apt-get update
-          apt-get upgrade -y --no-install-recommends   # as in build-and-test (#171)
-          apt-get install -y --no-install-recommends git iproute2
+      - *install-git
 
       - uses: actions/checkout@v7
 
@@ -238,11 +253,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Install git for checkout
-        run: |
-          apt-get update
-          apt-get upgrade -y --no-install-recommends   # as in build-and-test (#171)
-          apt-get install -y --no-install-recommends git iproute2
+      - *install-git
 
       - uses: actions/checkout@v7
 
