@@ -13,6 +13,11 @@ each writer → reader pair and select its transport.
 
 ## Decision rules
 
+The order of the rules is also in the `--json` document, as `decision_rules`: the questions and, of
+every answer, the codes that tell it. The web viewer draws the
+[decision path](web-viewer.md#decision-path) of a pair from it
+([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)).
+
 0. **Does Fast DDS take the two for one type?** It asks this in one of two ways
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213)):
    - When **both** endpoints announce an XTypes `TypeInformation` - every ROS 2 endpoint

@@ -53,6 +53,9 @@
         "type": "string"
       }
     },
+    "decision_rules": {
+      "$ref": "#/$defs/decision_rules"
+    },
     "reason_code_remedies": {
       "description": "What to change to get past each code of reason_code_descriptions (same keys); null when the code describes a normal state or asks for a bug report.",
       "type": "object",
@@ -95,6 +98,110 @@
     }
   },
   "$defs": {
+    "decision_rules": {
+      "type": "object",
+      "description": "The decision rules as a table of steps in the order the tool asks them (#257). Codes of a pair prove the outcome of a step; an outcome without codes is the one taken when no other is proven, which holds only because the table and the codes are of one binary. Absent in a document whose verdicts another version made.",
+      "required": [
+        "version",
+        "start",
+        "steps",
+        "end_notes"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start": {
+          "$ref": "#/$defs/code"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "question",
+              "facts",
+              "notes",
+              "outcomes"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/code"
+              },
+              "question": {
+                "type": "string"
+              },
+              "facts": {
+                "type": "array",
+                "description": "what of the two endpoints a viewer may show beside the step",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "notes": {
+                "type": "array",
+                "description": "codes about the step that do not decide it",
+                "items": {
+                  "$ref": "#/$defs/code"
+                }
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "codes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/code"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "codes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/code"
+                      }
+                    },
+                    "next": {
+                      "$ref": "#/$defs/code"
+                    },
+                    "end": {
+                      "$ref": "#/$defs/transport"
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "required": [
+                        "next"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "end"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "end_notes": {
+          "type": "array",
+          "description": "codes about the transport predicted at the end",
+          "items": {
+            "$ref": "#/$defs/code"
+          }
+        }
+      }
+    },
     "transport": {
       "enum": [
         "UDPv4",

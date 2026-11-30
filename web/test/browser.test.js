@@ -463,6 +463,132 @@ test('table: a pair row opens its card', opts, () => browser.withPage(url('?src=
   assert.equal(await page.count('#pairs-body tr.selected'), 1);
 }));
 
+// ------------------------------------------------------------------ decision path (#257)
+
+/** Open the table and click the row of the first pair that `want` keeps; its pair. */
+const selectPair = async (page, doc, want) => {
+  const vp = scene(doc, filter()).pairs.find(v => want(v.pair));
+  let before = await page.render();
+  await page.evaluate('(document.querySelector(".tab[data-view=table]").click(), true)');
+  await page.waitForRender(before, 'the table');
+  before = await page.render();
+  await page.evaluate(`(d3.selectAll('#pairs-body tr:not(.topic)').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(), true)`);
+  await page.waitForRender(before, 'the selected row');
+  return vp.pair;
+};
+const PATH = '[...document.querySelectorAll("#panel .path > li")].map(li => li.className)';
+
+test('decision path: the selected pair shows its answers and one end, a fact list stays open', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const pair = await selectPair(page, sample, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
+  const want = M.decisionPath(sample, pair);
+  assert.equal(await page.count('#panel .path'), 1);
+  const items = await page.evaluate(PATH);
+  assert.equal(items.filter(c => c === 'taken').length, want.asked.length);
+  assert.deepEqual(items.filter(c => !['taken', 'skipped'].includes(c)), ['end']);
+  assert.match(await page.text('#panel .path > li.end'), /predicted:\s*UDPv4/);
+  const answers = await page.evaluate('[...document.querySelectorAll("#panel .path > li.taken > div > b")].map(b => b.textContent)');
+  assert.deepEqual(answers, want.asked.map(a => a.outcome.label));
+  const codes = await page.evaluate('[...document.querySelectorAll("#panel .pair.selected .code > b")].map(b => b.textContent)');
+  for (const c of [...pair.reasons, ...pair.warnings]) assert.equal(codes.filter(x => x.includes(c)).length, 1, c);
+
+  await page.evaluate('(document.querySelector("#panel .path details").open = true, true)');
+  const step = await page.evaluate('document.querySelector("#panel .path details").dataset.step');
+  const before = await page.render();
+  await setTransport(page, 'SHM', false);
+  await page.waitForRender(before, 'the same panel again');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel .path details[open]")].map(d => d.dataset.step)'), [step]);
+
+  // the keyboard focus stays on the fact list too
+  await page.evaluate('(document.querySelectorAll("#panel .path summary")[1].focus(), true)');
+  const focused = 'document.activeElement.tagName === "SUMMARY" && document.activeElement.parentElement.dataset.step';
+  const was = await page.evaluate(focused);
+  assert.ok(was);
+  const again = await page.render();
+  await setTransport(page, 'SHM', true);
+  await page.waitForRender(again, 'the panel once more');
+  assert.equal(await page.evaluate(focused), was);
+}));
+
+test('decision path: an arrow lists its pairs without one, a document without rules says so', opts, async () => {
+  await browser.withPage(url('?src=sample/sample.json'), async (page) => {
+    const edge = S.sceneEdges(scene(sample, filter()), sample)[0];
+    await clickEdge(page, edge.id);
+    assert.ok(await page.count('#panel .pair') > 0);
+    assert.equal(await page.count('#panel .path, #panel .path-none'), 0);
+  });
+  await browser.withPage(url('?src=sample/services.json'), async (page) => {
+    const doc = load('services.json');
+    const pair = await selectPair(page, doc, p => p.reasons.length > 0);
+    assert.equal(await page.count('#panel .path'), 0);
+    assert.match(await page.text('#panel .path-none'), /does not carry the decision rules/);
+    assert.equal(await page.count('#panel .pair.selected .code'), pair.reasons.length + pair.warnings.length);
+  });
+});
+
+test('decision path: an answer that is not told has no end; the strings of the rules are text', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  const hostile = '<img src=x onerror="window.pwned = 1">';
+  doc.decision_rules.start = 'host';
+  for (const step of doc.decision_rules.steps) {
+    step.question = `${step.id} ${hostile}`;
+    for (const o of step.outcomes) o.label = `${o.id} ${hostile}`;
+  }
+  doc.decision_rules.steps[0].id = hostile;
+  for (const t of doc.topics) for (const p of t.pairs) p.reasons = ['datasharing-disabled-writer'];
+  await dropDocument(page, doc);
+  await page.waitFor('document.title.endsWith("dropped.json")', 'the dropped document');
+  await selectPair(page, doc, () => true);
+  const items = await page.evaluate(PATH);
+  assert.equal(items.filter(c => c === 'unknown').length, 1);
+  assert.ok(!items.includes('end') && !items.includes('taken'));
+  assert.match(await page.text('#panel .path'), /cannot be told from this document/);
+  assert.equal(await page.evaluate('window.pwned === undefined && document.querySelectorAll("#panel img").length === 0'), true);
+  assert.ok((await page.text('#panel .path')).includes(hostile));
+
+  // ... as those of the answers taken and of the facts are
+  const full = JSON.parse(JSON.stringify(sample));
+  for (const step of full.decision_rules.steps) for (const o of step.outcomes) o.label += hostile;
+  for (const t of full.topics) {
+    for (const ep of [...t.writers, ...t.readers]) ep.dds_type = hostile;
+    for (const p of t.pairs) {
+      p.reasons = ['different-host', 'common-udpv4-locator', 'intra-process', 'some-later-code'];
+      p.warnings = ['type-hash-mismatch'];
+      p.transport = 'SHM';
+    }
+  }
+  let shown = await page.render();
+  await dropDocument(page, full);
+  await page.waitForRender(shown, 'a complete path');
+  await selectPair(page, full, () => true);
+  assert.equal(await page.evaluate('window.pwned === undefined && document.querySelectorAll("#panel img").length === 0'), true);
+  const taken = await page.evaluate('document.querySelector("#panel .path > li.taken").textContent');
+  assert.ok(taken.includes(`no mismatch found${hostile}`));
+  assert.equal(await page.evaluate('document.querySelector("#panel .path > li.taken dd").textContent.includes("<img")'), true);
+  assert.match(taken, /!type-hash-mismatch/);
+  assert.match(await page.text('#panel .path > li.end'), /predicted:\s*UDPv4[^]*intra-process/);
+  assert.match(await page.text('#panel .pair.selected'), /; the document reports SHM[^]*some-later-code/);
+
+  // no such step, or a circle: the path says that it stops
+  for (const breakIt of [r => { r.start = 'nowhere'; }, r => { r.steps[0].outcomes[1].next = r.start; }]) {
+    const broken = JSON.parse(JSON.stringify(sample));
+    breakIt(broken.decision_rules);
+    shown = await page.render();
+    await dropDocument(page, broken);
+    await page.waitForRender(shown, 'a broken table');
+    await selectPair(page, broken, () => true);
+    const end = await page.evaluate(PATH);
+    assert.equal(end.filter(c => c === 'unknown').length, 1);
+    assert.equal(end.at(-1), 'unknown');
+  }
+
+  doc.decision_rules = { version: 2 };
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'rules of another version');
+  await selectPair(page, doc, () => true);
+  assert.match(await page.text('#panel .path-none'), /cannot read the decision rules/);
+}));
+
 // ------------------------------------------------------------------ comparison
 
 test('diff: ?src and ?diff compare two documents, by node key and by guid key', opts, () => browser.withPage(url('?src=sample/diff_before.json&diff=sample/diff_after.json'), async (page) => {

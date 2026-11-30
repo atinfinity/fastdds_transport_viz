@@ -771,6 +771,9 @@ struct Snapshot
   std::optional<DiscoveryLoad> discovery_load;   // unset in documents from before #253
   bool has_changes{false};      // true in --watch mode: `changes` is meaningful
   Changes changes;              // relative to the previously rendered frame
+  /// The verdicts are those of this binary's decision_rules(), so the document may carry the
+  /// rules (#257); false for a loaded document that carries none, or others.
+  bool decision_rules_current{true};
 };
 
 // ---- small helpers -------------------------------------------------------

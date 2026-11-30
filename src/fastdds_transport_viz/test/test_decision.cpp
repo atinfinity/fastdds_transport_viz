@@ -4,13 +4,18 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <fstream>
 #include <functional>
+#include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/model.hpp"
@@ -412,6 +417,248 @@ TEST(Decision, DataSharingIpcSplit)
       "datasharing-domain-ids-match", "both-shm-locators", "shm-port-collision",
       "datasharing-reader-segment-not-visible"}));
   EXPECT_EQ(v.warnings, (std::vector<std::string>{"shm-ipc-namespace-split"}));
+}
+
+namespace
+{
+std::set<std::string> codes_of(const Verdict & v)
+{
+  std::set<std::string> out(v.reasons.begin(), v.reasons.end());
+  out.insert(v.warnings.begin(), v.warnings.end());
+  return out;
+}
+
+std::string joined(const std::set<std::string> & codes)
+{
+  std::string out;
+  for (const auto & c : codes) {
+    out += c + " ";
+  }
+  return out;
+}
+}  // namespace
+
+TEST(Decision, RulesAreATableOfKnownCodesAndSteps)   // #257
+{
+  const auto & rules = decision_rules();
+  const auto known = known_codes();
+  const auto expect_known = [&known](const std::vector<std::string> & codes) {
+      for (const auto & c : codes) {
+        EXPECT_NE(std::find(known.begin(), known.end(), c), known.end()) << c;
+      }
+    };
+  std::set<std::string> ids;
+  for (const auto & s : rules.steps) {
+    EXPECT_TRUE(ids.insert(s.id).second) << s.id;
+  }
+  EXPECT_TRUE(ids.count(rules.start));
+  expect_known(rules.end_notes);
+  for (const auto & s : rules.steps) {
+    SCOPED_TRACE(s.id);
+    EXPECT_FALSE(s.question.empty());
+    expect_known(s.notes);
+    std::set<std::string> outcomes, proofs;
+    size_t silent = 0;
+    for (const auto & o : s.outcomes) {
+      EXPECT_TRUE(outcomes.insert(o.id).second) << o.id;
+      EXPECT_FALSE(o.label.empty());
+      expect_known(o.codes);
+      for (const auto & c : o.codes) {
+        EXPECT_TRUE(proofs.insert(c).second) << c << " proves two outcomes";
+      }
+      silent += o.codes.empty();
+      EXPECT_NE(o.end.has_value(), ids.count(o.next) == 1) << o.id;
+    }
+    EXPECT_LE(silent, 1u);
+  }
+}
+
+/// The table and decide() say the same: the codes of every verdict lead through the table to
+/// the transport of the verdict, and no code of it is left over (#257).
+TEST(Decision, RulesAreThoseOfDecide)
+{
+  using SV = ShmVisibility;
+  struct Alter
+  {
+    const char * name;
+    std::function<void(Endpoint &, Endpoint &)> apply;
+  };
+  const auto nothing = [](Endpoint &, Endpoint &) {};
+  const std::vector<Alter> types{
+    {"same type", nothing},
+    {"type names", [](Endpoint &, Endpoint & r) {r.dds_type = "other";}},
+    {"type information", [](Endpoint & w, Endpoint & r) {
+        w.type_information_hash = "1";
+        r.type_information_hash = "2";
+        w.type_hash = "a";
+        r.type_hash = "b";
+      }},
+    {"two names of one type", [](Endpoint & w, Endpoint & r) {
+        r.dds_type = "other";
+        w.type_information_hash = r.type_information_hash = "1";
+      }},
+    {"type hashes", [](Endpoint & w, Endpoint & r) {
+        w.type_hash = "a";
+        r.type_hash = "b";
+      }}};
+  const std::vector<Alter> qos{
+    {"QoS", nothing},
+    {"every policy", [](Endpoint & w, Endpoint & r) {
+        w.qos.reliability = "BEST_EFFORT";
+        r.qos.reliability = "RELIABLE";
+        w.qos.durability = "VOLATILE";
+        r.qos.durability = "TRANSIENT_LOCAL";
+        w.qos.deadline_s = 2;
+        r.qos.deadline_s = 1;
+        w.qos.liveliness_lease_s = 2;
+        r.qos.liveliness_lease_s = 1;
+        w.qos.ownership = "EXCLUSIVE";
+        w.qos.partitions = {"a"};
+      }}};
+  const std::vector<Alter> hosts{
+    {"same host", nothing},
+    {"same host, other address", [](Endpoint &, Endpoint & r) {
+        for (auto & l : r.unicast) {
+          if (l.kind != LocatorKind::SHM) {l.address = "10.9.9.9";}
+        }
+      }},
+    {"other host", [](Endpoint &, Endpoint & r) {r.host_id = HOST_B;}}};
+  const std::vector<Alter> data_sharing{
+    {"off at the writer", [](Endpoint & w, Endpoint &) {
+        w.qos.data_sharing = DataSharingKind::Off;
+        w.type_bounded = false;
+      }},
+    {"off at the reader", [](Endpoint &, Endpoint & r) {
+        r.qos.data_sharing = DataSharingKind::Off;
+        r.type_bounded = false;
+      }},
+    {"unknown", [](Endpoint &, Endpoint & r) {
+        r.qos.data_sharing = DataSharingKind::Unknown;
+      }},
+    {"on", nothing},
+    {"no domains", [](Endpoint & w, Endpoint &) {w.qos.data_sharing_domains.clear();}},
+    {"other domains", [](Endpoint & w, Endpoint &) {w.qos.data_sharing_domains = {2};}}};
+  const std::vector<Alter> split{
+    {"no split", nothing},
+    {"same port", [](Endpoint & w, Endpoint & r) {
+        w.participant_shm_ports = r.participant_shm_ports = {7999};
+      }},
+    {"reader's port", [](Endpoint & w, Endpoint & r) {
+        w.participant_shm_visibility = SV::Visible;
+        r.participant_shm_visibility = SV::NotVisible;
+      }},
+    {"writer's port", [](Endpoint & w, Endpoint & r) {
+        w.participant_shm_visibility = SV::NotVisible;
+        r.participant_shm_visibility = SV::Visible;
+      }},
+    {"reader's segment", [](Endpoint & w, Endpoint & r) {
+        w.datasharing_segment_visibility = SV::Visible;
+        r.datasharing_segment_visibility = SV::NotVisible;
+      }},
+    {"writer's segment", [](Endpoint & w, Endpoint & r) {
+        w.datasharing_segment_visibility = SV::NotVisible;
+        r.datasharing_segment_visibility = SV::Visible;
+      }}};
+  const std::vector<Alter> network{
+    {"UDPv4", [](Endpoint & w, Endpoint & r) {
+        w.unicast.push_back(udp4("10.0.0.1"));
+        r.unicast.push_back(udp4("10.0.0.1"));
+      }},
+    {"UDPv6", [](Endpoint & w, Endpoint & r) {
+        w.unicast.push_back({LocatorKind::UDPv6, "fe80::1", 7411});
+        r.unicast.push_back({LocatorKind::UDPv6, "fe80::1", 7411});
+      }},
+    {"TCPv4", [](Endpoint & w, Endpoint & r) {
+        w.unicast.push_back({LocatorKind::TCPv4, "10.0.0.1", 7411});
+        r.unicast.push_back({LocatorKind::TCPv4, "10.0.0.1", 7411});
+      }},
+    {"TCPv6, multicast UDPv4", [](Endpoint & w, Endpoint & r) {
+        w.unicast.push_back({LocatorKind::TCPv6, "fe80::1", 7411});
+        r.unicast.push_back({LocatorKind::TCPv6, "fe80::1", 7411});
+        r.multicast.push_back(udp4("239.255.0.1"));
+      }},
+    {"hidden", [](Endpoint & w, Endpoint &) {w.same_host_locators_filtered = true;}},
+    {"none", nothing}};
+  std::map<std::string, std::set<std::string>> taken;
+  size_t verdicts = 0;
+  for (const auto & type : types) {
+    for (const auto & q : qos) {
+      for (const auto & host : hosts) {
+        for (const auto & ds : data_sharing) {
+          for (const int shm_locators : {0, 1, 2, 3}) {
+            for (const auto & ipc : split) {
+              for (const auto & net : network) {
+                for (const bool one_process : {false, true}) {
+                  Endpoint w = make(true, HOST_A, {}, DataSharingKind::On, {1});
+                  Endpoint r = make(false, HOST_A, {}, DataSharingKind::On, {1});
+                  w.participant_guid_prefix = "P1";
+                  r.participant_guid_prefix = "P2";
+                  if (one_process) {
+                    in_process(w, 1, 1);
+                    in_process(r, 1, 2);
+                  }
+                  if (shm_locators & 1) {w.unicast.push_back(shm(7411));}
+                  if (shm_locators & 2) {r.unicast.push_back(shm(7413));}
+                  net.apply(w, r);
+                  for (const auto * a : {&type, &q, &host, &ds, &ipc}) {
+                    a->apply(w, r);
+                  }
+                  const Verdict v = decide(w, r);
+                  const auto codes = codes_of(v);
+                  const auto path = decision_path(decision_rules(), codes);
+                  ++verdicts;
+                  const std::string what = std::string(type.name) + ", " + q.name + ", " +
+                    host.name + ", " + ds.name + ", " + ipc.name + ", " + net.name + ": " +
+                    joined(codes);
+                  ASSERT_EQ(path.unknown, "") << what;
+                  ASSERT_EQ(path.end, std::optional<Transport>(v.transport)) << what;
+                  ASSERT_EQ(path.claimed, codes) << what << "/ claimed " << joined(path.claimed);
+                  for (const auto & s : path.steps) {
+                    taken[s.first].insert(s.second);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  EXPECT_EQ(verdicts, 5u * 2 * 3 * 6 * 4 * 6 * 6 * 2);
+  // ... and no outcome of the table is one decide() never takes
+  for (const auto & s : decision_rules().steps) {
+    for (const auto & o : s.outcomes) {
+      EXPECT_TRUE(taken[s.id].count(o.id)) << s.id << " " << o.id;
+    }
+  }
+}
+
+/// The cases web/model.js walks too (#257): one walker, written twice.
+TEST(Decision, PathOfTheSharedCases)
+{
+  std::ifstream in(
+    std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_path/cases.json");
+  ASSERT_TRUE(in);
+  const auto cases = nlohmann::json::parse(in);
+  ASSERT_FALSE(cases.empty());
+  for (const auto & c : cases) {
+    SCOPED_TRACE(c["name"].get<std::string>());
+    const auto codes = c["codes"].get<std::set<std::string>>();
+    const auto path = decision_path(decision_rules(), codes);
+    auto steps = nlohmann::json::array();
+    for (const auto & s : path.steps) {
+      steps.push_back({s.first, s.second});
+    }
+    EXPECT_EQ(steps, c["steps"]);
+    EXPECT_EQ(path.unknown, c["unknown"].get<std::string>());
+    EXPECT_EQ(
+      path.end ? nlohmann::json(to_string(*path.end)) : nlohmann::json(nullptr), c["end"]);
+    std::set<std::string> rest;
+    for (const auto & code : codes) {
+      if (!path.claimed.count(code)) {rest.insert(code);}
+    }
+    EXPECT_EQ(rest, c["rest"].get<std::set<std::string>>());
+  }
 }
 
 TEST(Decision, EveryEmittedCodeHasAnExplanation)

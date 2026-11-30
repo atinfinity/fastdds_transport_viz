@@ -11,6 +11,7 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/render.hpp"
 
+#include "decision_rules_json.hpp"
 #include "overflow_json.hpp"
 
 namespace fastdds_transport_viz
@@ -404,6 +405,9 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   root["reason_code_descriptions"] = descriptions;
   root["reason_code_remedies"] = remedies;
   root["reason_code_severities"] = severities;
+  if (snap.decision_rules_current) {
+    root["decision_rules"] = decision_rules_json(decision_rules());
+  }
 
   if (snap.has_changes) {
     auto key_json = [](const PairKey & k) {

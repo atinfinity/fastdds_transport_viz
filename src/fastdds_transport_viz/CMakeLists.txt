@@ -163,7 +163,9 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_decision test/test_decision.cpp)
-  target_link_libraries(test_decision ${PROJECT_NAME}_core)
+  target_link_libraries(test_decision ${PROJECT_NAME}_lib)
+  target_compile_definitions(test_decision PRIVATE
+    FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_whatif test/test_whatif.cpp)
   target_link_libraries(test_whatif ${PROJECT_NAME}_lib)
   target_compile_definitions(test_whatif PRIVATE
@@ -180,6 +182,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_watch_view ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_json test/test_render_json.cpp)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
+  target_compile_definitions(test_render_json PRIVATE
+    FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_type_bounds test/test_type_bounds.cpp)
   target_link_libraries(test_type_bounds ${PROJECT_NAME}_lib)
   ament_add_gtest(test_expect test/test_expect.cpp)

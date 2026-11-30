@@ -13,7 +13,7 @@
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, participantTrafficText, IPC_TEXT, SPLIT_CODE,
-    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
+    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, pathFacts } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -523,6 +523,57 @@
     </dl>`;
   }
 
+  /** Why the pair has its transport: the steps of the rules it went through (#257). */
+  function pathHtml(vp) {
+    const p = vp.pair;
+    const warns = new Set(p.warnings);
+    const codes = found => found.map(c => codeList([c], warns.has(c))).join('');
+    const path = decisionPath(state.doc, p);
+    if (!path) {
+      return `<div class="muted path-none">${state.doc.decision_rules ? 'No decision path: this viewer cannot read the decision rules of this document (a later version, or malformed).' :
+        'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>
+        ${codeList(p.reasons, false)}${codeList(p.warnings, true)}`;
+    }
+    const open = new Set([...panel.node().querySelectorAll('.path details[open]')].map(d => d.dataset.step));
+    const facts = step => {
+      const rows = (Array.isArray(step.facts) ? step.facts : []).flatMap(f => pathFacts(f, vp, state.doc));
+      return rows.length ? `<details data-step="${escapeHtml(step.id)}"${open.has(step.id) ? ' open' : ''}><summary>what the endpoints announce</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
+    };
+    const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
+    const items = [];
+    let skipped = [];
+    const flush = () => {
+      if (skipped.length) items.push(`<li class="skipped">${path.unknown ? 'not reached or not known' : 'not asked on this path'}: ${escapeHtml(skipped.join(' · '))}</li>`);
+      skipped = [];
+    };
+    for (const step of state.doc.decision_rules.steps.filter(Boolean)) {
+      const a = path.asked.find(x => x.step === step);
+      if (a) {
+        flush();
+        const rest = others(step, a.outcome);
+        const silent = !(a.outcome.codes || []).length;
+        items.push(`<li class="taken"><div>${escapeHtml(step.question)}</div><div><b>${escapeHtml(a.outcome.label)}</b>${silent ? ' <span class="muted">(no code says otherwise)</span>' : ''}</div>
+          ${codes(a.codes)}${rest.length ? `<div class="muted">other answers: ${escapeHtml(rest.join(' · '))}</div>` : ''}${facts(step)}</li>`);
+      } else if (step === path.unknown) {
+        flush();
+        items.push(`<li class="unknown"><div>${escapeHtml(step.question)}</div><div><b>? cannot be told from this document</b></div>
+          <div class="muted">answers: ${escapeHtml(others(step, null).join(' · '))}</div>${facts(step)}</li>`);
+      } else {
+        skipped.push(step.question);
+      }
+    }
+    flush();
+    if (path.unknown && (path.asked.some(a => a.step === path.unknown) || !state.doc.decision_rules.steps.includes(path.unknown))) {
+      items.push('<li class="unknown"><b>? cannot be told from this document</b></li>');   // no such step, or a circle
+    }
+    if (path.end) {
+      items.push(`<li class="end"><b>predicted:</b> <span class="badge" style="background:${COLORS[path.end] || COLORS.NONE}">${escapeHtml(path.end)}</span>${codes(path.endCodes)}</li>`);
+    }
+    const measured = p.measured && p.measured.available ? `measured ${measuredText(p.measured, p.reasons)}` : 'not measured';
+    return `<h3>Decision path</h3><ol class="path" aria-label="Decision path">${items.join('')}</ol>
+      <h3>Measured and other codes</h3><div>${escapeHtml(measured)}${path.end && path.end !== p.transport ? `; the document reports ${escapeHtml(p.transport)}` : ''}</div>${codes(path.rest)}`;
+  }
+
   function pairCard(vp, selected, marks) {
     const p = vp.pair;
     return `<div class="pair ${selected ? 'selected' : ''}">
@@ -532,7 +583,7 @@
       <div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
       ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}
       <div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>
-      ${codeList(p.reasons, false)}${codeList(p.warnings, true)}
+      ${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
       ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}
     </div>`;
   }
@@ -577,7 +628,10 @@
         return;
       }
       if (!vp) { select(null); return; }
+      const at = document.activeElement && document.activeElement.closest('#panel .path details');
       panel.html(`<h2>Pair</h2>${pairCard(vp, true, scene.marks)}`);
+      const back = at && [...panel.node().querySelectorAll('.path details')].find(d => d.dataset.step === at.dataset.step);
+      if (back) back.querySelector('summary').focus({ preventScroll: true });
     } else if (sel.kind === 'node') {
       const n = model.nodes.get(sel.id);
       if (!n) { select(null); return; }

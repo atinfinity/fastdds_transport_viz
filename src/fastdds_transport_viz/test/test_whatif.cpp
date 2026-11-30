@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <regex>
 #include <set>
 #include <stdexcept>
@@ -405,6 +406,50 @@ TEST(WhatIf, ReplaysEveryDocumentOfTheRepository) {
     std::string first;
     EXPECT_EQ(replay_mismatches(s, first), 0u) << path << ": " << first;
   }
+}
+
+/// what_if() decides every pair again, so its document carries the rules whatever the loaded
+/// one did, and the codes of every pair lead to its transport (#257).
+TEST(WhatIf, EveryPairOfItsDocumentHasADecisionPath) {
+  for (const auto & path : kDocuments) {
+    auto s = load(root() + "/" + path);
+    s.decision_rules_current = false;
+    restore_decision_inputs(s);
+    what_if(s, settings({"reliability=BEST_EFFORT@role=writer"}));
+    EXPECT_TRUE(s.decision_rules_current) << path;
+    for (const auto & t : s.topics) {
+      for (const auto & p : t.pairs) {
+        std::set<std::string> codes(p.verdict.reasons.begin(), p.verdict.reasons.end());
+        codes.insert(p.verdict.warnings.begin(), p.verdict.warnings.end());
+        EXPECT_EQ(
+          decision_path(decision_rules(), codes).end,
+          std::optional<Transport>(p.verdict.transport)) << path << " " << t.dds_topic;
+      }
+    }
+  }
+}
+
+/// A document that carries the rules has codes that lead where they say (#257); the viewer
+/// draws these. datasharing-data-submessages-sent is a measurement replacing the prediction.
+TEST(WhatIf, EveryPairOfADocumentWithTheRulesHasADecisionPath) {
+  size_t documents = 0;
+  for (const auto & path : kDocuments) {
+    const auto s = load(root() + "/" + path);
+    if (!s.decision_rules_current) {continue;}
+    ++documents;
+    for (const auto & t : s.topics) {
+      for (const auto & p : t.pairs) {
+        std::set<std::string> codes(p.verdict.reasons.begin(), p.verdict.reasons.end());
+        codes.insert(p.verdict.warnings.begin(), p.verdict.warnings.end());
+        const auto found = decision_path(decision_rules(), codes);
+        EXPECT_EQ(found.unknown, "") << path << " " << t.dds_topic;
+        if (codes.count("datasharing-data-submessages-sent")) {continue;}
+        EXPECT_EQ(found.end, std::optional<Transport>(p.verdict.transport)) <<
+          path << " " << t.dds_topic;
+      }
+    }
+  }
+  EXPECT_EQ(documents, 3u);   // sample, sample_all, shm_split
 }
 
 TEST(WhatIf, DataSharingOffFallsBackToTheAnnouncedTransports) {

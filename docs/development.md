@@ -263,6 +263,10 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   ([#72](https://github.com/atinfinity/fastdds_transport_viz/issues/72), [#73](https://github.com/atinfinity/fastdds_transport_viz/issues/73)): `rmw_fastrtps_cpp` and
   `rmw_fastrtps_dynamic_cpp` are accepted silently, another middleware is rejected naming it
   and the fix, an RMW that does not load is rejected with the rmw error.
+- `test_decision` also holds `decision_rules()` to `decide()` (#257): the codes of every verdict of
+  a grid of endpoints lead through the table to its transport with no code left over, and no
+  answer of the table is one `decide()` never gives. `test_render_json` holds the table to
+  `web/test/fixtures/decision_rules.json`, and `web/test/model.test.js` the samples to that file.
 - `test_decision` also covers `discovery_load()` (#253): what the counts leave out, and which
   destination locator is metatraffic, the tool's or neither, with ports shared by hosts.
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
@@ -291,7 +295,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   others are refused, what each key edits and what `builtin_transports=UDPv4` needs to know, that
   a pair which does not move keeps its verdict, that no pair is added to a filtered document, and that
   the rules give the stored transport again for every sample and fixture document, which is
-  what makes a prediction from a document sound.
+  what makes a prediction from a document sound, and that every pair of a sample with
+  `decision_rules` has a path in them (#257).
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
@@ -422,7 +427,8 @@ The web viewer's pure functions (`web/model.js`: document → nodes/hosts/pairs,
 with the `--node` semantics, edge bundling, number formatting, the shared-memory line, and
 the comparison of two documents: `diffDocuments()` must reproduce `web/sample/diff.json`,
 what the binary printed for `diff --all --json` on the fixture pair, which `test_cli_args`
-asserts from the C++ side; `web/scene.js`: the scene of the current filters, the column
+asserts from the C++ side, and the decision path of a pair: `decisionPath()` must answer
+`web/test/fixtures/decision_path/cases.json` as `test_decision` does (#257); `web/scene.js`: the scene of the current filters, the column
 layout, the edge curves and the label midpoints; `web/replay.js`, tested by `replay.test.js`:
 a recording split into frames with their byte offsets, the per-pair series of the strip
 charts across restarts and gaps, the next change, the SSE id tracking of live mode and the
@@ -444,7 +450,9 @@ internal topics*, the edge and node panels, the table's topic rows, collapse and
 a pair row's card, a `?diff=` load (summary, `.added` / `.changed` marks, ghost rows,
 `?key=guid`, *changes only*) and a document carrying its own `changes`, the Problems tab (the
 rows of `doctor --all`, selection, keyboard, marks, a document without severities, hostile
-strings, and `+` / `-` rows in live mode, #256), drag and drop, a
+strings, and `+` / `-` rows in live mode, #256), the decision path of a selected pair (its
+answers and end, a document without the rules, an answer that is not told, hostile strings,
+#257), drag and drop, a
 failed `?src=`, replay of `web/sample/recording.jsonl` (the timeline with a tick per change,
 next / previous, the arrow keys, *change* and `?frame=`, a selected pair keeping its card and
 charts, a click on a chart, *Compare with…*, a dropped recording with foreign lines), and

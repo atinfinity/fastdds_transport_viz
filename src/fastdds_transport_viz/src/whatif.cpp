@@ -301,6 +301,7 @@ std::vector<SettingEffect> what_if(Snapshot & snap, const std::vector<Setting> &
 
   auto out = apply_settings(snap, settings);
   repredict(snap.topics);
+  snap.decision_rules_current = true;
   for (auto & t : snap.topics) {
     for (auto & p : t.pairs) {
       if (before.at(pair_key(t, p)) == pair_state(p)) {continue;}

@@ -486,6 +486,126 @@ Verdict decide(const Endpoint & writer, const Endpoint & reader)
   return v;
 }
 
+// Keep in the order of decide() and decide_same_type(): the document carries this table, and
+// Decision.RulesAreThoseOfDecide walks it over their output (#257).
+const DecisionRules & decision_rules()
+{
+  const auto next = [](
+    const char * id, const char * label, std::vector<std::string> codes, const char * step) {
+      return DecisionOutcome{id, label, std::move(codes), step, std::nullopt};
+    };
+  const auto end = [](
+    const char * id, const char * label, std::vector<std::string> codes, Transport transport) {
+      return DecisionOutcome{id, label, std::move(codes), "", transport};
+    };
+  static const DecisionRules rules{
+    1, "type",
+    {
+      {"type", "Do the endpoints have the same type?", {"type"},
+        {end(
+            "different", "no, never matched",
+            {"type-name-mismatch", "type-information-mismatch"}, Transport::None),
+          next("same", "no mismatch found", {}, "qos")},
+        {"type-names-differ-same-type", "type-hash-mismatch"}},
+      {"qos", "Does the writer offer the QoS the reader requests?", {"qos"},
+        {end("incompatible", "no, never matched", {"qos-incompatible"}, Transport::None),
+          next("compatible", "no incompatible policy found", {}, "host")},
+        {"qos-incompatible-reliability", "qos-incompatible-durability",
+          "qos-incompatible-deadline", "qos-incompatible-liveliness",
+          "qos-incompatible-ownership", "qos-incompatible-partition"}},
+      {"host", "Same host?", {"host_id"},
+        {next("same", "yes", {"same-host-guid"}, "datasharing"),
+          next("different", "no, shared memory is not an option", {"different-host"}, "network")},
+        {"host-id-match-but-ip-differs", "shm-locators-ignored-across-hosts"}},
+      {"datasharing", "Is data-sharing on at both endpoints?", {"data_sharing"},
+        {next(
+            "off", "no, off at an endpoint",
+            {"datasharing-disabled-writer", "datasharing-disabled-reader"}, "shm"),
+          next("unknown", "not known", {"datasharing-qos-unknown"}, "shm"),
+          next(
+            "disjoint", "yes, but without a common domain id",
+            {"datasharing-domain-ids-mismatch"}, "shm"),
+          next("on", "yes", {"datasharing-qos-enabled-both"}, "datasharing-ipc")},
+        {"type-unbounded", "datasharing-domain-ids-match", "datasharing-domain-ids-unknown"}},
+      {"datasharing-ipc", "Are the endpoints in different IPC namespaces?", {"ipc"},
+        {end(
+            "split", "yes, the samples are lost", {"shm-ipc-namespace-split"}, Transport::None),
+          end("not-seen", "no split seen", {}, Transport::DataSharing)},
+        {"both-shm-locators", "shm-port-collision", "shm-reader-port-not-visible",
+          "shm-writer-port-not-visible", "datasharing-reader-segment-not-visible",
+          "datasharing-writer-segment-not-visible", "datasharing-unverified-by-traffic"}},
+      {"shm", "Do both participants announce a SHM locator?", {"shm_locators"},
+        {next("both", "yes", {"both-shm-locators"}, "shm-ipc"),
+          next("not-both", "no", {"writer-no-shm-locator", "reader-no-shm-locator"}, "network")},
+        {}},
+      {"shm-ipc", "Are the participants in different IPC namespaces?", {"ipc"},
+        {end(
+            "split", "yes, the samples are lost", {"shm-ipc-namespace-split"}, Transport::None),
+          end("not-seen", "no split seen", {}, Transport::SHM)},
+        {"shm-port-collision", "shm-reader-port-not-visible", "shm-writer-port-not-visible"}},
+      {"network", "Which network locator of the reader can the writer speak?",
+        {"network_locators"},
+        {end("udpv4", "a UDPv4 one", {"common-udpv4-locator"}, Transport::UDPv4),
+          end("udpv6", "a UDPv6 one", {"common-udpv6-locator"}, Transport::UDPv6),
+          end("tcpv4", "a TCPv4 one", {"common-tcpv4-locator"}, Transport::TCPv4),
+          end("tcpv6", "a TCPv6 one", {"common-tcpv6-locator"}, Transport::TCPv6),
+          end(
+            "hidden", "not shown to the tool, UDPv4 is what remains",
+            {"same-host-locators-hidden"}, Transport::UDPv4),
+          end("none", "none", {"no-common-transport"}, Transport::None)},
+        {}}},
+    {"intra-process"}};
+  return rules;
+}
+
+DecisionPath decision_path(const DecisionRules & rules, const std::set<std::string> & codes)
+{
+  DecisionPath out;
+  const auto claim = [&](const std::vector<std::string> & of) {
+      for (const auto & c : of) {
+        if (codes.count(c)) {out.claimed.insert(c);}
+      }
+    };
+  std::set<std::string> asked;
+  std::string id = rules.start;
+  while (true) {
+    const auto step = std::find_if(
+      rules.steps.begin(), rules.steps.end(), [&id](const DecisionStep & s) {return s.id == id;});
+    if (step == rules.steps.end() || !asked.insert(id).second) {
+      out.unknown = id;
+      return out;
+    }
+    const DecisionOutcome * taken = nullptr;
+    const DecisionOutcome * silent = nullptr;
+    size_t proven = 0;
+    for (const auto & o : step->outcomes) {
+      const bool shown = std::any_of(
+        o.codes.begin(), o.codes.end(),
+        [&codes](const std::string & c) {return codes.count(c) > 0;});
+      if (o.codes.empty()) {
+        silent = &o;
+      } else if (shown) {
+        taken = &o;
+        ++proven;
+      }
+    }
+    if (proven == 0) {taken = silent;}
+    if (proven > 1 || taken == nullptr) {
+      out.unknown = id;
+      return out;
+    }
+    claim(taken->codes);
+    claim(step->notes);
+    out.steps.emplace_back(id, taken->id);
+    if (taken->end) {
+      claim(rules.end_notes);
+      out.end = taken->end;
+      return out;
+    }
+    id = taken->next;
+  }
+}
+
 namespace
 {
 
