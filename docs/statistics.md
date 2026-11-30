@@ -488,28 +488,29 @@ shipped `statistics.xml`.
 | SHM 1000 Hz × 10 kB | Lyrical | 165 µs | 204 µs | 412 µs | 84.9 µs | 102 µs | 136 µs | 13.7 % |
 | SHM 100 Hz × 100 kB | Jazzy | 649 µs | 790 µs | 1657 µs | 366 µs | 422 µs | 479 µs | 9.1 % |
 | SHM 100 Hz × 100 kB | Lyrical | 480 µs | 542 µs | 908 µs | 354 µs | 394 µs | 396 µs | 5.1 % |
-| UDPv4 1000 Hz × 100 B | Jazzy | 186 µs | 246 µs | 425 µs | 83.7 µs | 124 µs | 135 µs | 16.5 % |
+| UDPv4 1000 Hz × 100 B | Jazzy | 185 µs | 224 µs | 427 µs | 83.5 µs | 109 µs | 142 µs | 16.7 % |
 | UDPv4 1000 Hz × 100 B | Lyrical | 178 µs | 232 µs | 404 µs | 83.3 µs | 115 µs | 142 µs | 14.0 % |
 
 The CPU is that of the publisher and the subscription together, the latency is from publishing to
 the subscription's callback, from a time stamp in the message, and the tool's CPU is in percent
 of one core. Every number is the median of three runs of 8 s. A `~` marks a number whose three
-runs overlap those with statistics off: the two are not told apart. All numbers with their ranges
+runs overlap those with statistics off: the two are not told apart. Three runs are few, so a
+small difference without the mark can still be chance. All numbers with their ranges
 are in [verification-log.md](verification-log.md#overhead-results).
 
 - **Statistics on the nodes** cost 13-33 % more CPU per message while nobody reads them, and 1.9 to 2.6 times the CPU of statistics off while `transport_viz --watch --stats` does: most of the cost comes only with a matched reader. At 1000 Hz that is 23-25 % of a core more for the pair, at 100 Hz 3-10 %.
-- **The latency** (p50) rose by 11-48 % with statistics on and nobody reading, where it can be told apart, and by 12-70 % with the tool.
-- **Delivery** did not change: every run kept its rate, and no message was lost (at most one of a window was on its way when the window began or ended).
+- **The latency** (p50) rose by 11-38 % with statistics on and nobody reading, where it can be told apart, and by 12-70 % with the tool.
+- **Delivery** did not change: every run kept its rate, and the published and received counts agreed to within one message, the one on its way when a window begins or ends.
 - **Fewer topics cost less:** with `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` and the tool, the SHM pair at 1000 Hz × 100 B takes 271 µs (Jazzy) and 264 µs (Lyrical) per message instead of 420 and 385, and the tool 7.0 % and 5.2 % of a core instead of 17.4 % and 13.4 %. `LATENCY` and `HZ` are then not available.
-- **The memory** of a node grew by 2-3 MB.
+- **The memory** of a node grew by 1-3 MB.
 - **The tool without `--stats`** costs the nodes no statistics: `--watch` takes 0.9 % (Jazzy) or 1.2 % (Lyrical) of a core and 33-40 MB, a one-shot 0.1 s of CPU in 1.3 s. With `--stats` it has 33-41 MB here; for larger systems see [Scale results](verification-log.md#scale-results).
 - **The web viewer** (`transport_viz_web --stats --interval 1`, one client) takes the CPU of `--watch --stats` (17.6 % and 14.5 %) plus 0.2 % for the server, and streams 33 and 24 kB/s.
-- **The network:** with statistics off and the pair at 100 Hz over SHM, the container sends 1.1-1.2 kB/s on all its interfaces, which is discovery. With `transport_viz --watch` it sends 3.5-3.6 kB/s, the tool's own packets included, and its joining adds 112 kB (Jazzy) or 255 kB (Lyrical) in the first 5 s.
+- **The network:** with statistics off and the pair at 100 Hz over SHM, the container sends 1.1-1.2 kB/s on all its interfaces: what is left is the discovery traffic. With `transport_viz --watch` it sends 3.5-3.6 kB/s, the tool's own packets included, and in the first 5 s, with its joining, 112 kB (Jazzy) or 255 kB (Lyrical) more than without it.
 
 How to read them:
 
 - This is **not a benchmark**: the host was in use and its CPU frequency follows the load (`schedutil`), which is probably why a message at 100 Hz takes more CPU and time than one at 1000 Hz. Compare the columns of a row, not the rows, and the distros only roughly (two images, measured one after the other).
-- A node pays per message it sends or receives, so a rate in between can be estimated roughly from the CPU per message; a node with many topics and readers was not measured here.
+- A node pays per message it sends or receives, but the CPU per message depends on the rate (at 100 B over SHM on Jazzy statistics with the tool add 497 µs at 100 Hz and 247 µs at 1000 Hz), so it gives only the order of magnitude at another rate; a node with many topics and readers was not measured here.
 - Not measured: aarch64, the maximum throughput, the latency between hosts (it would contain the clock offset), data-sharing and same-process pairs, best-effort, services, other topic lists and `--interval` values, Discovery Server, and the browser (the viewer's frame times are in [Scale results](verification-log.md#scale-results)). Humble's Fast DDS has no statistics.
 
 To measure your own host, see [development.md](development.md#overhead-measurement).

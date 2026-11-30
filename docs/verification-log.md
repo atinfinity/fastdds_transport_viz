@@ -161,9 +161,12 @@ CPU in percent of one core; `~` marks a range that overlaps that of A. *measured
 the tool saw the pair use. No `lost_packets` in any run of C and D.
 
 2026-12-01, x86_64, Intel Core i7-9800X (16 CPUs), kernel 7.0.0-28, governor `schedutil`, plain
-`docker run --rm --init`, a build of this change on dee2d31. The host was in use; the
-rest of it took at most 0.8 cores (Jazzy) and 3.5 cores (Lyrical) in a window, a lower bound: the
-kernel counts the host in ticks, which miss short wake-ups, and the processes of the run in ns.
+`docker run --rm --init`, a build of this change on dee2d31. The host was in use: the rest
+of it took up to 1.2 cores in a window of Jazzy (UDPv4, B) and 3.5 in one of Lyrical (SHM 1000 Hz x
+100 B, C). Most windows read 0, where it is not known: the host is counted in ticks, the run in
+nanoseconds, and a negative difference reads 0. The UDPv4 cell of Jazzy was measured again
+the same day: something else took 0.75-0.84 cores in all three windows of B the first time
+(B then: 246 (243-289) us of CPU, p50 124 (112-139) us).
 
 **Jazzy, Fast DDS 2.14.6**
 
@@ -182,9 +185,9 @@ kernel counts the host in ticks, which miss short wake-ups, and the processes of
 | SHM 100 Hz x 100 kB | A | 3.2 (3.1-3.2) | 3.3 (3.2-3.4) | 649 (646-658) | 366 (333-380) | 398 (393-404) | 100.00 | 28.6 (28.2-28.7) | 28.9 (28.7-29.0) |  |  |  |
 | SHM 100 Hz x 100 kB | B | 3.8 (3.8-4.2) | 4.1 (4.0-4.2) | 790 (786-841) | 422 (407-426) | 462 (459-475) | 100.00 | 30.9 (29.8-31.1) | 30.9 (29.8-31.0) |  |  |  |
 | SHM 100 Hz x 100 kB | C | 8.3 (8.1-8.6) | 8.2 (8.2-8.3) | 1657 (1625-1676) | 479 (448-506) | 603 (596-623) | 100.00 | 31.5 (31.4-31.7) | 31.2 (31.0-31.7) | 9.1 (8.9-9.1) | 33.8 (33.7-34.1) | SHM |
-| UDPv4 1000 Hz x 100 B | A | 10.3 (10.1-10.6) | 8.1 (7.4-8.3) | 186 (175-186) | 83.7 (81.4-83.9) | 126 (112-144) | 100.00 | 26.6 (26.0-26.7) | 26.2 (26.1-26.9) |  |  |  |
-| UDPv4 1000 Hz x 100 B | B | 15.0 (14.7-17.8) | 9.6 (9.5-11.1) | 246 (243-289) | 124 (112-139) | 227 (198-237) | 99.99 | 28.1 (27.3-28.1) | 27.6 (27.5-28.2) |  |  |  |
-| UDPv4 1000 Hz x 100 B | C | 25.5 (23.8-27.6) | 17.0 (15.4-17.3) | 425 (391-449) | 135 (121-142) | 197 (174-262) | 100.00 | 28.2 (28.1-28.2) | 28.6 (28.4-28.6) | 16.5 (16.1-16.7) | 33.1 (33.0-33.2) | UDPv4 |
+| UDPv4 1000 Hz x 100 B | A | 10.6 (10.5-10.7) | 7.9 (7.7-8.0) | 185 (183-186) | 83.5 (83.1-84.2) | 134 (117-154) | 100.00 | 26.0 (26.0-26.9) | 26.9 (26.1-26.9) |  |  |  |
+| UDPv4 1000 Hz x 100 B | B | 13.4 (13.2-14.4) | 9.1 (8.8-11.6) | 224 (222-260) | 109 (108-124) | 224 (162-260) | 99.99 | 28.1 (28.0-28.2) | 27.6 (27.5-27.7) |  |  |  |
+| UDPv4 1000 Hz x 100 B | C | 26.0 (25.4-27.4) | 16.8 (16.5-17.3) | 427 (425-442) | 142 (128-145) | 285 (214-309) | 99.99 | 28.3 (28.2-28.4) | 28.5 (28.4-28.7) | 16.7 (15.8-17.4) | 33.1 (33.1-33.3) | UDPv4 |
 
 | What | 1 | 2 | 3 |
 | --- | --- | --- | --- |
@@ -226,7 +229,9 @@ kernel counts the host in ticks, which miss short wake-ups, and the processes of
 | net, packets: without /s, join in 5 s above it, with the tool /s | 2.1 (2.1-2.1) | 588 (582-630) | 6.5 (6.5-6.5) |
 
 `discovery_load.traffic.to_tool` of one `--stats --json` run with statistics on and the pair at
-100 Hz over SHM: 4096 bytes in 8 packets (Jazzy, 8.0 s) and 4920 bytes in 14 packets (Lyrical, 8.0 s).
+100 Hz over SHM: 76752 bytes since the nodes started (Jazzy) and 126228
+(Lyrical); of these 4096 in 8 packets and 4920 in 14 between the counter samples of the 8.0 s, which
+leave the joining out.
 
 ## Verification results
 

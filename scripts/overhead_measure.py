@@ -18,7 +18,8 @@ Runs inside one container, next to a built and sourced workspace:
   net        bytes the container sends with and without transport_viz --watch
              (--skip-net where the network namespace is not the container's own)
 
-CPU from /proc/<pid>/task/*/schedstat (/proc/<pid>/stat where it is missing), memory from
+CPU from /proc/<pid>/task/*/schedstat (/proc/<pid>/stat where the kernel
+keeps none; a thread that ends inside a window is not counted), memory from
 /proc/<pid>/status, the rest of the host from /proc/stat. Every number is the median and the
 min-max of the repeats. Nothing is judged: the exit code is 1 only when a process dies or a
 pair delivers nothing. Writes <out>/overhead.json and prints Markdown tables.
@@ -136,12 +137,26 @@ def read(path):
         return f.read()
 
 
-def cpu_s(pid):
+def has_schedstat():
     try:
-        return schedstat_cpu_s([read(f'/proc/{pid}/task/{t}/schedstat')
-                                for t in os.listdir(f'/proc/{pid}/task')])
+        return schedstat_cpu_s([read('/proc/self/schedstat')]) > 0   # 0 0 0 without sched_info
     except OSError:
+        return False
+
+
+SCHEDSTAT = has_schedstat()   # one source for a whole run: the two are not to be subtracted
+
+
+def cpu_s(pid):
+    if not SCHEDSTAT:
         return stat_cpu_s(read(f'/proc/{pid}/stat'), TICKS)
+    texts = []
+    for t in os.listdir(f'/proc/{pid}/task'):
+        try:
+            texts.append(read(f'/proc/{pid}/task/{t}/schedstat'))
+        except OSError:
+            pass   # the thread ended
+    return schedstat_cpu_s(texts)
 
 
 def memory(pid):

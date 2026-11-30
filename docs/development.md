@@ -645,12 +645,11 @@ As of 2026-09-22 ([Scale results](verification-log.md#scale-results) has every r
 `scripts/overhead_measure.py` ([#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261))
 measures what statistics and the tool cost the observed nodes, the tool itself, the web server and
 the discovery traffic. It takes about 14 minutes, judges nothing and does not run in CI. In a
-container of its own, after `colcon build`:
+container of its own, after `colcon build` in the same image (the entrypoint sources the build):
 
 ```bash
-docker run --rm --init -v $PWD:/ws -w /ws fastdds_transport_viz:jazzy bash -c '
-  source /opt/ros/jazzy/setup.bash && source install/setup.bash &&
-  python3 scripts/overhead_measure.py --out build/overhead'
+docker run --rm --init -v $PWD:/ws -w /ws fastdds_transport_viz:jazzy \
+  python3 scripts/overhead_measure.py --out build/overhead
 ```
 
 It prints two Markdown tables and writes every run to `build/overhead/overhead.json`. `ROS_DOMAIN_ID` is
