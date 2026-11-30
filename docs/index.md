@@ -177,6 +177,7 @@ confirm. Details in
 ## Documentation
 
 - [Getting started](getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
+- [Common pitfalls](pitfalls.md) — six common problems: how to reproduce, recognize and fix them
 - [Compared with other tools](comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode
 - [Measured transports (`--stats`)](statistics.md) — statistics topics, enabling them, the 10-instance pitfall

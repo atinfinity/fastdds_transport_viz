@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Documentation: common pitfalls, from the symptom to the fix and its confirmation, with
+  captured output where one container reproduces the problem (#262).
 * Web viewer: the **Problems** tab (#256) lists the reason and warning codes grouped by code,
   with the severities and counts of ``doctor --all``, the remedy, and a click that selects
   the pairs in the graph and the table. Codes that appeared or went away are marked in live

@@ -1,0 +1,442 @@
+# Common pitfalls
+
+Six problems that look like "ROS 2 is broken", starting from what you see. Each section
+shows how to reproduce the problem, what the tool says about it, the remedy, and how to
+confirm the fix. How the tool arrives at a verdict is in [How it works](how-it-works.md);
+the text of every code is in `ros2 transport codes`.
+
+| What you see | Section |
+|---|---|
+| Two containers on one machine use UDP, or the listener receives nothing | [Containers](#containers-without-a-shared-ipc-namespace) |
+| Both nodes run and nothing arrives | [QoS](#qos-that-does-not-match) |
+| Large messages arrive late or not at all over Wi-Fi | [Lossy link](#large-messages-over-a-lossy-link) |
+| `--stats` measures nothing on some pairs | [Instance limit](#unmeasured-pairs-the-10-instance-limit) |
+| Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
+| `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
+
+The output in the sections QoS, instance limit, data-sharing and stale files was captured on
+2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of this
+repository; `...` marks what was left out. Run each section in a new shell where this
+package is sourced, in a container without other ROS 2 nodes: `pkill -f` stops every process
+whose command line matches. **Containers and lossy link were not reproduced for this page**:
+they need several containers or a lossy network, so they point to the recorded
+verifications instead.
+
+## Containers without a shared IPC namespace
+
+**Symptom.** Two containers on one machine, and the nodes talk over UDP instead of shared
+memory. Or, with `--network host` on both, they discover each other and nothing arrives.
+
+Docker separates the network and the IPC namespaces (`/dev/shm`) by default, and the two
+cases look different:
+
+| Containers | Transport | Codes |
+|---|---|---|
+| on a bridge network (the default) | `UDPv4` | `different-host`, and `shm-not-visible` from a tool in a third container |
+| `--network host`, an IPC namespace each | `NONE`: Fast DDS selects SHM and every sample is lost | `shm-ipc-namespace-split` (error), here through `shm-port-collision` |
+
+**Reproduce.** From a checkout of the repository, on the Docker host (the script builds the
+development image and the workspace first):
+
+```
+scripts/integration_test.sh multi_container       # bridge: services talker, listener
+scripts/integration_test.sh hostnet_split_shm     # services talker_hostnet_split, listener_hostnet_split
+```
+
+To look at the second one yourself after that, start its nodes with
+`docker compose up -d talker_hostnet_split listener_hostnet_split` and run the tool with
+`docker compose run --rm hostnet ros2 run fastdds_transport_viz transport_viz -v`. Neither scenario was run for this page; the recorded runs are the rows
+of 2026-09-05 (`multi_container`), 2026-09-06 (`shm-not-visible`) and 2026-09-13
+(`hostnet_split_shm`) in the [verification log](verification-log.md#verification-results).
+
+**What the tool says.** This is `doctor` on a committed sample, a `--json` document
+of the `hostnet_split_shm` scenario (Jazzy) taken on 2026-09-19 - not a live observation:
+
+```
+ros2 transport doctor web/sample/shm_split.json
+```
+
+```
+transport_viz doctor: 1 error, 0 warnings (5 pairs, 3 topics)
+
+error    shm-ipc-namespace-split  3 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).
+info     6 codes on 5 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+The bridge case is not an error: `different-host` and `shm-not-visible` are information.
+
+**Remedy.** Run both containers with `--network host --ipc host` (in Compose,
+`network_mode: host` and `ipc: host`). For the split, `ros2 transport advise` prints the
+option, the Compose key and the alternative of turning SHM off on one side, each with its
+side effects. Run the tool with the same options, too.
+
+**Read more.** [Split IPC namespaces](how-it-works.md#split-ipc-namespaces),
+[Run it where the nodes run](how-it-works.md#run-it-where-the-nodes-run),
+[Multi-container scenarios](development.md#multi-container-scenarios).
+
+## QoS that does not match
+
+**Symptom.** Publisher and subscription are both listed by `ros2 topic info`, and the
+callback never runs.
+
+**Reproduce.** A best-effort publisher and a reliable subscription:
+
+```
+ros2 run fastdds_transport_viz unbounded_pub --best-effort &
+ros2 run fastdds_transport_viz unbounded_sub > sub.log 2>&1 &
+sleep 4
+ros2 transport list -v --topic '^/unbounded$'
+ros2 transport doctor
+```
+
+**What the tool says.** No transport at all, and the reason:
+
+```
+TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/unbounded  std_msgs/msg/String  1     1     NONE x1    -            -     qos-incompatible-reliability,!qos-incompatible
+    /unbounded_pub@local -> /unbounded_sub@local  NONE  -    -  qos-incompatible-reliability,!qos-incompatible
+...
+```
+
+```
+transport_viz doctor: 1 error, 0 warnings (5 pairs, 3 topics)
+
+error    qos-incompatible-reliability  1 pair on 1 topic
+         /unbounded
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+info     5 codes on 4 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+rclcpp prints one warning when the endpoints discover each other (`cat sub.log`):
+
+```
+[WARN] [1796024237.876235677] [unbounded_sub]: New publisher discovered on topic '/unbounded', offering incompatible QoS. No messages will be sent to it. Last incompatible policy: RELIABILITY_QOS_POLICY
+```
+
+The other policies have a code each: `qos-incompatible-deadline`,
+`qos-incompatible-durability`, `qos-incompatible-liveliness`, `qos-incompatible-ownership`
+and `qos-incompatible-partition`.
+
+**Remedy.** `ros2 transport advise --topic '^/unbounded$'` prints the line to change on the
+publisher or on the subscription, for rclcpp and rclpy:
+
+```
+transport_viz advise: 4 actions, 0 codes without one (target jazzy)
+
+[1] code  qos-incompatible-reliability  (alternative 1 of 2)
+    topics: /unbounded
+    nodes:  /unbounded_pub (writer)
+
+        // rclcpp, /unbounded_pub: the publisher of /unbounded
+        // qos is the rclcpp::QoS passed to create_publisher();
+        // a plain depth N there becomes rclcpp::QoS(N)
+        qos.reliable();
+
+    apply: Make the publisher offer RELIABLE (a C++ node), then rebuild and restart it.
+    note:  A RELIABLE writer repeats lost samples and can block in publish() when its history is full.
+...
+```
+
+Here it is enough to restart the publisher without the flag.
+
+**After the fix.** Save a document before and after, and compare them:
+
+```
+ros2 transport list --json > before.json
+pkill -f unbounded_pub
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null &
+sleep 4
+ros2 transport list --json > after.json
+ros2 transport diff before.json after.json
+pkill -f unbounded_
+```
+
+The rows are those of `after.json`; `~` marks the changed one:
+
+```
+   TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  2     2     SHM x4     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+   /rosout            rcl_interfaces/msg/Log             2     0     -          -            -     no-matching-reader
+~  /unbounded         std_msgs/msg/String                1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+
+changes: ~1 changed
+...
+```
+
+**Read more.** [Decision rules](how-it-works.md#decision-rules),
+[Doctor](how-it-works.md#doctor-a-report-by-code),
+[Advise](how-it-works.md#advise-configuration-to-apply),
+[Comparing two snapshots](how-it-works.md#comparing-two-snapshots).
+
+## Large messages over a lossy link
+
+**Symptom.** Small messages are fine and images or point clouds arrive late, with gaps, or
+not at all, typically over Wi-Fi.
+
+A message larger than the transport's maximum message size is sent in fragments. A
+best-effort reader loses the whole message with one fragment; a reliable one waits for the
+resend. The tool has no code for fragmentation: what it shows is the loss of the link.
+
+**Reproduce.** Not reproduced for this page, hence no output. Two machines are set up as in
+[Two physical hosts](development.md#two-physical-hosts); a lossy link between two containers
+is the scenario `scripts/integration_test.sh stats_loss_multi_container`, which drops 30 % of
+the packets with `tc netem`. Start the nodes with `FASTDDS_STATISTICS` (including
+`RTPS_LOST_TOPIC` on the reader's side) and run `ros2 transport list -v --stats`.
+
+**What the tool says.** The `LOSS` column counts the lost packets and the resends, and the
+pair gets `rtps-packets-lost`. The loss is counted between the two participants, so every
+pair between them shows it. The recorded runs
+([verification log](verification-log.md#verification-results)):
+
+- 2026-09-15, `stats_loss_multi_container`: with the talker's packets dropped, 38 lost
+  packets on Jazzy, 36 and 45 on Lyrical, and `rtps-packets-lost`. With the listener's
+  dropped, the pair showed no loss.
+- 2026-09-06, two machines on Wi-Fi: `LOSS` `0` at 1 Hz and a `LATENCY` of about 46 ms mean
+  and 93 ms maximum, which includes the clock offset of the two hosts.
+
+Both runs used small messages; a run with large ones has not been recorded.
+
+**Remedy.** The fix text of `rtps-packets-lost`: check the link (Wi-Fi, MTU, switch), raise
+the socket buffers (`<sendBufferSize>` / `<receiveBufferSize>` of the transport descriptor,
+`net.core.rmem_max`), and use `RELIABLE` where samples must not be lost. The counter of the
+resend requests for fragments (nackfrags) is in the JSON `measured.reliability` object.
+
+**Read more.** [RTPS_LOST](statistics.md#rtps_lost),
+[The LATENCY, HZ and LOSS columns](how-it-works.md#the-latency-hz-and-loss-columns).
+
+## Unmeasured pairs: the 10-instance limit
+
+**Symptom.** The nodes run with `FASTDDS_STATISTICS`, messages arrive, and `--stats` shows
+`measured=none` on the pairs of a writer with many readers. Before Fast DDS 3.5 a statistics
+writer reports at most 10 destinations, which concerns Jazzy (Humble has no statistics
+module). A tool built with 3.5 or later (Lyrical, Rolling) never shows the warning, not even
+for Jazzy nodes that have the limit.
+
+**Reproduce** (Jazzy). One talker and twelve listeners:
+
+```
+export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
+for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 8
+ros2 transport list -v --stats --topic '^/chatter$'
+ros2 transport doctor --stats --topic '^/chatter$'
+```
+
+**What the tool says.**
+
+```
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+...
+```
+
+All twelve pairs look like this in this run; in another run of the same setup one of them was
+measured. `LATENCY` is empty as well: with two listeners and the same variable, both pairs
+were measured and had a latency.
+
+The code is information, so `doctor` does not show it:
+
+```
+transport_viz doctor: no errors or warnings (12 pairs, 1 topic)
+
+info     4 codes on 12 pairs (see list -v --explain)
+```
+
+**Remedy.** The shipped `statistics.xml` profile on the observed nodes, as
+`ros2 transport advise --stats --topic '^/chatter$'` prints it:
+
+```
+transport_viz advise: 1 action, 0 codes without one (target jazzy)
+
+[1] env  stats-writer-instance-limit-suspected
+    topics: /chatter
+    nodes:  /talker (writer)
+
+        ftv_profiles="$(realpath -e -- "$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
+
+    apply: Run it where the nodes start, with this package sourced there, and restart them.
+    note:  Profiles for the statistics writers only, needed below Fast DDS 3.5. Fast DDS reads one profiles file per process: merge by hand when the node has one already.
+```
+
+**After the fix.** The listeners get the profile too, for their own statistics:
+
+```
+ros2 transport list --stats --json --topic '^/chatter$' > before.json
+pkill -f demo_nodes_cpp
+export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
+for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 8
+ros2 transport list --stats --json --topic '^/chatter$' > after.json
+ros2 transport diff -v before.json after.json
+pkill -f demo_nodes_cpp
+```
+
+Every pair is measured, and the warning is gone:
+
+```
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+~  /chatter  std_msgs/msg/String  1     12    SHM x12    266 µs       0     same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_6@b25325af2d2e(533)   SHM  224 µs (max 375 µs)  1.0  0  measured=SHM 12pkt 1.55 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_11@b25325af2d2e(542)  SHM  184 µs (max 287 µs)  1.0  0  measured=SHM 11pkt 1.43 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+...
+
+changes: ~12 changed
+...
+```
+
+**Read more.** [Pitfall: the 10-instance limit](statistics.md#pitfall-the-10-instance-limit).
+
+## Data-sharing expected, SHM shown
+
+**Symptom.** Writer and reader are on one host, you expect zero-copy delivery, and the table
+says `SHM`.
+
+**Reproduce.** A bounded type (`std_msgs/Int32` on `/bounded`) and an unbounded one
+(`std_msgs/String` on `/unbounded`):
+
+```
+ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
+sleep 4
+ros2 transport list -v --topic '^/(un)?bounded$'
+ros2 transport doctor --topic '^/(un)?bounded$'
+```
+
+**What the tool says.** Both are `SHM`, with `datasharing-disabled-writer`:
+
+```
+TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/bounded    std_msgs/msg/Int32   1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /bounded_pub@local -> /bounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+...
+```
+
+Messages do arrive, so `doctor` has nothing to report:
+
+```
+transport_viz doctor: no errors or warnings (2 pairs, 2 topics)
+
+info     3 codes on 2 pairs (see list -v --explain)
+measurement not enabled (run with --stats)
+```
+
+**Remedy.** `rmw_fastrtps_cpp` announces data-sharing `OFF` unless an XML profile says
+otherwise **and** `RMW_FASTRTPS_USE_QOS_FROM_XML=1` is set: with the profile alone, both
+topics stay `SHM`. The shipped `datasharing_auto.xml` has the settings that the fix text of
+`datasharing-disabled-writer` names. `ros2 transport advise` prints no data-sharing profile,
+by design.
+
+**After the fix.**
+
+```
+ros2 transport list --json --topic '^/(un)?bounded$' > before.json
+pkill -f bounded_
+export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
+export RMW_FASTRTPS_USE_QOS_FROM_XML=1
+ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
+sleep 4
+ros2 transport list --json --topic '^/(un)?bounded$' > after.json
+ros2 transport diff before.json after.json
+pkill -f bounded_
+```
+
+```
+   TOPIC       TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+~  /bounded    std_msgs/msg/Int32   1     1     DATA_SHARING? x1  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+
+changes: ~1 changed
+...
+```
+
+`/unbounded` stays `SHM`: Fast DDS resolves `AUTO` to `OFF` for a type without a size limit,
+such as `String`. The `?` is the confidence `likely`; `--stats` can confirm it.
+
+**Read more.** [What ROS 2 nodes announce](data-sharing.md#what-ros-2-nodes-announce),
+[Confidence](data-sharing.md#confidence).
+
+## Stale files of killed nodes
+
+**Symptom.** `/dev/shm` grows every time a node crashes or is killed, until new participants
+fail to start (`shm-nearly-full`).
+
+**Reproduce.** Kill a talker so that it cannot clean up, then start a talker and a listener:
+
+```
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 4
+pkill -9 -f demo_nodes_cpp/talker
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
+sleep 4
+ros2 transport list
+ros2 transport doctor
+```
+
+**What the tool says.** The pairs are fine; the shared-memory line below them carries the
+warning (also when no node is running):
+
+```
+TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/chatter           std_msgs/msg/String                1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+...
+
+shared memory: /dev/shm 3.17 MB used of 67.1 MB (63.9 MB free) | Fast DDS 3.11 MB in 5 segment(s) (1 stale), 7 port(s), 0 data-sharing histories
+  !shm-stale-files: 1 file(s) without a living owner, run 'fastdds shm clean'
+```
+
+```
+transport_viz doctor: 0 errors, 1 warning (5 pairs, 3 topics)
+
+warning  shm-stale-files  environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     5 codes on 5 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+**Remedy.** `fastdds shm clean`, in the same environment (host or container) and as the same
+user as the nodes. It leaves the files in use alone, so running nodes can stay:
+
+```
+shm.clean:
+4 ports in use
+2 segments in use
+0 zombie ports cleaned
+1 zombie segments cleaned
+```
+
+**After the fix.** Look at the shared-memory line again:
+
+```
+fastdds shm clean
+ros2 transport list
+pkill -f demo_nodes_cpp
+```
+
+```
+...
+shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
+```
+
+`ros2 transport diff` does not help here: it compares pairs, and the stale files belong to
+none. It says `changes: none` for the documents before and after the cleaning.
+
+**Read more.** [Shared memory of the environment](how-it-works.md#shared-memory-of-the-environment).

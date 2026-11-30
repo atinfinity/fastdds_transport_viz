@@ -1,0 +1,418 @@
+# よくある落とし穴
+
+> 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
+
+「ROS 2 が動かない」ように見える 6 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
+ツールの表示、対処、直ったことの確認方法を示します。ツールがどう判定しているかは
+[仕組み](how-it-works.ja.md)、各コードの説明は `ros2 transport codes` を参照してください。
+
+| 症状 | 節 |
+|---|---|
+| 同じマシンの 2 つのコンテナが UDP で通信する、または listener に何も届かない | [コンテナ](#containers-without-a-shared-ipc-namespace) |
+| 両方のノードが動いているのに何も届かない | [QoS](#qos-that-does-not-match) |
+| Wi-Fi 越しの大きなメッセージが遅れる、または届かない | [パケットを落とす回線](#large-messages-over-a-lossy-link) |
+| `--stats` で一部のペアが実測されない | [インスタンスの上限](#unmeasured-pairs-the-10-instance-limit) |
+| data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
+| クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
+
+QoS、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
+コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
+各節は、このパッケージを source した新しいシェルで、ほかの ROS 2 ノードがいないコンテナで実行してください
+(`pkill -f` はコマンドラインが一致するプロセスをすべて止めます)。**コンテナとパケットを落とす回線の 2 節は、
+このページのためには再現していません**。複数のコンテナやパケットを落とすネットワークが必要なので、代わりに記録済みの検証を示します。
+
+## IPC 名前空間を共有しないコンテナ {#containers-without-a-shared-ipc-namespace}
+
+**症状:** 同じマシンの 2 つのコンテナのノードが、共有メモリではなく UDP で通信する。または、両方に
+`--network host` を付けると、互いに discovery はできるのに何も届かない。
+
+Docker は既定でネットワーク名前空間と IPC 名前空間 (`/dev/shm`) の両方を分離します。2 つの場合で見え方が違います。
+
+| コンテナ | transport | コード |
+|---|---|---|
+| ブリッジネットワーク (既定) | `UDPv4` | `different-host`。3 つ目のコンテナのツールからは `shm-not-visible` も |
+| `--network host` で IPC 名前空間は別々 | `NONE`: Fast DDS は SHM を選び、サンプルはすべて失われる | `shm-ipc-namespace-split` (error)。ここでの根拠は `shm-port-collision` |
+
+**再現:** リポジトリのチェックアウトから、Docker ホスト上で実行します (スクリプトは先に開発用イメージとワークスペースをビルドします)。
+
+```
+scripts/integration_test.sh multi_container       # bridge: services talker, listener
+scripts/integration_test.sh hostnet_split_shm     # services talker_hostnet_split, listener_hostnet_split
+```
+
+そのあとで 2 つ目を自分で見るには、`docker compose up -d talker_hostnet_split listener_hostnet_split` でノードを起動し、
+`docker compose run --rm hostnet ros2 run fastdds_transport_viz transport_viz -v` でツールを実行します。
+どちらのシナリオも、このページのためには実行していません。記録済みの実行は、[検証ログ](verification-log.md#verification-results) (英語) の
+2026-09-05 (`multi_container`)、2026-09-06 (`shm-not-visible`)、2026-09-13 (`hostnet_split_shm`) の行です。
+
+**ツールの表示:** 次は、リポジトリにコミットされているサンプルに対する `doctor` です。`hostnet_split_shm` シナリオ (Jazzy) の
+`--json` 文書で、2026-09-19 に採取されたものです。実行中のノードの観測ではありません。
+
+```
+ros2 transport doctor web/sample/shm_split.json
+```
+
+```
+transport_viz doctor: 1 error, 0 warnings (5 pairs, 3 topics)
+
+error    shm-ipc-namespace-split  3 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).
+info     6 codes on 5 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+ブリッジの場合はエラーではありません。`different-host` と `shm-not-visible` は情報 (info) です。
+
+**対処:** 両方のコンテナを `--network host --ipc host` (Compose では `network_mode: host` と `ipc: host`) で起動します。
+IPC 名前空間の分断については、`ros2 transport advise` がこのオプション、Compose のキー、片側の SHM を無効にする代替案を、
+それぞれの副作用とともに出します。ツールも同じオプションで実行してください。
+
+**詳細:** [IPC 名前空間の分断](how-it-works.ja.md#ipc-名前空間の分断)、
+[ノードと同じ場所で実行する](how-it-works.ja.md#run-it-where-the-nodes-run)、
+[Multi-container scenarios](development.md#multi-container-scenarios) (英語)
+
+## QoS の不一致 {#qos-that-does-not-match}
+
+**症状:** `ros2 topic info` には publisher も subscription も出るのに、コールバックが一度も呼ばれない。
+
+**再現:** best-effort の publisher と reliable の subscription を起動します。
+
+```
+ros2 run fastdds_transport_viz unbounded_pub --best-effort &
+ros2 run fastdds_transport_viz unbounded_sub > sub.log 2>&1 &
+sleep 4
+ros2 transport list -v --topic '^/unbounded$'
+ros2 transport doctor
+```
+
+**ツールの表示:** transport は無く、その理由が出ます。
+
+```
+TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/unbounded  std_msgs/msg/String  1     1     NONE x1    -            -     qos-incompatible-reliability,!qos-incompatible
+    /unbounded_pub@local -> /unbounded_sub@local  NONE  -    -  qos-incompatible-reliability,!qos-incompatible
+...
+```
+
+```
+transport_viz doctor: 1 error, 0 warnings (5 pairs, 3 topics)
+
+error    qos-incompatible-reliability  1 pair on 1 topic
+         /unbounded
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+info     5 codes on 4 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+rclcpp は、エンドポイントが互いを discovery したときに警告を 1 回出します (`cat sub.log`)。
+
+```
+[WARN] [1796024237.876235677] [unbounded_sub]: New publisher discovered on topic '/unbounded', offering incompatible QoS. No messages will be sent to it. Last incompatible policy: RELIABILITY_QOS_POLICY
+```
+
+ほかのポリシーにもそれぞれコードがあります: `qos-incompatible-deadline`、`qos-incompatible-durability`、
+`qos-incompatible-liveliness`、`qos-incompatible-ownership`、`qos-incompatible-partition`。
+
+**対処:** `ros2 transport advise --topic '^/unbounded$'` が、publisher または subscription で変更する行を rclcpp と rclpy の両方で出します。
+
+```
+transport_viz advise: 4 actions, 0 codes without one (target jazzy)
+
+[1] code  qos-incompatible-reliability  (alternative 1 of 2)
+    topics: /unbounded
+    nodes:  /unbounded_pub (writer)
+
+        // rclcpp, /unbounded_pub: the publisher of /unbounded
+        // qos is the rclcpp::QoS passed to create_publisher();
+        // a plain depth N there becomes rclcpp::QoS(N)
+        qos.reliable();
+
+    apply: Make the publisher offer RELIABLE (a C++ node), then rebuild and restart it.
+    note:  A RELIABLE writer repeats lost samples and can block in publish() when its history is full.
+...
+```
+
+ここでは、フラグなしで publisher を起動し直せば十分です。
+
+**直ったことの確認:** 前後の文書を保存して比べます。
+
+```
+ros2 transport list --json > before.json
+pkill -f unbounded_pub
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null &
+sleep 4
+ros2 transport list --json > after.json
+ros2 transport diff before.json after.json
+pkill -f unbounded_
+```
+
+行は `after.json` のもので、`~` が変化した行です。
+
+```
+   TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  2     2     SHM x4     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+   /rosout            rcl_interfaces/msg/Log             2     0     -          -            -     no-matching-reader
+~  /unbounded         std_msgs/msg/String                1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+
+changes: ~1 changed
+...
+```
+
+**詳細:** [判定ルール](how-it-works.ja.md#decision-rules)、
+[Doctor](how-it-works.ja.md#doctor-コードごとの報告)、
+[Advise](how-it-works.ja.md#advise-適用できる設定)、
+[2 つのスナップショットの比較](how-it-works.ja.md#2-つのスナップショットの比較)
+
+## パケットを落とす回線での大きなメッセージ {#large-messages-over-a-lossy-link}
+
+**症状:** 小さなメッセージは問題ないのに、画像や点群が遅れる、途切れる、またはまったく届かない。Wi-Fi 越しでよく起きます。
+
+transport の最大メッセージサイズより大きいメッセージは、フラグメントに分けて送られます。フラグメントが 1 つ失われると、
+best-effort の reader はメッセージ全体を失い、reliable の reader は再送を待ちます。フラグメント化を示すコードはありません。
+ツールが示すのは、回線での損失です。
+
+**再現:** このページのためには再現していないため、出力はありません。2 台のマシンの準備は
+[Two physical hosts](development.md#two-physical-hosts) (英語) のとおりです。2 つのコンテナ間でパケットを落とすには、
+`tc netem` で 30 % のパケットを落とすシナリオ `scripts/integration_test.sh stats_loss_multi_container` があります。
+ノードを `FASTDDS_STATISTICS` (reader 側に `RTPS_LOST_TOPIC` を含める) 付きで起動し、`ros2 transport list -v --stats` を実行します。
+
+**ツールの表示:** `LOSS` 列に、失われたパケットと再送の数が出て、ペアに `rtps-packets-lost` が付きます。損失は 2 つの participant の間で数えるため、
+その間のすべてのペアに出ます。記録済みの実行 ([検証ログ](verification-log.md#verification-results)、英語):
+
+- 2026-09-15、`stats_loss_multi_container`: talker のパケットを落とすと、失われたパケットは Jazzy で 38、Lyrical で 36 と 45 で、
+  `rtps-packets-lost` が付く。listener のパケットを落としたときは、ペアに損失は出ない。
+- 2026-09-06、Wi-Fi 上の 2 台のマシン: 1 Hz で `LOSS` は `0`、`LATENCY` は平均約 46 ms、最大 93 ms (2 台のクロックのずれを含む)。
+
+どちらも小さなメッセージでの実行です。大きなメッセージでの実行の記録はありません。
+
+**対処:** `rtps-packets-lost` の対処のとおりです。回線 (Wi-Fi、MTU、スイッチ) を確認し、ソケットバッファ
+(transport descriptor の `<sendBufferSize>` / `<receiveBufferSize>`、`net.core.rmem_max`) を大きくし、失ってはいけないサンプルには
+`RELIABLE` を使います。フラグメントの再送要求 (nackfrag) の数は、JSON の `measured.reliability` にあります。
+
+**詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
+[LATENCY 列、HZ 列、LOSS 列](how-it-works.ja.md#latency-列hz-列loss-列)
+
+## 実測されないペア: 10 インスタンスの上限 {#unmeasured-pairs-the-10-instance-limit}
+
+**症状:** ノードは `FASTDDS_STATISTICS` 付きで動いていてメッセージも届くのに、reader の多い writer のペアが `--stats` で
+`measured=none` になる。Fast DDS 3.5 より前では、statistics の writer が報告する宛先は最大 10 個です。該当するのは Jazzy です
+(Humble には statistics モジュールがありません)。3.5 以降でビルドしたツール (Lyrical、Rolling) は、観測対象が上限のある Jazzy の
+ノードであっても、この警告を出しません。
+
+**再現:** (Jazzy) talker 1 つと listener 12 個を起動します。
+
+```
+export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
+for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 8
+ros2 transport list -v --stats --topic '^/chatter$'
+ros2 transport doctor --stats --topic '^/chatter$'
+```
+
+**ツールの表示:**
+
+```
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+...
+```
+
+この実行では 12 ペアすべてがこうなりました。同じ構成の別の実行では、1 ペアが実測されました。`LATENCY` も空です。同じ環境変数で
+listener が 2 つのときは、どちらのペアも実測され、遅延も出ました。
+
+このコードは情報 (info) なので、`doctor` には出ません。
+
+```
+transport_viz doctor: no errors or warnings (12 pairs, 1 topic)
+
+info     4 codes on 12 pairs (see list -v --explain)
+```
+
+**対処:** 同梱の `statistics.xml` プロファイルを観測対象のノードに使います。`ros2 transport advise --stats --topic '^/chatter$'` の出力:
+
+```
+transport_viz advise: 1 action, 0 codes without one (target jazzy)
+
+[1] env  stats-writer-instance-limit-suspected
+    topics: /chatter
+    nodes:  /talker (writer)
+
+        ftv_profiles="$(realpath -e -- "$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
+
+    apply: Run it where the nodes start, with this package sourced there, and restart them.
+    note:  Profiles for the statistics writers only, needed below Fast DDS 3.5. Fast DDS reads one profiles file per process: merge by hand when the node has one already.
+```
+
+**直ったことの確認:** listener にも、自身の statistics のためにプロファイルを使います。
+
+```
+ros2 transport list --stats --json --topic '^/chatter$' > before.json
+pkill -f demo_nodes_cpp
+export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
+for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 8
+ros2 transport list --stats --json --topic '^/chatter$' > after.json
+ros2 transport diff -v before.json after.json
+pkill -f demo_nodes_cpp
+```
+
+すべてのペアが実測され、警告は消えています。
+
+```
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+~  /chatter  std_msgs/msg/String  1     12    SHM x12    266 µs       0     same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_6@b25325af2d2e(533)   SHM  224 µs (max 375 µs)  1.0  0  measured=SHM 12pkt 1.55 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_11@b25325af2d2e(542)  SHM  184 µs (max 287 µs)  1.0  0  measured=SHM 11pkt 1.43 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+...
+
+changes: ~12 changed
+...
+```
+
+**詳細:** [落とし穴: 10 インスタンスの上限](statistics.ja.md#instance-limit)
+
+## data-sharing のはずが SHM になる {#data-sharing-expected-shm-shown}
+
+**症状:** writer と reader が同じホストにあり zero-copy 配送を期待しているのに、表には `SHM` と出る。
+
+**再現:** bounded な型 (`/bounded` の `std_msgs/Int32`) と unbounded な型 (`/unbounded` の `std_msgs/String`) を使います。
+
+```
+ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
+sleep 4
+ros2 transport list -v --topic '^/(un)?bounded$'
+ros2 transport doctor --topic '^/(un)?bounded$'
+```
+
+**ツールの表示:** どちらも `SHM` で、`datasharing-disabled-writer` が付きます。
+
+```
+TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/bounded    std_msgs/msg/Int32   1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /bounded_pub@local -> /bounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+...
+```
+
+メッセージは届いているので、`doctor` が報告するものはありません。
+
+```
+transport_viz doctor: no errors or warnings (2 pairs, 2 topics)
+
+info     3 codes on 2 pairs (see list -v --explain)
+measurement not enabled (run with --stats)
+```
+
+**対処:** `rmw_fastrtps_cpp` は、XML プロファイルで有効にし、**かつ** `RMW_FASTRTPS_USE_QOS_FROM_XML=1` を設定しない限り、data-sharing `OFF` を
+広告します。プロファイルだけでは、どちらのトピックも `SHM` のままです。`datasharing-disabled-writer` の対処にある設定は、同梱の
+`datasharing_auto.xml` に入っています。`ros2 transport advise` は、仕様として data-sharing のプロファイルを出しません。
+
+**直ったことの確認:**
+
+```
+ros2 transport list --json --topic '^/(un)?bounded$' > before.json
+pkill -f bounded_
+export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
+export RMW_FASTRTPS_USE_QOS_FROM_XML=1
+ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
+ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
+sleep 4
+ros2 transport list --json --topic '^/(un)?bounded$' > after.json
+ros2 transport diff before.json after.json
+pkill -f bounded_
+```
+
+```
+   TOPIC       TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+~  /bounded    std_msgs/msg/Int32   1     1     DATA_SHARING? x1  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+
+changes: ~1 changed
+...
+```
+
+`/unbounded` は `SHM` のままです。`String` のようなサイズ上限のない型では、Fast DDS が `AUTO` を `OFF` に解決するためです。
+`?` は確信度 `likely` を表し、`--stats` で確認できます。
+
+**詳細:** [ROS 2 ノードが広告するもの](data-sharing.ja.md#ros-2-ノードが広告するもの)、
+[確信度](data-sharing.ja.md#確信度)
+
+## 強制終了したノードの残したファイル {#stale-files-of-killed-nodes}
+
+**症状:** ノードがクラッシュしたり強制終了されたりするたびに `/dev/shm` の使用量が増え、最後には新しい participant が起動できなくなる (`shm-nearly-full`)。
+
+**再現:** 後始末できないように talker を強制終了してから、talker と listener を起動します。
+
+```
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+sleep 4
+pkill -9 -f demo_nodes_cpp/talker
+ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
+sleep 4
+ros2 transport list
+ros2 transport doctor
+```
+
+**ツールの表示:** ペアに問題はありません。その下の共有メモリの行に警告が付きます (ノードが 1 つも動いていないときにも出ます)。
+
+```
+TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+/chatter           std_msgs/msg/String                1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+...
+
+shared memory: /dev/shm 3.17 MB used of 67.1 MB (63.9 MB free) | Fast DDS 3.11 MB in 5 segment(s) (1 stale), 7 port(s), 0 data-sharing histories
+  !shm-stale-files: 1 file(s) without a living owner, run 'fastdds shm clean'
+```
+
+```
+transport_viz doctor: 0 errors, 1 warning (5 pairs, 3 topics)
+
+warning  shm-stale-files  environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     5 codes on 5 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+**対処:** ノードと同じ環境 (ホストまたはコンテナ) で、同じユーザーとして `fastdds shm clean` を実行します。使用中のファイルは削除しないので、
+ノードは動かしたままで構いません。
+
+```
+shm.clean:
+4 ports in use
+2 segments in use
+0 zombie ports cleaned
+1 zombie segments cleaned
+```
+
+**直ったことの確認:** 共有メモリの行をもう一度見ます。
+
+```
+fastdds shm clean
+ros2 transport list
+pkill -f demo_nodes_cpp
+```
+
+```
+...
+shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
+```
+
+ここでは `ros2 transport diff` は役に立ちません。diff はペアを比べるもので、残ったファイルはどのペアにも属さないためです。
+削除の前後の文書に対しては `changes: none` になります。
+
+**詳細:** [環境の共有メモリ](how-it-works.ja.md#環境の共有メモリ)
