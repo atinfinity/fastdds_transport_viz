@@ -30,12 +30,14 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
                       [--stats] [--color auto|always|never]
 ros2 transport codes
+ros2 transport mcp [--allow-dir DIR]...
 ```
 
 `ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
 `transport_viz` バイナリを実行します。バイナリは
 `ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
-`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。
+`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp` は拡張だけにある、アシスタント向けの
+サーバーです ([MCP サーバー](mcp.ja.md))。
 
 ## 出力
 

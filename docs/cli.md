@@ -29,12 +29,14 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
                       [--stats] [--color auto|always|never]
 ros2 transport codes
+ros2 transport mcp [--allow-dir DIR]...
 ```
 
 `ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
 `transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
 `ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
-(and `transport_viz diff` for `ros2 transport diff`).
+(and `transport_viz diff` for `ros2 transport diff`). `mcp` is only in the extension: a server
+for assistants, described in [MCP server](mcp.md).
 
 ## What it prints
 

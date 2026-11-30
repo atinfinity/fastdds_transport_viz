@@ -21,7 +21,7 @@ It is released together with `fastdds_transport_viz`, with the same version: the
 
 ### Public API Declaration [1.iii]
 
-The public API is the `ros2 transport` command line: the verbs `list`, `diff` and `codes`, their options and exit codes.
+The public API is the `ros2 transport` command line: the verbs `list`, `diff` and `codes`, their options and exit codes. Of `mcp` it is the option and the names and arguments of its tools, not their results.
 Each option is passed to `transport_viz` and means what the [`fastdds_transport_viz` quality declaration](../fastdds_transport_viz/QUALITY_DECLARATION.md#public-api-declaration-1iii) declares for it, including the `--json` document and the `--csv` columns.
 
 The Python modules of the package are not part of the public API.
@@ -71,6 +71,7 @@ No centralized list of Level 3 packages exists, and the claim has not been throu
 Level 3 has no testing requirement. The package has, run by `colcon test` in CI:
 
 - pytest tests of the argument parsing and of the command line passed to `transport_viz` for each verb;
+- pytest tests of the `mcp` server with a fake binary, and a live test of its tools;
 - a live test that runs `ros2 transport list --json` against the `demo_nodes_cpp` talker and listener and expects SHM;
 - `flake8` and `pep257`.
 

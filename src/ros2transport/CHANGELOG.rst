@@ -4,6 +4,9 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport mcp`` serves ``list``, ``doctor``, ``codes`` and ``diff`` to a Model Context
+  Protocol client over stdin and stdout (#260), with summaries and pages of a limited size;
+  ``--allow-dir`` names directories whose documents the client may read.
 * ``ros2 transport whatif DOCUMENT.json --set KEY=VALUE`` runs ``transport_viz whatif`` (#250).
 * ``ros2 transport list`` and ``diff`` have ``--wide`` (#281): the rows of the table in full on a
   terminal.

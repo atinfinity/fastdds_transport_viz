@@ -27,3 +27,8 @@ host; `transport_viz_web` serves what it sees over HTTP, on `127.0.0.1` unless `
 otherwise, without authentication. Exposing `transport_viz_web` on a network you do not
 trust shows your ROS graph to anyone who can reach it; that is the documented behavior, not
 a vulnerability.
+
+`ros2 transport mcp` runs `transport_viz` for the client that started it, over standard input and
+output. That client may read the documents the server saved and those in an `--allow-dir`
+directory; a way to make it read another file, run another program or write outside its
+temporary directory is a vulnerability. That the client sees your ROS graph is not.

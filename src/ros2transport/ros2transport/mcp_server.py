@@ -1,0 +1,711 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+"""
+A Model Context Protocol server over stdio around the transport_viz binary (#260).
+
+The protocol is the 2026-07-28 revision (stateless: every request carries its version in
+``_meta``); clients of the revisions with the ``initialize`` handshake are answered too. The
+standard library is all it needs. Every tool runs the binary and returns a summary and a page,
+because the document of a big system does not fit the context of a model.
+"""
+import collections
+import difflib
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+from ros2transport.api import BINARY_NAME
+from ros2transport.api import BINARY_PACKAGE
+from ros2transport.api import find_binary
+from ros2transport.api import rmw_error
+
+VERSION = '2026-07-28'
+# The revisions with the handshake, the newest first. Older ones have JSON-RPC batches.
+LEGACY_VERSIONS = ('2025-11-25', '2025-06-18')
+META_VERSION = 'io.modelcontextprotocol/protocolVersion'
+META_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities'
+META_SERVER = 'io.modelcontextprotocol/serverInfo'
+
+PARSE_ERROR = -32700
+INVALID_REQUEST = -32600
+METHOD_NOT_FOUND = -32601
+INVALID_PARAMS = -32602
+INTERNAL_ERROR = -32603
+UNSUPPORTED_VERSION = -32022
+
+MAX_RESULT = 20000              # bytes of one result
+MAX_TEXT = 256                  # characters of a name of the observed system
+MAX_LONG_TEXT = 1000            # characters of a description or a remedy
+MAX_CODE = 80                   # characters of a reason code
+MAX_CODES = 40                  # codes of one pair
+MAX_DOCUMENT = 64 * 1024 * 1024
+MAX_SNAPSHOTS = 16
+CALL_SECONDS = 10               # a call that does not observe
+OBSERVE_EXTRA_SECONDS = 15      # on top of the discovery timeout
+
+INSTRUCTIONS = (
+    'Which Fast DDS transport (SHM, data-sharing, UDP, TCP) each ROS 2 writer -> reader pair '
+    'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; '
+    'explain_code says what a reason code means. list_pairs returns the path of the saved '
+    'document: pass it back as `document` to read more pages without observing again, and two '
+    'of them to diff. An observation takes seconds: 3 by default, up to 30 with stats.')
+
+
+class ProtocolError(Exception):
+    """Answered with a JSON-RPC error."""
+
+    def __init__(self, code, message, data=None):
+        super().__init__(message)
+        self.code = code
+        self.data = data
+
+
+class ToolError(Exception):
+    """Answered with a result whose isError is true: the model can act on it."""
+
+
+# ---- input schemas ----
+
+_REGEX = {'type': 'string', 'minLength': 1, 'maxLength': 256}
+_FILTERS = {
+    'topic_regex': {**_REGEX, 'description': 'only topics whose ROS name matches'},
+    'node_regex': {
+        **_REGEX, 'description': 'only pairs whose writer or reader node matches (full name)'},
+    'all': {
+        'type': 'boolean',
+        'description': 'include services, actions and non-ROS DDS topics'},
+}
+_OBSERVE = {
+    'stats': {
+        'type': 'boolean',
+        'description': 'also measure the transports that carried packets; the nodes must run '
+                       'with FASTDDS_STATISTICS'},
+    'domain': {
+        'type': 'integer', 'minimum': 0, 'maximum': 232,
+        'description': 'DDS domain id (default: $ROS_DOMAIN_ID or 0)'},
+    'timeout_s': {
+        'type': 'number', 'minimum': 0.5, 'maximum': 60,
+        'description': 'max time to wait for discovery (default: 3, 30 with stats)'},
+}
+
+
+def _page(limit):
+    return {
+        'limit': {
+            'type': 'integer', 'minimum': 1, 'maximum': 100,
+            'description': f'rows of the page (default: {limit}; fewer when they do not fit)'},
+        'offset': {
+            'type': 'integer', 'minimum': 0,
+            'description': 'first row (default: 0); next_offset of the previous page'},
+    }
+
+
+def _path(description):
+    return {'type': 'string', 'minLength': 1, 'maxLength': 4096, 'description': description}
+
+
+def _tool(name, title, description, properties, required=()):
+    schema = {'type': 'object', 'properties': properties, 'additionalProperties': False}
+    if required:
+        schema['required'] = list(required)
+    return {
+        'name': name, 'title': title, 'description': description, 'inputSchema': schema,
+        'annotations': {'readOnlyHint': True, 'openWorldHint': False}}
+
+
+TOOLS = (
+    _tool(
+        'list_pairs', 'List writer -> reader pairs',
+        'Observe the ROS 2 system (or read a saved document) and list the transport of every '
+        'writer -> reader pair with the reason codes behind it: a summary and a page of pairs.',
+        {**_FILTERS, **_OBSERVE,
+         'document': _path(
+             'read this document (from an earlier call) instead of observing; then no other '
+             'argument than limit and offset'),
+         **_page(20)}),
+    _tool(
+        'doctor', 'Report problems',
+        'Observe the ROS 2 system (or read a saved document) and report the problems grouped '
+        'by reason code, errors first, with a remedy for each.',
+        {**_FILTERS, **_OBSERVE,
+         'document': _path(
+             'report on this document instead of observing; then no stats, domain, timeout_s'),
+         **_page(10)}),
+    _tool(
+        'explain_code', 'Explain a reason code',
+        'Explain a reason code and how to fix what it reports. Observes nothing.',
+        {'code': {'type': 'string', 'pattern': '^[a-z0-9-]{1,80}$'}}, ['code']),
+    _tool(
+        'diff', 'Compare two documents',
+        'Compare two saved documents: the pairs added, changed (transport, warnings, '
+        'locator) and removed. Observes nothing.',
+        {'before': _path('the earlier document (from list_pairs)'),
+         'after': _path('the later document'),
+         'key': {
+             'type': 'string', 'enum': ['node', 'guid'],
+             'description': 'match pairs by node names, which survives a restart (default), or '
+                            'by GUID'},
+         **_FILTERS, **_page(20)},
+        ['before', 'after']),
+)
+
+_TYPES = {
+    'string': lambda v: isinstance(v, str),
+    'boolean': lambda v: isinstance(v, bool),
+    'integer': lambda v: isinstance(v, int) and not isinstance(v, bool),
+    'number': lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+}
+
+
+def check_arguments(schema, arguments):
+    """Raise ToolError unless ``arguments`` fit the input schema of a tool."""
+    for name in schema.get('required', ()):
+        if name not in arguments:
+            raise ToolError(f"'{name}' is required")
+    for name, value in arguments.items():
+        prop = schema['properties'].get(name)
+        if prop is None:
+            raise ToolError(
+                f"unknown argument '{_cut(name)}'; known: {', '.join(schema['properties'])}")
+        if not _TYPES[prop['type']](value):
+            raise ToolError(f"'{name}' must be of type {prop['type']}")
+        if 'enum' in prop and value not in prop['enum']:
+            raise ToolError(f"'{name}' must be one of {', '.join(prop['enum'])}")
+        if isinstance(value, str):
+            if not prop.get('minLength', 0) <= len(value) <= prop.get('maxLength', len(value)):
+                raise ToolError(f"'{name}' must have 1 to {prop['maxLength']} characters")
+            if 'pattern' in prop and not re.fullmatch(prop['pattern'], value):
+                raise ToolError(f"'{name}' must match {prop['pattern']}")
+            if '\0' in value:
+                raise ToolError(f"'{name}' has a NUL character")
+        elif not isinstance(value, bool) and not (
+                prop['minimum'] <= value <= prop.get('maximum', value)):
+            limits = f"at least {prop['minimum']}"
+            if 'maximum' in prop:
+                limits += f" and at most {prop['maximum']}"
+            raise ToolError(f"'{name}' must be {limits}")
+
+
+# ---- shaping results ----
+
+def _dumps(value):
+    return json.dumps(value, separators=(',', ':'), allow_nan=False)
+
+
+def _reject_constant(name):
+    raise ValueError(f'{name} is not JSON')
+
+
+def _loads(text):
+    return json.loads(text, parse_constant=_reject_constant)
+
+
+def _cut(text, limit=MAX_TEXT):
+    if isinstance(text, str) and len(text) > limit:
+        return text[:limit - 3] + '...'
+    return text
+
+
+def _codes(codes):
+    return [_cut(c, MAX_CODE) for c in codes[:MAX_CODES]]
+
+
+def page(head, key, rows, arguments, default_limit):
+    """Add to ``head`` as many of the rows from ``offset`` on as ``limit`` and the cap allow."""
+    offset = arguments.get('offset', 0)
+    wanted = rows[offset:offset + arguments.get('limit', default_limit)]
+    result = {
+        **head, key: [], 'total': len(rows), 'offset': offset, 'next_offset': len(rows),
+        'truncated': False}
+    size = len(_dumps(result))
+    for row in wanted:
+        size += len(_dumps(row)) + 1
+        if size > MAX_RESULT and result[key]:       # one row always, or paging would not end
+            result['truncated'] = True
+            break
+        result[key].append(row)
+    end = offset + len(result[key])
+    result['next_offset'] = end if end < len(rows) else None
+    return result
+
+
+def pair_row(topic, pair):
+    """Return what list_pairs says about a pair of a document."""
+    row = {
+        'topic': _cut(topic['topic']),
+        'writer_node': _cut(pair['writer_node']),
+        'reader_node': _cut(pair['reader_node']),
+        'transport': pair['transport'],
+        'confidence': pair['confidence'],
+        'reasons': _codes(pair['reasons']),
+        'warnings': _codes(pair['warnings']),
+    }
+    if topic.get('kind') not in (None, 'topic'):
+        row['kind'] = topic['kind']
+    measured = pair.get('measured')
+    if measured and measured['available']:
+        row['measured'] = {
+            'transports': measured['transports'],
+            'delivered': measured.get('delivered'),
+            'latency_mean_s': (measured.get('latency_s') or {}).get('mean'),
+            'lost_packets': (measured.get('reliability') or {}).get('lost_packets'),
+        }
+    return row
+
+
+def document_summary(doc):
+    """Return the numbers of a document that do not grow with the observed system."""
+    pairs = [p for t in doc['topics'] for p in t['pairs']]
+    unmatched = [t for t in doc['topics'] if t.get('unmatched_reasons')]
+    warnings = collections.Counter(w for p in pairs for w in p['warnings'])
+    stats = doc.get('stats') or {}
+    discovery = doc.get('discovery') or {}
+    summary = {
+        'domain': doc['domain'],
+        'observed_at': _cut(doc['observed_at'], MAX_CODE),
+        'observation_seconds': doc['observation_seconds'],
+        'topics': len(doc['topics']),
+        'pairs': len(pairs),
+        'by_transport': dict(
+            collections.Counter(_cut(p['transport'], MAX_CODE) for p in pairs).most_common(20)),
+        'warning_codes': {_cut(c, MAX_CODE): n for c, n in warnings.most_common(20)},
+        'unmatched_topics': len(unmatched),
+        'unmatched': [
+            {'topic': _cut(t['topic']), 'reasons': _codes(t['unmatched_reasons'])[:5]}
+            for t in unmatched[:5]],
+        'discovery': {k: discovery.get(k) for k in ('complete', 'stopped_on')},
+        'stats': {'enabled': bool(stats.get('enabled'))},
+    }
+    if summary['stats']['enabled']:
+        measured = [p['measured'] for p in pairs if (p.get('measured') or {}).get('available')]
+        summary['stats']['pairs_measured'] = len(measured)
+        summary['stats']['pairs_delivered'] = sum(1 for m in measured if m.get('delivered'))
+    return summary
+
+
+def problem_row(problem):
+    """Return what the doctor tool says about a problem of a report."""
+    return {
+        'code': problem['code'],
+        'severity': problem['severity'],
+        'pairs': problem['pairs'],
+        'description': _cut(problem['description'], MAX_LONG_TEXT),
+        'remedy': _cut(problem['remedy'], MAX_LONG_TEXT),
+        'topics': [_cut(t) for t in problem['topics'][:10]],
+        'topics_total': len(problem['topics']),
+    }
+
+
+def change_row(kind, pair):
+    """Return what the diff tool says about an added, changed or removed pair."""
+    row = {'change': kind}
+    for key in ('topic', 'writer_node', 'reader_node'):
+        row[key] = _cut(pair[key])
+    if kind == 'changed':
+        for side in ('from', 'to'):
+            state = pair[side]
+            row[side] = {
+                'transport': state['transport'], 'warnings': _codes(state['warnings']),
+                'locator': state['locator']}
+    return row
+
+
+def parse_codes(text):
+    """Parse ``transport_viz --list-codes`` into {code: (description, remedy or None)}."""
+    codes = {}
+    code = None
+    for line in text.splitlines():
+        if line.startswith('    fix: ') and code:
+            codes[code] = (codes[code][0], line[len('    fix: '):])
+        elif line.startswith('    ') and code:
+            codes[code] = (line.strip(), None)
+        elif line.strip():
+            code = line.strip()
+            codes[code] = ('', None)
+    return codes
+
+
+# ---- the server ----
+
+class Server:
+    """Answers one message at a time; the tools run the binary."""
+
+    def __init__(self, allow_dirs=(), version=''):
+        self.version = version
+        self.legacy = False
+        self.allow_dirs = [os.path.realpath(d) for d in allow_dirs]
+        self.snapshots = os.path.realpath(tempfile.mkdtemp(prefix='transport_viz_mcp_'))
+        self.count = 0
+        self.codes = None
+        self.tools = {
+            'list_pairs': self.list_pairs, 'doctor': self.doctor,
+            'explain_code': self.explain_code, 'diff': self.diff}
+
+    def close(self):
+        shutil.rmtree(self.snapshots, ignore_errors=True)
+
+    # -- protocol --
+
+    def handle_line(self, line):
+        """Return the answer to a line of the client (bytes), or None when it gets none."""
+        try:
+            message = _loads(line.decode('utf-8'))
+        except (ValueError, RecursionError):
+            return self._error(None, PARSE_ERROR, 'not a JSON message')
+        return self.handle(message)
+
+    def handle(self, message):
+        if not isinstance(message, dict):
+            return self._error(None, INVALID_REQUEST, 'a message is one JSON object')
+        if 'method' not in message and ('result' in message or 'error' in message):
+            return None                     # the server asks nothing, so it answers nothing
+        ident = message.get('id')
+        method = message.get('method')
+        if 'id' in message and (
+                isinstance(ident, bool) or not isinstance(ident, (int, str))):
+            return self._error(None, INVALID_REQUEST, 'the id is a string or an integer')
+        if not isinstance(method, str) or message.get('jsonrpc') != '2.0':
+            return self._error(ident, INVALID_REQUEST, 'not a JSON-RPC 2.0 request')
+        if 'id' not in message:
+            return None                     # a notification; a running call cannot be cancelled
+        try:
+            return {
+                'jsonrpc': '2.0', 'id': ident,
+                'result': self._request(method, message.get('params', {}))}
+        except ProtocolError as e:
+            return self._error(ident, e.code, str(e), e.data)
+        except Exception as e:  # noqa: B902 - the server must outlive a bug in one request
+            print(f'ros2 transport mcp: {method}: {e!r}', file=sys.stderr)
+            return self._error(ident, INTERNAL_ERROR, f'internal error: {type(e).__name__}')
+
+    @staticmethod
+    def _error(ident, code, message, data=None):
+        error = {'code': code, 'message': message}
+        if data is not None:
+            error['data'] = data
+        return {'jsonrpc': '2.0', 'id': ident, 'error': error}
+
+    def _request(self, method, params):
+        if not isinstance(params, dict):
+            raise ProtocolError(INVALID_PARAMS, 'params must be an object')
+        meta = params.get('_meta')
+        meta = meta if isinstance(meta, dict) else {}
+        info = {'name': 'ros2transport', 'version': self.version}
+        modern = META_VERSION in meta
+        if modern:
+            if meta[META_VERSION] != VERSION:
+                raise ProtocolError(
+                    UNSUPPORTED_VERSION, 'unsupported protocol version',
+                    {'supported': [VERSION], 'requested': meta[META_VERSION]})
+            if not isinstance(meta.get(META_CAPABILITIES), dict):
+                raise ProtocolError(INVALID_PARAMS, f'_meta needs {META_CAPABILITIES}')
+        elif method == 'initialize':
+            self.legacy = True
+            wanted = params.get('protocolVersion')
+            return {
+                'protocolVersion': wanted if wanted in LEGACY_VERSIONS else LEGACY_VERSIONS[0],
+                'capabilities': {'tools': {}}, 'serverInfo': info,
+                'instructions': INSTRUCTIONS}
+        elif method == 'ping':
+            return {}
+        elif not self.legacy:
+            raise ProtocolError(
+                INVALID_PARAMS,
+                f'_meta needs {META_VERSION} ({VERSION}), or initialize comes first '
+                f"({', '.join(LEGACY_VERSIONS)})")
+
+        if method == 'server/discover' and modern:
+            result = {
+                'supportedVersions': [VERSION], 'capabilities': {'tools': {}},
+                'instructions': INSTRUCTIONS}
+        elif method == 'tools/list':
+            result = {'tools': list(TOOLS)}
+        elif method == 'tools/call':
+            result = self._call(params)
+        else:
+            raise ProtocolError(METHOD_NOT_FOUND, f'unknown method: {_cut(method)}')
+        if modern:
+            result['resultType'] = 'complete'
+            result['_meta'] = {META_SERVER: info}
+            if method != 'tools/call':
+                result['ttlMs'] = 3600000
+                result['cacheScope'] = 'public'
+        return result
+
+    def _call(self, params):
+        name = params.get('name')
+        tool = next((t for t in TOOLS if t['name'] == name), None)
+        arguments = params.get('arguments', {})
+        if tool is None:
+            raise ProtocolError(INVALID_PARAMS, f'unknown tool: {_cut(str(name))}')
+        if not isinstance(arguments, dict):
+            raise ProtocolError(INVALID_PARAMS, 'arguments must be an object')
+        try:
+            check_arguments(tool['inputSchema'], arguments)
+            result = self.tools[name](arguments)
+        except ToolError as e:
+            return {'content': [{'type': 'text', 'text': str(e)}], 'isError': True}
+        return {
+            'content': [{'type': 'text', 'text': _dumps(result)}],
+            'structuredContent': result, 'isError': False}
+
+    # -- tools --
+
+    def list_pairs(self, arguments):
+        if 'document' in arguments:
+            self._no_observation(arguments, ('topic_regex', 'node_regex', 'all'))
+            path, notes = self._allowed(arguments['document']), ''
+            doc = self._read(path)
+        else:
+            self._check_rmw()
+            path = self._new_snapshot()
+            try:
+                _, notes = self._run(
+                    ['--json', *self._filters(arguments), *self._observation(arguments)], (0,),
+                    self._deadline(arguments), path)
+                doc = self._read(path)
+            except ToolError:
+                _remove(path)
+                raise
+        with _document_errors():
+            rows = [pair_row(t, p) for t in doc['topics'] for p in t['pairs']]
+            head = {'summary': document_summary(doc), 'document': path, **_notes(notes)}
+        return page(head, 'pairs', rows, arguments, 20)
+
+    def doctor(self, arguments):
+        argv = ['doctor', '--json', *self._filters(arguments)]
+        if 'document' in arguments:
+            self._no_observation(arguments)
+            argv.append(self._allowed(arguments['document']))
+            deadline = CALL_SECONDS
+        else:
+            self._check_rmw()
+            argv += self._observation(arguments)
+            deadline = self._deadline(arguments)
+        out, notes = self._run(argv, (0, 1, 2), deadline)
+        with _document_errors():
+            report = _loads(out)
+            rows = [problem_row(p) for p in report['problems']]
+            counts = collections.Counter(p['severity'] for p in rows)
+            head = {
+                'worst': report['worst'], 'pairs': report['pairs'],
+                'counts': {s: counts[s] for s in ('error', 'warning', 'info')},
+                **_notes(notes)}
+        return page(head, 'problems', rows, arguments, 10)
+
+    def explain_code(self, arguments):
+        if self.codes is None:
+            self.codes = parse_codes(self._run(['--list-codes'], (0,), CALL_SECONDS)[0])
+        code = arguments['code']
+        if code not in self.codes:
+            close = difflib.get_close_matches(code, self.codes, 5)
+            hint = f"; close: {', '.join(close)}" if close else ''
+            raise ToolError(f"unknown code '{code}'{hint}")
+        description, remedy = self.codes[code]
+        return {'code': code, 'description': description, 'remedy': remedy}
+
+    def diff(self, arguments):
+        argv = [
+            'diff', self._allowed(arguments['before']), self._allowed(arguments['after']),
+            '--json', '--changes-only', *self._filters(arguments)]
+        if 'key' in arguments:
+            argv += ['--key', arguments['key']]
+        out, notes = self._run(argv, (0, 1), CALL_SECONDS)
+        with _document_errors():
+            doc = _loads(out)
+            changes = doc['changes']
+            rows = [
+                change_row(kind, pair) for kind in ('added', 'changed', 'removed')
+                for pair in changes[kind + '_pairs']]
+            head = {
+                'summary': {
+                    'added': len(changes['added_pairs']),
+                    'changed': len(changes['changed_pairs']),
+                    'removed': len(changes['removed_pairs']),
+                    'key': changes['key'], 'before': changes['before'],
+                    'after': {k: doc[k] for k in ('observed_at', 'domain')}},
+                **_notes(notes)}
+        return page(head, 'changes', rows, arguments, 20)
+
+    # -- running the binary --
+
+    @staticmethod
+    def _no_observation(arguments, more=()):
+        extra = [k for k in (*_OBSERVE, *more) if k in arguments]
+        if extra:
+            raise ToolError(f"not with 'document', which is read as it is: {', '.join(extra)}")
+
+    @staticmethod
+    def _check_rmw():
+        message = rmw_error()
+        if message:
+            raise ToolError(message)
+
+    @staticmethod
+    def _filters(arguments):
+        argv = []
+        if 'topic_regex' in arguments:
+            argv += ['--topic', arguments['topic_regex']]
+        if 'node_regex' in arguments:
+            argv += ['--node', arguments['node_regex']]
+        if arguments.get('all'):
+            argv.append('--all')
+        return argv
+
+    @staticmethod
+    def _observation(arguments):
+        argv = []
+        if arguments.get('stats'):
+            argv.append('--stats')
+        if 'domain' in arguments:
+            argv += ['--domain', str(arguments['domain'])]
+        if 'timeout_s' in arguments:
+            argv += ['--timeout', f"{arguments['timeout_s']:g}"]
+        return argv
+
+    @staticmethod
+    def _deadline(arguments):
+        default = 30 if arguments.get('stats') else 3
+        return arguments.get('timeout_s', default) + OBSERVE_EXTRA_SECONDS
+
+    def _run(self, argv, accepted, seconds, path=None):
+        """
+        Run the binary and return (stdout, stderr); stdout goes to ``path`` when given.
+
+        Both go to files: no pipe can fill up, and nothing of the child reaches the client. The
+        child does not get stdin, which is the client's.
+        """
+        binary = find_binary()
+        if binary is None:
+            raise ToolError(
+                f"'{BINARY_NAME}' not found: build and source the {BINARY_PACKAGE} package in "
+                'the environment the server is started from')
+        with tempfile.TemporaryFile() as err, (
+                open(path, 'w+b') if path else tempfile.TemporaryFile()) as out:
+            try:
+                child = subprocess.Popen(
+                    [binary, *argv], stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+            except OSError as e:
+                raise ToolError(f'cannot run {binary}: {e}')
+            try:
+                code = child.wait(timeout=seconds)
+            except subprocess.TimeoutExpired:
+                raise ToolError(f'{BINARY_NAME} did not finish within {seconds:g} s')
+            finally:
+                if child.poll() is None:        # also when the server is told to stop
+                    child.terminate()
+                    try:
+                        child.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait()
+            err.seek(0)
+            notes = err.read().decode('utf-8', 'replace')[-2000:].strip()
+            if code not in accepted:
+                raise ToolError(f'{BINARY_NAME} exited with {code}: {notes}')
+            out.seek(0)
+            return ('' if path else out.read().decode('utf-8', 'replace')), notes
+
+    # -- documents --
+
+    def _new_snapshot(self):
+        self.count += 1
+        if self.count > MAX_SNAPSHOTS:
+            _remove(self._snapshot(self.count - MAX_SNAPSHOTS))
+        return self._snapshot(self.count)
+
+    def _snapshot(self, number):
+        return os.path.join(self.snapshots, f'{number}.json')
+
+    def _allowed(self, path):
+        """Return the real path of a document the client may name, or raise ToolError."""
+        real = os.path.realpath(path)
+        if not any(
+                os.path.commonpath([real, d]) == d for d in (self.snapshots, *self.allow_dirs)):
+            raise ToolError(
+                'the document is neither one list_pairs saved nor in an --allow-dir directory '
+                'of the server')
+        try:
+            info = os.stat(real)
+        except OSError:
+            raise ToolError(
+                'no such document; of those list_pairs saved, the server keeps the last '
+                f'{MAX_SNAPSHOTS}: call list_pairs again')
+        if not stat.S_ISREG(info.st_mode):
+            raise ToolError('the document is not a regular file')
+        if info.st_size > MAX_DOCUMENT:
+            raise ToolError(f'the document has more than {MAX_DOCUMENT // 1024 // 1024} MiB')
+        return real
+
+    @staticmethod
+    def _read(path):
+        """Read a document; of JSON Lines (--watch --json) the last one, as the binary does."""
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                text = f.read(MAX_DOCUMENT + 1)
+        except OSError as e:
+            raise ToolError(f'cannot read the document: {e.strerror}')
+        try:
+            return _loads(text)
+        except (ValueError, RecursionError):
+            lines = text.strip().splitlines()
+        try:
+            return _loads(lines[-1] if lines else '')
+        except (ValueError, RecursionError):
+            raise ToolError('the document is not JSON')
+
+
+class _document_errors:
+    """Turn what a malformed document raises into a ToolError."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, traceback):
+        if kind is not None and issubclass(
+                kind, (KeyError, TypeError, AttributeError, ValueError, IndexError)):
+            raise ToolError(f'not a document of {BINARY_NAME} ({kind.__name__}: {value})')
+        return False
+
+
+def _notes(text):
+    return {'notes': text[-MAX_LONG_TEXT:]} if text else {}
+
+
+def _remove(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def _stop(signum, frame):
+    raise SystemExit(0)
+
+
+def serve(allow_dirs=(), version=''):
+    """Serve the client on stdin and stdout until stdin ends."""
+    # The protocol keeps a stdout of its own: whatever else writes to fd 1 goes to stderr.
+    client = os.fdopen(os.dup(1), 'wb')
+    os.dup2(2, 1)
+    signal.signal(signal.SIGTERM, _stop)
+    server = Server(allow_dirs, version)
+    try:
+        for line in sys.stdin.buffer:
+            if not line.strip():
+                continue
+            answer = server.handle_line(line)
+            if answer is not None:
+                client.write(_dumps(answer).encode('ascii') + b'\n')
+                client.flush()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        server.close()
+    return 0
