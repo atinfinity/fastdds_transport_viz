@@ -208,7 +208,7 @@ Shipped with the package for reproducing the scenarios in the docs:
 | `unbounded_pub` / `unbounded_sub` [`--best-effort`] [`--transient-local`] | `std_msgs/String`, never data-sharing; QoS options for the request/offer tests |
 | `large_array_pub --size-kb N [--period-ms M]` / `large_array_sub` | large `std_msgs/UInt8MultiArray` samples (default 200 ms period) |
 | `scale_load --index I --processes P [--nodes N] [--topics T] [--readers R] [--seed S] [--rate HZ]` | one process of a synthetic system for the scale verification (below): every topic has one writer and R readers in other processes chosen from the seed, `std_msgs/String` at 10 Hz, every tenth topic `std_msgs/Int32` |
-| `rate_load pub\|sub\|both --topic NAME [--hz HZ] [--bounded]` | one publisher and/or subscription on one topic at a fixed rate for the delivered-rate verification (`rate_stats`): `std_msgs/String`, or `std_msgs/Int32` with `--bounded` (data-sharing eligible); `both` keeps rclcpp intra-process communication off so the same-process pair still goes through Fast DDS; prints the published and received counts on exit |
+| `rate_load pub\|sub\|both --topic NAME [--hz HZ] [--bounded \| --size N]` | one publisher and/or subscription on one topic at a fixed rate for the delivered-rate verification (`rate_stats`) and the [overhead measurement](#overhead-measurement): `std_msgs/String`, or `std_msgs/Int32` with `--bounded` (data-sharing eligible); `both` keeps rclcpp intra-process communication off so the same-process pair still goes through Fast DDS; prints the published and received counts on exit. `--size N` sends a String of N bytes (at least 20) with its send time at the head, and the subscription prints the latencies; `SIGUSR1` starts the counts anew |
 
 ## Tests
 
@@ -312,10 +312,12 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
   transport of the test fixture.
-- `test_scale_measure` / `test_multicast_stamping_report` (pytest, the scripts loaded from
-  the source tree, skipped without it): the budget judgement of `scripts/scale_measure.py
-  --judge` (#167: named failures with value and limit, the frame median and p95 judged
-  separately, the host share, budgets without a value, a dead load) and the arithmetic of
+- `test_scale_measure` / `test_overhead_measure` / `test_multicast_stamping_report` (pytest, the
+  scripts loaded from the source tree, skipped without it): the budget judgement of
+  `scripts/scale_measure.py --judge` (#167: named failures with value and limit, the frame
+  median and p95 judged separately, the host share, budgets without a value, a dead load), the
+  arithmetic of `scripts/overhead_measure.py` (#261: the `/proc` files, the lines of
+  `rate_load`, the spread and its `~`) and that of
   `scripts/multicast_stamping_report.py` (#130: the counters' gain in the window, rows per
   reporter and locator, the expected ratio of each rung, one bad run failing).
 - `test_launch_common` (pytest): the launch tests' `run_tool` helper reports how a failing
@@ -637,6 +639,24 @@ As of 2026-09-22 ([Scale results](verification-log.md#scale-results) has every r
   takes most of the host, and the tool gets what is left.
 - Humble has no statistics, so its `stats_*` budgets have no value.
 - The web viewer holds its budget at `large` since [#136](https://github.com/atinfinity/fastdds_transport_viz/issues/136).
+
+## Overhead measurement
+
+`scripts/overhead_measure.py` ([#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261))
+measures what statistics and the tool cost the observed nodes, the tool itself, the web server and
+the discovery traffic. It takes about 14 minutes, judges nothing and does not run in CI. In a
+container of its own, after `colcon build`:
+
+```bash
+docker run --rm --init -v $PWD:/ws -w /ws fastdds_transport_viz:jazzy bash -c '
+  source /opt/ros/jazzy/setup.bash && source install/setup.bash &&
+  python3 scripts/overhead_measure.py --out build/overhead'
+```
+
+It prints two Markdown tables and writes every run to `build/overhead/overhead.json`. `ROS_DOMAIN_ID` is
+61 unless set. With `--network host` pass `--skip-net`: the bytes of the interfaces are then those
+of the whole host. `--repeats`, `--window` and `--cells` make a shorter trial. The results are in
+[verification-log.md](verification-log.md#overhead-results).
 
 ## Quality declaration
 

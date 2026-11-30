@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* What observing costs is measured (#261): ``scripts/overhead_measure.py`` (not part of CI) and
+  the section "What observing costs" of the statistics documentation. The verification node
+  ``rate_load`` has ``--size``.
 * ``transport_viz whatif DOCUMENT.json --set KEY=VALUE`` predicts what a setting would change in
   a saved ``--json`` document, without observing anything (#250): ``reliability``,
   ``durability``, ``datasharing=off`` and ``builtin_transports=UDPv4``, for the endpoints that

@@ -46,6 +46,8 @@ what to know when reading its output.
   ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143)); there is no
   writer-side publish rate: `PUBLICATION_THROUGHPUT` looked like one but is not
   ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137)).
+  What observing itself costs is measured in
+  [What observing costs](statistics.md#what-observing-costs).
 - **DDS Security (SROS2) is not supported** and untested: the tool's participants carry no
   security configuration, so participants inside a secure enclave are not discovered.
 - **Footprint.** The tool adds two participants of its own to the domain, three on Humble
