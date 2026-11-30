@@ -661,6 +661,50 @@ test('problems: the strings of a document are text', opts, () => browser.withPag
   assert.equal(await page.evaluate('window.pwned === undefined'), true);
 }));
 
+// ------------------------------------------------------------------ IPC namespaces and processes (#254)
+
+const ZONES = 'd3.selectAll("#graph g.zone").data().map(d => [d.ipc, d.nodes.map(n => n.id)])';
+const PROCESSES = 'd3.selectAll("#graph g.process text").nodes().map(t => t.textContent).sort()';
+const legendOf = page => page.evaluate('[...document.querySelectorAll("#legend .item")].map(i => i.textContent)');
+
+test('boxes: the sample has a frame of the tool\'s namespace, its processes, and their legend and rows', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  assert.deepEqual(await page.evaluate(ZONES), S.layout(scene(sample, filter()).model).zoneBoxes.map(z => [z.ipc, z.nodes.map(n => n.id)]));
+  assert.equal(await page.count('#graph g.zone rect'), 1);
+  assert.deepEqual(await page.evaluate(PROCESSES), ['pid 198', 'pid 199', 'pid 200', 'pid 201', 'pid 202']);
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => t.textContent).length'), 0, 'the process box has the pid');
+  for (const t of ['process', "the tool's IPC namespace"]) assert.ok((await legendOf(page)).includes(t), t);
+  await clickNode(page, '/talker');
+  assert.match(await page.text('#panel'), /IPC namespace\s*the tool's/);
+  await clickNode(page, '/listener_udp');
+  assert.match(await page.text('#panel'), /IPC namespace\s*not known/);
+  // a filter takes the boxes of the nodes it hides with it
+  await typeFilter(page, 'filter-node', 'listener_udp$');
+  assert.deepEqual(await page.evaluate(PROCESSES), ['pid 200', 'pid 201']);
+  // boxes stay below the arrows and nodes
+  assert.deepEqual(await page.evaluate('[...document.querySelector("#graph g.root").children].slice(0, 2).map(g => g.getAttribute("class"))'), ['hosts', 'boxes']);
+}));
+
+test('boxes: no frame around nodes whose namespaces are not the tool\'s, the split on the arrow', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  assert.deepEqual(await page.evaluate(ZONES), [['other', ['/listener', '/talker']]]);
+  assert.equal(await page.count('#graph g.zone rect'), 0);
+  assert.deepEqual(await page.evaluate(PROCESSES), ['process 1a.00.45.a5', 'process 1a.00.ad.24']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#graph g.edge text")].map(t => t.textContent)'), ['/chatter · NONE · ✕ IPC split']);
+  assert.ok(!(await legendOf(page)).includes("the tool's IPC namespace"));
+}));
+
+test('boxes: pairs split at the frame are marked there and lead to their problem', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const doc = load('shm_split.json');
+  const prefix = doc.topics.find(t => t.topic === '/chatter').writers[0].participant_guid_prefix;
+  doc.participants.find(p => p.guid_prefix === prefix).shm_visibility = 'visible';
+  const splits = 'd3.selectAll("#graph g.zone.tool text.split").nodes().map(t => t.textContent)';
+  await dropDocument(page, doc);
+  await page.waitFor(`${splits}.length === 1`, 'the dropped document');
+  assert.deepEqual(await page.evaluate(splits), ['✕ 1 pair split here']);
+  await clickDatum(page, '#graph g.zone text.split', 'd.ipc', 'tool');
+  assert.equal(await page.text('#panel h2'), 'shm-ipc-namespace-split');
+  assert.equal(await page.count('#graph g.edge.selected'), 1);
+}));
+
 test('drop: dropping a file shows the overlay and loads the document', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   assert.equal(await page.evaluate(`(() => {
     document.dispatchEvent(new DragEvent('dragenter', {bubbles: true}));

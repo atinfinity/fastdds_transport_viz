@@ -253,9 +253,98 @@ test('layout: one column per host, nodes in rows of maxRows, box per host', () =
   const { pos, hostBoxes, width, height } = S.layout(model);
   assert.equal(hostBoxes.length, model.hosts.length);
   assert.equal(pos.size, model.nodes.size);
-  for (const n of model.hosts[0].nodes.slice(0, S.L.maxRows)) assert.equal(pos.get(n.id).x, hostBoxes[0].x + S.L.hostPad);
+  for (const n of model.hosts[0].nodes.slice(0, S.L.maxRows)) assert.equal(pos.get(n.id).x, pos.get(model.hosts[0].nodes[0].id).x);
   assert.ok(width > hostBoxes[hostBoxes.length - 1].x + hostBoxes[hostBoxes.length - 1].w);
   assert.ok(height > S.L.top);
+});
+
+// ---------------------------------------------------------------- IPC namespaces and processes (#254)
+
+const inside = (outer, b) => b.x >= outer.x && b.y >= outer.y && b.x + b.w <= outer.x + outer.w && b.y + b.h <= outer.y + outer.h;
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** A model of one host with `[id, process, ipc]` nodes. */
+const boxModel = nodes => {
+  const list = nodes.map(([id, process_key, ipc]) => ({ id, name: id, process_key, ipc }));
+  return { nodes: new Map(list.map(n => [n.id, n])), hosts: [{ label: 'h', nodes: list }], pairs: [],
+    processes: new Map(list.filter(n => n.process_key).map(n => [n.process_key, { key: n.process_key, label: n.process_key, ipc: n.ipc }])) };
+};
+
+/** What holds for every layout: boxes around their own nodes and none other, nothing overlaps. */
+function checkLayout(m) {
+  const l = S.layout(m);
+  const at = [...m.nodes.values()].map(n => ({ n, p: l.pos.get(n.id) }));
+  at.forEach((a, i) => at.slice(i + 1).forEach(b => assert.ok(!overlap(a.p, b.p), `${a.n.id} on ${b.n.id}`)));
+  for (const { n, p } of at) {
+    assert.ok(l.hostBoxes.some(h => h.host.nodes.includes(n) && inside(h, p)), `${n.id} out of its host`);
+    for (const b of l.processBoxes) assert.equal(inside(b, p), b.process.key === n.process_key, `${n.id} in ${b.id}`);
+    for (const z of l.zoneBoxes) assert.equal(inside(z, p), z.nodes.includes(n), `${n.id} in ${z.id}`);
+  }
+  for (const list of [l.processBoxes, l.zoneBoxes, l.hostBoxes]) list.forEach((a, i) => list.slice(i + 1).forEach(b => assert.ok(!overlap(a, b), `${a.id} on ${b.id}`)));
+  for (const b of l.processBoxes) assert.ok(l.hostBoxes.some(h => inside(h, b)) && (!l.zoneBoxes.length || l.zoneBoxes.some(z => inside(z, b)) || l.zoneBoxes.every(z => !overlap(z, b))), b.id);
+  for (const z of l.zoneBoxes) assert.ok(l.hostBoxes.some(h => inside(h, z)), z.id);
+  assert.deepEqual(S.layout(m), l);
+  return l;
+}
+
+const load = name => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', name), 'utf8'));
+  M.normalizeDocument(doc);
+  return doc;
+};
+
+test('layout: the boxes of the samples', () => {
+  const zones = l => l.zoneBoxes.map(z => [z.id, z.nodes.map(n => n.id)]);
+  const a = checkLayout(M.buildModel(load('sample.json')));
+  assert.deepEqual(zones(a).map(([, ids]) => ids.includes('/listener_udp')), [false, true]);
+  assert.equal(a.processBoxes.length, 5);
+  // both nodes are out of the tool's namespace, and not in one with each other
+  const b = checkLayout(M.buildModel(load('shm_split.json')));
+  assert.deepEqual(zones(b), [['local|other', ['/listener', '/talker']]]);
+  assert.equal(b.processBoxes.length, 2);
+  const c = checkLayout(M.buildModel(load('easy_mode.json')));
+  assert.deepEqual(new Set(c.zoneBoxes.map(z => z.host.label)), new Set(['09bea98e19da']));
+});
+
+test('layout: without a participants section there are no zones, with foreign prefixes no boxes', () => {
+  const l = checkLayout(boxModel([['/a', null, 'unknown'], ['/b', null, 'unknown']]));
+  assert.deepEqual([l.zoneBoxes, l.processBoxes], [[], []]);
+});
+
+test('layout: a process is kept in one column, a zone in rows of maxRows, tall stacks go side by side', () => {
+  const names = (k, n) => [...Array(n)].map((_, i) => `/${k}${i}`);
+  // 6 nodes, then a process of 3 that the 2 rows left do not hold
+  const l = checkLayout(boxModel([...names('a', 6).map(id => [id, id, 'unknown']), ...names('b', 3).map(id => [id, 'b', 'unknown'])]));
+  assert.equal(new Set(names('b', 3).map(id => l.pos.get(id).x)).size, 1);
+  assert.notEqual(l.pos.get('/b0').x, l.pos.get('/a0').x);
+  assert.equal(l.processBoxes.find(b => b.process.key === 'b').nodes, 3);
+  // a process larger than a column, between others
+  checkLayout(boxModel([['/0', 'x', 'tool'], ...names('b', 20).map(id => [id, 'b', 'tool']), ['/z', 'z', 'tool']]));
+  const grid = S.zoneGrid(names('b', 20).map(id => ({ id, process_key: 'b' })));
+  assert.deepEqual([grid.rows, grid.cols], [S.L.maxRows, 3]);
+  // exactly full columns leave no empty one
+  assert.equal(S.zoneGrid(names('b', 16).map(id => ({ id, process_key: 'b' }))).cols, 2);
+  const stack = checkLayout(boxModel([...names('a', 4).map(id => [id, id, 'tool']), ...names('b', 4).map(id => [id, id, 'other'])]));
+  assert.equal(new Set(stack.zoneBoxes.map(z => z.x)).size, 1);
+  const side = checkLayout(boxModel([...names('a', 5).map(id => [id, id, 'tool']), ...names('b', 4).map(id => [id, id, 'other']), ['/c', 'c', 'unknown']]));
+  assert.deepEqual([new Set(side.zoneBoxes.map(z => z.y)).size, new Set(side.zoneBoxes.map(z => z.x)).size], [1, 3]);
+});
+
+test('splits: counted where they cross the frame, named on the arrow, not when a measurement contradicts them', () => {
+  const doc = load('shm_split.json');
+  const edges = d => S.sceneEdges(S.visibleScene(M.buildModel(d), { topic: '/chatter', node: '', transports: new Set(M.TRANSPORTS), hideInternal: true }, false, { marks: new Map(), ghosts: [] }));
+  const [e] = edges(doc);
+  assert.equal(e.split, 1);
+  assert.equal(S.edgeLabel(e), '/chatter · NONE · ✕ IPC split');
+  const zone = ids => ({ nodes: ids.map(id => ({ id })) });
+  assert.equal(S.splitCrossings(zone(['/talker']), [e]), 1);
+  assert.equal(S.splitCrossings(zone(['/talker', '/listener']), [e]), 0);
+  assert.equal(S.splitCrossings(zone([]), [e]), 0);
+  for (const c of ['shm-ipc-namespace-split-but-delivered', 'shm-ipc-namespace-split-but-non-shm-traffic']) {
+    const d = load('shm_split.json');
+    d.topics.find(t => t.topic === '/chatter').pairs[0].warnings.push(c);
+    assert.equal(edges(d)[0].split, 0);
+  }
 });
 
 test('edgeCurve / edgePathD: the three shapes and the spread of parallel edges', () => {

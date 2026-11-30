@@ -60,6 +60,75 @@
     return [...new Set(clientParticipants(n).filter(p => p.discovery_server).map(p => `server ${p.discovery_server}`))];
   }
 
+  /**
+   * The process of a participant as its GUID prefix tells it: the first 8 of its 12 bytes,
+   * `null` unless it is an eProsima one (01.0f). Only those hold host, pid and a per-process
+   * random value there, the rule the tool uses for `intra-process` (decision.cpp). A pid does
+   * not do: two containers of a host can have the same.
+   */
+  function processKeyOf(prefix) {
+    const b = String(prefix || '').split('.');
+    return b.length === 12 && b[0] === '01' && b[1] === '0f' ? b.slice(0, 8).join('.') : null;
+  }
+
+  /** What the document says about a participant's IPC namespace: 'tool' (the tool's own), 'other' (not the tool's, but not which one) or 'unknown'. */
+  function ipcOf(participant) {
+    if (!participant) return 'unknown';
+    if (participant.own || participant.shm_visibility === 'visible') return 'tool';
+    return participant.shm_visibility === 'not-visible' ? 'other' : 'unknown';
+  }
+
+  const IPC_TEXT = { tool: "the tool's", other: "not the tool's; which one is not known", unknown: 'not known' };
+
+  /**
+   * Give every node its `processes` (keys of the participants it is on), `process_key` (the
+   * only one, or null) and `ipc`, and return the processes: key -> {key, label, ipc}.
+   * A process has one IPC namespace, so what is known of one of its participants holds for
+   * all of them; where they contradict each other, or a node is on several, nothing is known.
+   */
+  function attributeProcesses(nodes, participants) {
+    const processes = new Map();
+    const pids = new Map();
+    for (const n of nodes.values()) {
+      for (const { ep } of [...n.pubs, ...n.subs]) {
+        const key = processKeyOf(ep.participant_guid_prefix);
+        if (key && ep.process) pids.set(key, (pids.get(key) || new Set()).add(ep.process));
+      }
+    }
+    const merge = states => {
+      const known = new Set(states.filter(s => s !== 'unknown'));
+      return known.size === 1 ? [...known][0] : 'unknown';
+    };
+    const seen = new Map();
+    const add = (prefix, p) => {
+      const key = processKeyOf(prefix);
+      if (key) seen.set(key, [...(seen.get(key) || []), ipcOf(p)]);
+    };
+    for (const p of participants.values()) add(p.guid_prefix, p);
+    for (const n of nodes.values()) for (const prefix of n.prefixes) if (!participants.has(prefix)) add(prefix, null);
+    for (const [key, states] of seen) {
+      const own = pids.get(key);
+      const label = own && own.size === 1 ? `pid ${[...own][0]}` : `process ${key.split('.').slice(4).join('.')}`;
+      processes.set(key, { key, label, ipc: merge(states) });
+    }
+    for (const n of nodes.values()) {
+      const keys = [...n.prefixes].map(processKeyOf);
+      n.processes = [...new Set(keys.filter(Boolean))].sort();
+      n.process_key = n.processes.length === 1 && !keys.includes(null) ? n.processes[0] : null;
+      const states = [...n.prefixes].map(prefix => (processKeyOf(prefix) ? processes.get(processKeyOf(prefix)).ipc : ipcOf(participants.get(prefix))));
+      n.ipc = states.length && states.every(s => s === states[0]) ? states[0] : 'unknown';
+    }
+    return processes;
+  }
+
+  const SPLIT_CODE = 'shm-ipc-namespace-split';
+
+  /** Whether a pair would have used SHM but is in two IPC namespaces, and nothing measured contradicts it. */
+  function isIpcSplit(pair) {
+    const w = (pair && pair.warnings) || [];
+    return w.includes(SPLIT_CODE) && !w.some(c => c.startsWith(`${SPLIT_CODE}-but-`));
+  }
+
   /** Flatten the document into nodes, hosts and pairs with resolved endpoints. */
   function buildModel(doc) {
     const nodes = new Map();      // key -> {id, name, host, process, pubs:[], subs:[], unmatched:[]}
@@ -80,7 +149,7 @@
     // what each participant announced about discovery (#86), by prefix
     const participants = new Map((doc.participants || []).map(p => [p.guid_prefix, p]));
     const addNode = (id, host, extra) => {
-      nodes.set(id, { id, name: id, host, process: '', pubs: [], subs: [], unmatched: [], participants: [], server: null, ...extra });
+      nodes.set(id, { id, name: id, host, process: '', pubs: [], subs: [], unmatched: [], participants: [], prefixes: new Set(), server: null, ...extra });
       if (!hosts.has(host)) hosts.set(host, { label: host, nodes: [] });
       hosts.get(host).nodes.push(nodes.get(id));
       return nodes.get(id);
@@ -90,13 +159,14 @@
       const n = nodes.get(id) || addNode(id, ep.host, { process: ep.process || '' });
       const p = participants.get(ep.participant_guid_prefix);
       if (p && !n.participants.includes(p)) n.participants.push(p);
+      n.prefixes.add(ep.participant_guid_prefix);
       return n;
     };
     // Discovery Servers have no endpoint: one node per SERVER / BACKUP participant, named as
     // it announced itself (#86)
     for (const p of participants.values()) {
       if (!isDiscoveryServer(p) || p.own) continue;
-      addNode(serverNodeId(p), p.host, { name: p.name || 'Discovery Server', server: p, participants: [p] });
+      addNode(serverNodeId(p), p.host, { name: p.name || 'Discovery Server', server: p, participants: [p], prefixes: new Set([p.guid_prefix]) });
     }
 
     for (const t of doc.topics) {
@@ -120,7 +190,7 @@
     }
     const hostList = [...hosts.values()].sort((a, b) => (a.label === 'local' ? -1 : b.label === 'local' ? 1 : a.label.localeCompare(b.label)));
     for (const h of hostList) h.nodes.sort((a, b) => a.name.localeCompare(b.name));
-    return { nodes, hosts: hostList, pairs };
+    return { nodes, hosts: hostList, pairs, processes: attributeProcesses(nodes, participants) };
   }
 
   /** RegExp for a filter field, or null when empty or invalid (an invalid pattern filters nothing). */
@@ -863,7 +933,7 @@
     return s;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
 });

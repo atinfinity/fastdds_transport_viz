@@ -13,7 +13,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, (M) => {
   'use strict';
-  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairKey, keyId, markedPairs, pruneNodes, serversOf } = M;
+  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairKey, keyId, markedPairs, pruneNodes, serversOf, isIpcSplit } = M;
 
   /** Mark of a visible pair, ' ' when none. */
   function markOf(vp, marks) {
@@ -66,6 +66,7 @@
     const edges = bundle(scene.pairs);
     for (const e of edges) {
       e.mark = e.pairs.reduce((best, vp) => { const m = markOf(vp, scene.marks); return MARK_RANK[m] > MARK_RANK[best] ? m : best; }, ' ');
+      e.split = e.pairs.filter(vp => isIpcSplit(vp.pair)).length;
     }
     for (const g of scene.ghosts) {
       if (!scene.model.nodes.has(g.key.writer_node) || !scene.model.nodes.has(g.key.reader_node)) continue;
@@ -185,36 +186,98 @@
     return [c[0], c[1], c[2], { x: c[3].x - dx / len * by, y: c[3].y - dy / len * by }];
   }
 
-  /** Text of an edge label: topic (or count) and transport, with the change mark in front. */
+  /** Text of an edge label: topic (or count) and transport, with the change mark in front and, for pairs split by their IPC namespaces, what keeps them off SHM (#254). */
   function edgeLabel(d) {
     if (d.client) return '';
     const label = d.ghost ? `${d.ghost.key.topic} · removed` :
       d.pairs.length === 1 ? `${d.pairs[0].topic.topic} · ${d.transport}${d.confidence === 'likely' ? '?' : ''}` : `${d.pairs.length} topics · ${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
-    return (d.mark === ' ' ? '' : d.mark + ' ') + label;
+    return (d.mark === ' ' ? '' : d.mark + ' ') + label + (d.split ? ' · ✕ IPC split' : '');
   }
 
   // ---------------------------------------------------------------- layout
 
   const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 34, maxRows: 8, top: 40, left: 30 };
 
+  // the boxes inside a host column (#254): a process box lives in the gap between two nodes,
+  // so it does not make a column longer; a zone adds its header
+  const B = { processTop: 16, processPad: 5, zonePad: 8, zoneHead: 38, zoneGap: 22 };
+  const ZONES = ['tool', 'other', 'unknown'];
+
+  /**
+   * The nodes of a zone in rows and columns: those of one process next to each other, and in
+   * one column unless they are more than a column holds. Returns {cells: [{n, c, r}], rows, cols}.
+   */
+  function zoneGrid(nodes) {
+    const groups = new Map();
+    for (const n of nodes) {
+      const key = n.process_key ? `p ${n.process_key}` : `n ${n.id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(n);
+    }
+    const cells = [];
+    let c = 0, r = 0, rows = 0;
+    for (const group of groups.values()) {
+      // a process that needs more than one column starts in a new one and ends in its own
+      const wide = group.length > L.maxRows;
+      if (r && (wide || r + group.length > L.maxRows)) { c++; r = 0; }
+      for (const n of group) {
+        if (r === L.maxRows) { c++; r = 0; }
+        cells.push({ n, c, r });
+        rows = Math.max(rows, ++r);
+      }
+      if (wide) { c++; r = 0; }
+    }
+    return { cells, rows, cols: Math.max(...cells.map(x => x.c)) + 1 };
+  }
+
+  /**
+   * One column per host. Inside it one zone per state of the IPC namespace (#254): the tool's
+   * own, the only one with a frame; others, under a heading alone, because the document does
+   * not say that two nodes there share theirs; and not known, which has a heading only beside
+   * one of the former. Zones are stacked, or side by side when a stack would have more than
+   * `maxRows` rows. `processBoxes` surround the nodes of a process.
+   */
   function layout(model) {
     let x = L.left;
     const pos = new Map();
-    const hostBoxes = [];
+    const hostBoxes = [], zoneBoxes = [], processBoxes = [];
     for (const h of model.hosts) {
-      const cols = Math.ceil(h.nodes.length / L.maxRows);
-      const rows = Math.min(h.nodes.length, L.maxRows);
-      const w = L.hostPad * 2 + cols * L.nodeW + (cols - 1) * L.nodeGap;
-      const hgt = L.hostPad * 2 + 24 + rows * L.nodeH + (rows - 1) * L.nodeGap;
-      h.nodes.forEach((n, i) => {
-        const c = Math.floor(i / L.maxRows);
-        const r = i % L.maxRows;
-        pos.set(n.id, { x: x + L.hostPad + c * (L.nodeW + L.nodeGap), y: L.top + L.hostPad + 24 + r * (L.nodeH + L.nodeGap), w: L.nodeW, h: L.nodeH });
-      });
-      hostBoxes.push({ host: h, x, y: L.top, w, h: hgt });
-      x += w + L.hostGap;
+      const zones = ZONES.map(ipc => ({ ipc, nodes: h.nodes.filter(n => n.ipc === ipc) })).filter(z => z.nodes.length)
+        .map(z => ({ ...z, ...zoneGrid(z.nodes) }));
+      const framed = zones.some(z => z.ipc !== 'unknown');
+      const pad = framed ? B.zonePad : 0, head = framed ? B.zoneHead : 0;
+      const stacked = zones.reduce((a, z) => a + z.rows, 0) <= L.maxRows;
+      const left = x + L.hostPad, top = L.top + L.hostPad + 30;
+      let zx = left, zy = top, right = left, bottom = top;
+      for (const z of zones) {
+        const w = pad * 2 + z.cols * L.nodeW + (z.cols - 1) * L.nodeGap;
+        const hgt = head + pad + z.rows * L.nodeH + (z.rows - 1) * L.nodeGap;
+        const byProcess = new Map();
+        for (const { n, c, r } of z.cells) {
+          const p = { x: zx + pad + c * (L.nodeW + L.nodeGap), y: zy + head + r * (L.nodeH + L.nodeGap), w: L.nodeW, h: L.nodeH };
+          pos.set(n.id, p);
+          if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
+        }
+        for (const [key, ps] of byProcess) {
+          const x0 = Math.min(...ps.map(p => p.x)) - B.processPad, y0 = Math.min(...ps.map(p => p.y)) - B.processTop;
+          processBoxes.push({ id: `${h.label}|${key}`, process: model.processes.get(key), x: x0, y: y0, nodes: ps.length,
+            w: Math.max(...ps.map(p => p.x + p.w)) + B.processPad - x0, h: Math.max(...ps.map(p => p.y + p.h)) + B.processPad - y0 });
+        }
+        if (framed) zoneBoxes.push({ id: `${h.label}|${z.ipc}`, host: h, ipc: z.ipc, nodes: z.nodes, x: zx, y: zy, w, h: hgt });
+        right = Math.max(right, zx + w);
+        bottom = Math.max(bottom, zy + hgt);
+        if (stacked) zy += hgt + B.zoneGap; else zx += w + L.nodeGap;
+      }
+      hostBoxes.push({ host: h, x, y: L.top, w: right - x + L.hostPad, h: bottom - L.top + L.hostPad });
+      x = right + L.hostPad + L.hostGap;
     }
-    return { pos, hostBoxes, width: x, height: L.top + Math.max(0, ...hostBoxes.map(b => b.h)) + 40 };
+    return { pos, hostBoxes, zoneBoxes, processBoxes, width: x, height: L.top + Math.max(0, ...hostBoxes.map(b => b.h)) + 40 };
+  }
+
+  /** How many pairs of `edges` split by their IPC namespaces cross the frame of a zone (#254). */
+  function splitCrossings(zone, edges) {
+    const inside = new Set(zone.nodes.map(n => n.id));
+    return edges.reduce((a, e) => a + (e.split && inside.has(e.source) !== inside.has(e.target) ? e.split : 0), 0);
   }
 
   /**
@@ -285,5 +348,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, layout, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });

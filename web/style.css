@@ -66,6 +66,14 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 /* graph */
 .host rect { fill: #fff; stroke: var(--line); }
 .host text.label { font-weight: 600; fill: var(--muted); }
+.boxes rect { fill: none; pointer-events: none; }
+.boxes text { fill: var(--muted); font-size: 11px; pointer-events: none; }
+.zone.tool rect { stroke: var(--muted); stroke-width: 1.5; }
+.zone text.label { font-weight: 600; }
+.zone text.split { fill: var(--warn); font-weight: 600; pointer-events: auto; cursor: pointer; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.process rect { stroke: #b6bec8; }
+.legend .sw.box { width: 16px; height: 11px; border: 1px solid #b6bec8; border-radius: 3px; }
+.legend .sw.box.tool { border: 1.5px solid var(--muted); }
 .node rect { fill: #f6f8fa; stroke: #8b949e; rx: 6; cursor: pointer; }
 .node.matched rect { stroke: var(--accent); fill: #eef6ff; }
 .node.selected rect { stroke: var(--accent); stroke-width: 2; }

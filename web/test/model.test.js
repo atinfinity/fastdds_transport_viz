@@ -787,3 +787,55 @@ test('diffProblems / holdProblems: codes that appeared or went away, held like t
   h = M.holdProblems(h, old, b, 3);   // not comparable: nothing is held over it
   assert.deepEqual([h.added.size, h.removed.size], [0, 0]);
 });
+
+// ---------------------------------------------------------------- IPC namespaces and processes (#254)
+
+test('processKeyOf: the first 8 bytes of an eProsima prefix, nothing for another vendor', () => {
+  assert.equal(M.processKeyOf('01.0f.ba.00.1a.00.45.a5.01.00.00.00'), '01.0f.ba.00.1a.00.45.a5');
+  assert.equal(M.processKeyOf('01.10.ba.00.1a.00.45.a5.01.00.00.00'), null);
+  assert.equal(M.processKeyOf('01.0f.ba.00'), null);
+  assert.equal(M.processKeyOf(undefined), null);
+});
+
+const P = n => `01.0f.ba.00.${n}.00.00.00`;
+/** A document of nodes given as [name, participant prefix, pid], and its participants. */
+function processDoc(nodes, participants) {
+  const ep = ([node, prefix, process], i) => ({ guid: `${prefix}|0.0.${i}.3`, participant_guid_prefix: prefix, node, host: 'h', process });
+  const doc = { schema_version: 1, topics: [{ topic: '/t', dds_topic: 'rt/t', type: 'T', writers: nodes.map(ep), readers: [], pairs: [], unmatched_reasons: [] }] };
+  if (participants) doc.participants = participants.map(([guid_prefix, shm_visibility, own]) => ({ guid_prefix, shm_visibility, own: !!own, shm_ports: [], host: 'h' }));
+  return doc;
+}
+
+test('buildModel: processes by GUID prefix, not by pid', () => {
+  const m = M.buildModel(processDoc([['/a', `${P('01')}.00.00.00.00`, '26'], ['/b', `${P('02')}.00.00.00.00`, '26'], ['/c', `${P('02')}.01.00.00.00`, '26'], ['/d', '01.10.00.00.00.00.00.00.00.00.00.00', '7']]));
+  const key = id => m.nodes.get(id).process_key;
+  assert.equal(key('/a'), P('01'));
+  assert.notEqual(key('/a'), key('/b'));
+  assert.equal(key('/b'), key('/c'));
+  assert.equal(key('/d'), null);
+  assert.deepEqual([...m.processes.values()].map(p => p.label), ['pid 26', 'pid 26']);
+  assert.ok([...m.nodes.values()].every(n => n.ipc === 'unknown'));   // no participants section
+});
+
+test('buildModel: a process without a pid is named by its GUID bytes, a node on two is in neither', () => {
+  const m = M.buildModel(processDoc([['/a', `${P('01')}.00.00.00.00`, ''], ['/b', `${P('01')}.00.00.00.00`, ''], ['/b', `${P('02')}.00.00.00.00`, '']],
+    [[`${P('01')}.00.00.00.00`, 'visible'], [`${P('02')}.00.00.00.00`, 'not-visible']]));
+  assert.equal(m.processes.get(P('01')).label, 'process 01.00.00.00');
+  const b = m.nodes.get('/b');
+  assert.deepEqual([b.processes, b.process_key, b.ipc], [[P('01'), P('02')], null, 'unknown']);
+  assert.equal(m.nodes.get('/a').ipc, 'tool');
+});
+
+test('buildModel: the IPC namespace of a process is what one of its participants shows', () => {
+  const at = (...states) => {
+    const prefixes = states.map((_, i) => `${P('01')}.0${i}.00.00.00`);
+    const m = M.buildModel(processDoc([['/a', prefixes[0], '1']], states.map(([v, own], i) => [prefixes[i], v, own])));
+    return m.nodes.get('/a').ipc;
+  };
+  assert.equal(at(['visible']), 'tool');
+  assert.equal(at(['not-visible']), 'other');
+  assert.equal(at(['unprobed']), 'unknown');
+  assert.equal(at(['unprobed', true]), 'tool');   // the tool's own participants
+  assert.equal(at(['unprobed'], ['visible']), 'tool');
+  assert.equal(at(['not-visible'], ['visible']), 'unknown');   // contradicts
+});

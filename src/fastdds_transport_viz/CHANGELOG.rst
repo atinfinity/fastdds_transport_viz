@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: the nodes of a host column are nested in the boxes of their process, from the
+  GUID prefix, and of the tool's IPC namespace (#254). Nodes that the document only says are
+  in other namespaces, or nothing about, are listed below a heading without a box. Pairs with
+  ``shm-ipc-namespace-split`` are named on their arrow (``✕ IPC split``) and counted where
+  they cross the box of the tool's namespace.
 * Kernel counters of the host (#252): a ``host:`` line in the table and the web viewer and a
   ``host`` object in the JSON (``schema_version`` stays 1) with what the kernel counted in the
   tool's network namespace while it observed: UDP receive- and send-buffer errors, failed IP

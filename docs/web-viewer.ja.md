@@ -3,7 +3,7 @@
 > 英語版が正です。この文書は 2026-09-22 時点の英語版に対応しています。
 
 `web/index.html` は `transport_viz --json` の文書をグラフとして描画します。ホストが列、ROS ノードが
-箱、writer → reader の各ペアが transport ごとに色分けされた矢印です。静的ページ (素の HTML/JS と
+箱 (文書が証明する範囲で、プロセスと IPC namespace の中に入れ子)、writer → reader の各ペアが transport ごとに色分けされた矢印です。静的ページ (素の HTML/JS と
 同梱の d3) なので、ビルドもサーバーも不要で、`file://` からオフラインで動きます。(`model.js` が文書の
 モデルと書式、`scene.js` がレイアウトと矢印の形状、`replay.js` が録画の読み込みとそのタイムライン、
 `app.js` が描画を受け持ちます。)
@@ -36,13 +36,16 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 要素 | 意味 |
 |---|---|
 | 列 | ホスト (`local`、`host:<id>`、または statistics から得たホスト名) |
-| 箱 | ROS ノード (statistics があれば名前の下に `pid <n>`)。赤い `+N unmatched` は相手のいないトピック |
+| 箱 | ROS ノード。赤い `+N unmatched` は相手のいないトピック |
+| ノードを囲む細い枠 | プロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。GUID prefix から判定します。statistics があれば `pid <n>`、なければ prefix の `process <バイト>`。複数のプロセスにまたがるノードは、どの枠にも入りません |
+| 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
 | 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベルはペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
 | `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) 参照)。transport の凡例の外で、束ねられません |
 | 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (凡例はツールバー) |
 | 破線 | 確信度 `likely` |
 | 赤い縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`) |
+| `✕ IPC split` | SHM を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
 
 矢印をクリックすると側面パネルにそのペアの一覧が出ます。transport、確信度、実測トラフィック、
 理由コードとその説明・対処 (文書の `reason_code_descriptions` / `reason_code_remedies` から)、locator、QoS
@@ -53,8 +56,8 @@ partition)、`data-sharing` 行 (writer の履歴のサイズと、エンドポ�
 ポートのロック状態、[#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125))、エンドポイントが ROS 2 の type hash をアナウンスしていれば
 その先頭 8 文字を出す `type hash` 行 (マウスを乗せると全体が出ます、[#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)) です。`unbounded` 行には、
 [型が data-sharing を使えない原因](data-sharing.ja.md#どの型で使えるか)のメンバーが、ツールにわかる場合に出ます
-([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。ノードをクリックすると publisher、subscription、相手のいない
-トピックが出ます。クライアントならさらにアナウンスした discovery プロトコル、participant の
+([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。ノードをクリックするとプロセス、IPC namespace、publisher、subscription、
+相手のいないトピックが出ます。クライアントならさらにアナウンスした discovery プロトコル、participant の
 prefix と metatraffic locator、そのサーバーが、サーバーならそれに紐づくクライアントの一覧が
 出ます。
 
@@ -105,6 +108,25 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 は隠します。不正な正規表現は赤枠で表示され、何も絞り込みません。
 正規表現の欄への入力は、打鍵が 100 ms 止まった時点、または Enter か欄からフォーカスが外れた時点で
 適用されます。
+
+### IPC namespace とプロセス
+
+同じ IPC namespace のノードは SHM を使え、異なる namespace のノードは使えません。ビューアが
+描くのは文書が証明することだけです
+([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。
+
+- 枠 `the tool's IPC namespace` には、ツールが自分の namespace で待ち受けていると確認した
+  participant (`shm_visibility` が `visible`、またはツール自身の participant) のノードが入ります。
+- `other IPC namespaces` は枠のない見出しです。ツールの namespace にはいないノード
+  (`not-visible`) ですが、どれとどれが同じ namespace かは文書からは分かりません。
+- `IPC namespace not known` は残りのノードです (`unprobed`、例えば SHM locator がないもの)。
+  別ホストの participant は調べられないので、その列に見出しは出ません。
+- プロセスは pid ではなく GUID prefix から判定します。2 つのコンテナが同じ pid を持つことが
+  あるためです。他ベンダの prefix からはプロセスが分からないので、枠は付きません。ある
+  participant について分かったことは、別の participant と矛盾しない限り、プロセス全体に
+  当てはめます。
+
+`shm-ipc-namespace-split-but-*` の警告もあるペアは split と表示しません。
 
 ### 矢印の太さ: bytes/s
 
