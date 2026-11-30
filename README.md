@@ -80,14 +80,15 @@ needs a [native build](docs/getting-started.md#native-recommended) or the
 
 ## Documentation
 
-[Getting started](docs/getting-started.md) ·
-[Common pitfalls](docs/pitfalls.md) ·
-[Command line](docs/cli.md) ·
-[How it works](docs/how-it-works.md) ·
-[Web viewer](docs/web-viewer.md) ·
-[all pages](docs/index.md#all-pages)
-
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+| Page | What is in it |
+|---|---|
+| [Getting started](docs/getting-started.md) | build (native or Docker), first run, first checks |
+| [Common pitfalls](docs/pitfalls.md) | seven common problems: how to reproduce, recognize and fix them |
+| [Command line](docs/cli.md) | synopsis, output, the options of `list`, exit statuses |
+| [How it works](docs/how-it-works.md) | decision rules and reason codes |
+| [Web viewer](docs/web-viewer.md) | graph, table, live mode, recordings |
+| [All pages](docs/index.md#all-pages) | data-sharing, measuring, comparison with other tools, development |
+| [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | how to contribute, how to report a vulnerability |
 
 ## Quality declaration
 
