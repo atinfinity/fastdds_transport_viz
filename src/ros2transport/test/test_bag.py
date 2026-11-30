@@ -287,6 +287,30 @@ def test_an_ignored_signal_stays_ignored():
     assert interrupt.asked and list(interrupt.lines([b'a'])) == []
 
 
+def test_a_signal_while_a_fifo_has_no_writer(tmp_path):
+    os.mkfifo(tmp_path / 'fifo')
+    child = subprocess.Popen(
+        [sys.executable, '-c', SCRIPT.replace("'-'", 'sys.argv[2]'),
+         str(tmp_path / 'bag'), str(tmp_path / 'fifo')], stderr=subprocess.PIPE, text=True)
+    try:
+        # the handler is set when SIGTERM is among the caught signals
+        end = time.monotonic() + 60
+        mask = 1 << (signal.SIGTERM - 1)
+        while True:
+            status = pathlib.Path(f'/proc/{child.pid}/status').read_text()
+            if int(status.split('SigCgt:')[1].split()[0], 16) & mask:
+                break
+            assert time.monotonic() < end and child.poll() is None
+            time.sleep(0.05)
+        child.send_signal(signal.SIGTERM)
+        _, err = child.communicate(timeout=60)
+    finally:
+        child.kill()
+        child.wait()
+    assert child.returncode == 1
+    assert 'interrupted before there was a document' in err
+
+
 SCRIPT = ('import sys; from ros2transport.bag import run; '
           "sys.exit(run('-', sys.argv[1], '/d', '', '', 0))")
 

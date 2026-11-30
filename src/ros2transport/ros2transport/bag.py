@@ -141,7 +141,7 @@ class Writer:
             self._rosbag2.StorageOptions(uri=self._directory, storage_id=self._storage),
             self._rosbag2.ConverterOptions('cdr', 'cdr'))
         # on Lyrical the old name warns
-        read = getattr(reader, 'read_next_ext', reader.read_next)
+        read = getattr(reader, 'read_next_ext', None) or reader.read_next
         count = 0
         while reader.has_next():
             read()
@@ -167,12 +167,25 @@ class Interrupt:
     def __init__(self):
         self.asked = False
         self._reading = False
+        self._before = {}
 
     def install(self):
         """Set the handlers, except of the signals that are ignored (nohup)."""
         for number in self.NUMBERS:
-            if signal.getsignal(number) != signal.SIG_IGN:
+            before = signal.getsignal(number)
+            if before != signal.SIG_IGN:
+                self._before[number] = before
                 signal.signal(number, self._handle)
+
+    def ignore(self):
+        """Let no signal end what follows."""
+        for number in self._before:
+            signal.signal(number, signal.SIG_IGN)
+
+    def restore(self):
+        """Set the handlers that were there."""
+        for number, before in self._before.items():
+            signal.signal(number, before)
 
     def _handle(self, signum, frame):
         self.asked = True
@@ -180,20 +193,26 @@ class Interrupt:
             self._reading = False
             raise KeyboardInterrupt
 
+    @contextlib.contextmanager
+    def reading(self):
+        """Raise KeyboardInterrupt for a signal, also for an earlier one."""
+        try:
+            self._reading = True
+            if self.asked:
+                raise KeyboardInterrupt
+            yield
+        finally:
+            self._reading = False
+
     def lines(self, stream):
         """Yield the lines of a stream until its end or a signal."""
         stream = iter(stream)
         while True:
             try:
-                self._reading = True
-                if self.asked:
-                    return
-                line = next(stream, None)
-                self._reading = False
+                with self.reading():
+                    line = next(stream, None)
             except KeyboardInterrupt:
                 return
-            finally:
-                self._reading = False
             if line is None:
                 return
             yield line
@@ -232,14 +251,15 @@ def _say(message):
 
 
 @contextlib.contextmanager
-def _open_recording(recording):
+def _open_recording(recording, interrupt):
     if recording == '-':
         if sys.stdin is None:
             raise BagError('stdin is closed')
         yield sys.stdin.buffer
         return
     try:
-        stream = open(recording, 'rb')
+        with interrupt.reading():       # a FIFO waits for its writer
+            stream = open(recording, 'rb')
     except OSError as error:
         raise BagError(f'cannot read {recording}: {error.strerror}')
     with stream:
@@ -258,17 +278,20 @@ def run(recording, directory, topic, storage, preset, offset_ns):
     interrupt.install()
     writer = None
     try:
-        with _open_recording(recording) as stream:
+        with _open_recording(recording, interrupt) as stream:
             writer = Writer(directory, topic, storage, preset)
             done = convert(interrupt.lines(stream), writer, offset_ns)
     except (BagError, OSError) as error:
         _say(error)
         return 1
+    except KeyboardInterrupt:
+        _say('interrupted before there was a document')
+        return 1
     finally:
-        for number in Interrupt.NUMBERS:
-            signal.signal(number, signal.SIG_IGN)
+        interrupt.ignore()
         if writer is not None:
             writer.close()
+        interrupt.restore()
     if done['skipped']:
         _say(f"lines skipped (not a document): {done['skipped']}")
     if done['out_of_range']:
