@@ -1350,7 +1350,7 @@
         },
         "to_tool": {
           "$ref": "#/$defs/sent_traffic",
-          "description": "metatraffic to unicast locators of the tool's own participants: there only because the tool runs"
+          "description": "metatraffic to unicast locators of the tool's own participants: there because the tool runs, except for announcements to a fixed row of ports (LOCALHOST, static or initial peers)"
         },
         "other": {
           "$ref": "#/$defs/sent_traffic",
@@ -1490,7 +1490,7 @@
                 },
                 "to_tool": {
                   "$ref": "#/$defs/sent_traffic",
-                  "description": "metatraffic to unicast locators of the tool's own participants: there only because the tool runs"
+                  "description": "metatraffic to unicast locators of the tool's own participants: there because the tool runs, except for announcements to a fixed row of ports (LOCALHOST, static or initial peers)"
                 },
                 "other": {
                   "$ref": "#/$defs/sent_traffic",

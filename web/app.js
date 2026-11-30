@@ -681,9 +681,9 @@
     d3.select('#meta').html(
       escapeHtml(`domain ${d.domain} · ${d.observed_at} · ${d.topics.length} topics, ${n} pairs · `) +
       statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
-    const discovery = discoveryText(d);
-    d3.select('#shm').html(shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies) + (discovery ? `${d.shm && d.shm.available ? ' · ' : ''}${escapeHtml(discovery)}` : ''));
+    d3.select('#shm').html(shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies));
     d3.select('#host').html(hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
+    d3.select('#discovery').text(discoveryText(d));
   }
 
   let renders = 0;

@@ -680,8 +680,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   locators are those the participants announce and `239.255.0.1` at port 7400 + 250 x domain,
   the RTPS default, which Fast DDS does not announce by default. The multicast part also
   reaches the tool.
-- **to this tool** is metatraffic sent by unicast to the tool's own participants, there only
-  because the tool runs. A UDP port the tool's process listens on tells them.
+- **to this tool** is metatraffic sent by unicast to the tool's own participants. It is there
+  because the tool runs, with one exception: with `LOCALHOST`, static or initial peers the nodes
+  announce themselves to a fixed row of ports, and those of the tool may be among them whether
+  it runs or not. A UDP port the tool's process listens on tells them.
 - **other** is everything else: user data, the statistics topics that only the tool makes
   the nodes send, and whatever cannot be told apart, because one locator is used for both
   (TCP) or no participant announced it (the address of a static or initial peer, a
@@ -691,6 +693,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   [10 locators](statistics.md#pitfall-the-10-instance-limit) its writer is limited to,
   statistics samples were lost, or packets went to a destination that cannot be told. A
   number without it can still miss what a node sent before its first sample arrived.
+- **With `--watch`** it covers everything since the start, not the last seconds as the `host:`
+  line does, and tells destinations by the participants that are there now: when a node
+  leaves, what was sent to it moves to **other**, and the line may say **at least** from then on.
 - **Not measured** without statistics in the nodes, and never on Humble (`traffic` is `null`):
   with `--stats` the line then says so. Not measured is never 0.
 

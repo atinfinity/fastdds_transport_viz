@@ -550,8 +550,8 @@ and the traffic cannot be measured there (no statistics module).
 - **Multicast stays with named peers.** In the last row the announcements still go to
   `239.255.0.1:7400` with the default range, next to the peers' unicast ports.
 - **`LOCALHOST` has a cost of its own on one machine.** A node announces itself to a row
-  of loopback ports whether or not anybody listens there: packets went to 33 loopback ports in
-  both Lyrical observations. The ports nobody announced are in **other**, so add up the line instead of comparing its first
+  of loopback ports whether or not anybody listens there: the 32 even ports from 7410 to 7472
+  in both Lyrical observations. The ports nobody announced are in **other**, so add up the line instead of comparing its first
   number. (Without `statistics.xml` the Jazzy nodes report
   [10 locators](statistics.md#pitfall-the-10-instance-limit) at most: their numbers marked `at least` may be too low.)
 

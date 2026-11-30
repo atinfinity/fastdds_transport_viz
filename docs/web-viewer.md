@@ -79,8 +79,8 @@ capacity of `/dev/shm`, what Fast DDS keeps there, stale files and the `shm-*` w
 The third one is the document's `host` object, the
 [kernel counters](how-it-works.md#kernel-counters-of-the-host) of the machine that made it,
 with the nodes that lost datagrams; a document without it has no such line.
-The second line ends with how the tool itself took part when that was not plain discovery (`observed as
-SUPER_CLIENT of UDPv4 …`, or the Easy Mode address), and with the
+The last line is how the tool itself took part when that was not plain discovery (`observed as
+SUPER_CLIENT of UDPv4 …`, or the Easy Mode address), and the
 [discovery load](how-it-works.md#discovery-load), when the document has it.
 
 The **Table** tab has the CLI's `--verbose` shape: a header row per topic with the pair rows

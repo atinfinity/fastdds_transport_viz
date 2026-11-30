@@ -4100,6 +4100,15 @@ TEST(DiscoveryLoad, ALocatorOfSeveralParticipants)
   s.participants.back().metatraffic_locators = {udp4("10.0.0.9", 11811)};
   EXPECT_EQ(part_of(s, udp4("10.0.0.9", 11811)), "unicast");
   EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "other");
+  // ... unless all it announces are addresses of this host
+  s.participants.back().metatraffic_locators = {udp4("10.0.0.1", 11811)};
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 11811)), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7414), server), "to_tool");
+  s.participants.back().metatraffic_locators.push_back(udp4("10.0.0.9", 11811));
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "other");
+  s.participants.back().metatraffic_locators.clear();
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "other");
 
   // a metatraffic port of one container is a user port of another with the same host id
   s = load_snapshot();

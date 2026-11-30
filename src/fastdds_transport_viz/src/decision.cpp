@@ -1537,12 +1537,20 @@ bool is_eprosima_prefix(const std::string & prefix)
 }
 
 /// The host of a participant for what stays on a host. A prefix that does not carry it (a
-/// Discovery Server started with -i) belongs to the tool's host when it announces loopback.
-HostId sender_host(const Participant & p, const HostId & local_host_id)
+/// Discovery Server started with -i) belongs to the tool's host when it announces loopback, or
+/// nothing but addresses of this host: one of several may be a docker0 that every host has.
+HostId sender_host(const Participant & p, const Snapshot & snap)
 {
-  return !is_eprosima_prefix(p.guid_prefix) && std::any_of(
-    p.metatraffic_locators.begin(), p.metatraffic_locators.end(),
-    [](const Locator & l) {return is_loopback(l.address);}) ? local_host_id : p.host_id;
+  if (is_eprosima_prefix(p.guid_prefix)) {return p.host_id;}
+  size_t addresses = 0;
+  size_t local = 0;
+  for (const auto & l : p.metatraffic_locators) {
+    if (is_loopback(l.address)) {return snap.local_host_id;}
+    if (l.kind == LocatorKind::SHM) {continue;}
+    ++addresses;
+    local += snap.stats.local_addresses.count(l.address);
+  }
+  return addresses > 0 && local == addresses ? snap.local_host_id : p.host_id;
 }
 
 /// The RTPS default of the discovery multicast. Fast DDS does not announce it unless
@@ -1623,7 +1631,7 @@ private:
   void add(const Participant & p, const Locator & l, bool metatraffic)
   {
     announced_[{l.kind, l.port}].push_back(
-      {sender_host(p, snap_.local_host_id), l.address, p.own, metatraffic});
+      {sender_host(p, snap_), l.address, p.own, metatraffic});
   }
 
   /// Same kind and port; loopback and shared memory stay on the sender's host, whatever the
@@ -1668,7 +1676,7 @@ ClassifiedTraffic classify_traffic(const Snapshot & snap)
     const uint64_t packets = s.packets > s.packets_first ? s.packets - s.packets_first : 0;
     const double bytes = std::max(0.0, s.bytes - s.bytes_first);
     const What what = classifier.classify(
-      sender_host(*source->second, snap.local_host_id), s.dst);
+      sender_host(*source->second, snap), s.dst);
     if (what == What::Unknown && packets > 0) {out.unknown = true;}
     SentTraffic & sum = what == What::MetatrafficMulticast ? traffic.multicast :
       what == What::MetatrafficUnicast ? traffic.unicast :

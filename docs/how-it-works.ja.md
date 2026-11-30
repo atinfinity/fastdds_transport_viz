@@ -626,8 +626,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   [ノードで statistics を有効にする](statistics.ja.md#観測対象ノードで-statistics-を有効にする)必要があります。届いた量は測っていません。
   マルチキャストのパケットは、受け手が何人いても 1 つと数えます。metatraffic locator とみなすのは、participant がアナウンスしたものと、
   RTPS の既定値 `239.255.0.1` のポート 7400 + 250 × domain です (Fast DDS は既定ではこれをアナウンスしません)。マルチキャスト分はツールにも届きます。
-- **to this tool** は、ツール自身の participant 宛てにユニキャストで送られた metatraffic で、ツールが動いているから
-  発生しているものです。ツールのプロセスが待ち受けている UDP ポートで見分けます。
+- **to this tool** は、ツール自身の participant 宛てにユニキャストで送られた metatraffic です。ツールが動いているから
+  発生しているものですが、例外が 1 つあります。`LOCALHOST` や static peer、initial peer では、ノードは決まった一連のポートに自分をアナウンスします。
+  ツールのポートがそこに含まれていると、その分はツールが動いていなくても送られます。ツールのプロセスが待ち受けている UDP ポートで見分けます。
 - **other** は残りすべてです。ユーザーデータ、ツールがいるためにノードが送る statistics トピック、そして区別
   できないもの (TCP のように 1 つの locator を両方に使う場合や、どの participant もアナウンスしていない宛先:
   static peer や initial peer のアドレス、metatraffic 用にはアナウンスされない共有メモリのポート) です。
@@ -635,6 +636,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   (`N of M reporting`)、writer の上限である [10 個の locator](statistics.ja.md#instance-limit) をちょうど報告している participant がある、
   statistics のサンプルを失った、判別できない宛先にパケットが送られた、のいずれかです。これが無くても、ノードが
   最初のサンプルの到着前に送った分は含まれないことがあります。
+- **`--watch` では**、`host:` の行のような直近の数秒ではなく開始からの全体で、宛先は今いる participant で見分けます。ノードが
+  いなくなると、そのノード宛てに送られた分は **other** に移り、以後 **at least** が付くことがあります。
 - ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
   を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
 

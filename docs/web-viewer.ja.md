@@ -72,9 +72,9 @@ metatraffic locator、エンドポイント数、測れていれば送った met
 オブジェクト。[how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ) 参照): `/dev/shm` の容量、
 Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。3 行目は文書の `host` オブジェクト、
 つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
-データグラムを失ったノードです (無い文書には行自体がありません)。2 行目の末尾には、通常の discovery でなかった
+データグラムを失ったノードです (無い文書には行自体がありません)。最後の行には、通常の discovery でなかった
 場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) と、文書にあれば
-[discovery の負荷](how-it-works.ja.md#discovery-load) が付きます。
+[discovery の負荷](how-it-works.ja.md#discovery-load) が出ます。
 
 **Table** タブは CLI の `--verbose` と同じ形です: トピックごとの見出し行の下にペア行が並びます。
 見出し行にはドキュメントのトピック集計 (`topics[]`) が出ます: writer / reader の数、ペアが使う

@@ -10,7 +10,9 @@ Forthcoming
   say they sent: multicast, unicast, to the tool itself, and everything else. The tool's own
   participants are counted apart. Entries of ``participants`` have ``endpoints``,
   ``metatraffic_multicast_locators`` and ``discovery_traffic``. No reason code and nothing in
-  ``doctor``; not measured (``null``) on Humble.
+  ``doctor``; not measured (``null``) on Humble. The ``shared memory:``, ``host:`` and
+  ``discovery:`` lines have a row each in the header of the web viewer: next to each other
+  they left the graph no room.
 * Web viewer: the nodes of a host column are nested in the boxes of their process, from the
   GUID prefix, and of the tool's IPC namespace (#254). Nodes that the document only says are
   in other namespaces are listed below a heading without a box, apart from those it says
