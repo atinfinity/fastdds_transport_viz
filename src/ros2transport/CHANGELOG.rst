@@ -4,6 +4,7 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport whatif DOCUMENT.json --set KEY=VALUE`` runs ``transport_viz whatif`` (#250).
 * ``ros2 transport list`` and ``diff`` have ``--wide`` (#281): the rows of the table in full on a
   terminal.
 * ``ros2 transport list --help`` names the scroll keys of ``--watch`` and ``?`` (#282).

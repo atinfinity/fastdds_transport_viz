@@ -4,6 +4,13 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz whatif DOCUMENT.json --set KEY=VALUE`` predicts what a setting would change in
+  a saved ``--json`` document, without observing anything (#250): ``reliability``,
+  ``durability``, ``datasharing=off`` and ``builtin_transports=UDPv4``, for the endpoints that
+  ``@topic=``, ``@node=`` and ``@role=`` select. The pairs that move are marked as in ``diff``
+  and carry the new reason code ``whatif-setting``; with ``--json`` the predicted document has the
+  ``changes`` object (``schema_version`` stays 1). Exit status 0 when no pair moves, 1 when
+  one does, 2 on an error.
 * The table puts errors and warnings first in ``REASON`` (#281), then the other codes with a
   ``!``, then the rest. The order changed in every text output, pipes included; which codes there
   are did not. On a terminal the rows are shortened to its width: errors, warnings and codes

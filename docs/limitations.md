@@ -34,6 +34,9 @@ what to know when reading its output.
   situations stay `likely` (marked `?`) until `--stats` confirms them. Measuring requires
   `FASTDDS_STATISTICS` on the observed nodes *before they start*, and the shipped profile
   when a node talks to more than 10 locators.
+- **`whatif` predicts four settings.** The others are refused, as a document does not say what
+  they would change, and it decides only the pairs a document has
+  ([How it works](how-it-works.md#what-if-predicting-a-setting)).
 - **Statistics are per participant** (one per ROS node), so several topics between the
   same two nodes share one measurement.
 - **Not a benchmark.** `LATENCY` is Fast DDS's own `HISTORY_LATENCY` statistic

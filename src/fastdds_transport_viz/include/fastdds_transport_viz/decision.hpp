@@ -77,6 +77,11 @@ void link_buffer_companions(std::vector<Endpoint> & endpoints);
 /// (parent) or buffer-companion (companion), unlinked companions buffer-companion-unmatched.
 std::vector<TopicSummary> summarize(const std::vector<Endpoint> & endpoints);
 
+/// Gives every pair listed in `topics` the verdict decide() has for its endpoints now, without
+/// adding or removing a pair; measurements are not looked at. summarize() calls it, and so does
+/// `transport_viz whatif` on a loaded document (#250).
+void repredict(std::vector<TopicSummary> & topics);
+
 /// Fills TopicSummary::kind / group / direction (#84). summarize() calls it; parse_json()
 /// calls it for a document written before the keys existed, so a saved snapshot groups too.
 ///

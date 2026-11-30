@@ -227,7 +227,8 @@ The viewer runs the comparison of `transport_viz diff` (see
 - `index.html?src=before.json&diff=after.json` fetches both (served over HTTP, like
   `?src=`); `&key=guid` selects the GUID key.
 - A document that already carries a `changes` object, that is the output of
-  `transport_viz diff --json` or a frame of `--watch --json`, is highlighted as it is.
+  `transport_viz diff --json`, `transport_viz whatif --json` (the pairs a setting would move) or a
+  frame of `--watch --json`, is highlighted as it is.
 
 The header names the before document (`vs 2026-09-13T09:00:00Z by node key`), the toolbar
 shows the `changes:` summary of the CLI, a **changes only** switch that keeps the marked

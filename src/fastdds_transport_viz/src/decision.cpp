@@ -564,6 +564,16 @@ void link_buffer_companions(std::vector<Endpoint> & endpoints)
   }
 }
 
+void repredict(std::vector<TopicSummary> & topics)
+{
+  for (auto & t : topics) {
+    for (auto & p : t.pairs) {
+      p.verdict = decide(*p.writer, *p.reader);
+      add_buffer_codes(p.verdict.reasons, {p.writer, p.reader});
+    }
+  }
+}
+
 std::vector<TopicSummary> summarize(const std::vector<Endpoint> & endpoints)
 {
   std::map<std::string, TopicSummary> by_topic;
@@ -590,8 +600,6 @@ std::vector<TopicSummary> summarize(const std::vector<Endpoint> & endpoints)
         Pair p;
         p.writer = w;
         p.reader = r;
-        p.verdict = decide(*w, *r);
-        add_buffer_codes(p.verdict.reasons, {w, r});
         t.pairs.push_back(p);
       }
     }
@@ -612,6 +620,7 @@ std::vector<TopicSummary> summarize(const std::vector<Endpoint> & endpoints)
     out.begin(), out.end(), [](const TopicSummary & a, const TopicSummary & b) {
       return a.display_topic < b.display_topic;
     });
+  repredict(out);
   classify_topics(out);
   return out;
 }
@@ -2350,6 +2359,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "agree). Fast DDS 3.x matches on those identifiers when both sides announce them and "
         "ignores the names, so the pair is matched.",
         std::nullopt, Severity::Info}},
+    // ---- what-if (#250)
+    {"whatif-setting", {
+        "This verdict is what the decision rules give for a setting passed to "
+        "'transport_viz whatif'; it was not observed.", std::nullopt, Severity::Info}},
     // ---- topics without pairs
     {"no-matching-writer", {
         "No publisher was discovered for this topic.",

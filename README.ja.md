@@ -70,7 +70,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ノードに設定している環境変数は `-e` で渡します ([詳細](docs/getting-started.ja.md#docker-prebuilt-image-ghcr))。
 イメージは最新リリースの 2.1.0 です。[CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming にあるもの
-(`doctor`、`check`、`advise`、カーネルカウンタ、discovery の負荷など) には、
+(`doctor`、`check`、`advise`、`whatif`、カーネルカウンタ、discovery の負荷など) には、
 [ネイティブ環境でのビルド](docs/getting-started.ja.md#ネイティブ環境-推奨) か
 [開発用イメージ](docs/getting-started.ja.md#docker-開発用イメージ) が必要です。
 
@@ -78,7 +78,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 - **[予測](docs/how-it-works.ja.md#判定ルール)**: discovery データだけで、ペアごとに。観測対象のノードに変更は不要です。
 - **[実測](docs/statistics.ja.md)**: `--stats` で、パケットを運んだ transport、遅延、レート、欠落。
-- **[対処](docs/cli.ja.md#advise-適用できる設定)**: `--explain`、`--advise`、`doctor` の報告、設定そのものを出す `advise`。
+- **[対処](docs/cli.ja.md#advise-適用できる設定)**: `--explain`、`--advise`、`doctor` の報告、設定そのものを出す `advise`、設定を変えた結果を予測する [`whatif`](docs/cli.ja.md#whatif-設定の予測)。
 - **[CI 向け](docs/cli.ja.md#check-期待するトランスポートのポリシー)**: ポリシーと照らす `check`、2 回の実行を比べる `diff`、スキーマ付きの `--json`、`--csv`。
 - **[ライブ](docs/web-viewer.ja.md)**: 端末での `--watch`、録画もできる web viewer、Prometheus の `/metrics`。
 - **環境**: [共有メモリ](docs/how-it-works.ja.md#環境の共有メモリ)、[カーネルカウンタ](docs/how-it-works.ja.md#kernel-counters-of-the-host)、[discovery の負荷](docs/how-it-works.ja.md#discovery-load)。

@@ -14,6 +14,10 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never] [--wide]
+ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
+                      [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
+                      [--all] [-v] [--explain] [--locators] [--advise]
+                      [--color auto|always|never] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -128,7 +132,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
-| `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
+| `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
@@ -142,13 +146,14 @@ the other commands are in `ros2 transport <command> --help`.
 |---|---|---|---|---|
 | `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only) | usage error | |
 | `diff` | without changes | with changes | error | |
+| `whatif` | no pair moves | a pair moves | error | |
 | `doctor` | nothing or info only | the worst is a warning | the worst is an error | usage or runtime failure |
 | `check` | every rule holds | a violation | | usage, policy or runtime failure |
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
 
-When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes` and
-`diff` and 3 for the others. Two statuses are not of this tool: what the argument parser
-of `ros2` refuses (an unknown option, a missing `--expect` or value, a value of the wrong type or not
+When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes`,
+`diff` and `whatif` and 3 for the others. Two statuses are not of this tool: what the argument parser
+of `ros2` refuses (an unknown option, a missing `--expect`, `--set` or value, a value of the wrong type or not
 among the choices) exits 2 for every command, and an RMW that cannot be loaded when the binary
 starts exits 1. The details are in
 the sections of [How it works](how-it-works.md) linked below.
@@ -165,6 +170,18 @@ of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
 with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
 way and highlights the result. Details in
 [How it works](how-it-works.md#comparing-two-snapshots).
+
+## `whatif`: predict a setting
+
+`ros2 transport whatif DOCUMENT.json --set KEY=VALUE` predicts what a setting would change in a
+saved `--json` document, without observing or changing anything: the decision rules run on
+its endpoints as they are and with the setting, and the pairs that move are marked (`~`) as
+in `diff`, with the reason code `whatif-setting`. The settings are `reliability=`,
+`durability=`, `datasharing=off` and `builtin_transports=UDPv4`; `@topic=`, `@node=` and `@role=`
+after one say which endpoints get it, and `--set` can be repeated. A setting whose outcome the
+document does not determine is refused with the reason. Measurements are left out. The exit status
+is 0 when no pair moves, 1 when one does, 2 on an error. Details in
+[How it works](how-it-works.md#what-if-predicting-a-setting).
 
 ## `doctor`: a report by code
 

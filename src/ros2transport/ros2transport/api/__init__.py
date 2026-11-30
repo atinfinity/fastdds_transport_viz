@@ -5,7 +5,7 @@ Locate and run the transport_viz binary of fastdds_transport_viz.
 
 The C++ binary keeps all Fast DDS logic and rendering; this package only translates
 ros2cli arguments and replaces the current process with the binary, so tables, colors,
-``--watch`` terminal handling, JSON output, ``diff`` and exit codes are exactly the
+``--watch`` terminal handling, JSON output, ``diff``, ``whatif`` and exit codes are exactly the
 binary's.
 """
 import os
@@ -211,6 +211,79 @@ def diff_argv(args):
     """Translate parsed ``diff`` arguments into transport_viz arguments."""
     argv = ['diff', args.before, args.after]
     for dest, option, has_value in _DIFF_OPTIONS:
+        value = getattr(args, dest, None)
+        if has_value:
+            if value is not None:
+                argv += [option, _format(value)]
+        elif value:
+            argv.append(option)
+    return argv
+
+
+# `whatif` takes one document and the options of `diff` that fit a prediction (#250)
+_WHATIF_OPTIONS = tuple(o for o in _DIFF_OPTIONS if o[0] not in ('stats', 'key'))
+
+
+def add_whatif_arguments(parser):
+    """Mirror the options of ``transport_viz whatif`` (see its ``--help``)."""
+    parser.add_argument(
+        'document', metavar='DOCUMENT',
+        help='a --json document of transport_viz (a JSON Lines file of --watch --json '
+             "counts by its last document; '-' reads stdin)")
+    parser.add_argument(
+        '--set', metavar='SETTING', required=True, action='append',
+        help='KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be repeated (the '
+             'last one wins); the selectors say which endpoints get it, all of the document '
+             'by default. Settings: reliability=RELIABLE|BEST_EFFORT, '
+             'durability=VOLATILE|TRANSIENT_LOCAL|TRANSIENT|PERSISTENT, datasharing=off, '
+             'builtin_transports=UDPv4 (per participant, so only @node=)')
+    parser.add_argument(
+        '--changes-only', action='store_true',
+        help='only the topics with a pair that moves (with --json, `topics` is pruned the '
+             'same way)')
+    parser.add_argument(
+        '--topic', metavar='REGEX',
+        help='only show topics whose (ROS) name matches the regex')
+    parser.add_argument(
+        '--node', metavar='REGEX',
+        help='only show pairs where the writer or the reader belongs to a node whose full '
+             'name matches the regex')
+    parser.add_argument(
+        '--all', action='store_true',
+        help='include services/actions and non-ROS DDS topics (a service or an action is one '
+             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics)')
+    parser.add_argument(
+        '-v', '--verbose', action='store_true',
+        help='expand writer -> reader pairs under each topic')
+    parser.add_argument(
+        '--explain', action='store_true',
+        help='print a legend for every reason code used')
+    parser.add_argument(
+        '--locators', action='store_true',
+        help='add a line under each pair with the selected locator (implies -v)')
+    parser.add_argument(
+        '--advise', action='store_true',
+        help="add a 'fix <code>: ...' line under each pair for its reason codes that have a "
+             'remedy (implies -v and --explain)')
+    parser.add_argument(
+        '--json', action='store_true',
+        help='emit the predicted document plus a `changes` object (schema_version 1) instead '
+             'of a table')
+    parser.add_argument(
+        '--color', choices=['auto', 'always', 'never'], metavar='MODE',
+        help='auto|always|never: ANSI colors for transports, warnings and marks '
+             '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
+    parser.add_argument(
+        '--wide', action='store_true',
+        help='do not shorten the rows of the table to the width of the terminal')
+
+
+def whatif_argv(args):
+    """Translate parsed ``whatif`` arguments into transport_viz arguments."""
+    argv = ['whatif', args.document]
+    for setting in args.set:
+        argv += ['--set', setting]
+    for dest, option, has_value in _WHATIF_OPTIONS:
         value = getattr(args, dest, None)
         if has_value:
             if value is not None:

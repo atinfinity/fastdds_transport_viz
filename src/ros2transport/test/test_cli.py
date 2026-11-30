@@ -15,6 +15,7 @@ from ros2transport.api import add_check_arguments
 from ros2transport.api import add_diff_arguments
 from ros2transport.api import add_doctor_arguments
 from ros2transport.api import add_list_arguments
+from ros2transport.api import add_whatif_arguments
 from ros2transport.api import advise_argv
 from ros2transport.api import BINARY_ENV
 from ros2transport.api import check_argv
@@ -23,11 +24,13 @@ from ros2transport.api import doctor_argv
 from ros2transport.api import find_binary
 from ros2transport.api import list_argv
 from ros2transport.api import rmw_error
+from ros2transport.api import whatif_argv
 from ros2transport.verb.advise import AdviseVerb
 from ros2transport.verb.check import CheckVerb
 from ros2transport.verb.diff import DiffVerb
 from ros2transport.verb.doctor import DoctorVerb
 from ros2transport.verb.list import ListVerb
+from ros2transport.verb.whatif import WhatIfVerb
 
 FAKE = """#!/usr/bin/env python3
 import json, sys
@@ -53,6 +56,12 @@ def parse(argv):
 def parse_diff(argv):
     parser = argparse.ArgumentParser()
     add_diff_arguments(parser)
+    return parser.parse_args(argv)
+
+
+def parse_whatif(argv):
+    parser = argparse.ArgumentParser()
+    add_whatif_arguments(parser)
     return parser.parse_args(argv)
 
 
@@ -102,6 +111,7 @@ def test_find_binary_override(fake_binary, monkeypatch):
 
 
 DIFF_ONLY = {'--key', '--changes-only'}
+WHATIF_ONLY = {'--set'}
 DOCTOR_ONLY = {'--top'}
 CHECK_ONLY = {'--expect'}
 ADVISE_ONLY = {'--kind', '--target'}
@@ -123,9 +133,9 @@ def mirrored_options(add_arguments):
 
 
 def test_options_match_binary_help():
-    """Every option of `transport_viz --help` is mirrored by `list` (except diff's own)."""
-    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - DOCTOR_ONLY - \
-        CHECK_ONLY - ADVISE_ONLY == \
+    """Every option of `transport_viz --help` is mirrored by `list` (except the commands' own)."""
+    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - WHATIF_ONLY - \
+        DOCTOR_ONLY - CHECK_ONLY - ADVISE_ONLY == \
         mirrored_options(add_list_arguments)
 
 
@@ -249,6 +259,27 @@ def test_diff_argv_positionals_first_then_options():
         parse_diff(['only_one.json'])
 
 
+def test_whatif_options_match_binary_help():
+    """`whatif` mirrors `diff` without --key and --stats, plus --set."""
+    assert WHATIF_ONLY <= binary_help_options()
+    expected = mirrored_options(add_diff_arguments) - {'--key', '--stats'} | WHATIF_ONLY
+    assert mirrored_options(add_whatif_arguments) == expected
+
+
+def test_whatif_argv_keeps_the_order_of_the_settings():
+    args = parse_whatif(['--set', 'datasharing=off', '--json', 'a.json', '--set',
+                         'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--changes-only',
+                         '--topic', '^/ch', '-v'])
+    assert whatif_argv(args) == [
+        'whatif', 'a.json', '--set', 'datasharing=off', '--set',
+        'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--topic', '^/ch', '-v', '--json',
+        '--changes-only']
+    for rejected in (['a.json'], ['--set', 'datasharing=off'], ['a', 'b', '--set', 'x=y'],
+                     ['a', '--set', 'x=y', '--key', 'guid'], ['a', '--set', 'x=y', '--stats']):
+        with pytest.raises(SystemExit):
+            parse_whatif(rejected)
+
+
 def run_ros2(args, env_extra):
     env = dict(os.environ, **env_extra)
     return subprocess.run(['ros2', 'transport', *args], capture_output=True, text=True,
@@ -286,6 +317,24 @@ def test_diff_reports_a_missing_file_before_the_binary(tmp_path, capsys, monkeyp
     rc = DiffVerb().main(args=parse_diff(['-', str(present)]))
     assert rc == 1
     assert 'cannot run' in capsys.readouterr().err
+
+
+def test_ros2_transport_whatif_forwards_arguments(fake_binary, tmp_path):
+    document = tmp_path / 'a.json'
+    document.write_text('{}')
+    proc = run_ros2(['whatif', str(document), '--set', 'datasharing=off@node=^/a$', '--all'],
+                    {**os.environ, BINARY_ENV: fake_binary})
+    assert proc.returncode == 3, proc
+    assert json.loads(proc.stdout) == ['whatif', str(document), '--set',
+                                       'datasharing=off@node=^/a$', '--all']
+
+
+def test_whatif_reports_a_missing_file_before_the_binary(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv(BINARY_ENV, str(tmp_path / 'never_run'))
+    rc = WhatIfVerb().main(
+        args=parse_whatif([str(tmp_path / 'absent.json'), '--set', 'datasharing=off']))
+    assert rc == 2
+    assert 'no such file' in capsys.readouterr().err
 
 
 def test_ros2_transport_doctor_forwards_arguments(fake_binary):

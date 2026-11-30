@@ -40,7 +40,8 @@ add_library(${PROJECT_NAME}_core
   src/host_info.cpp
   src/ros_names.cpp
   src/rmw_check.cpp
-  src/shm_info.cpp)
+  src/shm_info.cpp
+  src/whatif.cpp)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
@@ -163,6 +164,10 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_decision test/test_decision.cpp)
   target_link_libraries(test_decision ${PROJECT_NAME}_core)
+  ament_add_gtest(test_whatif test/test_whatif.cpp)
+  target_link_libraries(test_whatif ${PROJECT_NAME}_lib)
+  target_compile_definitions(test_whatif PRIVATE
+    FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
   ament_add_gtest(test_host_info test/test_host_info.cpp)
@@ -250,6 +255,7 @@ if(BUILD_TESTING)
   ftv_add_launch_test(test/launch/test_type_mismatch.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_unbounded_vs_bounded.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_diff.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_whatif.py TIMEOUT 120)
   ftv_add_launch_test(test/launch/test_discovery_completeness.py TIMEOUT 120)
   ftv_add_launch_test(test/launch/test_service_action.py TIMEOUT 180)
   ftv_add_launch_test(test/launch/test_advise.py TIMEOUT 180)

@@ -173,6 +173,13 @@ sequenceDiagram
    emits the `changes` object with `key` and `before`), and the exit status says whether
    anything changed.
 
+8. **`transport_viz whatif`** (#250) loads one document as `diff` does, puts back what
+   `decide()` reads of an endpoint and its JSON does not carry (`restore_decision_inputs()`),
+   drops the measurements, and lets `repredict()` decide the listed pairs twice: before and
+   after `apply_settings()` edited the endpoints (`what_if()` in `whatif.cpp`). `summarize()` is
+   not used: a document is a view, and it would add the pairs a filter left out. The result
+   is rendered like that of `diff`.
+
 ## Data model (`model.hpp`)
 
 ```mermaid
@@ -336,7 +343,8 @@ only, so it installs with the package.
 ```
 src/ros2transport/
   ros2transport/api/               binary lookup, option mirroring, exec
-  ros2transport/command/, verb/    ros2cli entry points (transport; list, codes, diff)
+  ros2transport/command/, verb/    ros2cli entry points (transport; list, codes, diff, whatif,
+                                   doctor, check, advise)
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
 src/fastdds_transport_viz/
@@ -345,6 +353,7 @@ src/fastdds_transport_viz/
                                    stats_observer.hpp, shm_info.hpp, host_info.hpp,
                                    render.hpp,
                                    parse_json.hpp (--json document -> Snapshot, for diff),
+                                   whatif.hpp (--set, predictions on a document),
                                    rmw_check.hpp (accept rmw_fastrtps_cpp / _dynamic_cpp only),
                                    type_bounds.hpp (bounded or not, from the installed type
                                    description with the announced hash; main.cpp fills it in),
@@ -405,6 +414,9 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
   `apply_stats()`, extend `required_env_value()` and the `config/statistics_writers.xml.in` profile
   (one `data_writer` profile per topic alias lifts the 10-instance limit), and document
   the topic in [statistics.md](statistics.md).
+- **A new `--set` key of `whatif`**: only one whose effect on the fields `decide()` reads is fully
+  known from a document. Add it to `Setting::Key`, `parse_key_value()` and `set_endpoint()` in
+  `whatif.cpp`, cover it in `test_whatif.cpp`, and take it off the settings refused with a reason.
 - **A new output format**: a function `std::string render_x(const Snapshot &, const RenderOptions &)`
   next to the three existing renderers (table, JSON and CSV), plus an option in `main.cpp` and in
   `ros2transport/api/__init__.py` (the option list is mirrored there by hand; its

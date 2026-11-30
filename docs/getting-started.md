@@ -52,7 +52,7 @@ Every release from 2.1.0 on is published as a ready-to-run image, for x86_64 and
 | `ghcr.io/atinfinity/fastdds_transport_viz:humble`, `:lyrical` | the newest release on Humble / Lyrical |
 | `ghcr.io/atinfinity/fastdds_transport_viz:<X.Y.Z>-<distro>` | one release, e.g. `2.1.0-jazzy` |
 
-The newest release is 2.1.0: `doctor`, `check`, `advise` and the other entries under Forthcoming in
+The newest release is 2.1.0: `doctor`, `check`, `advise`, `whatif` and the other entries under Forthcoming in
 the [CHANGELOG](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/CHANGELOG.rst)
 need a build, native or in the development image.
 
@@ -228,7 +228,7 @@ The same `--bind 0.0.0.0` lets a laptop look at a robot.
 
 ## 6. Command reference
 
-Every command (`list`, `diff`, `doctor`, `check`, `advise`, `codes`) with its synopsis, options
+Every command (`list`, `diff`, `whatif`, `doctor`, `check`, `advise`, `codes`) with its synopsis, options
 and exit status is in [Command line](cli.md).
 
 ## First checks when something is off
