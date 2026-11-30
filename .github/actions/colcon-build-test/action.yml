@@ -31,6 +31,8 @@ runs:
       shell: bash
       env:
         RMW_IMPLEMENTATION: ${{ inputs.rmw }}
+        # four CTest tests at a time; every launch test has a ROS domain of its own (#265)
+        CTEST_PARALLEL_LEVEL: 4
       run: |
         source /opt/ros/${{ inputs.distro }}/setup.bash
         source install/setup.bash

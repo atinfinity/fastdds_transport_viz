@@ -210,6 +210,24 @@ Shipped with the package for reproducing the scenarios in the docs:
 colcon test && colcon test-result --verbose
 ```
 
+`colcon test` runs the CTest tests one after another; `CTEST_PARALLEL_LEVEL=4 colcon test`
+runs four at a time, as CI does
+([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)). Every launch test
+gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt` passes
+`ROS_DOMAIN_ID` 10, 11, ... in the order of the file (skipping 71 and 73, which
+`test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
+above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
+every process a test starts inherit it. Domain 0 is left to the pytest tests and the
+`ros2transport` package, `test_observers` uses 200-205. A new launch test is added with
+`ftv_add_launch_test`, or with `add_launch_test` when it sets `ROS_DOMAIN_ID` itself, and
+must not depend on a fixed domain or on domain 0's ports.
+`/dev/shm` is shared by all domains and is 64 MB in a container by default; when it is full,
+Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fast DDS 3.x)
+is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
+`test_large_shm.py` (38 MB each) share the `RESOURCE_LOCK dev_shm`. The other launch tests
+take up to 7 MB each, which leaves room for four tests at a time; a higher level needs a
+larger `--shm-size`, and a new test that maps large segments joins the lock.
+
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
   demangling.
 - `test_render`: gtest over the table renderer (visible width, truncation, colors, watch

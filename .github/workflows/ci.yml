@@ -50,7 +50,7 @@ jobs:
       (github.event_name == 'pull_request' && needs.changes.outputs.code == 'true')
     # GitHub-hosted arm64 runners have no floating label, hence the fixed name.
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    # Queue time does not count; the jobs themselves take 6-7 minutes on x86_64.
+    # Queue time does not count; the jobs themselves take 4-5 minutes.
     timeout-minutes: 30
     # ros:<distro> images are multi-arch, so the same tag serves both runners.
     container: ros:${{ matrix.distro }}
@@ -207,6 +207,8 @@ jobs:
           rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
 
       - name: Build with --coverage, test, gcovr
+        env:
+          CTEST_PARALLEL_LEVEL: 4   # as in build-and-test (#265)
         run: |
           source /opt/ros/jazzy/setup.bash
           mkdir -p coverage
