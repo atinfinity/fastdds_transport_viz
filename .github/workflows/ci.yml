@@ -9,6 +9,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels its running run. Every other run is a group of its
+# own, so a run on main is never cancelled and never waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     name: changed paths
@@ -313,6 +319,8 @@ jobs:
           echo "web-unit-tests: ${{ needs.web-unit-tests.result }}"
           echo "actionlint: ${{ needs.actionlint.result }}"
           echo "release-image: ${{ needs.release-image.result }}"
+          # A failed or cancelled `changes` skips every other job, which is no pass.
+          [ "${{ needs.changes.result }}" = success ] || exit 1
           case "${{ needs.build-and-test.result }}" in success|skipped) ;; *) exit 1 ;; esac
           case "${{ needs.integration.result }}" in success|skipped) ;; *) exit 1 ;; esac
           case "${{ needs.coverage.result }}" in success|skipped) ;; *) exit 1 ;; esac

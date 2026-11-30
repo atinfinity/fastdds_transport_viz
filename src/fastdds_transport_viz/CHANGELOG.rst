@@ -98,6 +98,9 @@ Forthcoming
   image build there (#245). The ``rmw_fastrtps_dynamic_cpp`` test dependency and the
   image's install of it are limited to Humble, Jazzy and Lyrical, and the weekly Rolling run
   tests ``rmw_fastrtps_cpp`` only. The tool still accepts ``rmw_fastrtps_dynamic_cpp``.
+* CI: a new push to a pull request cancels its ``CI`` and ``Docs`` runs that are still going;
+  runs on ``main`` and manual runs are never cancelled. ``CI result`` and ``Docs result`` fail
+  when the job that determines the changed paths failed or was cancelled (#278).
 * The development image sets ``PYTHONDONTWRITEBYTECODE=1``: the containers run as root on
   the mounted repository, and the ``__pycache__`` directories they wrote next to the sources
   could not be deleted by the host user. The ``release`` image is unchanged.

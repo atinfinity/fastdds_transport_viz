@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its running run. Every other run is a group of its
+# own, so a run on main is never cancelled and never waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     name: changed paths
@@ -86,6 +92,8 @@ jobs:
     steps:
       - run: |
           echo "build: ${{ needs.build.result }}, links: ${{ needs.links.result }}"
+          # A failed or cancelled `changes` skips every other job, which is no pass.
+          [ "${{ needs.changes.result }}" = success ] || exit 1
           for r in "${{ needs.build.result }}" "${{ needs.links.result }}"; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
