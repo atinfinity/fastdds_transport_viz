@@ -72,6 +72,8 @@ The same run opened in the [web viewer](docs/web-viewer.md) (table view):
 - **Shared memory of the environment.** Capacity of `/dev/shm`, the Fast DDS segments,
   ports and data-sharing histories in it, stale leftovers, and whether the observed nodes
   share it at all.
+- **Kernel counters of the host.** What the kernel dropped or failed to reassemble during the
+  observation, and, where it is proven, [which node's socket overflowed](docs/how-it-works.md#kernel-counters-of-the-host).
 - **Verified on** Jazzy (Fast DDS 2.14) and Lyrical / Rolling (Fast DDS 3.x), x86_64 and
   arm64, with Discovery Server, `LARGE_DATA` (TCP), `UDPv6`, `LOCALHOST` discovery range,
   large SHM samples, zero-copy data-sharing, and two physical hosts (x86_64 ↔ Jetson Orin
@@ -182,7 +184,7 @@ confirm. Details in
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
-- [Common pitfalls](docs/pitfalls.md) — six common problems: how to reproduce, recognize and fix them
+- [Common pitfalls](docs/pitfalls.md) — seven common problems: how to reproduce, recognize and fix them
 - [Compared with other tools](docs/comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](docs/how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode
 - [Measured transports (`--stats`)](docs/statistics.md) — statistics topics, enabling them, the 10-instance pitfall

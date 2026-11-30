@@ -37,6 +37,7 @@ add_library(${PROJECT_NAME}_core
   src/advice.cpp
   src/model.cpp
   src/decision.cpp
+  src/host_info.cpp
   src/ros_names.cpp
   src/rmw_check.cpp
   src/shm_info.cpp)
@@ -163,6 +164,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_decision ${PROJECT_NAME}_core)
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
+  ament_add_gtest(test_host_info test/test_host_info.cpp)
+  target_link_libraries(test_host_info ${PROJECT_NAME}_lib)
   ament_add_gtest(test_rmw_check test/test_rmw_check.cpp)
   target_link_libraries(test_rmw_check ${PROJECT_NAME}_core)
   ament_add_gtest(test_render test/test_render.cpp)
@@ -247,6 +250,7 @@ if(BUILD_TESTING)
   ftv_add_launch_test(test/launch/test_discovery_completeness.py TIMEOUT 120)
   ftv_add_launch_test(test/launch/test_service_action.py TIMEOUT 180)
   ftv_add_launch_test(test/launch/test_advise.py TIMEOUT 180)
+  ftv_add_launch_test(test/launch/test_host_overflow.py TIMEOUT 90)
   # All domains share /dev/shm, 64 MB in a container by default; when it is full, Fast DDS
   # goes on without its SHM transport. Peaks on Lyrical: Easy Mode 46-56 MB, the three below
   # 38 MB each, any other launch test 7 MB at most (#265).

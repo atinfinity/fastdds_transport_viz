@@ -1,6 +1,6 @@
 # Common pitfalls
 
-Six problems that look like "ROS 2 is broken", starting from what you see. Each section
+Seven problems that look like "ROS 2 is broken", starting from what you see. Each section
 shows how to reproduce the problem, what the tool says about it, the remedy, and how to
 confirm the fix. How the tool arrives at a verdict is in [How it works](how-it-works.md);
 the text of every code is in `ros2 transport codes`.
@@ -10,13 +10,15 @@ the text of every code is in `ros2 transport codes`.
 | Two containers on one machine use UDP, or the listener receives nothing | [Containers](#containers-without-a-shared-ipc-namespace) |
 | Both nodes run and nothing arrives | [QoS](#qos-that-does-not-match) |
 | Large messages arrive late or not at all over Wi-Fi | [Lossy link](#large-messages-over-a-lossy-link) |
+| Large messages arrive late or not at all on one machine, over UDP | [Receive buffer](#a-receive-buffer-that-overflows) |
 | `--stats` measures nothing on some pairs | [Instance limit](#unmeasured-pairs-the-10-instance-limit) |
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
-The output in the sections QoS, instance limit, data-sharing and stale files was captured on
-2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of this
-repository; `...` marks what was left out. Only the data-sharing section was captured after
+The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
+was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
+this repository; `...` marks what was left out. Only the receive buffer and data-sharing
+sections were captured after
 `type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) was added: in the
 others, the tool now also prints that code for pairs of a type with a string. Run each section in a new shell where this
 package is sourced, in a container without other ROS 2 nodes: `pkill -f` stops every process
@@ -213,6 +215,56 @@ resend requests for fragments (nackfrags) is in the JSON `measured.reliability` 
 
 **Read more.** [RTPS_LOST](statistics.md#rtps_lost),
 [The LATENCY, HZ and LOSS columns](how-it-works.md#the-latency-hz-and-loss-columns).
+
+## A receive buffer that overflows
+
+**Symptom.** Over UDP, also on one machine: images or point clouds arrive with gaps, late, or
+not at all, while the link is fine.
+
+A large message is a burst of datagrams. When the receiving process does not read them fast
+enough, the socket's buffer fills up and the kernel drops the rest. No DDS statistic counts
+the drops where they happen.
+
+**Reproduce.** A subscriber that stops reading for four seconds stands for a callback that
+takes too long (the buffer size of the host decides how much is lost):
+
+```
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+P=$(ros2 pkg prefix fastdds_transport_viz)/lib/fastdds_transport_viz
+ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
+$P/large_array_pub --size-kb 1000 --period-ms 50 > /dev/null 2>&1 &
+$P/large_array_sub > /dev/null 2>&1 &
+SUB=$!
+sleep 3
+(sleep 3; kill -STOP $SUB; sleep 4; kill -CONT $SUB) &
+ros2 transport list --timeout 6 --quiet 0
+```
+
+**What the tool says.** The drops, and the socket's owner; `doctor` reports it and exits 1:
+
+```
+TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+...
+/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,writer-no-shm-locator,reader-no-shm-locator,common-udpv4-locator
+...
+host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
+  !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
+```
+
+The same transport on a subscriber that is not stopped can overflow too: two runs without
+`kill -STOP`, one before and one after, named it with 1 and 3 datagrams, which is a warning as
+well. The first line counts every socket of the namespace, over a slightly longer time than
+the second, so the two can differ (1059 and 1044 here).
+
+**Remedy.** The fix text of the code: raise the socket's buffer (`<receiveBufferSize>` of the
+UDP transport descriptor), and on the host `net.core.rmem_max` to at least as much. A buffer
+only absorbs bursts; a process that is too slow on average needs shorter callbacks or less
+data.
+
+**After the fix.** Not tried for this page. The warning is to go away while the
+line still says that the sockets were checked (`3 of 3 participant(s)`).
+
+**Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
 
 ## Unmeasured pairs: the 10-instance limit
 

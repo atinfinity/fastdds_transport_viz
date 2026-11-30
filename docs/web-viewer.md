@@ -70,6 +70,9 @@ is a loss that did no harm
 The second header line summarizes the shared memory of the environment `transport_viz`
 ran in (the document's `shm` object, see [how-it-works.md](how-it-works.md#shared-memory-of-the-environment)):
 capacity of `/dev/shm`, what Fast DDS keeps there, stale files and the `shm-*` warnings.
+The third one is the document's `host` object, the
+[kernel counters](how-it-works.md#kernel-counters-of-the-host) of the machine that made it,
+with the nodes that lost datagrams; a document without it has no such line.
 It ends with how the tool itself took part when that was not plain discovery (`observed as
 SUPER_CLIENT of UDPv4 …`, or the Easy Mode address).
 

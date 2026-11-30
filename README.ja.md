@@ -68,6 +68,8 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
   そのコードを解消するには何を変えるかを出す `--advise`、全コードを一覧する `ros2 transport codes`。
 - **環境の共有メモリ。** `/dev/shm` の容量、そこにある Fast DDS のセグメント・ポート・data-sharing
   履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
+- **ホストのカーネルカウンタ。** 観測中にカーネルが捨てた、または再構成に失敗したデータグラムと、
+  証明できる場合は [どのノードのソケットがあふれたか](docs/how-it-works.ja.md#kernel-counters-of-the-host)。
 - **検証済みの環境:** Jazzy (Fast DDS 2.14) と Lyrical / Rolling (Fast DDS 3.x)、x86_64 と arm64、
   Discovery Server、`LARGE_DATA` (TCP)、`UDPv6`、`LOCALHOST` の discovery range、大きな SHM
   サンプル、zero-copy data-sharing、2 台の物理ホスト (x86_64 ↔ Jetson Orin NX、Wi-Fi 経由、両方向の
@@ -174,7 +176,7 @@ ros2 transport codes
 ## ドキュメント
 
 - [はじめに](docs/getting-started.ja.md) — ビルド (ネイティブ / Docker)、最初の実行、`--stats`、watch モード、web viewer、最初の確認事項
-- [よくある落とし穴](docs/pitfalls.ja.md) — よくある 6 つの問題の再現、見分け方、対処
+- [よくある落とし穴](docs/pitfalls.ja.md) — よくある 7 つの問題の再現、見分け方、対処
 - [他のツールとの違い](docs/comparison.ja.md) — Fast DDS Monitor、`ros2 doctor`、`rqt_graph`、`ros2 topic hz` / `bw` との比較と使い分け
 - [仕組み](docs/how-it-works.ja.md) — 判定ルール、理由コード、ホストとアドレス、実行場所、watch モード
 - [実測 transport (`--stats`)](docs/statistics.ja.md) — statistics トピック、有効化、10 インスタンスの落とし穴

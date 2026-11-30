@@ -417,6 +417,37 @@
   }
 
   /**
+   * The kernel counters of the network namespace transport_viz ran in (#252, the `host`
+   * object), as HTML; '' for a document without it. A null is unknown and reads n/a, never 0.
+   * Only an overflow laid to a participant names one; the counters are of every program.
+   */
+  function hostText(host, descriptions, remedies) {
+    if (!host || typeof host !== 'object') return '';
+    const number = n => (typeof n === 'number' ? String(n) : 'n/a');
+    const value = (section, key) => number(host[section] && host[section][key]);
+    const counts = (section, key) => {
+      const v6 = value(`${section}6`, key);
+      return value(section, key) + (v6 === 'n/a' ? '' : ` (IPv6 ${v6})`);
+    };
+    const desc = descriptions || {};
+    const rem = remedies || {};
+    const tip = w => (desc[w] || '') + (rem[w] ? ` Fix: ${rem[w]}` : '');
+    const lost = (host.overflows || []).map(o => {
+      const nodes = (o.nodes || []).length ? o.nodes.join(', ') : `participant ${o.guid_prefix}`;
+      return `${nodes} lost at least ${number(o.drops)} datagram(s) on ${o.kind} port ${number(o.port)}`;
+    }).join('; ');
+    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0' };
+    const warnings = (host.warnings || []).map(w =>
+      `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
+    const others = host.other_host_participants;
+    return escapeHtml(`host: the tool's network namespace over ${typeof host.window_s === 'number' ? host.window_s.toFixed(1) : 'n/a'} s` +
+      ` · UDP receive-buffer drops ${counts('udp', 'rcvbuf_errors')}, send-buffer errors ${counts('udp', 'sndbuf_errors')}` +
+      `, failed IP reassemblies ${counts('ip', 'reasm_fails')} · net.core.rmem_max ${value('sysctl', 'rmem_max')}` +
+      ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
+      (others ? `; ${number(others)} on another host id` : '')) + (warnings ? ` · ${warnings}` : '');
+  }
+
+  /**
    * What the split verdicts saw of an endpoint's participant in shared memory (#125): its
    * `participants` entry as one line, '' when the document has no such section or entry.
    * Ports read "7417 held", with "(2 participants)" where the number is announced by more
@@ -712,7 +743,7 @@
 
   /** Codes of the environment the tool ran in: no pair and no topic of theirs. */
   function environmentCodes(doc) {
-    return [...((doc.shm && doc.shm.warnings) || []), ...((doc.stats && doc.stats.warnings) || [])];
+    return [...((doc.shm && doc.shm.warnings) || []), ...((doc.host && doc.host.warnings) || []), ...((doc.stats && doc.stats.warnings) || [])];
   }
 
   /**
@@ -826,7 +857,7 @@
     return s;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
 });

@@ -1,0 +1,338 @@
+// Copyright 2026 atinfinity
+// SPDX-License-Identifier: Apache-2.0
+#include "fastdds_transport_viz/host_info.hpp"
+
+#include <dirent.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <utility>
+
+namespace fastdds_transport_viz
+{
+namespace
+{
+
+std::optional<std::string> read_file(const std::string & path)
+{
+  std::ifstream in(path);
+  if (!in) {return std::nullopt;}
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (in.bad()) {return std::nullopt;}
+  return text;
+}
+
+std::optional<uint64_t> number(const std::string & text, int base = 10)
+{
+  const char * digits = base == 16 ? "0123456789abcdefABCDEF" : "0123456789";
+  if (text.empty() || text.find_first_not_of(digits) != std::string::npos) {return std::nullopt;}
+  return std::strtoull(text.c_str(), nullptr, base);
+}
+
+std::vector<std::string> words(const std::string & line)
+{
+  std::istringstream in(line);
+  return {std::istream_iterator<std::string>(in), std::istream_iterator<std::string>()};
+}
+
+std::optional<uint64_t> read_number(const std::string & path)
+{
+  const auto text = read_file(path);
+  if (!text) {return std::nullopt;}
+  const auto w = words(*text);
+  return w.size() == 1 ? number(w[0]) : std::nullopt;
+}
+
+KernelCounters read_counters(const std::string & root)
+{
+  KernelCounters out;
+  if (const auto text = read_file(root + "/proc/net/snmp")) {out = parse_snmp(*text);}
+  if (const auto text = read_file(root + "/proc/net/snmp6")) {
+    const auto v6 = parse_snmp6(*text);
+    out.insert(v6.begin(), v6.end());
+  }
+  return out;
+}
+
+std::optional<std::vector<UdpSocket>> read_sockets(const std::string & path)
+{
+  const auto text = read_file(path);
+  return text ? parse_udp_sockets(*text) : std::nullopt;
+}
+
+std::optional<std::set<uint64_t>> read_own_inodes(const std::string & dir_path)
+{
+  DIR * dir = ::opendir(dir_path.c_str());
+  if (dir == nullptr) {return std::nullopt;}
+  const std::string prefix = "socket:[";
+  std::set<uint64_t> out;
+  while (const auto * entry = ::readdir(dir)) {
+    char target[64] = {};
+    const std::string path = dir_path + "/" + entry->d_name;
+    const ssize_t n = ::readlink(path.c_str(), target, sizeof(target) - 1);
+    const std::string t(target, n > 0 ? static_cast<size_t>(n) : 0);
+    if (t.rfind(prefix, 0) != 0 || t.back() != ']') {continue;}
+    if (auto inode = number(t.substr(prefix.size(), t.size() - prefix.size() - 1))) {
+      out.insert(*inode);
+    }
+  }
+  ::closedir(dir);
+  return out;
+}
+
+/// Change of one counter; unset when a value is missing or the counter went backwards.
+std::optional<uint64_t> delta(
+  const HostSample & base, const HostSample & end, const std::string & name,
+  bool * backwards = nullptr)
+{
+  const auto a = base.before.find(name);
+  const auto b = end.after.find(name);
+  if (a == base.before.end() || b == end.after.end()) {return std::nullopt;}
+  if (b->second < a->second) {
+    if (backwards != nullptr) {*backwards = true;}
+    return std::nullopt;
+  }
+  return b->second - a->second;
+}
+
+/// Datagrams of the family dropped for another reason than a full receive buffer.
+std::optional<uint64_t> other_drops(
+  const HostSample & base, const HostSample & end, const std::string & prefix)
+{
+  const auto errors = delta(base, end, prefix + "InErrors");
+  const auto full = delta(base, end, prefix + "RcvbufErrors");
+  if (!errors || !full) {return std::nullopt;}
+  return *errors > *full ? *errors - *full : 0;
+}
+
+const UdpSocket * only_socket(
+  const std::optional<std::vector<UdpSocket>> & sockets, uint32_t port)
+{
+  const UdpSocket * found = nullptr;
+  if (!sockets) {return found;}
+  for (const auto & s : *sockets) {
+    if (s.port != port) {continue;}
+    if (found != nullptr) {return nullptr;}
+    found = &s;
+  }
+  return found;
+}
+
+bool is_udp(const Locator & l)
+{
+  return l.kind == LocatorKind::UDPv4 || l.kind == LocatorKind::UDPv6;
+}
+
+bool is_loopback(const std::string & address)
+{
+  return address == "::1" || address.rfind("127.", 0) == 0;
+}
+
+}  // namespace
+
+KernelCounters parse_snmp(const std::string & text)
+{
+  // two lines per protocol: "Udp: InDatagrams NoPorts ..." and "Udp: 1144 0 ..."
+  KernelCounters out;
+  std::istringstream in(text);
+  std::string head, values;
+  while (std::getline(in, head) && std::getline(in, values)) {
+    const auto names = words(head);
+    const auto row = words(values);
+    if (names.empty() || names.size() != row.size() || names[0] != row[0]) {continue;}
+    const std::string protocol = names[0].substr(0, names[0].size() - 1);
+    for (size_t i = 1; i < names.size(); ++i) {
+      // some columns are signed (Tcp MaxConn is -1)
+      if (const auto n = number(row[i])) {out[protocol + "." + names[i]] = *n;}
+    }
+  }
+  return out;
+}
+
+KernelCounters parse_snmp6(const std::string & text)
+{
+  KernelCounters out;
+  std::istringstream in(text);
+  std::string line;
+  while (std::getline(in, line)) {
+    const auto w = words(line);
+    if (w.size() != 2) {continue;}
+    if (const auto n = number(w[1])) {out[w[0]] = *n;}
+  }
+  return out;
+}
+
+std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text)
+{
+  // sl local_address rem_address st tx:rx tr:tm retrnsmt uid timeout inode ref pointer drops
+  std::istringstream in(text);
+  std::string line;
+  if (!std::getline(in, line)) {return std::nullopt;}
+  const auto head = words(line);
+  if (head.empty() || head.back() != "drops") {return std::nullopt;}
+  std::vector<UdpSocket> out;
+  while (std::getline(in, line)) {
+    const auto w = words(line);
+    if (w.empty()) {continue;}
+    if (w.size() < 13) {return std::nullopt;}
+    const auto colon = w[1].rfind(':');
+    if (colon == std::string::npos) {return std::nullopt;}
+    const auto port = number(w[1].substr(colon + 1), 16);
+    const auto inode = number(w[9]);
+    const auto drops = number(w[12]);
+    if (!port || *port > 65535 || !inode || !drops) {return std::nullopt;}
+    out.push_back({static_cast<uint32_t>(*port), *inode, *drops});
+  }
+  return out;
+}
+
+HostSample sample_host(const std::string & root)
+{
+  HostSample s;
+  s.at = std::chrono::steady_clock::now();
+  s.before = read_counters(root);
+  s.udp = read_sockets(root + "/proc/net/udp");
+  s.udp6 = read_sockets(root + "/proc/net/udp6");
+  s.after = read_counters(root);
+  s.own_inodes = read_own_inodes(root + "/proc/self/fd");
+  const std::string core = root + "/proc/sys/net/core/";
+  s.rmem_max = read_number(core + "rmem_max");
+  s.rmem_default = read_number(core + "rmem_default");
+  s.wmem_max = read_number(core + "wmem_max");
+  s.wmem_default = read_number(core + "wmem_default");
+  return s;
+}
+
+HostCounters host_delta(const HostSample & base, const HostSample & end)
+{
+  HostCounters h;
+  h.present = true;
+  h.window_s = std::chrono::duration<double>(end.at - base.at).count();
+  h.rmem_max = end.rmem_max;
+  h.rmem_default = end.rmem_default;
+  h.wmem_max = end.wmem_max;
+  h.wmem_default = end.wmem_default;
+  bool backwards = false;
+  h.udp.rcvbuf_errors = delta(base, end, "Udp.RcvbufErrors", &backwards);
+  h.udp.sndbuf_errors = delta(base, end, "Udp.SndbufErrors", &backwards);
+  h.udp6.rcvbuf_errors = delta(base, end, "Udp6RcvbufErrors", &backwards);
+  h.udp6.sndbuf_errors = delta(base, end, "Udp6SndbufErrors", &backwards);
+  h.ip.reasm_reqds = delta(base, end, "Ip.ReasmReqds", &backwards);
+  h.ip.reasm_fails = delta(base, end, "Ip.ReasmFails", &backwards);
+  h.ip.frag_creates = delta(base, end, "Ip.FragCreates", &backwards);
+  h.ip6.reasm_reqds = delta(base, end, "Ip6ReasmReqds", &backwards);
+  h.ip6.reasm_fails = delta(base, end, "Ip6ReasmFails", &backwards);
+  h.ip6.frag_creates = delta(base, end, "Ip6FragCreates", &backwards);
+  // IPv6 may be off here, then its files are absent; IPv4's counters are always there
+  h.unreadable = backwards || !h.udp.rcvbuf_errors || !h.ip.reasm_fails || !base.udp || !end.udp;
+  return h;
+}
+
+bool udp_ports_hidden(const Endpoint & e)
+{
+  return e.same_host_locators_filtered &&
+         std::none_of(e.unicast.begin(), e.unicast.end(), is_udp);
+}
+
+void attribute_overflows(
+  HostCounters & host, const HostSample & base, const HostSample & end,
+  const std::vector<HostParticipant> & participants,
+  const std::set<std::string> & local_addresses)
+{
+  using Port = std::pair<LocatorKind, uint32_t>;
+  std::map<Port, std::set<std::string>> announced_by;
+  for (const auto & p : participants) {
+    if (!p.same_host) {continue;}
+    for (const auto & l : p.unicast) {
+      if (is_udp(l)) {announced_by[{l.kind, l.port}].insert(p.guid_prefix);}
+    }
+  }
+  // With nothing but loopback an address proves nothing: every namespace has that one.
+  const bool addressed = std::any_of(
+    local_addresses.begin(), local_addresses.end(),
+    [](const std::string & a) {return !is_loopback(a);});
+  const auto other_v4 = other_drops(base, end, "Udp.");
+  const auto other_v6 = other_drops(base, end, "Udp6");
+
+  for (const auto & p : participants) {
+    if (!p.same_host) {
+      ++host.other_host_participants;
+      continue;
+    }
+    std::set<Port> ports;
+    bool local = addressed && base.own_inodes && end.own_inodes;
+    for (const auto & l : p.unicast) {
+      if (!is_udp(l)) {continue;}
+      ports.insert({l.kind, l.port});
+      local = local && (is_loopback(l.address) || local_addresses.count(l.address) > 0);
+    }
+    if (!local || ports.empty()) {
+      ++host.participants_unchecked;
+      continue;
+    }
+    bool checked = !p.ports_hidden;
+    for (const auto & port : ports) {
+      const bool v6 = port.first == LocatorKind::UDPv6;
+      const UdpSocket * a = only_socket(v6 ? base.udp6 : base.udp, port.second);
+      const UdpSocket * b = only_socket(v6 ? end.udp6 : end.udp, port.second);
+      // a dual-stack socket also drops IPv4 datagrams
+      const bool bounded = other_v4 && (!v6 || other_v6);
+      if (!bounded || announced_by[port].size() != 1 || a == nullptr || b == nullptr ||
+        a->inode != b->inode || base.own_inodes->count(a->inode) > 0 ||
+        end.own_inodes->count(b->inode) > 0 || b->drops < a->drops)
+      {
+        checked = false;
+        continue;
+      }
+      const uint64_t drops = b->drops - a->drops;
+      const uint64_t other = *other_v4 + (v6 ? *other_v6 : 0);
+      if (drops > other) {
+        HostCounters::Overflow o;
+        o.guid_prefix = p.guid_prefix;
+        o.nodes.assign(p.nodes.begin(), p.nodes.end());
+        o.kind = port.first;
+        o.port = port.second;
+        o.drops = drops - other;
+        host.overflows.push_back(std::move(o));
+      } else if (drops > 0) {
+        checked = false;   // dropped, but not provably for a full buffer
+      }
+    }
+    ++(checked ? host.participants_checked : host.participants_unchecked);
+  }
+}
+
+void set_host_warnings(HostCounters & host)
+{
+  host.warnings.clear();
+  if (!host.overflows.empty()) {host.warnings.push_back("udp-receive-buffer-overflow");}
+  if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
+    host.warnings.push_back("ip-reassembly-failed");
+  }
+  if (host.unreadable) {host.warnings.push_back("host-counters-unreadable");}
+}
+
+void HostWindow::start(HostSample sample)
+{
+  samples_.clear();
+  samples_.push_back(std::move(sample));
+}
+
+HostSample HostWindow::baseline(const HostSample & now)
+{
+  const auto old_enough = [&now](const HostSample & s) {
+      return std::chrono::duration<double>(now.at - s.at).count() >= kHostWindowSeconds;
+    };
+  while (samples_.size() > 1 && old_enough(samples_[1])) {
+    samples_.pop_front();
+  }
+  HostSample base = samples_.empty() ? now : samples_.front();
+  samples_.push_back(now);
+  return base;
+}
+
+}  // namespace fastdds_transport_viz

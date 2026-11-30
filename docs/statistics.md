@@ -213,6 +213,11 @@ saying.
 
 ## RTPS_LOST
 
+It counts losses, not their place: for datagrams the kernel of the receiving host dropped
+because a socket's buffer was full see
+[Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host), which needs no
+statistics.
+
 `RTPS_LOST` is published by the *receiving* participant when it sees a gap in the sequence
 numbers a sending participant stamps on its RTPS packets. Fast DDS numbers the packets per
 sending participant and per destination locator, so an entry (JSON `stats.lost[]`) names

@@ -4,6 +4,12 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Kernel counters of the host (#252): a ``host:`` line in the table and the web viewer and a
+  ``host`` object in the JSON (``schema_version`` stays 1) with what the kernel counted in the
+  tool's network namespace while it observed: UDP receive- and send-buffer errors, failed IP
+  reassemblies, ``net.core.rmem_max``. ``udp-receive-buffer-overflow`` (warning, so ``doctor``
+  exits 1) names the node whose own socket dropped datagrams, only where that is proven;
+  ``ip-reassembly-failed`` and ``host-counters-unreadable`` are information.
 * Web viewer: **width: bytes/s** (#255, off by default, ``?width=bytes``) draws each arrow as
   wide as the RTPS bytes/s measured between its two participants on its own transport, the
   mean over the observation, on a fixed logarithmic scale. An arrow without a measurement is

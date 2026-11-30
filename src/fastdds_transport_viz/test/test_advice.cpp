@@ -772,7 +772,19 @@ TEST(AdviceShm, AProcessGetsOneProfilesFile)
   EXPECT_EQ(a.prose[0].remedy, *remedy("stats-writer-instance-limit-suspected"));
 }
 
-// ---- /dev/shm, statistics
+// ---- /dev/shm, kernel counters, statistics
+
+TEST(AdviceHost, OnlyTheOverflowIsProse)
+{
+  Scene s({}, Transport::SHM);
+  s.snap.host.warnings = {
+    "udp-receive-buffer-overflow", "ip-reassembly-failed", "host-counters-unreadable"};
+  const auto advice = s.advise();
+  EXPECT_TRUE(advice.actions.empty());
+  ASSERT_EQ(advice.prose.size(), 1u);
+  EXPECT_EQ(advice.prose[0].code, "udp-receive-buffer-overflow");
+  EXPECT_NE(advice.prose[0].remedy.find("net.core.rmem_max"), std::string::npos);
+}
 
 TEST(AdviceShm, CleanNeverForces)
 {

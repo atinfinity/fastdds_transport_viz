@@ -84,13 +84,14 @@ const std::set<std::string> & advice_prose_codes()
     "datasharing-disabled-reader", "datasharing-disabled-writer",
     "datasharing-domain-ids-mismatch", "datasharing-no-delivery-observed",
     "datasharing-unverified-by-traffic", "delivered-without-measured-traffic", "different-host",
+    "host-counters-unreadable", "ip-reassembly-failed",
     "latency-clock-skew-suspected", "measured-locator-mismatch", "no-common-transport",
     "no-matching-reader", "no-matching-writer", "no-traffic-observed",
     "qos-incompatible-deadline", "qos-incompatible-liveliness", "qos-incompatible-ownership",
     "qos-incompatible-partition", "rtps-packets-lost", "rtps-sent-absent",
     "same-host-locators-hidden", "shm-not-visible", "stats-samples-lost",
     "type-hash-mismatch", "type-information-mismatch", "type-name-mismatch",
-    "type-unbounded"};
+    "type-unbounded", "udp-receive-buffer-overflow"};
   return codes;
 }
 
@@ -340,6 +341,7 @@ private:
   std::vector<std::string> document_warnings() const
   {
     std::vector<std::string> all = snap_.shm.warnings;
+    all.insert(all.end(), snap_.host.warnings.begin(), snap_.host.warnings.end());
     all.insert(all.end(), snap_.stats.warnings.begin(), snap_.stats.warnings.end());
     return all;
   }

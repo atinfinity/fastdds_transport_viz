@@ -132,6 +132,7 @@ TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
     /talker@local -> /listener@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 shared memory: /dev/shm 2.62 MB used of 67.1 MB (64.5 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
+host: this network namespace over 1.2 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 2 of 2 participant(s) checked
 
 Reason codes:
   both-shm-locators
@@ -144,7 +145,9 @@ What you are looking at:
   predicted transport and the reason codes that led to it (`--explain` prints their
   descriptions; `ros2 transport codes` lists every code);
 - the `shared memory:` line describes the `/dev/shm` of the environment the tool runs
-  in ([how-it-works.md](how-it-works.md#shared-memory-of-the-environment)).
+  in ([how-it-works.md](how-it-works.md#shared-memory-of-the-environment));
+- the `host:` line is what the kernel of this machine counted while the tool observed
+  ([how-it-works.md](how-it-works.md#kernel-counters-of-the-host)).
 
 Make a second listener that cannot use shared memory and watch the verdict change:
 
@@ -245,7 +248,7 @@ reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`); `ros2 transport co
 the remedy of every code, and `ros2 transport advise` prints the configuration itself (XML
 profile, environment line, container option; see
 [How it works](how-it-works.md#advise-configuration-to-apply)). [Common pitfalls](pitfalls.md)
-walks through six problems from the symptom to the fix. The table below covers what is not a
+walks through seven problems from the symptom to the fix. The table below covers what is not a
 reason code.
 
 | Symptom | Check |
@@ -259,6 +262,7 @@ reason code.
 | `!shm-not-visible` | the nodes use another `/dev/shm` (another container or host); the shared-memory line describes the tool's environment only. |
 | `!shm-ipc-namespace-split` on a `NONE` pair | the two nodes have the same host id but different `/dev/shm` (host network, separate IPC namespaces), so the listener receives nothing although Fast DDS selected SHM or data-sharing. Give both containers `ipc: host`, or disable SHM (and data-sharing) on one side (`--advise` prints the remedy). |
 | `!shm-stale-files` | crashed processes left segments behind; `fastdds shm clean` removes them. |
+| `!udp-receive-buffer-overflow` | a node reads its UDP socket too slowly, and the kernel dropped datagrams; see [pitfalls.md](pitfalls.md#a-receive-buffer-that-overflows). |
 | pairs the system does have are missing, or `warning: discovery was still in progress (...)` | the run stopped while the nodes were still announcing their endpoints: it ends after `--quiet` seconds without discovery events, and a large system falls silent between two batches. Re-run with the values the message names (`--quiet 3 --timeout 10` is a good start; with `--stats`, `--quiet 3 --timeout 60`). `--json` says the same in `discovery.complete` (`false`), and such a document is not worth diffing. |
 | the tool shows up as a node | it does not: its own node `/_transport_viz_<pid>` and participant are filtered out. If you see it, please open an issue with `--json` output. |
 

@@ -70,7 +70,7 @@
           "items": {
             "type": "string",
             "not": {
-              "enum": ["rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files", "stats-samples-lost"]
+              "enum": ["host-counters-unreadable", "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files", "stats-samples-lost", "udp-receive-buffer-overflow"]
             }
           },
           "description": "codes (transport_viz --list-codes, less the snapshot-level ones no pair or topic carries) no selected pair may carry among its reasons and warnings, nor a selected topic among its unmatched reasons"

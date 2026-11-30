@@ -84,6 +84,9 @@
     "shm": {
       "$ref": "#/$defs/shm"
     },
+    "host": {
+      "$ref": "#/$defs/host"
+    },
     "discovery": {
       "$ref": "#/$defs/discovery"
     }
@@ -1295,6 +1298,253 @@
           "type": "integer",
           "minimum": 0,
           "description": "observed participants with another host id: never in this /dev/shm"
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "description": "kernel counters of the network namespace the tool ran in (#252): what changed during `window_s`; null is unknown (unreadable, or the counter went backwards), never 0. The object is absent in documents of earlier versions. A command that reads a document from a file uses this object of the document and never the counters of its own host",
+      "required": [
+        "window_s",
+        "sysctl",
+        "udp",
+        "udp6",
+        "ip",
+        "ip6",
+        "overflows",
+        "participants_checked",
+        "participants_unchecked",
+        "other_host_participants",
+        "warnings"
+      ],
+      "properties": {
+        "window_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds the figures cover: the observation of a one-shot run; with --watch the last ten seconds or somewhat more (less in the first frames)"
+        },
+        "sysctl": {
+          "type": "object",
+          "required": [
+            "rmem_max",
+            "rmem_default",
+            "wmem_max",
+            "wmem_default"
+          ],
+          "properties": {
+            "rmem_max": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "net.core.rmem_max: the kernel caps a requested receive buffer at it"
+            },
+            "rmem_default": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "net.core.rmem_default: the receive buffer where none is requested"
+            },
+            "wmem_max": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "net.core.wmem_max"
+            },
+            "wmem_default": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "net.core.wmem_default"
+            }
+          }
+        },
+        "udp": {
+          "type": "object",
+          "required": [
+            "rcvbuf_errors",
+            "sndbuf_errors"
+          ],
+          "properties": {
+            "rcvbuf_errors": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "datagrams dropped because a receive buffer was full (or its memory ran out), of any program"
+            },
+            "sndbuf_errors": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "datagrams a full send buffer refused, of any program"
+            }
+          }
+        },
+        "udp6": {
+          "type": "object",
+          "required": [
+            "rcvbuf_errors",
+            "sndbuf_errors"
+          ],
+          "properties": {
+            "rcvbuf_errors": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "datagrams dropped because a receive buffer was full (or its memory ran out), of any program"
+            },
+            "sndbuf_errors": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "datagrams a full send buffer refused, of any program"
+            }
+          }
+        },
+        "ip": {
+          "type": "object",
+          "required": [
+            "reasm_reqds",
+            "reasm_fails",
+            "frag_creates"
+          ],
+          "properties": {
+            "reasm_reqds": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "fragments received that needed reassembly"
+            },
+            "reasm_fails": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "reassemblies given up: a fragment was missing or the queue was full"
+            },
+            "frag_creates": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "fragments created for sending"
+            }
+          }
+        },
+        "ip6": {
+          "type": "object",
+          "required": [
+            "reasm_reqds",
+            "reasm_fails",
+            "frag_creates"
+          ],
+          "properties": {
+            "reasm_reqds": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "fragments received that needed reassembly"
+            },
+            "reasm_fails": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "reassemblies given up: a fragment was missing or the queue was full"
+            },
+            "frag_creates": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "fragments created for sending"
+            }
+          }
+        },
+        "overflows": {
+          "type": "array",
+          "description": "sockets of observed participants that dropped datagrams for a full receive buffer; whatever the view filters",
+          "items": {
+            "type": "object",
+            "required": [
+              "guid_prefix",
+              "nodes",
+              "kind",
+              "port",
+              "drops"
+            ],
+            "properties": {
+              "guid_prefix": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "its node names, empty when unknown"
+              },
+              "kind": {
+                "enum": [
+                  "UDPv4",
+                  "UDPv6"
+                ]
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "drops": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "a lower bound: the socket's drops less every datagram of the namespace dropped for another reason"
+              }
+            }
+          }
+        },
+        "participants_checked": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "participants on the host id of the tool whose announced UDP unicast ports each have one socket here, theirs alone, through the whole window; with none in `overflows`, none of those sockets dropped anything"
+        },
+        "participants_unchecked": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "participants on that host id of which this could not be told: no UDP locator announced, a port that is ambiguous or has no socket here (another network namespace, another container), a socket opened or closed during the window, drops that are not provably overflows"
+        },
+        "other_host_participants": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "participants on another host id: their counters are on that host"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code"
+          }
         }
       }
     },

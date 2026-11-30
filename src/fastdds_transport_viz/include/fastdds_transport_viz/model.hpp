@@ -517,6 +517,42 @@ struct ShmInfo
   bool listed{false};                // the directory listing succeeded (internal)
 };
 
+// ---- kernel counters of the tool's network namespace ------------------------------
+
+/// Changes of the kernel's UDP and IP counters while the tool observed (host_info.hpp). Unset:
+/// could not be read, or went backwards; never 0 then.
+struct HostCounters
+{
+  struct Udp
+  {
+    std::optional<uint64_t> rcvbuf_errors, sndbuf_errors;
+  };
+  struct Ip
+  {
+    std::optional<uint64_t> reasm_reqds, reasm_fails, frag_creates;
+  };
+  /// Datagrams one socket of one participant lost to its full receive buffer.
+  struct Overflow
+  {
+    std::string guid_prefix;
+    std::vector<std::string> nodes;   // may be empty: no node name known
+    LocatorKind kind{LocatorKind::Invalid};
+    uint32_t port{0};
+    uint64_t drops{0};                // at least this many
+  };
+  bool present{false};                // false: a document from before #252
+  double window_s{0.0};
+  std::optional<uint64_t> rmem_max, rmem_default, wmem_max, wmem_default;   // net.core.*
+  Udp udp, udp6;                      // of the whole network namespace, any program
+  Ip ip, ip6;
+  std::vector<Overflow> overflows;
+  size_t participants_checked{0};     // every UDP unicast socket of it was found and compared
+  size_t participants_unchecked{0};   // ... not: what its sockets dropped is unknown
+  size_t other_host_participants{0};  // its counters are on another host
+  std::vector<std::string> warnings;
+  bool unreadable{false};             // internal: some counter is unset that should not be
+};
+
 // ---- frame-to-frame changes (--watch) ------------------------------------------
 
 struct PairKey
@@ -643,6 +679,7 @@ struct Snapshot
   std::vector<TopicSummary> topics;
   StatsData stats;
   ShmInfo shm;                  // shared memory of the environment the tool runs in
+  HostCounters host;            // kernel counters of the network namespace the tool runs in
   DiscoveryStatus discovery;    // how complete the view behind this snapshot is
   bool has_changes{false};      // true in --watch mode: `changes` is meaningful
   Changes changes;              // relative to the previously rendered frame

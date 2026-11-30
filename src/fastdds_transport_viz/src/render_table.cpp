@@ -673,6 +673,55 @@ char row_mark(const DisplayRow & r, const WatchDecorations & w)
 
 }  // namespace
 
+namespace
+{
+/// The line of the kernel counters (#252). An unknown counter is "n/a", never 0.
+void render_host(std::ostream & os, const HostCounters & h, bool color)
+{
+  const auto number = [](const std::optional<uint64_t> & n) {
+      return n ? std::to_string(*n) : std::string("n/a");
+    };
+  const auto counts = [&number](
+    const std::optional<uint64_t> & v4, const std::optional<uint64_t> & v6) {
+      return number(v4) + (v6 ? " (IPv6 " + number(v6) + ")" : "");
+    };
+  char window[32];
+  std::snprintf(window, sizeof(window), "%.1f", h.window_s);
+  os << paint("host: ", BOLD, color) << "this network namespace over " << window
+     << " s: UDP receive-buffer drops " << counts(h.udp.rcvbuf_errors, h.udp6.rcvbuf_errors)
+     << ", send-buffer errors " << counts(h.udp.sndbuf_errors, h.udp6.sndbuf_errors)
+     << ", failed IP reassemblies " << counts(h.ip.reasm_fails, h.ip6.reasm_fails)
+     << " | net.core.rmem_max "
+     << (h.rmem_max ? std::to_string(*h.rmem_max) : std::string("unreadable here"))
+     << " | sockets of " << h.participants_checked << " of "
+     << h.participants_checked + h.participants_unchecked << " participant(s) checked";
+  if (h.other_host_participants) {
+    os << "; " << h.other_host_participants << " on another host id: run the tool there";
+  }
+  os << "\n";
+  for (const auto & w : h.warnings) {
+    os << "  " << paint("!" + w, RED, color);
+    if (w == "udp-receive-buffer-overflow") {
+      for (size_t i = 0; i < h.overflows.size(); ++i) {
+        const auto & o = h.overflows[i];
+        os << (i ? "; " : ": ");
+        if (o.nodes.empty()) {os << "participant " << o.guid_prefix;}
+        for (size_t n = 0; n < o.nodes.size(); ++n) {
+          os << (n ? ", " : "") << o.nodes[n];
+        }
+        os << " lost at least " << o.drops << " datagram(s) on " << to_string(o.kind)
+           << " port " << o.port;
+      }
+    } else if (w == "ip-reassembly-failed") {
+      os << ": may not be DDS traffic";
+    } else if (w == "host-counters-unreadable") {
+      os << ": n/a is unknown, not 0";
+    }
+    os << "\n";
+  }
+}
+}  // namespace
+
 std::string render_table(const Snapshot & snap, const RenderOptions & opt)
 {
   std::ostringstream os;
@@ -969,9 +1018,17 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
     }
   }
 
+  if (snap.host.present) {
+    if (!snap.shm.available) {os << "\n";}
+    render_host(os, snap.host, color);
+  }
+
   if (opt.explain) {
     std::set<std::string> used;
     for (const auto & w : snap.shm.warnings) {
+      used.insert(w);
+    }
+    for (const auto & w : snap.host.warnings) {
       used.insert(w);
     }
     for (const auto & w : snap.stats.warnings) {

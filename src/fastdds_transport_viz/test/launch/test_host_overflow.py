@@ -1,0 +1,78 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+"""
+A UDP subscriber that stops reading overflows its socket's receive buffer (#252).
+
+The kernel's drops are laid to that subscriber; a listener next to it stays silent. The
+counters of the machine may have any value before and during the test.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _common import Base, description, node_action  # noqa: E402
+
+from ament_index_python.packages import get_package_prefix  # noqa: E402
+
+UDP = {'FASTDDS_BUILTIN_TRANSPORTS': 'UDPv4'}
+
+
+def generate_test_description():
+    # 1 MB of datagrams every 50 ms: more than the buffer (net.core.rmem_default unless a
+    # profile sets another) holds in the seconds the subscriber sleeps
+    pub = node_action('fastdds_transport_viz', 'large_array_pub', 'large_array_pub', UDP,
+                      arguments=['--size-kb', '1000', '--period-ms', '50'])
+    sub = node_action('fastdds_transport_viz', 'large_array_sub', 'large_array_sub', UDP)
+    return description([
+        pub, sub, node_action('demo_nodes_cpp', 'listener', 'listener', UDP),
+    ]), {'sub': sub}
+
+
+class TestHostOverflow(Base):
+
+    def observe_stopped(self, args, pid):
+        """Run the tool, with the subscriber stopped once it has been discovered."""
+        binary = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib',
+                              'fastdds_transport_viz', 'transport_viz')
+        proc = subprocess.Popen(
+            [binary] + args + ['--timeout', '9', '--quiet', '0'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(4)
+            os.kill(pid, signal.SIGSTOP)
+            out, err = proc.communicate(timeout=30)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+            if proc.poll() is None:
+                proc.kill()
+        return proc.returncode, out, err
+
+    def test_drops_belong_to_the_stopped_subscriber(self, sub):
+        time.sleep(3)
+        pid = sub.process_details['pid']
+        code, out, err = self.observe_stopped(['--json'], pid)
+        self.assertEqual(code, 0, err)
+        doc = json.loads(out)
+        host = doc['host']
+        overflows = {n: o for o in host['overflows'] for n in o['nodes']}
+        self.assertIn('/large_array_sub', overflows, host)
+        self.assertIn('udp-receive-buffer-overflow', host['warnings'])
+        self.assertIn('udp-receive-buffer-overflow', doc['reason_code_descriptions'])
+        drop = overflows['/large_array_sub']
+        self.assertGreater(drop['drops'], 0)
+        self.assertGreaterEqual(host['udp']['rcvbuf_errors'], drop['drops'])
+        locators = {
+            (loc['kind'], loc['port']) for t in doc['topics'] for e in t['readers']
+            for loc in e['unicast_locators'] if e['node'] == '/large_array_sub'}
+        self.assertIn((drop['kind'], drop['port']), locators)
+        self.assertNotIn('/listener', overflows)
+        self.assertNotIn('/large_array_pub', overflows)
+
+        code, out, err = self.observe_stopped(['doctor', '--json'], pid)
+        report = json.loads(out)
+        self.assertIn('udp-receive-buffer-overflow', [p['code'] for p in report['problems']])
+        self.assertGreaterEqual(code, 1)
