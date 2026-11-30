@@ -10,6 +10,7 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rmw REQUIRED)
 # ros_discovery_info (node names) read with the generated Fast DDS type support of rmw_dds_common
@@ -79,8 +80,10 @@ add_library(${PROJECT_NAME}_lib
   src/render_advice.cpp
   src/render_csv.cpp
   src/parse_json.cpp
-  src/expect.cpp)
+  src/expect.cpp
+  src/type_bounds.cpp)
 target_link_libraries(${PROJECT_NAME}_lib PRIVATE
+  ament_index_cpp::ament_index_cpp
   ${PROJECT_NAME}_stats_types
   rmw_dds_common::rmw_dds_common__rosidl_generator_cpp
   rmw_dds_common::rmw_dds_common__rosidl_typesupport_fastrtps_cpp
@@ -166,6 +169,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_render ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_json test/test_render_json.cpp)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
+  ament_add_gtest(test_type_bounds test/test_type_bounds.cpp)
+  target_link_libraries(test_type_bounds ${PROJECT_NAME}_lib)
   ament_add_gtest(test_expect test/test_expect.cpp)
   target_link_libraries(test_expect ${PROJECT_NAME}_lib)
   ament_add_gtest(test_advice test/test_advice.cpp)

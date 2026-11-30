@@ -258,6 +258,10 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +
   added, the node key does not, several endpoints of one node, the GUID fallback; and the
   severity of every code and `doctor_report()` (grouping, order, exit status).
+- `test_type_bounds`: gtest over whether a type is bounded (#251): every kind of field, nested
+  types, services and actions, malformed and hostile type descriptions and differing hashes
+  (unknown), and the cache. The rule itself was measured, see the
+  [verification log](verification-log.md).
 - `test_expect`: gtest over the `check` policy (#249): `parse_expect()` rejects every
   malformed policy (unknown and duplicate keys, bad regexes, unknown transports and codes,
   snapshot-level codes, rules without a selector or an assertion), and `check_expect()` reports each kind of violation (transport,
@@ -323,7 +327,7 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   (`bounded_pub`/`bounded_sub` with `datasharing_auto_stats.xml`: `DATA_SHARING` becomes
   `certain` through `HISTORY_LATENCY` + `DATA_COUNT`), `test_unbounded_vs_bounded.py`
   (`datasharing_auto.xml`: the bounded pair is `DATA_SHARING?`, the `unbounded_pub` String
-  writer resolves to `OFF` and stays on `SHM`), `test_shm.py` (the shared-memory report for
+  writer resolves to `OFF` and stays on `SHM`, with `type-unbounded` from Jazzy on), `test_shm.py` (the shared-memory report for
   nodes in the tool's IPC namespace), `test_watch.py` (`--watch` without a terminal: a pair
   appears, disappears and comes back while watching, `+`/`-` marks, ghost rows, the
   `changes` object in `--watch --json`), `test_watch_tty.py` (`--watch` on a pseudo

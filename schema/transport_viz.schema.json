@@ -251,6 +251,21 @@
           "type": "string",
           "description": "the ROS 2 type hash of REP-2011 (\"RIHS01_<64 hex>\") the endpoint announces in its USER_DATA; empty for an endpoint that announces none (ROS 2 Humble, a non-ROS participant) and absent in documents before #85"
         },
+        "type_bounded": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "whether the rmw tells Fast DDS that the message type is bounded, which is necessary but not sufficient for data-sharing (keys and the size of the history matter too), taken from the installed type description whose hash for ros_type equals type_hash; null when there is none (no type_hash, the package is not installed here or in another version) and absent in documents before #251"
+        },
+        "type_unbounded_members": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string"
+          },
+          "description": "the members that make the type unbounded, e.g. \"header.frame_id: string\" (the first 8); empty unless type_bounded is false, and absent in documents before #251"
+        },
         "type_information_hash": {
           "type": "string",
           "description": "the XTypes EK_COMPLETE equivalence hash of the endpoint's TypeInformation, lowercase hex; empty for an endpoint that announces none (Fast DDS 2.x under rmw_fastrtps, a peer that registered no TypeObject) and absent in documents before #206"

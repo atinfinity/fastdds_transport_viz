@@ -16,7 +16,9 @@ the text of every code is in `ros2 transport codes`.
 
 The output in the sections QoS, instance limit, data-sharing and stale files was captured on
 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of this
-repository; `...` marks what was left out. Run each section in a new shell where this
+repository; `...` marks what was left out. Only the data-sharing section was captured after
+`type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) was added: in the
+others, the tool now also prints that code for pairs of a type with a string. Run each section in a new shell where this
 package is sourced, in a container without other ROS 2 nodes: `pkill -f` stops every process
 whose command line matches. **Containers and lossy link were not reproduced for this page**:
 they need several containers or a lossy network, so they point to the recorded
@@ -316,14 +318,15 @@ ros2 transport list -v --topic '^/(un)?bounded$'
 ros2 transport doctor --topic '^/(un)?bounded$'
 ```
 
-**What the tool says.** Both are `SHM`, with `datasharing-disabled-writer`:
+**What the tool says.** Both are `SHM`, with `datasharing-disabled-writer`. `/unbounded` has
+`type-unbounded` as well (Jazzy and later): its type can never use data-sharing.
 
 ```
 TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 /bounded    std_msgs/msg/Int32   1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
     /bounded_pub@local -> /bounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
-/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 ...
 ```
 
@@ -332,7 +335,7 @@ Messages do arrive, so `doctor` has nothing to report:
 ```
 transport_viz doctor: no errors or warnings (2 pairs, 2 topics)
 
-info     3 codes on 2 pairs (see list -v --explain)
+info     4 codes on 2 pairs (see list -v --explain)
 measurement not enabled (run with --stats)
 ```
 
@@ -362,16 +365,18 @@ pkill -f bounded_
 ```
    TOPIC       TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
 ~  /bounded    std_msgs/msg/Int32   1     1     DATA_SHARING? x1  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
-   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 changes: ~1 changed
 ...
 ```
 
-`/unbounded` stays `SHM`: Fast DDS resolves `AUTO` to `OFF` for a type without a size limit,
-such as `String`. The `?` is the confidence `likely`; `--stats` can confirm it.
+`/unbounded` stays `SHM`: Fast DDS resolves `AUTO` to `OFF` for a type with a string, such as
+`String`, or with an unbounded sequence. An upper limit on the string does not help; the JSON
+and the web viewer name the members (`data: string`). The `?` is the confidence `likely`; `--stats` can confirm it.
 
 **Read more.** [What ROS 2 nodes announce](data-sharing.md#what-ros-2-nodes-announce),
+[Which types can use it](data-sharing.md#which-types-can-use-it),
 [Confidence](data-sharing.md#confidence).
 
 ## Stale files of killed nodes

@@ -96,6 +96,10 @@ is compared on the type name alone. Two nodes built against different versions o
 message package therefore look healthy on Humble - the table shows the transport the wire
 uses, and the subscription still receives nothing.
 
+The hash also tells which installed type description defines the type, and with it whether
+the type rules data-sharing out (`type-unbounded`, [#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)): see
+[Which types can use it](data-sharing.md#which-types-can-use-it).
+
 ### Intra-process delivery
 
 A writer and a reader of the *same process* never put a sample on a transport: Fast DDS
@@ -726,7 +730,8 @@ contradicts on that pair (`qos-incompatible-but-delivered` the `qos-incompatible
 the split), so a pair that does deliver is a warning, not an error. The general
 `qos-incompatible` is left out next to the policy that does not match
 (`qos-incompatible-reliability`, ...), and `type-information-mismatch` next to
-`type-hash-mismatch`, which says the same of the same two definitions in ROS 2 terms. The
+`type-hash-mismatch`, which says the same of the same two definitions in ROS 2 terms.
+`type-unbounded` replaces `datasharing-disabled-writer` / `-reader`, whose cause it names. The
 codes that remain are the pair's `problem_codes` in the `--json` snapshot; the **Problems**
 tab of the [web viewer](web-viewer.md#problems) counts those.
 
@@ -1023,7 +1028,7 @@ way, so an artifact is a proposal:
 - no data-sharing profile. It is an optimization of a pair that already has SHM, and once in
   the tests a publisher started with a generated one (Jazzy, Fast DDS 2.14.6) aborted on
   "cannot publish data". It could not be reproduced and the cause is not known, so nothing is
-  listed for `datasharing-disabled-*`, which are not faults;
+  listed for `datasharing-disabled-*` and `type-unbounded`, which are not faults;
 - no durability the writer cannot offer in ROS 2, and no QoS line for a service or an action.
 
 These facts are taken from everything observed, before `--topic`, `--node` and `--all`

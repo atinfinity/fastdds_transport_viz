@@ -161,6 +161,43 @@ TEST(Decision, DataSharingOffOnReaderGivesShm)
   EXPECT_TRUE(has(v.reasons, "datasharing-disabled-reader"));
 }
 
+TEST(Decision, AnUnboundedTypeIsNamedWhereTheEndpointIsOff)
+{
+  using Reasons = std::vector<std::string>;
+  const auto reasons = [](const Endpoint & w, const Endpoint & r) {
+      const auto all = decide(w, r).reasons;
+      return Reasons(all.begin(), all.begin() + 3);
+    };
+  auto w = make(true, HOST_A, {shm()}, DataSharingKind::Off);
+  auto r = make(false, HOST_A, {shm()}, DataSharingKind::Off);
+  for (const auto bounded : {std::optional<bool>(), std::optional<bool>(true)}) {
+    w.type_bounded = r.type_bounded = bounded;
+    EXPECT_FALSE(has(decide(w, r).reasons, "type-unbounded"));
+  }
+  w.type_bounded = r.type_bounded = false;
+  EXPECT_EQ(
+    reasons(w, r), (Reasons{"same-host-guid", "datasharing-disabled-writer", "type-unbounded"}));
+  EXPECT_EQ(decide(w, r).transport, Transport::SHM);
+  EXPECT_EQ(doctor_codes(decide(w, r)).count("datasharing-disabled-writer"), 0u);
+  EXPECT_EQ(doctor_codes(decide(w, r)).count("type-unbounded"), 1u);
+  // only the side whose OFF is reported speaks: the other one is of another hash, or unknown
+  w.type_bounded = std::nullopt;
+  EXPECT_FALSE(has(decide(w, r).reasons, "type-unbounded"));
+  EXPECT_EQ(doctor_codes(decide(w, r)).count("datasharing-disabled-writer"), 1u);
+  w.qos.data_sharing = DataSharingKind::Auto;
+  EXPECT_EQ(
+    reasons(w, r), (Reasons{"same-host-guid", "datasharing-disabled-reader", "type-unbounded"}));
+  EXPECT_EQ(doctor_codes(decide(w, r)).count("datasharing-disabled-reader"), 0u);
+  // announced: whatever is known of the type, the announcement wins
+  r.qos.data_sharing = DataSharingKind::Auto;
+  EXPECT_FALSE(has(decide(w, r).reasons, "type-unbounded"));
+  // another host: data-sharing is not the subject
+  r = make(false, HOST_B, {shm()}, DataSharingKind::Off);
+  w.type_bounded = r.type_bounded = false;
+  EXPECT_FALSE(has(decide(w, r).reasons, "type-unbounded"));
+  EXPECT_EQ(severity("type-unbounded"), Severity::Info);
+}
+
 TEST(Decision, DataSharingNotUsedAcrossHosts)
 {
   auto w = make(true, HOST_A, {udp4("10.0.0.1")}, DataSharingKind::Auto, {1});

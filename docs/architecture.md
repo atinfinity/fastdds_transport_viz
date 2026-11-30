@@ -190,6 +190,7 @@ classDiagram
         unicast, multicast locators
         EndpointQos qos
         datasharing_history_bytes, datasharing_segment_visibility
+        type_bounded, type_unbounded_members
         buffer_parent_guid, buffer_companion_guids
     }
     class Participant {
@@ -337,6 +338,8 @@ src/fastdds_transport_viz/
                                    stats_observer.hpp, shm_info.hpp, render.hpp,
                                    parse_json.hpp (--json document -> Snapshot, for diff),
                                    rmw_check.hpp (accept rmw_fastrtps_cpp / _dynamic_cpp only),
+                                   type_bounds.hpp (bounded or not, from the installed type
+                                   description with the announced hash; main.cpp fills it in),
                                    ros_names.hpp, fastdds_compat.hpp, fastdds_util.hpp
   src/                             implementation + main.cpp (also the `transport_viz diff`
                                    subcommand: parse_json.cpp, diff_snapshots() in decision.cpp)

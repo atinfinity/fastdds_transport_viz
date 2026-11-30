@@ -175,6 +175,11 @@ Endpoint endpoint(const json & j, bool is_writer, const std::string & where)
   e.ros_type = at(j, "ros_type", where).get<std::string>();
   // absent before #85, and "" wherever the endpoint announces no REP-2011 type hash
   e.type_hash = j.value("type_hash", "");
+  // absent before #251, and null wherever the definition of the type is not known
+  const json bounded = j.value("type_bounded", json(nullptr));
+  if (bounded.is_boolean()) {e.type_bounded = bounded.get<bool>();}
+  e.type_unbounded_members =
+    j.value("type_unbounded_members", std::vector<std::string>{});
   // absent before #206, and "" wherever the endpoint announces no TypeInformation
   e.type_information_hash = j.value("type_information_hash", "");
   e.type_information_minimal_hash = j.value("type_information_minimal_hash", "");

@@ -51,7 +51,9 @@ partition)、`data-sharing` 行 (writer の履歴のサイズと、エンドポ�
 ツールの `/dev/shm` にあるか、[#163](https://github.com/atinfinity/fastdds_transport_viz/issues/163))、そして文書に `participants` があればエンドポイントごとの
 `shm` 行 (その participant のツールの IPC 名前空間からの SHM 可視性と、アナウンスされた SHM
 ポートのロック状態、[#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125))、エンドポイントが ROS 2 の type hash をアナウンスしていれば
-その先頭 8 文字を出す `type hash` 行 (マウスを乗せると全体が出ます、[#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)) です。ノードをクリックすると publisher、subscription、相手のいない
+その先頭 8 文字を出す `type hash` 行 (マウスを乗せると全体が出ます、[#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)) です。`unbounded` 行には、
+[型が data-sharing を使えない原因](data-sharing.ja.md#どの型で使えるか)のメンバーが、ツールにわかる場合に出ます
+([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。ノードをクリックすると publisher、subscription、相手のいない
 トピックが出ます。クライアントならさらにアナウンスした discovery プロトコル、participant の
 prefix と metatraffic locator、そのサーバーが、サーバーならそれに紐づくクライアントの一覧が
 出ます。
