@@ -10,7 +10,8 @@ output.
   (Discovery Servers, which have no endpoints, only in the `participants` section of
   `--json`, the `-v` footer and the web viewer).
   The tool refuses to start on another RMW (exit 1, or 3 from `doctor`, `check` and
-  `advise`, naming it); commands that only read saved documents run on any.
+  `advise`, naming it); commands that only read saved documents run on any
+  that is installed.
 - **Linux only.** macOS has no `/dev/shm`, and Docker Desktop cannot observe nodes on the
   host.
 - **Run it where the nodes run.** Same domain, same environment variables and XML profile,

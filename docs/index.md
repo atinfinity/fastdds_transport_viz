@@ -3,9 +3,10 @@
 Shows **which Fast DDS transport each ROS 2 topic is communicated over** — UDPv4,
 UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 
-![The graph of the web viewer: five nodes on one host, an arrow per topic coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
+![The graph of the web viewer: five nodes on one host, arrows coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
 
-The [web viewer](web-viewer.md): an arrow per topic and transport, and for the selected one the reasons.
+The [web viewer](web-viewer.md): an arrow per pair of nodes and transport, and the reasons for the
+selected one.
 
 ## What do you want to do?
 
@@ -28,7 +29,7 @@ The [web viewer](web-viewer.md): an arrow per topic and transport, and for the s
 ## All pages
 
 - [Getting started](getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
-- [Command line](cli.md) — synopsis, output, options, exit statuses
+- [Command line](cli.md) — synopsis, output, the options of `list`, exit statuses
 - [Common pitfalls](pitfalls.md) — seven common problems: how to reproduce, recognize and fix them
 - [Compared with other tools](comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode

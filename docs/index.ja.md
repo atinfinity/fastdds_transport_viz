@@ -5,9 +5,9 @@
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
 
-![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けしたトピックごとの矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
+![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
 
-[web viewer](web-viewer.ja.md): トピックと transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
+[web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
 
 ## 目的から探す
 
@@ -29,7 +29,7 @@
 ## すべてのページ
 
 - [はじめに](getting-started.ja.md) — ビルド (ネイティブ / Docker)、最初の実行、`--stats`、watch モード、web viewer、最初の確認事項
-- [コマンドライン](cli.ja.md) — 書式、出力、オプション、終了コード
+- [コマンドライン](cli.ja.md) — 書式、出力、`list` のオプション、終了コード
 - [よくある落とし穴](pitfalls.ja.md) — よくある 7 つの問題の再現、見分け方、対処
 - [他のツールとの違い](comparison.ja.md) — Fast DDS Monitor、`ros2 doctor`、`rqt_graph`、`ros2 topic hz` / `bw` との比較と使い分け
 - [仕組み](how-it-works.ja.md) — 判定ルール、理由コード、ホストとアドレス、実行場所、watch モード

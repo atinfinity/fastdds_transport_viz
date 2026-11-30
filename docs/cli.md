@@ -52,7 +52,7 @@ The same capture on a terminal (`--color auto`, default when stdout is a termina
 
 ![colored table](images/example-table.svg)
 
-The same run opened in the [web viewer](web-viewer.md) (table view):
+The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table view):
 
 ![table view](images/web-viewer-table.jpg)
 
@@ -93,8 +93,8 @@ The same run opened in the [web viewer](web-viewer.md) (table view):
 
 ## Options
 
-The options of `list` that change what it shows. The time limits, and the options of the other
-commands, are in `ros2 transport <command> --help`.
+The options of `list` that change what it shows. `--domain`, the time limits and the options of
+the other commands are in `ros2 transport <command> --help`.
 
 | Option | Effect |
 |---|---|
@@ -123,8 +123,9 @@ commands, are in `ros2 transport <command> --help`.
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes` and
 `diff` and 3 for the others. Two statuses are not of this tool: what the argument parser
-of `ros2` refuses (an unknown option, a missing `--expect` or value, an invalid value) exits 2
-for every command, and an RMW that cannot be loaded at all exits 1. The details are in
+of `ros2` refuses (an unknown option, a missing `--expect` or value, a value of the wrong type or not
+among the choices) exits 2 for every command, and an RMW that cannot be loaded when the binary
+starts exits 1. The details are in
 the sections of [How it works](how-it-works.md) linked below.
 
 ## `diff`: compare two documents

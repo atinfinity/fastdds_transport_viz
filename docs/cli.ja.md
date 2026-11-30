@@ -53,7 +53,7 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
 
 ![colored table](images/example-table.svg)
 
-同じ実行結果を [web viewer](web-viewer.ja.md) で開いたところ (テーブルビュー):
+同じ構成のノードの別の実行結果を [web viewer](web-viewer.ja.md) で開いたところ (テーブルビュー):
 
 ![table view](images/web-viewer-table.jpg)
 
@@ -88,8 +88,8 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
 
 ## オプション
 
-`list` の表示を変えるオプションです。時間の指定と、ほかのコマンドのオプションは
-`ros2 transport <コマンド> --help` にあります。
+`list` の表示を変えるオプションです。`--domain` と時間の指定、ほかのコマンドの
+オプションは `ros2 transport <コマンド> --help` にあります。
 
 | オプション | 効果 |
 |---|---|
@@ -118,7 +118,8 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
 
 バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff` では 1、ほかでは 3 で
 終了します。次の 2 つはこのツールの終了コードではありません: `ros2` の引数解析が拒否するもの
-(知らないオプション、`--expect` や値の不足、不正な値) はどのコマンドでも 2、RMW をまったく読み込めないときは 1 です。詳細は、以下でリンクする [仕組み](how-it-works.ja.md) の各節を参照してください。
+(知らないオプション、`--expect` や値の不足、型の違う値、選択肢に無い値) はどのコマンドでも 2、
+バイナリの起動時に RMW を読み込めないときは 1 です。詳細は、以下でリンクする [仕組み](how-it-works.ja.md) の各節を参照してください。
 
 ## `diff`: 2 つの文書の比較
 
