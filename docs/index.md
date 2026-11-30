@@ -6,7 +6,7 @@ UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 ![The graph of the web viewer: five nodes on one host, arrows coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
 
 The [web viewer](web-viewer.md): an arrow per pair of nodes and transport, and the reasons for the
-selected arrow.
+selected arrow. The [glossary](glossary.md) has the terms, one line each.
 
 ## What do you want to do?
 
@@ -23,8 +23,9 @@ selected arrow.
   and recordings.
 - **Know how it decides.** [How it works](how-it-works.md): the decision rules and the reason
   codes; [measuring](statistics.md) instead of predicting.
-- **Find out whether it is for me.** [Limitations](limitations.md) and the
-  [comparison with other tools](comparison.md).
+- **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux. No, for another RMW,
+  another operating system ([limitations](limitations.md)) or a load test. What other
+  tools are for: [which to use when](comparison.md#which-to-use-when).
 
 ## All pages
 
@@ -36,6 +37,7 @@ selected arrow.
 - [Measured transports (`--stats`)](statistics.md) — statistics topics, enabling them, the 10-instance pitfall
 - [Data-sharing (zero-copy)](data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
 - [Web viewer](web-viewer.md) — graph view and a topic-grouped table of `--json` output in the browser, live mode (`transport_viz_web`) and its history, recording and replay (`--record`), Prometheus `/metrics`, JSON schema
+- [Glossary](glossary.md) — eight terms, one line each
 - [Limitations](limitations.md) — what the tool does not cover, what it was verified on
 - [Architecture](architecture.md) — components, the flow of one run, data model, Fast DDS 2.14/3.x layer, extension points
 - [Development, verification and tests](development.md) — Docker environment, packages, verification nodes, multi-container scenarios, tests, scale harness, release procedure, roadmap

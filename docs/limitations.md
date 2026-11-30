@@ -1,7 +1,7 @@
 # Limitations
 
-The first three decide whether the tool is for you; the rest is what to know when reading its
-output.
+The first three, and that it is not a benchmark, decide whether the tool is for you; the rest is
+what to know when reading its output.
 
 - **Fast DDS RMWs only.** `rmw_fastrtps_cpp` and `rmw_fastrtps_dynamic_cpp` are supported
   (the launch test suite passes on both, see CI; the dynamic one exists up to Lyrical only, as

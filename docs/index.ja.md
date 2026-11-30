@@ -8,6 +8,7 @@
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
 
 [web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
+用語は [用語集](glossary.ja.md) に 1 行ずつまとめています。
 
 ## 目的から探す
 
@@ -23,8 +24,9 @@
 - **ブラウザで見る。** [Web viewer](web-viewer.ja.md): グラフ、表、Problems タブ、ライブモード、録画。
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
-- **自分に向いているか確かめる。** [制限事項](limitations.ja.md) と
-  [他のツールとの違い](comparison.ja.md)。
+- **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS
+  ([制限事項](limitations.ja.md))、負荷試験には向きません。他のツールの用途:
+  [使い分け](comparison.ja.md#使い分け)。
 
 ## すべてのページ
 
@@ -36,6 +38,7 @@
 - [実測 transport (`--stats`)](statistics.ja.md) — statistics トピック、有効化、10 インスタンスの落とし穴
 - [Data-sharing (zero-copy)](data-sharing.ja.md) — ROS 2 トピックが既定で `SHM` になる理由と data-sharing の有効化
 - [Web viewer](web-viewer.ja.md) — `--json` 出力のグラフ表示とトピックごとにまとめた表、ライブモード (`transport_viz_web`) とその履歴、録画と再生 (`--record`)、Prometheus の `/metrics`、JSON スキーマ
+- [用語集](glossary.ja.md) — 8 つの用語を 1 行ずつ
 - [制限事項](limitations.ja.md) — 対象外のこと、検証済みの環境
 - [Architecture](architecture.md) (英語) — コンポーネント、1 回の実行の流れ、データモデル、Fast DDS 2.14/3.x の互換層、拡張ポイント
 - [開発・検証・テスト](development.md) (英語) — Docker 環境、パッケージ構成、検証ノード、マルチコンテナのシナリオ、テスト、規模の検証の手順、リリース手順、ロードマップ
