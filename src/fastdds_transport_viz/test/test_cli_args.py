@@ -53,9 +53,9 @@ def test_help_exits_zero_with_usage():
         assert r.returncode == 0, r
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
-                    '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--wide',
-                    '--watch', '--interval', '--list-codes', '--key', '--changes-only', '--top',
-                    '--expect', '--kind', '--target', '--set'):
+                    '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--view',
+                    '--wide', '--watch', '--interval', '--list-codes', '--key',
+                    '--changes-only', '--top', '--expect', '--kind', '--target', '--set'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
         assert 'transport_viz whatif <document.json> --set <setting> [options]' in r.stdout
@@ -111,7 +111,7 @@ def test_color_modes_are_accepted_and_always_paints_without_a_terminal():
         assert r.returncode == 0, (mode, r)
         assert '\033[' not in r.stdout
     # a table with no endpoints still carries the bold "shared memory:" label
-    r = run('--color', 'always', '--timeout', '0.5', '--quiet', '0')
+    r = run('--color', 'always', '--view', 'detailed', '--timeout', '0.5', '--quiet', '0')
     assert r.returncode == 0, r
     assert (
         '\033[1mshared memory: \033[0m' in r.stdout or '(no endpoints discovered' in r.stdout
@@ -379,6 +379,89 @@ def run_on_terminal(cols, *args):
     return out.decode().replace('\r\n', '\n')
 
 
+def run_view(env, *args):
+    values = {k: v for k, v in os.environ.items() if k != 'TRANSPORT_VIZ_VIEW'}
+    if env is not None:
+        values['TRANSPORT_VIZ_VIEW'] = env
+    return subprocess.run(
+        [BINARY, *args], capture_output=True, text=True, timeout=30, env=values)
+
+
+def test_view_option_variable_and_detail_options():   # #299
+    files = (SHM_SPLIT, SHM_SPLIT)
+    simple = run_view(None, 'diff', *files)
+    assert simple.returncode == 0 and simple.stderr == '', simple
+    head = simple.stdout.splitlines()[0].split()
+    assert head == ['TOPIC', 'PUBS', 'SUBS', 'TRANSPORT', 'VERDICT']
+    assert 'no communication' in simple.stdout
+    assert '(shm-ipc-namespace-split)' in simple.stdout
+    detailed = run_view(None, 'diff', '--view', 'detailed', *files)
+    assert 'TYPE' in detailed.stdout.splitlines()[0]
+    assert 'VERDICT' not in detailed.stdout
+
+    # the option wins over the variable, an empty variable is none
+    for env, args, want in (
+            ('', (), simple), ('simple', (), simple), ('detailed', (), detailed),
+            ('detailed', ('--view', 'simple'), simple),
+            ('simple', ('--view', 'detailed'), detailed),
+            ('full', ('--view', 'detailed'), detailed)):
+        r = run_view(env, 'diff', *args, *files)
+        assert (r.returncode, r.stdout, r.stderr) == (0, want.stdout, ''), (env, args, r)
+
+    # a value that is none of the two is named and simple is used, where there are views
+    r = run_view('full', 'diff', *files)
+    assert (r.returncode, r.stdout) == (0, simple.stdout), r
+    assert r.stderr == \
+        "transport_viz: TRANSPORT_VIZ_VIEW='full' is not simple or detailed; using simple\n"
+    for args in (('diff', '--json', *files), ('diff', '-v', *files), ('doctor', SHM_SPLIT)):
+        assert run_view('full', *args).stderr == '', args
+
+    # an option that only the detailed view follows means the detailed view
+    for flag in ('-v', '--explain', '--locators', '--advise'):
+        want = run_view(None, 'diff', '--view', 'detailed', flag, *files).stdout
+        assert run_view('simple', 'diff', flag, *files).stdout == want, flag
+        assert 'TYPE' in want.splitlines()[0]
+        r = run_view(None, 'diff', '--view', 'simple', flag, *files)
+        assert (r.returncode, r.stdout) == (2, ''), r
+        assert r.stderr == \
+            '--view simple cannot show -v, --explain, --locators or --advise\n'
+        # the JSON has no views: nothing to contradict
+        assert run_view(None, 'diff', '--json', '--view', 'simple', flag, *files).stdout == \
+            run_view(None, 'diff', '--json', *files).stdout
+
+    for bad in (('--view', 'full'), ('--view',)):
+        r = run_view(None, *bad)
+        assert r.returncode == 2 and r.stdout == '', r
+    assert run_view(None, '--view', 'full').stderr == '--view expects simple or detailed\n'
+
+
+def test_whatif_has_the_views_too():   # #299
+    args = ('whatif', '--set', UDPV4, SAMPLE)
+    simple = run_view(None, *args)
+    assert simple.returncode == 1, simple
+    assert 'VERDICT' in simple.stdout and 'REASON' not in simple.stdout
+    detailed = run_view(None, *args, '--view', 'detailed')
+    assert detailed.returncode == 1, detailed
+    assert 'REASON' in detailed.stdout and 'VERDICT' not in detailed.stdout
+    assert run_view('detailed', *args).stdout == detailed.stdout
+
+
+def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
+    for path in (SAMPLE, SHM_SPLIT, AFTER):
+        piped = run_view(None, 'diff', path, path).stdout
+        table = [line for line in piped.splitlines() if ' x' in line]
+        wrapped = [line for line in piped.splitlines() if line not in table]
+        assert all(len(line) <= 80 for line in wrapped if line.lstrip()[:1] in '!fn'), piped
+        for cols in (60, 80, 100):
+            shown = run_on_terminal(cols, 'diff', '--color', 'never', path, path)
+            problems = [x for x in shown.splitlines() if x.lstrip().startswith(('! ', 'fix: '))]
+            assert problems and all(len(x) <= cols for x in problems), shown
+        # --wide: no wrapping, and one line for each problem and each fix
+        wide = run_on_terminal(60, 'diff', '--wide', '--color', 'never', path, path)
+        assert wide == run_view(None, 'diff', '--wide', path, path).stdout
+        assert ' '.join(wide.split()) == ' '.join(piped.split())
+
+
 def test_warnings_come_first_without_a_terminal_too():   # #281
     r = run('diff', '-v', SHM_SPLIT, SHM_SPLIT)
     assert r.returncode == 0, r
@@ -395,8 +478,8 @@ def test_warnings_come_first_without_a_terminal_too():   # #281
 
 
 def test_rows_fit_the_terminal_unless_wide():   # #281
-    piped = run('diff', SHM_SPLIT, SHM_SPLIT).stdout
-    args = ('diff', '--color', 'never', SHM_SPLIT, SHM_SPLIT)
+    piped = run('diff', '--view', 'detailed', SHM_SPLIT, SHM_SPLIT).stdout
+    args = ('diff', '--view', 'detailed', '--color', 'never', SHM_SPLIT, SHM_SPLIT)
     rows = run_on_terminal(145, *args).split('\nchanges:')[0].splitlines()
     assert all(len(row) <= 145 for row in rows), rows
     assert sum('  !shm-ipc-namespace-split,' in row and ' codes' in row for row in rows) == 2, rows
@@ -499,7 +582,7 @@ def test_whatif_settings_apply_in_order():
 def test_whatif_changes_only_drops_the_other_topics():
     args = ['whatif', SAMPLE, '--set', UDPV4, '--changes-only']
     r = run(*args)
-    assert r.returncode == 1 and '/chatter' in r.stdout and '/bounded' not in r.stdout, r
+    assert r.returncode == 1 and '/chatter ' in r.stdout and '/bounded ' not in r.stdout, r
     r = run(*args, '--json')
     assert r.returncode == 1, r
     assert {t['topic'] for t in json.loads(r.stdout)['topics']} == {
@@ -605,7 +688,8 @@ def test_whatif_errors_exit_2(tmp_path):
 
 
 def test_doctor_usage_errors_exit_3():
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
+                 ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('doctor', *flag)
         assert r.returncode == 3 and 'does not apply to doctor' in r.stderr, (flag, r)
@@ -756,7 +840,8 @@ def test_doctor_json_is_a_document_of_its_own():
 
 
 def test_check_usage_errors_exit_3(tmp_path):
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
+                 ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to check' in r.stderr, (flag, r)
@@ -983,7 +1068,8 @@ def advise_json(*args):
 
 
 def test_advise_usage_errors_exit_3(tmp_path):
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
+                 ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)

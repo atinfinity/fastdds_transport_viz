@@ -36,6 +36,10 @@ struct WatchDecorations
 
 struct RenderOptions
 {
+  bool simple{false};      // the simple view (#299): a verdict per topic, problems in words.
+                           // verbose, explain, locators and advise do not apply to it
+  size_t wrap_width{80};   // simple: wrap the problem lines at this many columns (0 = never)
+  bool hint{true};         // simple: end with where the details are
   bool verbose{false};     // expand writer->reader pairs under each topic
   bool explain{false};     // append a legend for every reason code used
   bool locators{false};    // add a "locators:" line under each pair row (implies verbose)

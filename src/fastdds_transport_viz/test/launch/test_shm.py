@@ -52,7 +52,7 @@ class TestShm(Base):
     def test_table_footer(self):
         out = run_tool(
             ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz',
-             '--timeout', '3', '--quiet', '0'],
+             '--view', 'detailed', '--timeout', '3', '--quiet', '0'],
             timeout=30).stdout
         self.assertIn('shared memory: /dev/shm', out)
         self.assertIn('segment(s)', out)

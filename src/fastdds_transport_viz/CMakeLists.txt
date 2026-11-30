@@ -41,6 +41,7 @@ add_library(${PROJECT_NAME}_core
   src/ros_names.cpp
   src/rmw_check.cpp
   src/shm_info.cpp
+  src/verdict.cpp
   src/whatif.cpp)
 target_include_directories(${PROJECT_NAME}_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -169,6 +170,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_whatif test/test_whatif.cpp)
   target_link_libraries(test_whatif ${PROJECT_NAME}_lib)
   target_compile_definitions(test_whatif PRIVATE
+    FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  ament_add_gtest(test_verdict test/test_verdict.cpp)
+  target_link_libraries(test_verdict ${PROJECT_NAME}_core nlohmann_json::nlohmann_json)
+  target_compile_definitions(test_verdict PRIVATE
     FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)

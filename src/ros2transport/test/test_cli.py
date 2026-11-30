@@ -98,11 +98,17 @@ def test_list_argv_all_options():
     # --csv is forwarded as is; the binary refuses it next to --json (#83)
     assert list_argv(parse(['--csv', '--watch'])) == ['--csv', '--watch']
     assert list_argv(parse(['--wide'])) == ['--wide']
+    assert list_argv(parse(['--view', 'detailed'])) == ['--view', 'detailed']
 
 
 def test_color_rejects_unknown():
     with pytest.raises(SystemExit):
         parse(['--color', 'sometimes'])
+
+
+def test_view_rejects_unknown():
+    with pytest.raises(SystemExit):
+        parse(['--view', 'full'])
 
 
 def test_find_binary_override(fake_binary, monkeypatch):
@@ -143,8 +149,8 @@ def test_doctor_options_match_binary_help():
     """`doctor` mirrors `list` without the table and watch options, plus --top."""
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
-        '--verbose', '--explain', '--locators', '--advise', '--csv', '--wide', '--watch',
-        '--interval'} | DOCTOR_ONLY
+        '--verbose', '--explain', '--locators', '--advise', '--csv', '--view', '--wide',
+        '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
@@ -172,6 +178,7 @@ def test_advise_argv():
     assert advise_argv(parse_advise(['doc.json', '--json'])) == ['advise', '--json', 'doc.json']
     assert advise_argv(parse_advise(['-'])) == ['advise', '-']
     for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['a.json', 'b.json'],
+                     ['--view', 'simple'],
                      ['--kind', 'yaml'], ['--target', 'foxy']):
         with pytest.raises(SystemExit):
             parse_advise(rejected)
@@ -212,6 +219,7 @@ def test_check_argv():
         'check', '--expect', 'p.json', '--expect', 'q.json']
     for rejected in ([], ['doc.json'], ['--expect', 'p', '-v'], ['--expect', 'p', '--csv'],
                      ['--expect', 'p', '--watch'], ['--expect', 'p', '--wide'],
+                     ['--expect', 'p', '--view', 'simple'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
@@ -231,7 +239,7 @@ def test_doctor_argv():
     assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
     for rejected in (['-v'], ['--explain'], ['--locators'], ['--advise'], ['--csv'],
                      ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
-                     ['a.json', 'b.json']):
+                     ['--view', 'simple'], ['a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_doctor(rejected)
 
@@ -249,10 +257,10 @@ def test_diff_argv_positionals_first_then_options():
     args = parse_diff(['before.json', 'after.json'])
     assert diff_argv(args) == ['diff', 'before.json', 'after.json']
     args = parse_diff(['--key', 'guid', '--changes-only', '--json', '--color', 'never',
-                       '--topic', '^/ch', '-v', '--wide', 'a.json', '-'])
+                       '--topic', '^/ch', '-v', '--view', 'detailed', '--wide', 'a.json', '-'])
     assert diff_argv(args) == [
         'diff', 'a.json', '-', '--topic', '^/ch', '-v', '--json', '--color', 'never',
-        '--wide', '--key', 'guid', '--changes-only']
+        '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
     with pytest.raises(SystemExit):
         parse_diff(['--key', 'name', 'a', 'b'])
     with pytest.raises(SystemExit):
@@ -269,11 +277,11 @@ def test_whatif_options_match_binary_help():
 def test_whatif_argv_keeps_the_order_of_the_settings():
     args = parse_whatif(['--set', 'datasharing=off', '--json', 'a.json', '--set',
                          'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--changes-only',
-                         '--topic', '^/ch', '-v'])
+                         '--topic', '^/ch', '-v', '--view', 'detailed'])
     assert whatif_argv(args) == [
         'whatif', 'a.json', '--set', 'datasharing=off', '--set',
         'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--topic', '^/ch', '-v', '--json',
-        '--changes-only']
+        '--view', 'detailed', '--changes-only']
     for rejected in (['a.json'], ['--set', 'datasharing=off'], ['a', 'b', '--set', 'x=y'],
                      ['a', '--set', 'x=y', '--key', 'guid'], ['a', '--set', 'x=y', '--stats']):
         with pytest.raises(SystemExit):
