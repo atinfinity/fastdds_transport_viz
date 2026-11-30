@@ -196,6 +196,28 @@ bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_t
 です。録画やライブ履歴をたどっている間は描かれません。片方の文書だけが重大度を持つときも描かれず、
 これは表の上の行が伝えます。
 
+## 判定パス
+
+選択したペア (表の行、または選択した Problems のペア) のカードは、
+[判定ルール](how-it-works.ja.md#decision-rules) がどのようにその transport に至ったかを示します。ツールが
+問う順に並んだ問い、このペアの答えとその根拠のコード、ほかの答え、そして最後に予測された transport です。
+**what the endpoints announce** を開くと、その問いについて文書が持つ両端の情報が出ます。経路が通らない
+問いは *not asked on this path* として並びます。
+
+コードが無いことで決まる答えもあり、その場合は *no code says otherwise* と出ます。型や QoS のコードが
+無いペアには、ツールが見つけられる不一致がありません。`shm-ipc-namespace-split` の無いペアには、ツールから
+見える分断がありません。ペアのコードから答えが分からないときは、経路はそこで *cannot be told from this
+document* となって止まり、transport は出ません。
+
+経路は予測です。実測されたものと、ルールが出さないコードは、その下に続きます。実測が transport を
+変えた場合は、その行に両方が出ます。
+
+問いは文書のもの (`decision_rules`、
+[#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)) で、viewer は独自の表を持ちません。
+コードがまだ無かった版については、コードが無いことから何も言えません。そのためツールは、同じルールによる判定と
+一緒にしか問いを書きません。以前の版の文書と、それらから `diff` が作る文書には問いが無く、カードはそう伝えて、
+ほかのカードと同じようにコードを並べます。
+
 ## 2 つの文書の比較
 
 viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.md#2-つのスナップショットの比較)

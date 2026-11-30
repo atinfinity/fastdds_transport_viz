@@ -979,7 +979,95 @@
     return s;
   }
 
+  // ---------------------------------------------------------------- decision path (#257)
+
+  /**
+   * The steps `pair`'s codes prove the tool to have taken, by the `decision_rules` table of the
+   * document; null without a table this viewer can read. decision_path() of decision.cpp is the
+   * same walk (web/test/fixtures/decision_path/). An outcome without codes is taken when no
+   * other is proven, which holds only because the table and the codes are of one binary.
+   *
+   * `asked`: [{step, outcome, codes}] in order, `unknown` the step whose outcome the codes do
+   * not tell (null when the path is complete), `end` the transport predicted (null without
+   * one), `endCodes` the codes about it, `rest` the codes nothing here accounts for.
+   */
+  function decisionPath(doc, pair) {
+    const rules = doc && doc.decision_rules;
+    if (!rules || rules.version !== 1 || !Array.isArray(rules.steps) || !pair) return null;
+    const codes = [...new Set([...list(pair.reasons), ...list(pair.warnings)])];
+    const of = wanted => codes.filter(c => list(wanted).includes(c));
+    const claimed = new Set();
+    const asked = [];
+    const done = (over) => ({ asked, unknown: null, end: null, endCodes: [], ...over, rest: codes.filter(c => !claimed.has(c)) });
+    const claim = found => { found.forEach(c => claimed.add(c)); return found; };
+    let id = rules.start;
+    while (true) {
+      const step = rules.steps.find(s => s && s.id === id);
+      if (!step || asked.some(a => a.step === step)) return done({ unknown: step || { id } });
+      const notes = claim(of(step.notes));
+      const outcomes = list(step.outcomes).filter(Boolean);
+      const proven = outcomes.filter(o => of(o.codes).length);
+      const outcome = proven.length ? proven[0] : outcomes.find(o => !list(o.codes).length);
+      if (proven.length > 1 || !outcome) return done({ unknown: step });
+      asked.push({ step, outcome, codes: [...claim(of(outcome.codes)), ...notes] });
+      if (outcome.end) return done({ end: outcome.end, endCodes: claim(of(rules.end_notes)) });
+      id = outcome.next;
+    }
+  }
+
+  const FACT_LOCATORS = 6;   // per side; the endpoint blocks of the panel have them all
+
+  /**
+   * What the document says of the two endpoints beside a step: [label, text] rows for a fact id
+   * of `decision_rules`, none for an id this viewer does not know. Shown, never decided on.
+   */
+  function pathFacts(fact, vp, doc) {
+    const missing = 'not in this document';
+    const both = text => [['writer', vp.writer], ['reader', vp.reader]].map(([label, ep]) => [label, (ep && text(ep, label === 'writer')) || missing]);
+    const locator = l => `${l.kind}${l.address ? ' ' + l.address : ''}:${l.port}`;
+    const some = (items) => items.slice(0, FACT_LOCATORS).join(', ') + (items.length > FACT_LOCATORS ? `, +${items.length - FACT_LOCATORS} more` : '');
+    const qos = ep => ep.qos || {};
+    switch (fact) {
+      case 'type':
+        return both(ep => [ep.dds_type, ep.type_hash && `type hash ${typeHashText(ep).short}…`,
+          ep.type_information_hash && `TypeInformation ${ep.type_information_hash.slice(0, 8)}…`,
+          ep.type_information_minimal_hash && `minimal ${ep.type_information_minimal_hash.slice(0, 8)}…`].filter(Boolean).join(', '));
+      case 'qos':
+        return both(ep => {
+          const q = qos(ep);
+          return [q.reliability, q.durability, typeof q.deadline_s === 'number' && `deadline ${q.deadline_s} s`, q.liveliness && `liveliness ${q.liveliness}`,
+            typeof q.liveliness_lease_s === 'number' && `lease ${q.liveliness_lease_s} s`, q.ownership && `ownership ${q.ownership}`,
+            list(q.partitions).length && `partitions [${q.partitions.join(', ')}]`].filter(Boolean).join(', ');
+        });
+      case 'host_id':
+        return both(ep => ep.host_id && `host id ${ep.host_id}${ep.host ? ` (${ep.host})` : ''}`);
+      case 'data_sharing':
+        return both(ep => qos(ep).data_sharing && qos(ep).data_sharing +
+          (list(qos(ep).data_sharing_domain_ids).length ? `, domain ids ${qos(ep).data_sharing_domain_ids.join(', ')}` : '') +
+          (ep.type_bounded === true ? ', type bounded' : ep.type_bounded === false ? ', type unbounded' : ''));
+      case 'ipc':
+        return both((ep, isWriter) => [participantShmText(doc, ep.participant_guid_prefix), datasharingText(ep, isWriter)].filter(Boolean).join(' · '));
+      case 'shm_locators':
+        return both(ep => ep.unicast_locators && (some(list(ep.unicast_locators).filter(l => l.kind === 'SHM').map(locator)) || 'none'));
+      case 'network_locators': {
+        const network = (ep, name) => list(ep && ep[name]).filter(l => l.kind !== 'SHM');
+        const sel = vp.pair.locator;
+        const mark = multicast => l => locator(l) + (multicast ? ' (multicast)' : '') +
+          (sel && l.kind === sel.kind && l.address === sel.address && l.port === sel.port && multicast === (sel.multicast === true) ? ' (selected by the rules)' : '');
+        const kinds = [...new Set([...network(vp.writer, 'unicast_locators'), ...network(vp.writer, 'multicast_locators')].map(l => l.kind))];
+        return [
+          ['writer', !vp.writer || !vp.writer.unicast_locators ? missing : `announces ${kinds.join(', ') || 'none'}`],
+          ['reader', !vp.reader || !vp.reader.unicast_locators ? missing :
+            some([...network(vp.reader, 'unicast_locators').map(mark(false)), ...network(vp.reader, 'multicast_locators').map(mark(true))]) || 'none'],
+          ['note', 'the first one of a kind the writer announces; Fast DDS may use another of them'],
+        ];
+      }
+      default: return [];
+    }
+  }
+
   return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
-    SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
+    SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems,
+    decisionPath, pathFacts };
 });

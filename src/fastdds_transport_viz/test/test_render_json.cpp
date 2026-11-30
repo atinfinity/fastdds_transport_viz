@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -351,6 +352,30 @@ TEST(RenderJson, SeveritiesAndProblemCodesAreThoseOfDoctor)
   EXPECT_EQ(
     doc["topics"][0]["pairs"][0]["problem_codes"],
     json::array({"qos-incompatible-reliability", "same-host-guid"}));
+}
+
+TEST(RenderJson, DecisionRulesAreWrittenWithTheVerdictsOfThisBinary)
+{
+  auto s = snapshot();
+  EXPECT_TRUE(s.decision_rules_current);
+  const auto doc = json::parse(render_json(s, RenderOptions{}));
+  // #257: what the tests of the web viewer read
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_rules.json");
+  ASSERT_TRUE(in);
+  EXPECT_EQ(doc["decision_rules"], json::parse(in)) << doc["decision_rules"].dump(1);
+  // a loaded document is written with the rules only when its verdicts are from the same ones
+  EXPECT_TRUE(parse_json(doc.dump()).decision_rules_current);
+  for (const std::string change : {"absent", "version", "steps", "null"}) {
+    auto other = doc;
+    if (change == "absent") {other.erase("decision_rules");}
+    if (change == "version") {other["decision_rules"]["version"] = 2;}
+    if (change == "steps") {other["decision_rules"]["steps"].erase(0);}
+    if (change == "null") {other["decision_rules"] = nullptr;}
+    const auto loaded = parse_json(other.dump());
+    EXPECT_FALSE(loaded.decision_rules_current) << change;
+    EXPECT_FALSE(json::parse(render_json(loaded, RenderOptions{})).contains("decision_rules")) <<
+      change;
+  }
 }
 
 TEST(RenderJson, ShmUnavailableOmitsSizes)

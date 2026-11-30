@@ -15,6 +15,10 @@ the capture ([#256](https://github.com/atinfinity/fastdds_transport_viz/issues/2
 and in `shm_split.json`: `reason_code_severities` and each pair's `problem_codes`. Their
 values are the binary's own: `transport_viz diff --all --json X.json X.json` prints them for
 the codes in `X.json`, and a script inserted them into `X.json` and changed nothing else.
+`decision_rules` ([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)) was
+inserted into the same three by a script; it is `web/test/fixtures/decision_rules.json`,
+which a test holds to what the binary writes, and a test of the binary checks that the codes of
+every pair of the three have a path in it.
 Nothing else in them is edited.
 
 `shm_split.json` is `scripts/integration_test.sh hostnet_split_shm` on Jazzy (no `--stats`),

@@ -1,0 +1,289 @@
+{
+  "end_notes": [
+    "intra-process"
+  ],
+  "start": "type",
+  "steps": [
+    {
+      "facts": [
+        "type"
+      ],
+      "id": "type",
+      "notes": [
+        "type-names-differ-same-type",
+        "type-hash-mismatch"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "type-name-mismatch",
+            "type-information-mismatch"
+          ],
+          "end": "NONE",
+          "id": "different",
+          "label": "no, never matched"
+        },
+        {
+          "codes": [],
+          "id": "same",
+          "label": "no mismatch found",
+          "next": "qos"
+        }
+      ],
+      "question": "Do the endpoints have the same type?"
+    },
+    {
+      "facts": [
+        "qos"
+      ],
+      "id": "qos",
+      "notes": [
+        "qos-incompatible-reliability",
+        "qos-incompatible-durability",
+        "qos-incompatible-deadline",
+        "qos-incompatible-liveliness",
+        "qos-incompatible-ownership",
+        "qos-incompatible-partition"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "qos-incompatible"
+          ],
+          "end": "NONE",
+          "id": "incompatible",
+          "label": "no, never matched"
+        },
+        {
+          "codes": [],
+          "id": "compatible",
+          "label": "no incompatible policy found",
+          "next": "host"
+        }
+      ],
+      "question": "Does the writer offer the QoS the reader requests?"
+    },
+    {
+      "facts": [
+        "host_id"
+      ],
+      "id": "host",
+      "notes": [
+        "host-id-match-but-ip-differs",
+        "shm-locators-ignored-across-hosts"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "same-host-guid"
+          ],
+          "id": "same",
+          "label": "yes",
+          "next": "datasharing"
+        },
+        {
+          "codes": [
+            "different-host"
+          ],
+          "id": "different",
+          "label": "no, shared memory is not an option",
+          "next": "network"
+        }
+      ],
+      "question": "Same host?"
+    },
+    {
+      "facts": [
+        "data_sharing"
+      ],
+      "id": "datasharing",
+      "notes": [
+        "type-unbounded",
+        "datasharing-domain-ids-match",
+        "datasharing-domain-ids-unknown"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "datasharing-disabled-writer",
+            "datasharing-disabled-reader"
+          ],
+          "id": "off",
+          "label": "no, off at an endpoint",
+          "next": "shm"
+        },
+        {
+          "codes": [
+            "datasharing-qos-unknown"
+          ],
+          "id": "unknown",
+          "label": "not known",
+          "next": "shm"
+        },
+        {
+          "codes": [
+            "datasharing-domain-ids-mismatch"
+          ],
+          "id": "disjoint",
+          "label": "yes, but without a common domain id",
+          "next": "shm"
+        },
+        {
+          "codes": [
+            "datasharing-qos-enabled-both"
+          ],
+          "id": "on",
+          "label": "yes",
+          "next": "datasharing-ipc"
+        }
+      ],
+      "question": "Is data-sharing on at both endpoints?"
+    },
+    {
+      "facts": [
+        "ipc"
+      ],
+      "id": "datasharing-ipc",
+      "notes": [
+        "both-shm-locators",
+        "shm-port-collision",
+        "shm-reader-port-not-visible",
+        "shm-writer-port-not-visible",
+        "datasharing-reader-segment-not-visible",
+        "datasharing-writer-segment-not-visible",
+        "datasharing-unverified-by-traffic"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "shm-ipc-namespace-split"
+          ],
+          "end": "NONE",
+          "id": "split",
+          "label": "yes, the samples are lost"
+        },
+        {
+          "codes": [],
+          "end": "DATA_SHARING",
+          "id": "not-seen",
+          "label": "no split seen"
+        }
+      ],
+      "question": "Are the endpoints in different IPC namespaces?"
+    },
+    {
+      "facts": [
+        "shm_locators"
+      ],
+      "id": "shm",
+      "notes": [],
+      "outcomes": [
+        {
+          "codes": [
+            "both-shm-locators"
+          ],
+          "id": "both",
+          "label": "yes",
+          "next": "shm-ipc"
+        },
+        {
+          "codes": [
+            "writer-no-shm-locator",
+            "reader-no-shm-locator"
+          ],
+          "id": "not-both",
+          "label": "no",
+          "next": "network"
+        }
+      ],
+      "question": "Do both participants announce a SHM locator?"
+    },
+    {
+      "facts": [
+        "ipc"
+      ],
+      "id": "shm-ipc",
+      "notes": [
+        "shm-port-collision",
+        "shm-reader-port-not-visible",
+        "shm-writer-port-not-visible"
+      ],
+      "outcomes": [
+        {
+          "codes": [
+            "shm-ipc-namespace-split"
+          ],
+          "end": "NONE",
+          "id": "split",
+          "label": "yes, the samples are lost"
+        },
+        {
+          "codes": [],
+          "end": "SHM",
+          "id": "not-seen",
+          "label": "no split seen"
+        }
+      ],
+      "question": "Are the participants in different IPC namespaces?"
+    },
+    {
+      "facts": [
+        "network_locators"
+      ],
+      "id": "network",
+      "notes": [],
+      "outcomes": [
+        {
+          "codes": [
+            "common-udpv4-locator"
+          ],
+          "end": "UDPv4",
+          "id": "udpv4",
+          "label": "a UDPv4 one"
+        },
+        {
+          "codes": [
+            "common-udpv6-locator"
+          ],
+          "end": "UDPv6",
+          "id": "udpv6",
+          "label": "a UDPv6 one"
+        },
+        {
+          "codes": [
+            "common-tcpv4-locator"
+          ],
+          "end": "TCPv4",
+          "id": "tcpv4",
+          "label": "a TCPv4 one"
+        },
+        {
+          "codes": [
+            "common-tcpv6-locator"
+          ],
+          "end": "TCPv6",
+          "id": "tcpv6",
+          "label": "a TCPv6 one"
+        },
+        {
+          "codes": [
+            "same-host-locators-hidden"
+          ],
+          "end": "UDPv4",
+          "id": "hidden",
+          "label": "not shown to the tool, UDPv4 is what remains"
+        },
+        {
+          "codes": [
+            "no-common-transport"
+          ],
+          "end": "NONE",
+          "id": "none",
+          "label": "none"
+        }
+      ],
+      "question": "Which network locator of the reader can the writer speak?"
+    }
+  ],
+  "version": 1
+}

@@ -839,3 +839,81 @@ test('buildModel: the IPC namespace of a process is what one of its participants
   assert.equal(at(['unprobed'], ['visible']), 'tool');
   assert.equal(at(['not-visible'], ['visible']), 'unknown');   // contradicts
 });
+
+// ---------------------------------------------------------------- decision path (#257)
+
+const fixture = (...name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', ...name), 'utf8'));
+const RULES = fixture('decision_rules.json');
+const RULED = ['sample.json', 'sample_all.json', 'shm_split.json'];
+
+test('decisionPath: the shared cases, as decision_path() of the binary walks them', () => {
+  for (const c of fixture('decision_path', 'cases.json')) {
+    for (const pair of [{ reasons: c.codes, warnings: [] }, { reasons: [], warnings: c.codes }, { reasons: c.codes, warnings: c.codes }]) {
+      const p = M.decisionPath({ decision_rules: RULES }, pair);
+      assert.deepEqual(p.asked.map(a => [a.step.id, a.outcome.id]), c.steps, c.name);
+      assert.equal(p.unknown ? p.unknown.id : '', c.unknown, c.name);
+      assert.equal(p.end, c.end, c.name);
+      assert.deepEqual(p.rest, c.rest, c.name);
+      const shown = [...p.asked.flatMap(a => a.codes), ...p.endCodes, ...p.rest];
+      assert.deepEqual([...shown].sort(), [...c.codes].sort(), `${c.name}: every code once`);
+    }
+  }
+});
+
+test('decisionPath: every pair of the samples with the rules has a path to its transport', () => {
+  const ruled = [];
+  for (const name of fs.readdirSync(path.join(__dirname, '..', 'sample')).filter(n => n.endsWith('.json'))) {
+    const doc = load(name);
+    const pairs = (doc.topics || []).flatMap(t => t.pairs);
+    if (!doc.decision_rules) {
+      for (const pair of pairs) assert.equal(M.decisionPath(doc, pair), null, name);
+      continue;
+    }
+    ruled.push(name);
+    assert.deepEqual(doc.decision_rules, RULES, name);
+    for (const pair of pairs) {
+      const p = M.decisionPath(doc, pair);
+      assert.equal(p.unknown, null, name);
+      assert.equal(p.end, pair.transport, name);
+    }
+  }
+  assert.deepEqual(ruled.sort(), RULED);
+});
+
+test('decisionPath: tables this viewer cannot read', () => {
+  const pair = { reasons: ['same-host-guid'], warnings: [] };
+  const at = rules => M.decisionPath({ decision_rules: rules }, pair);
+  for (const rules of [undefined, null, 3, {}, { ...RULES, version: 2 }, { ...RULES, steps: 'x' }]) assert.equal(at(rules), null);
+  assert.equal(M.decisionPath(null, pair), null);
+  assert.equal(at({ ...RULES, start: 'nowhere' }).unknown.id, 'nowhere');
+  assert.equal(at({ version: 1, start: 'a', steps: [null, { id: 'a' }] }).unknown.id, 'a');
+  // a table that turns in a circle ends
+  const turn = at({ version: 1, start: 'a', steps: [{ id: 'a', outcomes: [{ id: 'x', codes: [], next: 'a' }] }] });
+  assert.deepEqual([turn.asked.length, turn.unknown.id, turn.end], [1, 'a', null]);
+  assert.deepEqual(M.decisionPath({ decision_rules: RULES }, {}).rest, []);
+});
+
+test('pathFacts: what the endpoints announce, and what the document does not have', () => {
+  const doc = load('sample.json');
+  const vp = M.buildModel(doc).pairs.find(v => v.pair.transport === 'UDPv4' && v.writer && v.reader);
+  for (const fact of new Set(RULES.steps.flatMap(s => s.facts))) {
+    const rows = M.pathFacts(fact, vp, doc);
+    assert.ok(rows.length >= 2, fact);
+    for (const [label, text] of rows) assert.ok(label && text && !/undefined|null|not in this document/.test(text), `${fact}: ${text}`);
+    for (const [, text] of M.pathFacts(fact, { pair: vp.pair }, doc).slice(0, 2)) assert.equal(text, 'not in this document', fact);
+    for (const [, text] of M.pathFacts(fact, { pair: vp.pair, writer: {}, reader: {} }, {}).slice(0, 2)) assert.equal(text, 'not in this document', fact);
+  }
+  assert.deepEqual(M.pathFacts('some-later-fact', vp, doc), []);
+  const shm = Array.from({ length: 8 }, (_, i) => ({ kind: 'SHM', address: '', port: i }));
+  const many = { ...vp, reader: { ...vp.reader, unicast_locators: shm }, writer: { ...vp.writer, unicast_locators: [] } };
+  assert.deepEqual(M.pathFacts('shm_locators', many, doc), [['writer', 'none'], ['reader', 'SHM:0, SHM:1, SHM:2, SHM:3, SHM:4, SHM:5, +2 more']]);
+  const udp = { kind: 'UDPv4', address: '10.0.0.2', port: 7411 };
+  const net = {
+    writer: { unicast_locators: [udp, shm[0]], multicast_locators: [] },
+    reader: { unicast_locators: [udp, shm[0]], multicast_locators: [udp] },
+    pair: { locator: { ...udp, multicast: false } },
+  };
+  assert.deepEqual(M.pathFacts('network_locators', net, doc).slice(0, 2), [
+    ['writer', 'announces UDPv4'],
+    ['reader', 'UDPv4 10.0.0.2:7411 (selected by the rules), UDPv4 10.0.0.2:7411 (multicast)']]);
+});

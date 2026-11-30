@@ -17,6 +17,10 @@ writer → reader の各ペアをマッチさせ transport を選ぶときのル
 
 ## 判定ルール
 
+ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。
+Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#判定パス)を描きます
+([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257))。
+
 0. **Fast DDS は 2 つを同じ型とみなすか?** 判定の仕方は 2 通りあります
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213))。
    - **両方の**エンドポイントが XTypes の `TypeInformation` を広告する場合 - Lyrical 以降の

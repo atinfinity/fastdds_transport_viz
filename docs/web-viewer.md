@@ -216,6 +216,30 @@ added (`+`) and changed (`~`) pairs on each row instead. The marks compare whole
 They are not drawn while a recording or the live history is stepped through, nor when only
 one of the two documents has severities; in the latter case the line above the table says so.
 
+## Decision path
+
+The card of a selected pair (a row of the table, or a pair of a selected problem) shows how the
+[decision rules](how-it-works.md#decision-rules) came to its transport: the questions in the order
+the tool asks them, the answer of this pair with the codes that say so, the other answers, and the
+predicted transport at the end. **what the endpoints announce** opens what the document has on
+both sides of the question. A question that the path does not come to is listed as *not asked on
+this path*.
+
+Some answers are told by the absence of a code and say so (*no code says otherwise*): a pair
+without a type or QoS code has no mismatch that the tool could find, and one without
+`shm-ipc-namespace-split` no split that it could see. When the codes of a pair do not tell an
+answer, the path stops there with *cannot be told from this document* and no transport.
+
+The path is the prediction. What was measured, and the codes that the rules do not emit, follow
+below it; when a measurement changed the transport, that line names both.
+
+The questions come from the document (`decision_rules`,
+[#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)); the viewer has no table
+of its own. The tool writes them only beside the verdicts of the same rules, because an absent code
+tells nothing about a version that did not have the code yet. A document of an earlier version, and
+what `diff` makes of such documents, has none: the card then says so and lists the codes as the
+other cards do.
+
 ## Comparing two documents
 
 The viewer runs the comparison of `transport_viz diff` (see

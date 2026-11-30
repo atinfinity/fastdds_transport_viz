@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The card of a selected pair in the web viewer shows its decision path (#257): the questions
+  of the rules in their order, the answer of the pair with the codes that tell it, and the
+  predicted transport. The ``--json`` document carries the rules as ``decision_rules``
+  (``schema_version`` stays 1); a document of an earlier version has none, and the card says so.
 * What observing costs is measured (#261): ``scripts/overhead_measure.py`` (not part of CI) and
   the section "What observing costs" of the statistics documentation. The verification node
   ``rate_load`` has ``--size``.

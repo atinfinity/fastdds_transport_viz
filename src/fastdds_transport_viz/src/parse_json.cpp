@@ -18,6 +18,8 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/ros_names.hpp"
 
+#include "decision_rules_json.hpp"
+
 namespace fastdds_transport_viz
 {
 
@@ -747,6 +749,10 @@ Snapshot snapshot(const json & doc)
       ++index;
     }
   }
+  // #257; absent in documents of earlier versions
+  auto rules_it = doc.find("decision_rules");
+  snap.decision_rules_current =
+    rules_it != doc.end() && *rules_it == decision_rules_json(decision_rules());
   return snap;
 }
 }  // namespace

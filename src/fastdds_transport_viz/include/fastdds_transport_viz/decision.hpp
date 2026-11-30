@@ -35,6 +35,50 @@ std::vector<std::string> qos_incompatibilities(const Endpoint & writer, const En
 /// gives NONE with the warning shm-ipc-namespace-split.
 Verdict decide(const Endpoint & writer, const Endpoint & reader);
 
+/// The order of decide() as a table (#257): the steps it asks and, of every answer, the codes
+/// that prove it. Exported in the JSON document, where the web viewer draws the path of a pair
+/// from it. decide() does not read it; a test holds the two together.
+struct DecisionOutcome
+{
+  std::string id;
+  std::string label;
+  std::vector<std::string> codes;   // any of them proves it; none: proven by their absence
+  std::string next;                 // the step that follows, "" when `end` is set
+  std::optional<Transport> end;
+};
+
+struct DecisionStep
+{
+  std::string id;
+  std::string question;
+  std::vector<std::string> facts;   // what a front-end may show of the endpoints beside it
+  std::vector<DecisionOutcome> outcomes;   // one without codes at most
+  std::vector<std::string> notes;   // codes that belong to the step and decide nothing
+};
+
+struct DecisionRules
+{
+  int version{1};
+  std::string start;
+  std::vector<DecisionStep> steps;
+  std::vector<std::string> end_notes;   // codes about the end, wherever it is
+};
+
+const DecisionRules & decision_rules();
+
+/// The steps the codes of a verdict (its reasons and warnings) prove decide() to have taken.
+struct DecisionPath
+{
+  std::vector<std::pair<std::string, std::string>> steps;   // step id, outcome id
+  std::string unknown;              // the step whose outcome the codes do not tell, "" = none
+  std::optional<Transport> end;     // set when `unknown` is ""
+  std::set<std::string> claimed;    // the codes the steps and the end account for
+};
+
+/// Only for codes a decide() with these same rules emitted: an answer may be proven by the
+/// absence of a code, which says nothing about a version that did not have the code yet.
+DecisionPath decision_path(const DecisionRules & rules, const std::set<std::string> & codes);
+
 /// Whether Fast DDS delivers this pair inside one process (#201), which is what
 /// RTPSDomainImpl::should_intraprocess_between() asks: the first 8 bytes of the two GUID
 /// prefixes are equal - eProsima's layout is [0-1] vendor id, [2-3] host id, [4-5] the low
