@@ -11,7 +11,7 @@
   [ビルド済みイメージ](getting-started.ja.md#docker-prebuilt-image-ghcr) またはビルド、デモノード 2 つ、
   最初の表。
 - **トピックが SHM にならない。** [どの場合に当たるか](pitfalls.ja.md) を症状から対処まで。何を変えれば
-  よいかは `ros2 transport list --advise` と [`advise`](cli.ja.md#advise-適用できる設定) が示します。
+  よいかは `--advise` と [`advise`](cli.ja.md#advise-適用できる設定) が示します。
   zero-copy なら [data-sharing](data-sharing.ja.md)。
 - **CI で使う。** [`check`](how-it-works.ja.md#check-期待するトランスポートのポリシー) で期待する transport の
   ポリシーを確かめ、[`diff`](how-it-works.ja.md#2-つのスナップショットの比較) で 2 回の実行を比較します。

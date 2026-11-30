@@ -9,7 +9,7 @@ UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
   [prebuilt image](getting-started.md#docker-prebuilt-image-ghcr) or a build, two demo nodes,
   the first table.
 - **My topic is not on SHM.** [Which case it is](pitfalls.md), from the symptom to the fix;
-  `ros2 transport list --advise` and [`advise`](cli.md#advise-configuration-to-apply) say what
+  `--advise` and [`advise`](cli.md#advise-configuration-to-apply) say what
   to change. For zero-copy: [data-sharing](data-sharing.md).
 - **Use it in CI.** [`check`](how-it-works.md#check-a-policy-of-expected-transports) asserts a
   policy of expected transports, [`diff`](how-it-works.md#comparing-two-snapshots) compares two
