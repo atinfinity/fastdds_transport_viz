@@ -4,9 +4,11 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -261,9 +263,32 @@ TEST(TypeBounds, TheCacheReadsInstalledFiles)
   fs::remove_all(root);
 }
 
-TEST(TypeBounds, APackageThatIsNotInstalledIsUnknown)
+TEST(TypeBounds, TheAmentIndexFindsInstalledPackages)
 {
+  // the installed file and its hash, found without the code under test
+  std::string hash;
+  const char * prefixes = std::getenv("AMENT_PREFIX_PATH");
+  std::istringstream in(prefixes ? prefixes : "");
+  for (std::string prefix; hash.empty() && std::getline(in, prefix, ':'); ) {
+    std::ifstream file(prefix + "/share/std_msgs/msg/String.json");
+    if (!file) {continue;}
+    const json installed = json::parse(file);
+    for (const auto & h : installed.at("type_hashes")) {
+      if (h.at("type_name") == "std_msgs/msg/String") {hash = h.at("hash_string");}
+    }
+  }
+  const char * distro = std::getenv("ROS_DISTRO");
+  if (distro && std::string(distro) == "humble") {
+    EXPECT_EQ(hash, "") << "Humble installs no type descriptions";
+    GTEST_SKIP();
+  }
+  ASSERT_NE(hash, "") << "no std_msgs/msg/String.json below AMENT_PREFIX_PATH";
   TypeBoundsCache cache;
-  EXPECT_FALSE(cache.lookup("ftv_not_installed/msg/T", HASH).bounded.has_value());
+  const auto found = cache.lookup("std_msgs/msg/String", hash);
+  EXPECT_EQ(found.bounded, std::optional<bool>(false));
+  EXPECT_EQ(found.unbounded_members, Members{"data: string"});
+  // the same file, of another definition than the announced one
   EXPECT_FALSE(cache.lookup("std_msgs/msg/String", HASH).bounded.has_value());
+  // not installed
+  EXPECT_FALSE(cache.lookup("ftv_not_installed/msg/String", hash).bounded.has_value());
 }

@@ -1919,9 +1919,9 @@ const std::map<std::string, CodeInfo> & explanations()
     {"type-unbounded", {
         "The message type has a string (bounded or not) or an unbounded sequence, listed on the "
         "endpoint, so Fast DDS cannot use data-sharing for it, and AUTO resolves to OFF.",
-        "Accept SHM, or use a type with only fixed-size fields and arrays (bounded sequences "
-        "also allow data-sharing, but not loaned messages); never set data-sharing ON in a "
-        "default profile, with which endpoints of unbounded types fail to start.",
+        "Accept SHM, or use a type with only fixed-size fields and arrays and no @key (bounded "
+        "sequences also allow data-sharing, but not loaned messages); never set data-sharing ON "
+        "in a default profile, with which endpoints of unbounded types fail to start.",
         Severity::Info}},
     {"datasharing-qos-unknown", {
         "The data-sharing QoS of at least one endpoint could not be read from discovery data.",

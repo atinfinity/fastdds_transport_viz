@@ -97,7 +97,7 @@ message package therefore look healthy on Humble - the table shows the transport
 uses, and the subscription still receives nothing.
 
 The hash also tells which installed type description defines the type, and with it whether
-the type can use data-sharing (`type-unbounded`, [#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)): see
+the type rules data-sharing out (`type-unbounded`, [#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)): see
 [Which types can use it](data-sharing.md#which-types-can-use-it).
 
 ### Intra-process delivery

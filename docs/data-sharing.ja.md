@@ -29,15 +29,16 @@ unbounded な型で writer の作成が失敗します。
 
 ### どの型で使えるか
 
-data-sharing を使えるかどうかは、型のフィールドだけで決まります。rmw は、生成された
+data-sharing を使うには型が bounded である必要があり、それは型のフィールドだけで決まります。rmw は、生成された
 シリアライズコードがメッセージの大きさの上限を持つときに型を bounded として Fast DDS に伝え、
-Fast DDS はそれ以外の型で `AUTO` を `OFF` に解決します。
+Fast DDS はそれ以外の型で `AUTO` を `OFF` に解決します。bounded は必要条件で、十分条件では
+ありません (表の下を参照)。
 
-| 型のフィールド (入れ子の型も含む) | `AUTO` の解決結果 | loaned message |
+| 型のフィールド (入れ子の型も含む) | bounded: `AUTO` の解決結果 | loaned message |
 |---|---|---|
-| プリミティブと、その固定長配列 | data-sharing | 可 (メモリ上の配置が、パディングも含めてシリアライズ後と同じとき) |
-| 上記に加えて、上限付きシーケンス (`int32[<=8]`) | data-sharing | 不可 |
-| `string` / `wstring` (`string<=32` のような上限付きも含む)、または上限の無いシーケンス (`uint8[]`) | `OFF` | 不可 |
+| プリミティブと、その固定長配列 | はい: data-sharing | 可 (メモリ上の配置が、パディングも含めてシリアライズ後と同じとき) |
+| 上記に加えて、上限付きシーケンス (`int32[<=8]`) | はい: data-sharing | 不可 |
+| `string` / `wstring` (`string<=32` のような上限付きも含む)、または上限の無いシーケンス (`uint8[]`) | いいえ: `OFF` | 不可 |
 
 文字列に上限を付けても変わりません。生成コードはすべての文字列を unbounded として扱います。
 そのため `std_msgs/Header` を含む型はすべて unbounded です (`frame_id`)。サービスの request /
@@ -45,13 +46,27 @@ response やアクションの型も同じ規則です。この表は `rmw_fastr
 `rmw_fastrtps_dynamic_cpp` の両方に当てはまります。計測方法は
 [検証記録](verification-log.md) (英語) にあります。
 
+bounded な型でも使えないことがあります。
+
+- **キー付きの型 (Lyrical)。** `@key` のメンバーを持つ型 (`.idl` のみ) は、bounded でも `AUTO` で
+  `OFF` を広告し、`ON` では作成が失敗します。キー付きの型が `@key` の無いメンバーの中に入れ子になっている場合は該当しません。
+  Jazzy では、キー付きの型も data-sharing を広告します。
+- **大きさ。** writer の履歴全体が、各サンプルを型の最大サイズとして、`/dev/shm` の 1 つのファイルに
+  なります。およそ (履歴の深さ + 1) × 最大サイズです。4 GiB を超えるか、そこに収まらないと
+  (深さ 10 の `uint8[<=100000000]` と、既定のコンテナの 64 MB など)、Fast DDS は
+  `Failed to create segment` を出力し、writer は `OFF` を広告します。reader は data-sharing を
+  広告したままです。
+
+ツールはキーも大きさも見ません。そのようなエンドポイントは `type_bounded: true` で、ペアには
+`type-unbounded` の無い `datasharing-disabled-writer` (または `-reader`) が付きます。
+
 ROS 2 Jazzy 以降では、ツールがこれを表示します ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。同じホストのペアで、
 `datasharing-disabled-writer` (または `-reader`) のエンドポイントの型が unbounded なら、info の
 コード `type-unbounded` も付きます。エンドポイントは JSON に `type_bounded` (`true` / `false` /
 `null`) と `type_unbounded_members` (`header.frame_id: string` など、最初の 8 個) を持ち、web viewer の
 エンドポイントパネルには `unbounded` の行が出ます。このとき `doctor` は `datasharing-disabled-*` の
-代わりに `type-unbounded` を数えます。プロファイルで data-sharing を有効にしても、そのペアは何も
-変わらないからです。
+代わりに `type-unbounded` を数えます。プロファイルで `AUTO` にしてもそのペアは何も変わらず、`ON` に
+するとエンドポイントの作成が失敗するからです。
 
 ツールは、メッセージパッケージとともにインストールされた型の記述
 (`share/<package>/msg/<Name>.json`) を読みます。使うのは、その型のハッシュがエンドポイントの広告する
@@ -63,7 +78,7 @@ ROS 2 Jazzy 以降では、ツールがこれを表示します ([#251](https://
 - そこにあるパッケージが、エンドポイントのビルドに使われたものと違うバージョン
 
 したがって、`type-unbounded` が無いことは型が bounded であることを意味しません。それを意味するのは
-`type_bounded: true` だけです。このコードが示すのは data-sharing を使えない理由で、それが要求された
+`type_bounded: true` だけで、それも data-sharing を使えることまでは意味しません。このコードが示すのは data-sharing を使えない理由で、それが要求された
 ことは示しません。`rmw_fastrtps` は既定で、型にかかわらず `OFF` を要求します。
 
 Lyrical の `rmw_fastrtps_cpp` は、`uint8[]` のフィールドを持つトピックに 2 つ目のエンドポイントの組

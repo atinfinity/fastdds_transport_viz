@@ -17,7 +17,8 @@ namespace fastdds_transport_viz
 
 /// Whether Fast DDS considers a ROS type bounded under rmw_fastrtps (#251): the rmw takes it
 /// from the generated max_serialized_size, where every string or wstring (one with an upper
-/// bound too) and every unbounded sequence makes the type unbounded.
+/// bound too) and every unbounded sequence makes the type unbounded. A bounded type may still
+/// not use data-sharing (keys, size); these are not looked at.
 struct TypeBounds
 {
   std::optional<bool> bounded;   // unset: not known

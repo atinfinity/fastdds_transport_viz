@@ -92,7 +92,7 @@ ROS 2 ノードでない participant は広告しないため、型名だけで�
 ワイヤ上の transport で、それでも subscription には何も届きません。
 
 このハッシュからは、インストールされたどの型の記述がその型を定義しているかもわかり、型が
-data-sharing を使えるかどうかを判定できます (`type-unbounded`、[#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。
+data-sharing を使えない型かどうかを判定できます (`type-unbounded`、[#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。
 [どの型で使えるか](data-sharing.ja.md#どの型で使えるか) を参照してください。
 
 ### プロセス内配送 (intra-process)

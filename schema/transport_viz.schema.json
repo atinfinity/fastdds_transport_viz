@@ -256,7 +256,7 @@
             "boolean",
             "null"
           ],
-          "description": "whether Fast DDS considers the message type bounded, so that it can use data-sharing for it, taken from the installed type description whose hash for ros_type equals type_hash; null when there is none (no type_hash, the package is not installed here or in another version) and absent in documents before #251"
+          "description": "whether the rmw tells Fast DDS that the message type is bounded, which is necessary but not sufficient for data-sharing (keys and the size of the history matter too), taken from the installed type description whose hash for ros_type equals type_hash; null when there is none (no type_hash, the package is not installed here or in another version) and absent in documents before #251"
         },
         "type_unbounded_members": {
           "type": "array",
