@@ -10,15 +10,18 @@ import subprocess
 
 import pytest
 
+from ros2transport.api import add_check_arguments
 from ros2transport.api import add_diff_arguments
 from ros2transport.api import add_doctor_arguments
 from ros2transport.api import add_list_arguments
 from ros2transport.api import BINARY_ENV
+from ros2transport.api import check_argv
 from ros2transport.api import diff_argv
 from ros2transport.api import doctor_argv
 from ros2transport.api import find_binary
 from ros2transport.api import list_argv
 from ros2transport.api import rmw_error
+from ros2transport.verb.check import CheckVerb
 from ros2transport.verb.diff import DiffVerb
 from ros2transport.verb.doctor import DoctorVerb
 from ros2transport.verb.list import ListVerb
@@ -47,6 +50,12 @@ def parse(argv):
 def parse_diff(argv):
     parser = argparse.ArgumentParser()
     add_diff_arguments(parser)
+    return parser.parse_args(argv)
+
+
+def parse_check(argv):
+    parser = argparse.ArgumentParser()
+    add_check_arguments(parser)
     return parser.parse_args(argv)
 
 
@@ -84,6 +93,7 @@ def test_find_binary_override(fake_binary, monkeypatch):
 
 DIFF_ONLY = {'--key', '--changes-only'}
 DOCTOR_ONLY = {'--top'}
+CHECK_ONLY = {'--expect'}
 
 
 def binary_help_options():
@@ -103,7 +113,8 @@ def mirrored_options(add_arguments):
 
 def test_options_match_binary_help():
     """Every option of `transport_viz --help` is mirrored by `list` (except diff's own)."""
-    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - DOCTOR_ONLY == \
+    assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - DOCTOR_ONLY - \
+        CHECK_ONLY == \
         mirrored_options(add_list_arguments)
 
 
@@ -114,6 +125,35 @@ def test_doctor_options_match_binary_help():
         '--verbose', '--explain', '--locators', '--advise', '--csv', '--watch',
         '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
+
+
+def test_check_options_match_binary_help():
+    """`check` mirrors `doctor` without --top, plus --expect."""
+    assert CHECK_ONLY <= binary_help_options()
+    expected = mirrored_options(add_doctor_arguments) - DOCTOR_ONLY | CHECK_ONLY
+    assert mirrored_options(add_check_arguments) == expected
+
+
+def test_check_argv():
+    assert check_argv(parse_check(['--expect', 'p.json'])) == ['check', '--expect', 'p.json']
+    args = parse_check(['--expect', 'p.json', '--json', '--stats', '--timeout', '5', '--topic',
+                        '^/s', '--node', 'n', '--all', '--color', 'never', '--domain', '2',
+                        '--quiet', '0.5'])
+    assert check_argv(args) == [
+        'check', '--expect', 'p.json', '--domain', '2', '--timeout', '5', '--quiet', '0.5',
+        '--topic', '^/s', '--node', 'n', '--all', '--json', '--stats', '--color', 'never']
+    # the document goes last
+    assert check_argv(parse_check(['doc.json', '--expect', 'p.json', '--json'])) == [
+        'check', '--expect', 'p.json', '--json', 'doc.json']
+    assert check_argv(parse_check(['--expect', 'p.json', '-'])) == [
+        'check', '--expect', 'p.json', '-']
+    # a second policy reaches the binary, which refuses it (exit 3)
+    assert check_argv(parse_check(['--expect', 'p.json', '--expect', 'q.json'])) == [
+        'check', '--expect', 'p.json', '--expect', 'q.json']
+    for rejected in ([], ['doc.json'], ['--expect', 'p', '-v'], ['--expect', 'p', '--csv'],
+                     ['--expect', 'p', '--watch'], ['--expect', 'p', 'a.json', 'b.json']):
+        with pytest.raises(SystemExit):
+            parse_check(rejected)
 
 
 def test_doctor_argv():
@@ -208,6 +248,26 @@ def test_doctor_failures_exit_3(monkeypatch, capsys):
     assert 'cannot run' in capsys.readouterr().err
 
 
+def test_ros2_transport_check_forwards_arguments(fake_binary):
+    proc = run_ros2(['check', 'doc.json', '--expect', 'p.json', '--json'],
+                    {BINARY_ENV: fake_binary})
+    assert proc.returncode == 3, proc.stderr           # the fake's exit code passes through
+    assert json.loads(proc.stdout) == ['check', '--expect', 'p.json', '--json', 'doc.json']
+
+
+def test_check_failures_exit_3(monkeypatch, capsys):
+    monkeypatch.setenv('RMW_IMPLEMENTATION', 'rmw_cyclonedds_cpp')
+    assert CheckVerb().main(args=parse_check(['--expect', 'p.json'])) == 3
+    assert capsys.readouterr().err.startswith('ros2 transport: RMW is rmw_cyclonedds_cpp;')
+    # a saved document is checked without DDS, whatever the RMW: the binary is reached
+    monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
+    assert CheckVerb().main(args=parse_check(['--expect', 'p.json', 'doc.json'])) == 3
+    assert 'cannot run' in capsys.readouterr().err
+    monkeypatch.delenv('RMW_IMPLEMENTATION')
+    assert CheckVerb().main(args=parse_check(['--expect', 'p.json'])) == 3
+    assert 'cannot run' in capsys.readouterr().err
+
+
 def test_ros2_transport_codes(fake_binary):
     proc = run_ros2(['codes'], {BINARY_ENV: fake_binary})
     assert proc.returncode == 3, proc.stderr
@@ -218,7 +278,7 @@ def test_ros2_transport_without_verb_prints_help():
     proc = run_ros2([], {})
     assert proc.returncode == 0, proc.stderr
     assert 'list' in proc.stdout and 'codes' in proc.stdout and 'diff' in proc.stdout
-    assert 'doctor' in proc.stdout
+    assert 'doctor' in proc.stdout and 'check' in proc.stdout
 
 
 def test_rmw_error_only_for_another_middleware(monkeypatch):

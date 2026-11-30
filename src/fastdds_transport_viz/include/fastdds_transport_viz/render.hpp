@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fastdds_transport_viz/decision.hpp"
+#include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/model.hpp"
 
 namespace fastdds_transport_viz
@@ -114,6 +115,12 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color);
 /// The same report as a standalone document (doctor_version 1): every problem, info
 /// included, whatever --top says.
 std::string render_doctor_json(const DoctorReport & report);
+
+/// `transport_viz check` (#249): a summary line, then one line per violation (rule,
+/// selector, topic, writer -> reader, what was expected and what was found).
+std::string render_check(const CheckReport & report, bool color);
+/// The same report as a standalone document (check_version 1).
+std::string render_check_json(const CheckReport & report);
 
 }  // namespace fastdds_transport_viz
 

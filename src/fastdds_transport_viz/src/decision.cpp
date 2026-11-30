@@ -2260,6 +2260,14 @@ std::vector<std::string> known_codes()
   return out;
 }
 
+bool is_snapshot_code(const std::string & code)
+{
+  static const std::set<std::string> codes{
+    "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files",
+    "stats-samples-lost"};
+  return codes.count(code) > 0;
+}
+
 Severity severity(const std::string & code)
 {
   const auto & m = explanations();

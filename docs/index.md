@@ -102,6 +102,9 @@ ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [-
                     [--advise] [--color auto|always|never]
 ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                       [--all] [--stats] [--json] [--color auto|always|never] [--top N]
+ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
+                     [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
+                     [--color auto|always|never]
 ros2 transport codes
 ```
 
@@ -144,6 +147,15 @@ counting the info codes. `--top N` (default 10) limits the error and warning ent
 status is 0 with nothing or info only, 1 when the worst is a warning, 2 when it is an error,
 3 on a usage or runtime failure. Details in
 [How it works](how-it-works.md#doctor-a-report-by-code).
+
+`ros2 transport check --expect POLICY.json` checks a policy file against what it observes,
+or against a saved `--json` document given after it (nothing is observed then), and prints
+one line per violation. Each rule selects pairs by `topic` and / or `node` regex and asserts
+the allowed `transport`s, `forbid_codes`, `max_latency_us`, `max_loss` (both need
+`--stats`) or `min_pairs` on every pair it selects; a rule that selects no pair fails. The
+exit status is 0 when every rule holds, 1 on a violation, 3 on a usage, policy or runtime
+failure, so a CI job or a launch test can assert the transports of a system. Details in
+[How it works](how-it-works.md#check-a-policy-of-expected-transports).
 
 ## Documentation
 

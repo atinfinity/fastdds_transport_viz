@@ -1015,3 +1015,54 @@ TEST(RenderDoctor, NothingFound)
   EXPECT_EQ(
     render_doctor(r, 10, false), "transport_viz doctor: no errors or warnings (1 pair, 1 topic)\n");
 }
+
+namespace
+{
+CheckReport check_sample()
+{
+  CheckReport r;
+  r.rules = 3;
+  r.pairs = 12;
+  ExpectViolation v;
+  v.rule = 1;
+  v.selector = "topic ^/camera/";
+  v.kind = "transport";
+  v.topic = "/camera/image";
+  v.has_pair = true;
+  v.writer_node = "/cam";
+  v.reader_node = "";
+  v.expected = "one of SHM, DATA_SHARING";
+  v.actual = "UDPv4";
+  r.violations.push_back(v);
+  ExpectViolation n;
+  n.rule = 3;
+  n.selector = "node ^/controller_server$";
+  n.kind = "no-match";
+  n.expected = "at least one pair";
+  n.actual = "no pair";
+  r.violations.push_back(n);
+  return r;
+}
+}  // namespace
+
+TEST(RenderCheck, OneLinePerViolation)
+{
+  EXPECT_EQ(
+    render_check(check_sample(), false),
+    "transport_viz check: 2 violations (3 rules, 12 pairs)\n"
+    "\n"
+    "rule 1 (topic ^/camera/) /camera/image /cam -> -: transport expected one of SHM, "
+    "DATA_SHARING, got UDPv4\n"
+    "rule 3 (node ^/controller_server$): no-match expected at least one pair, got no pair\n");
+  EXPECT_NE(
+    render_check(check_sample(), true).find(": \033[31mtransport\033[0m expected"),
+    std::string::npos);
+}
+
+TEST(RenderCheck, NoViolations)
+{
+  CheckReport r;
+  r.rules = 1;
+  r.pairs = 1;
+  EXPECT_EQ(render_check(r, false), "transport_viz check: no violations (1 rule, 1 pair)\n");
+}

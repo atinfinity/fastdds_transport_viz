@@ -771,3 +771,166 @@ runs.
 `worst` is `error`, `warning`, `info` or `none`. `problems` lists every code in use, info
 included and whatever `--top` says, in the order of the text report; `remedy` is null for a
 code without one.
+
+## Check: a policy of expected transports
+
+`transport_viz check --expect POLICY.json` (`ros2 transport check`) turns what the table
+shows into assertions, so that a regression in the transport layer fails a job instead of
+waiting for someone to run the tool by hand: a topic that used to go over SHM falling back
+to UDPv4 after a Dockerfile or profile change, a QoS change that breaks a pair, a node that
+no longer subscribes. The policy is a JSON document
+([schema/transport_viz_expect.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_expect.schema.json)):
+
+```json
+{
+  "expect_version": 1,
+  "rules": [
+    {"topic": "^/camera/", "transport": ["SHM", "DATA_SHARING"]},
+    {"topic": "^/cmd_vel$", "max_latency_us": 1000, "max_loss": 0},
+    {"topic": ".*", "forbid_codes": ["qos-incompatible", "type-name-mismatch"]},
+    {"node": "^/controller_server$", "min_pairs": 3}
+  ]
+}
+```
+
+A rule has at least one **selector**, both ANDed when both are given, with the semantics of
+`--topic` and `--node`:
+
+- `topic`: a regex searched in the display (ROS) name of the topic;
+- `node`: a regex searched in the full name of the writer's or the reader's node.
+
+and at least one **assertion**, which every selected pair has to satisfy:
+
+- `transport`: the transports the verdict may be (`UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`,
+  `SHM`, `DATA_SHARING`, `NONE`, spelled as in `--json`);
+- `forbid_codes`: codes (`--list-codes`) no selected pair may carry among its reasons and
+  warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
+  snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
+  `shm-nearly-full`, `stats-samples-lost`, `rtps-sent-absent`), are on no pair or topic and
+  are refused here;
+- `max_latency_us`: the highest mean write-to-notification latency of a pair, in
+  microseconds;
+- `max_loss`: the most RTPS_LOST packets of a pair (participant level, as in the table);
+- `min_pairs`: how many selected pairs have to be able to communicate: a pair whose verdict
+  is `NONE` does not count.
+
+A rule that selects no pair at all is a violation (`no-match`): a policy about `/cmd_vel`
+must not pass because `/cmd_vel` is gone. A `NONE` pair is selected like any other, so
+`transport` and `forbid_codes` report on it. `max_latency_us` and `max_loss` need measurement:
+on a pair without it (a run without `--stats`, or a node without `FASTDDS_STATISTICS`) they
+are a violation too (`not-measured`), not a pass; so is `max_latency_us` on a pair with
+`latency-clock-skew-suspected`, whose latency is the clock offset of two hosts. An unknown
+or a duplicate key, a bad regex, an unknown
+transport or code, or a rule without a selector or an assertion is a policy error; the
+policy is read before anything is observed.
+
+check observes like `doctor` and takes `--domain`, `--timeout`, `--quiet`, `--stats`,
+`--topic`, `--node`, `--all`, `--color` and `--json`. The view options apply before the
+rules, so a rule only sees what `list` with the same options would show (services and
+native-buffer companion topics need `--all`). Given a saved `--json` document after the
+options (`-` reads stdin; a JSON Lines file counts by its last document), it observes
+nothing and checks that document, as `diff` reads its two; `--domain`, `--timeout`,
+`--quiet` and `--stats` are refused then. It refuses `--watch`, `--interval`, `--csv`, `-v`,
+`--explain`, `--locators`, `--advise` and `--list-codes` in both cases.
+
+```
+$ ros2 transport check --expect policy.json web/sample/sample.json
+transport_viz check: 4 violations (4 rules, 28 pairs)
+
+rule 1 (topic ^/chatter$) /chatter /talker -> /listener_udp: transport expected one of SHM, DATA_SHARING, got UDPv4
+rule 2 (topic ^/bounded$) /bounded /bounded_pub -> /bounded_sub: max-latency expected <= 100 us, got 126.6 us
+rule 3 (topic .*) /rosout: forbidden-code expected not no-matching-reader, got no-matching-reader
+rule 4 (node ^/controller_server$): no-match expected at least one pair, got no pair
+```
+
+Each line names the rule (its position in `rules`, from 1, and its selectors), the topic and
+the pair when there is one, the kind of violation (`transport`, `forbidden-code`,
+`max-latency`, `max-loss`, `min-pairs`, `no-match`, `not-measured`), what the rule expected
+and what was found. Without a violation the first line says `no violations`.
+
+When discovery was still in progress at the end of the observation, or of the one a saved
+document holds, a warning on stderr says so, as for the table, and `discovery_complete` is
+false in the JSON. The verdict stays that of the pairs that were seen.
+
+**Exit status**: 0 when every rule holds, 1 on a violation, 3 on a usage error, a policy
+error, an unreadable document or a runtime failure (another RMW, an exception, an output
+that cannot be written). An observation interrupted by SIGINT or SIGTERM has no verdict and
+exits 3 as well, and so do a domain outside 0 to 232 and a second `--expect`. As with
+doctor, an option `ros2` itself does not know exits 2 (argparse), and an RMW that cannot be
+loaded at all exits 1 from rcl before the tool runs.
+
+**JSON.** `check --json` prints a document of its own:
+
+```json
+{
+  "check_version": 1,
+  "discovery_complete": true,
+  "domain_id": 0,
+  "ok": false,
+  "pairs": 28,
+  "rules_total": 4,
+  "violations": [
+    {
+      "actual": "UDPv4",
+      "expected": "one of SHM, DATA_SHARING",
+      "kind": "transport",
+      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.14.04",
+      "reader_node": "/listener_udp",
+      "rule": 1,
+      "topic": "/chatter",
+      "writer_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.14.03",
+      "writer_node": "/talker"
+    },
+    ...
+  ]
+}
+```
+
+`topic` is null for `no-match` and `min-pairs`, the four pair fields for those and for a
+forbidden unmatched reason of a topic without pairs. `expected` and `actual` are the texts
+of the line above. `discovery_complete` is `discovery.complete` of the snapshot, null for a
+document without it.
+
+**In a launch test.** The check is a process with an exit status, so a package asserts its
+own transports by starting its nodes and the check in a launch test and testing that status:
+
+```python
+import unittest
+
+import launch
+import launch_ros.actions
+import launch_testing.actions
+import launch_testing.asserts
+import pytest
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    check = launch.actions.ExecuteProcess(
+        cmd=['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', 'check',
+             '--expect', '/path/to/policy.json', '--timeout', '10'],
+        output='screen')
+    return launch.LaunchDescription([
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='talker'),
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='listener'),
+        launch.actions.TimerAction(period=3.0, actions=[check]),
+        launch_testing.actions.ReadyToTest(),
+    ]), {'check': check}
+
+
+class TestCheck(unittest.TestCase):
+
+    def test_check_ends(self, proc_info, check):
+        proc_info.assertWaitForShutdown(process=check, timeout=60)
+
+
+@launch_testing.post_shutdown_test()
+class TestCheckExit(unittest.TestCase):
+
+    def test_exit_status(self, proc_info, check):
+        launch_testing.asserts.assertExitCodes(proc_info, process=check)
+```
+
+The delay gives discovery a head start; `--timeout` bounds the observation. A latency or
+loss rule also needs `--stats` (and a longer `--timeout`) on the check and
+`FASTDDS_STATISTICS` on the nodes ([statistics](statistics.md)).

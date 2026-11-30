@@ -168,3 +168,45 @@ def test_sample_carries_no_key_the_schema_leaves_undeclared(sample):
     """
     schema = load(SCHEMA)
     assert undeclared_keys(load(sample), schema, schema, sample.name) == []
+
+
+EXPECT_SCHEMA = REPO / 'schema' / 'transport_viz_expect.schema.json'
+POLICIES = sorted((REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' /
+                   'expect').glob('*.json'))
+
+
+def test_expect_schema_itself_is_valid():
+    VALIDATOR.check_schema(load(EXPECT_SCHEMA))
+
+
+@pytest.mark.parametrize('policy', POLICIES, ids=[p.name for p in POLICIES])
+def test_policy_matches_expect_schema(policy):
+    """The policies `transport_viz check` is tested with (#249) follow the published schema."""
+    assert POLICIES, 'no policy fixtures found'
+    VALIDATOR(load(EXPECT_SCHEMA)).validate(load(policy))
+
+
+@pytest.mark.parametrize('rule', [
+    {'min_pairs': 1},                               # no selector
+    {'topic': '.*'},                                # no assertion
+    {'topic': '.*', 'min_pairs': 0},
+    {'topic': '.*', 'max_loss': -1},
+    {'topic': '.*', 'transport': ['shm']},
+    {'topic': '', 'min_pairs': 1},
+    {'topic': '.*', 'min_pairs': 1, 'qos': {}},     # unknown key
+    {'topic': '.*', 'min_pairs': 1.5},
+    {'topic': '.*', 'max_loss': 1e300},
+    {'topic': '.*', 'forbid_codes': ['shm-not-visible']},    # snapshot-level
+])
+def test_expect_schema_rejects_what_check_rejects(rule):
+    errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(
+        {'expect_version': 1, 'rules': [rule]}))
+    assert errors, rule
+
+
+def test_expect_schema_agrees_with_check_on_numbers_and_schema_key():
+    """1.0 is an integer for both; $schema is a string for both (test_expect has the parser)."""
+    validator = VALIDATOR(load(EXPECT_SCHEMA))
+    rules = [{'topic': '.*', 'max_loss': 0.0, 'min_pairs': 2.0}]
+    assert not list(validator.iter_errors({'expect_version': 1.0, 'rules': rules}))
+    assert list(validator.iter_errors({'expect_version': 1, '$schema': 1, 'rules': rules}))

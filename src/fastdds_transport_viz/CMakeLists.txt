@@ -76,7 +76,8 @@ add_library(${PROJECT_NAME}_lib
   src/render_table.cpp
   src/render_json.cpp
   src/render_csv.cpp
-  src/parse_json.cpp)
+  src/parse_json.cpp
+  src/expect.cpp)
 target_link_libraries(${PROJECT_NAME}_lib PRIVATE
   ${PROJECT_NAME}_stats_types
   rmw_dds_common::rmw_dds_common__rosidl_generator_cpp
@@ -163,6 +164,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_render ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_json test/test_render_json.cpp)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
+  ament_add_gtest(test_expect test/test_expect.cpp)
+  target_link_libraries(test_expect ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_csv test/test_render_csv.cpp)
   target_link_libraries(test_render_csv ${PROJECT_NAME}_lib)
   # real Fast DDS participants (no ROS nodes): conversions, error paths of the observers
