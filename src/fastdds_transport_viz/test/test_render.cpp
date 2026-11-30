@@ -990,6 +990,7 @@ TEST(RenderDoctor, GroupsByCodeWithCountsTopicsAndRemedies)
     "warning  shm-stale-files               environment\n"
     "         fix: " + *remedy("shm-stale-files") + "\n"
     "info     2 codes on 395 pairs (see list -v --explain)\n"
+    "for configuration to apply: transport_viz advise\n"
     "measurement not enabled (run with --stats)\n";
   EXPECT_EQ(out, expected);
 }

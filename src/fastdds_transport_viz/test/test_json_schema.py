@@ -170,13 +170,15 @@ def test_sample_carries_no_key_the_schema_leaves_undeclared(sample):
     assert undeclared_keys(load(sample), schema, schema, sample.name) == []
 
 
+ADVISE_SCHEMA = REPO / 'schema' / 'transport_viz_advise.schema.json'
 EXPECT_SCHEMA = REPO / 'schema' / 'transport_viz_expect.schema.json'
 POLICIES = sorted((REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' /
                    'expect').glob('*.json'))
 
 
-def test_expect_schema_itself_is_valid():
+def test_expect_and_advise_schemas_are_valid():
     VALIDATOR.check_schema(load(EXPECT_SCHEMA))
+    VALIDATOR.check_schema(load(ADVISE_SCHEMA))
 
 
 @pytest.mark.parametrize('policy', POLICIES, ids=[p.name for p in POLICIES])

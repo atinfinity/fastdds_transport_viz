@@ -325,6 +325,7 @@ transport ごとの注意点 (いずれも launch テストかマルチコンテ
   `--stats` では、それを起動したノードに `FASTDDS_STATISTICS` が設定されていれば statistics の
   participant としても現れます。Fast DDS が participant ごとに実行する `fastdds discovery` CLI は
   stdout に出力しますが、ツールはそれを stderr に回して `--json` を壊さないようにしています。
+  既定で stdout に出る Fast DDS 自身のログも、Easy Mode に関係なく stderr に回します。
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` はそのまま動きます (ノードはループバックの locator だけ
   を広告します)。`OFF` はすべての participant を自分自身に閉じ込めるので何も観測できません。
   その場合ツールは警告を出します。
@@ -345,8 +346,9 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
   場合、共通の locator 種別が見えないので、ツールは `UDPv4?` と理由 `same-host-locators-hidden`
   を出します。双方とも組み込みの UDPv4 transport を持っており、Fast DDS は実際に UDPv4 に
   フォールバックします。
-- `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.12 以降) と `ROS_AUTOMATIC_DISCOVERY_RANGE` /
-  `ROS_STATIC_PEERS` (ROS 2 Iron 以降) はありません。transport は XML プロファイルで設定します
+- `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron 以降) はありません。
+  `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.12.2+、2.13+) があるのは新しい Humble の
+  バイナリだけです。XML プロファイルならどのバイナリでも transport を設定できます
   (`test/launch/udpv4_only.xml` が UDPv4 のみの participant の例)。
 
 ## ホストとアドレス
@@ -638,13 +640,14 @@ error    qos-incompatible-reliability  1 pair on 1 topic
          fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
 warning  reader-no-shm-locator         6 pairs on 2 topics
          /chatter, /parameter_events
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  writer-no-shm-locator         2 pairs on 1 topic
          /parameter_events
-         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  shm-stale-files               environment
          fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
 info     6 codes on 11 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
 measurement not enabled (run with --stats)
 ```
 
@@ -877,3 +880,156 @@ class TestCheckExit(unittest.TestCase):
 遅延は discovery に先行させるため、`--timeout` は観測の上限です。レイテンシや損失のルールには
 check の `--stats` (と長めの `--timeout`) と、ノードの `FASTDDS_STATISTICS` も必要です
 ([統計](statistics.ja.md))。
+
+## Advise: 適用できる設定
+
+`transport_viz advise` (`ros2 transport advise`) は `doctor` と同じく観測するか、オプションの後に
+渡した保存済みの `--json` 文書 (`-` は標準入力) を読み、使われている理由コードについて、どこに何を
+設定すればよいかを出します:
+
+```
+$ ros2 transport advise --target jazzy --topic '^/chatter$' --node '^/listener_udp$' web/sample/sample.json
+transport_viz advise: 4 actions, 0 codes without one (target jazzy)
+
+[1] env  reader-no-shm-locator  (alternative 1 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d:%i /dev/shm" prints the same where each of them runs):
+        # unset FASTDDS_BUILTIN_TRANSPORTS
+
+    apply: When the condition holds, run the last line without its # where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
+    note:  Helps only when the variable turned SHM off; use the profile when an XML file or the program did. Conditional: only when ...
+
+[2] xml  reader-no-shm-locator  (alternative 2 of 2)
+    ...
+[3] env  reader-no-shm-locator  (alternative 2 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        # Only when these nodes and those they talk to on the machine share /dev/shm ...
+        ftv_profiles="$(realpath -e -- "<FILE>")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
+    ...
+[4] command  shm-stale-files
+
+        fastdds shm clean
+    ...
+```
+
+| 種類 | 内容 | 対象 |
+|---|---|---|
+| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4) |
+| `env` | ノードを起動する場所で実行するシェルの行 | 上のファイルを読ませる行、`unset FASTDDS_BUILTIN_TRANSPORTS` (コメントアウトして出す。下記参照)、IPC 名前空間の分断に対する `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`、`FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`)、同梱の `statistics.xml` (`stats-writer-instance-limit-suspected`) |
+| `container` | `docker run` のオプション、または compose のサービスのキー | `shm-ipc-namespace-split`、`host-id-match-but-ip-differs` (`ipc: host`)、`shm-nearly-full` (`shm_size`) |
+| `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`) |
+| `code` | QoS ポリシーを変える rclcpp と rclpy の行 | `qos-incompatible-reliability`、`qos-incompatible-durability` |
+
+対処はあるが設定として出せないエラーや警告のコードは、その対処とともに `no action` に並びます。
+出すのを控えたコードも、その理由とともにここに並びます。対処そのものを控えたとき (SHM を戻すなど) は
+対処を示しません。
+
+**確かめること。** advise に見えるのはノードが通知している内容で、そう設定した理由ではありません。
+出すものは提案です:
+
+- SHM を戻す設定 (`unset FASTDDS_BUILTIN_TRANSPORTS` とプロファイル) が正しいのは、ノードが
+  `/dev/shm` を共有しているときだけです。SHM の無いノードには調べるポートが無いので、advise には
+  判断できません。内容自体にその条件を書き、`unset` はコメントアウトして出します。
+  `stat -c %d:%i /dev/shm` は、それを共有するすべてのコンテナ (とホスト) で同じ値を表示します。
+- IPC 名前空間の分断に対する最後の選択肢、片側の `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` は、その
+  ノードを SHM の無いノードにします。以後の実行は、そのノードに 1 つ目の項目を出します。名前空間が
+  別々のあいだは適用しないでください。
+
+**出さないもの。**
+
+- 正常な状態のコード (`different-host` など)、サンプルの到着が確認できたペア、別ベンダの DDS の
+  participant には何も出しません。
+- 2 つの IPC 名前空間にまたがるか、その可能性のあるペア (`shm-ipc-namespace-split`。
+  `host-id-match-but-ip-differs` は、両方の participant がツールの `/dev/shm` に見えるときを除く) か、
+  ツールの `/dev/shm` に見えない participant があるホストのノードには、SHM を出しません。Fast DDS が
+  共有メモリを選び、サンプルがすべて失われるためです。`/dev/shm` がほぼ満杯のときも同じです。
+- `host-id-match-but-ip-differs` でも、両方の participant がツールの `/dev/shm` に見えるときは
+  `ipc: host` を出しません。すでに共有しています。
+- UDPv6 や TCP を使うノード (transport を選んで設定している) に SHM のプロファイルは出しません。
+  また、別の項目がプロファイルファイルを与えるノードに 2 つ目は出しません。Fast DDS が読むのは
+  プロセスごとに 1 つです。
+- data-sharing のプロファイルは出しません。すでに SHM があるペアの最適化にすぎず、テスト中に一度、
+  生成したプロファイルで起動した publisher (Jazzy、Fast DDS 2.14.6) が "cannot publish data" で
+  異常終了しました。再現できず原因も不明なので、不具合ではない `datasharing-disabled-*` には何も
+  出しません。
+- ROS 2 の writer が提供できない durability と、サービス・アクションの QoS の行は出しません。
+
+これらの判断には、`--topic`、`--node`、`--all` で出力を絞る前の、観測したすべてを使います。1 つの
+ペアだけを表示する実行でも、ほかのペアを考慮します。保存済みの文書はそれを書いた実行が対象にした
+ものしか持たないので、フィルタなし、`--all` 付きで保存してください。どの項目にも、ほかに何が変わるかの
+注意 (note) が付きます。適用する前に読んでください。`fastdds shm clean` に `--force` を付けて出す
+ことはありません。
+
+**選択肢。** `alternative 1 of 2` の付いた項目は同じ問題の別の解決策です。1 つの番号 (1 が推奨) を
+選び、その番号の項目をすべて適用します (上の例の 2 はファイルとそれを読ませる行です。`code` の 1 つの
+番号は、同じ変更を 2 つの言語で示したものです)。
+
+`--target` はツールではなく、観測対象のノードの ROS 2 ディストリビューションです。プロファイルの
+変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降では
+`FASTDDS_DEFAULT_PROFILES_FILE` で、Humble のバイナリには statistics モジュールがありません。
+既定は `ROS_DISTRO`、無ければツールをビルドしたディストリビューションです。
+
+`--kind KIND` は 1 種類の内容だけを、ファイルやシェル向けに出します。推奨以外の選択肢と、条件の要る
+`unset` はコメントアウトされ、トピックやノードはコメントになります。`code` は 1 つの出力に C++ と
+Python が混ざり、それぞれ言語名のコメントが付きます。読むためのもので、パイプ向けではありません。
+
+```
+$ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml > shm.xml
+```
+
+その種類の項目が無ければ stdout は空で、stderr にその旨が出ます。ノードがすでに持つプロファイル
+ファイルとの統合はしません。要素を手で書き写してください。プロファイルは `FASTDDS_BUILTIN_TRANSPORTS` や
+別のプロファイルが選んだ transport を置き換えます。`ROS_AUTOMATIC_DISCOVERY_RANGE` の効果は残ります。
+Humble の `ROS_LOCALHOST_ONLY=1` は自身の transport を加えるので、127.0.0.1 だけで待ち受けていた
+ノードがすべてのインタフェースで待ち受けるようになります。
+
+advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、`--all`、`--color`、
+`--json`、`--kind`、`--target` を取ります。`--json` と `--kind` は排他で、最初の 4 つは文書とともには
+使えません。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、`--advise`、
+`--list-codes` は受け付けません。`list` の `--advise` は別のもので、表に対処を文章で加えます。
+
+**終了コード**: 項目の有無によらず実行できれば 0 (判定を返すのは `doctor` です)、使い方の誤り、
+読めない文書、実行時の失敗で 3。SIGINT や SIGTERM で中断された観測は何も出さずに 3 で終わります。
+まだ見ていないものによっては、項目が有害になりうるためです。doctor と同じく、`ros2` 自身が知らない
+オプションは 2、まったくロードできない RMW は 1 です。discovery が途中の場合は stderr に警告が出ます。
+
+**JSON。** `advise --json` は独自の文書を出します
+([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):
+
+```json
+{
+  "actions": [
+    {
+      "alternative_group": "no-shm",
+      "apply": "When the condition holds, run the last line without its # where ...",
+      "caveat": "Helps only when the variable turned SHM off; ...",
+      "codes": ["reader-no-shm-locator"],
+      "content": "# Only when these nodes ...:\n# unset FASTDDS_BUILTIN_TRANSPORTS\n",
+      "kind": "env",
+      "option": 1,
+      "placeholders": [],
+      "scope": {"nodes": ["/listener_udp"], "side": "reader", "topics": ["/chatter"]}
+    },
+    ...
+  ],
+  "advise_version": 1,
+  "prose": [
+    {
+      "code": "reader-no-shm-locator",
+      "remedy": null,
+      "topics": ["/imu"],
+      "withheld": "the node uses UDPv6 or TCP, so its transports were chosen: ..."
+    }
+  ],
+  "target": "jazzy"
+}
+```
+
+`scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
+null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
+中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
+対処そのものを控えたときの `remedy` は null です。

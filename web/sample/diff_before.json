@@ -13,7 +13,7 @@
   "reason_code_remedies": {
     "both-shm-locators": null,
     "common-udpv4-locator": null,
-    "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>ON</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+    "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
     "different-host": "For SHM between containers on one machine, run them in the host's network and IPC namespaces (--network host --ipc host); between machines only network transports apply.",
     "same-host-guid": null
   },

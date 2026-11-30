@@ -240,7 +240,7 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
 - `test_render`: gtest over the table renderer (visible width, truncation, colors, watch
   marks and ghost rows, every `measured=` cell value, the statistics and shared-memory
   footers, the `--explain` legend, host labels), the `doctor` text report (#247) and the
-  `check` text report (#249).
+  `check` text report (#249). The `advise` text is in `test_advice`.
 - `test_render_json`: gtest over the JSON renderer (every documented key, the `stats` and
   `shm` objects, the `--watch` and `diff` `changes` objects, JSON Lines mode, the `doctor`
   and `check` documents) and its
@@ -264,6 +264,13 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   forbidden codes of pairs and of topics without pairs, latency and loss above the limit or
   not measured or across skewed clocks, `min_pairs` without the `NONE` pairs, ANDed selectors
   and `no-match`).
+- `test_advice`: gtest over `transport_viz advise` (#248). Every artifact it can print is
+  checked by what would read it: the XML by `load_XML_profiles_file()` (the same file with a
+  transport type Fast DDS does not know has to fail, so the load is a check), the shell lines
+  by `sh`, the rclcpp lines by the compiler; the rclpy lines are run by `test_cli_args`. It
+  also covers where an artifact is withheld, that what brings SHM back changes nothing when
+  it is sourced as printed, hostile node and topic names, and that every code with a remedy
+  either generates an action or is prose.
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
@@ -274,7 +281,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   errors (exit 3), the fixture policies `test/fixtures/expect/` on `web/sample/sample.json`
   (exit 0 and 1, the text and `--json` output, filters, stdin, `not-measured` without
   `--stats`, an incomplete discovery, an unwritable output), a live check and an interrupted
-  one (exit 3).
+  one (exit 3); `transport_viz advise`'s usage errors, its documents against
+  `schema/transport_viz_advise.schema.json`, `--kind` and `--target`, the rclpy lines applied
+  to a real `QoSProfile`, and an interrupted observation that prints nothing.
 - `test_stats_profiles` (pytest): the installed statistics profiles CMake generated from the
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
@@ -299,8 +308,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   nodes (SHM, and UDPv4 fallback via `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`).
 - `test_stats.py`: demo nodes with `FASTDDS_STATISTICS`; asserts measured SHM / UDPv4,
   host names, the `LATENCY` values and the reliability counters (no loss on one host).
-- Humble: tests that need the statistics module, `FASTDDS_BUILTIN_TRANSPORTS` or
-  `ROS_AUTOMATIC_DISCOVERY_RANGE` skip themselves (`skip_without_*` in `_common.py`);
+- Humble: tests that need the statistics module, `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS
+  2.6.7+, not relied on there) or `ROS_AUTOMATIC_DISCOVERY_RANGE` skip themselves
+  (`skip_without_*` in `_common.py`);
   UDPv4-only participants come from `udpv4_only.xml` instead of the environment variable.
 - `test_udpv6.py` (`FASTDDS_BUILTIN_TRANSPORTS=UDPv6`, skipped without an IPv6
   interface), `test_localhost_range.py` (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`),
@@ -332,7 +342,10 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   whether discovery had settled, and the field survives a saved document, #133),
   `test_service_action.py` (`add_two_ints_server` with a client and a `Fibonacci` action server
   and client: one `SERVICE` row with 1/1 members and one `ACTION` row with 3/5 under `--all`, an
-  uncalled parameter service still a service, a plain topic keeping its kind, #84).
+  uncalled parameter service still a service, a plain topic keeping its kind, #84),
+  `test_advise.py` (the profiles file and the shell lines `advise` prints, applied as printed:
+  a UDPv4-only listener gets SHM, and a bounded SHM pair without data-sharing gets nothing,
+  #248).
 - `test_json_schema` / `test_json_schema_live.py`: sample and live `--json` output against
   `schema/transport_viz.schema.json`. Every key `render_json.cpp` writes has to be declared
   there: `stats.measured_instances` was rendered and parsed back for a whole issue's worth of

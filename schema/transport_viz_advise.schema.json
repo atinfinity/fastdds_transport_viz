@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atinfinity/fastdds_transport_viz/schema/transport_viz_advise.schema.json",
+  "title": "transport_viz advise --json (advise_version 1)",
+  "description": "Configuration that applies the remedies of the observed reason codes. Keys may be added within advise_version 1.",
+  "type": "object",
+  "required": ["advise_version", "target", "actions", "prose"],
+  "properties": {
+    "advise_version": {
+      "const": 1
+    },
+    "target": {
+      "enum": ["humble", "jazzy", "kilted", "lyrical", "rolling"],
+      "description": "The ROS 2 distribution of the nodes the artifacts are written for"
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "prose": {
+      "type": "array",
+      "description": "Observed codes with a remedy but no artifact, and codes whose artifact was withheld",
+      "items": {
+        "$ref": "#/$defs/prose"
+      }
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "codes", "kind", "scope", "content", "apply", "alternative_group", "option",
+        "placeholders", "caveat"
+      ],
+      "properties": {
+        "codes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "The reason codes this action is for"
+        },
+        "kind": {
+          "enum": ["xml", "env", "container", "command", "code"]
+        },
+        "scope": {
+          "type": "object",
+          "required": ["topics", "nodes", "side"],
+          "properties": {
+            "topics": {
+              "$ref": "#/$defs/names"
+            },
+            "nodes": {
+              "$ref": "#/$defs/names",
+              "description": "The nodes to apply it to; empty when it is for the environment of the observation"
+            },
+            "side": {
+              "enum": ["writer", "reader", "both", "either", null],
+              "description": "The endpoints of the topics those nodes have; either: one side of each pair is enough; null for the environment"
+            }
+          }
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The artifact itself"
+        },
+        "apply": {
+          "type": "string",
+          "description": "What to do with the content"
+        },
+        "alternative_group": {
+          "type": ["string", "null"],
+          "description": "Actions of one group with different option numbers are alternatives: apply one option only. null: the action stands alone"
+        },
+        "option": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Rank within the group, 1 preferred; an option can have several actions, such as an xml file and the env line that loads it"
+        },
+        "placeholders": {
+          "type": "array",
+          "items": {
+            "enum": ["<FILE>", "<SIZE>"]
+          },
+          "description": "What to replace in the content first"
+        },
+        "caveat": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What else the action changes, and when not to apply it"
+        }
+      }
+    },
+    "prose": {
+      "type": "object",
+      "required": ["code", "remedy", "topics", "withheld"],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "remedy": {
+          "type": ["string", "null"],
+          "description": "The remedy as prose; null when it is what is withheld (bringing SHM back, for example)"
+        },
+        "topics": {
+          "$ref": "#/$defs/names"
+        },
+        "withheld": {
+          "type": ["string", "null"],
+          "description": "Why there is no action for these topics although the code can have one; null when the code never has one"
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/model.hpp"
@@ -121,6 +122,16 @@ std::string render_doctor_json(const DoctorReport & report);
 std::string render_check(const CheckReport & report, bool color);
 /// The same report as a standalone document (check_version 1).
 std::string render_check_json(const CheckReport & report);
+
+/// `transport_viz advise` (#248): a summary line, the actions numbered (kind and codes,
+/// topics, nodes, the artifact, how to apply it, the caveat), then the codes that stay prose.
+std::string render_advice(const Advice & advice, bool color);
+/// The same as a standalone document (advise_version 1).
+std::string render_advice_json(const Advice & advice);
+/// --kind: the artifacts of one kind and nothing else, to redirect into a file. One of
+/// several alternatives is usable, the others are commented out. Throws std::runtime_error
+/// for --kind xml when there are two different profiles files: Fast DDS reads one.
+std::string render_advice_kind(const Advice & advice, AdviceKind kind);
 
 }  // namespace fastdds_transport_viz
 

@@ -38,6 +38,7 @@ setup(
             'diff = ros2transport.verb.diff:DiffVerb',
             'doctor = ros2transport.verb.doctor:DoctorVerb',
             'check = ros2transport.verb.check:CheckVerb',
+            'advise = ros2transport.verb.advise:AdviseVerb',
         ],
     },
 )

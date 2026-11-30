@@ -700,7 +700,7 @@ scenario_hostnet_split_datasharing() {
 
 scenario_hostnet_split_datasharing_udp() {
   if [ "${ROS_DISTRO:-jazzy}" = humble ]; then
-    echo "SKIP: hostnet_split_datasharing_udp needs FASTDDS_BUILTIN_TRANSPORTS (Fast DDS 2.11+, Jazzy or newer)"
+    echo "SKIP: hostnet_split_datasharing_udp runs on Jazzy or newer (FASTDDS_BUILTIN_TRANSPORTS, not relied on on Humble)"
     return 0
   fi
   local out="$out_dir/transport_viz_hostnet_split_datasharing_udp.json"

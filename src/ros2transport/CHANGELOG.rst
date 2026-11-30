@@ -4,6 +4,9 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport advise [DOCUMENT.json]`` runs ``transport_viz advise`` (#248) with the
+  options of ``doctor`` other than ``--top`` plus ``--kind`` and ``--target``; it exits 3
+  when the RMW is not Fast DDS (only when it observes) or the binary cannot be run.
 * ``ros2 transport check --expect POLICY.json [DOCUMENT.json]`` runs ``transport_viz check``
   (#249) with the options of ``doctor`` other than ``--top``; it exits 3 when the RMW is not
   Fast DDS (only when it observes, not on a saved document) or the binary cannot be run, so

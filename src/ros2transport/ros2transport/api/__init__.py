@@ -282,6 +282,50 @@ def check_argv(args):
     return argv
 
 
+# `advise` observes like `check`, or reads a saved document, and prints configuration (#248)
+_ADVISE_OPTIONS = _CHECK_OPTIONS + (
+    ('kind', '--kind', True),
+    ('target', '--target', True),
+)
+
+
+def add_advise_arguments(parser):
+    """Mirror the options of ``transport_viz advise`` (see its ``--help``)."""
+    parser.add_argument(
+        'document', metavar='DOCUMENT', nargs='?',
+        help="a --json document of transport_viz to advise on instead of observing ('-' reads "
+             'stdin; a JSON Lines file of --watch --json counts by its last document)')
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    parser.add_argument(
+        '--json', action='store_true',
+        help='emit the actions as a JSON document of its own (advise_version 1)')
+    parser.add_argument(
+        '--kind', choices=['xml', 'env', 'container', 'command', 'code'], metavar='KIND',
+        help='xml|env|container|command|code: print only the artifacts of this kind, as they '
+             'go into a file or a shell; of several alternatives all but the first are '
+             'commented out')
+    parser.add_argument(
+        '--target', choices=['humble', 'jazzy', 'kilted', 'lyrical', 'rolling'],
+        metavar='DISTRO',
+        help='humble|jazzy|kilted|lyrical|rolling: the ROS 2 distribution of the nodes '
+             '(default: $ROS_DISTRO, else the one of the build)')
+
+
+def advise_argv(args):
+    """Translate parsed ``advise`` arguments into transport_viz arguments."""
+    argv = ['advise']
+    for dest, option, has_value in _ADVISE_OPTIONS:
+        value = getattr(args, dest, None)
+        if has_value:
+            if value is not None:
+                argv += [option, _format(value)]
+        elif value:
+            argv.append(option)
+    if args.document is not None:
+        argv.append(args.document)
+    return argv
+
+
 def _format(value):
     if isinstance(value, float) and value.is_integer():
         return str(int(value))

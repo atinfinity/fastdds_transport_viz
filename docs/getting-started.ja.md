@@ -238,7 +238,8 @@ ros2 transport codes
 `ros2 transport list --advise` は、使われている理由コードを解消するには何を変えるかを
 ペアの下と凡例に出します (`fix reader-no-shm-locator: Enable SHM on the reader's
 participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は全コードの対処を
-一覧します。下の表は理由コードにならないものを扱います。
+一覧し、`ros2 transport advise` は設定そのもの (XML プロファイル、環境変数の行、コンテナの
+オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。下の表は理由コードにならないものを扱います。
 
 | 症状 | 確認すること |
 |---|---|

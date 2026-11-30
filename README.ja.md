@@ -106,6 +106,10 @@ ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
+ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
+                      [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
+                      [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
+                      [--stats] [--color auto|always|never]
 ros2 transport codes
 ```
 
@@ -151,10 +155,18 @@ ros2 transport codes
 渡した保存済みの `--json` 文書に照らし (このときは何も観測しません)、違反を 1 行ずつ出します。
 各ルールは `topic` と `node` の正規表現 (どちらか一方でも可) でペアを選び、選んだすべてのペアに
 ついて許す `transport`、`forbid_codes`、`max_latency_us`、`max_loss` (この 2 つは `--stats`
-が必要)、`min_pairs` を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
+が必要) を確かめるか、トランスポートを持つペアの数の下限 `min_pairs` (`NONE` のペアは数えません)
+を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
 ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
 テストからシステムのトランスポートを確かめられます。詳細は
 [docs/how-it-works.ja.md](docs/how-it-works.ja.md#check-期待するトランスポートのポリシー)。
+
+`ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または保存済みの `--json`
+文書) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
+ノードと、ほかに何が変わるかの注意とともに示します。`--kind xml` はそのファイルだけを出すので、
+リダイレクトできます。ツール自身は何も変更せず、正常な状態には何も出さず、条件を確かめてから
+適用するものにはその条件を付けます。詳細は
+[docs/how-it-works.ja.md](docs/how-it-works.ja.md#advise-適用できる設定)。
 
 ## ドキュメント
 
