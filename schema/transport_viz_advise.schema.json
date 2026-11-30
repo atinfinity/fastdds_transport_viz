@@ -110,7 +110,7 @@
         },
         "remedy": {
           "type": ["string", "null"],
-          "description": "The remedy as prose; null when the action was withheld, as the remedy would be what is withheld"
+          "description": "The remedy as prose; null when it is what is withheld (bringing SHM back, for example)"
         },
         "topics": {
           "$ref": "#/$defs/names"

@@ -372,7 +372,7 @@ Three things differ on Humble's Fast DDS 2.6:
   `UDPv4?` with the reason `same-host-locators-hidden`, because both sides keep the
   builtin UDPv4 transport, and Fast DDS does fall back to it.
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron+) do not exist there, and
-  `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+) only in later
+  `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+) only in later
   Humble binaries; an XML profile configures the transports in all of them (`test/launch/udpv4_only.xml` is an example of a UDPv4-only participant).
 
 ## Hosts and addresses
@@ -690,10 +690,10 @@ error    qos-incompatible-reliability  1 pair on 1 topic
          fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
 warning  reader-no-shm-locator         6 pairs on 2 topics
          /chatter, /parameter_events
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  writer-no-shm-locator         2 pairs on 1 topic
          /parameter_events
-         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  shm-stale-files               environment
          fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
 info     6 codes on 11 pairs (see list -v --explain)
@@ -950,7 +950,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
     topics: /chatter
     nodes:  /listener_udp (reader)
 
-        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d /dev/shm" prints the same number where each of them runs):
+        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d:%i /dev/shm" prints the same where each of them runs):
         # unset FASTDDS_BUILTIN_TRANSPORTS
 
     apply: When the condition holds, run the last line without its # where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
@@ -980,15 +980,16 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 | `code` | the rclcpp and the rclpy line that changes a QoS policy | `qos-incompatible-reliability`, `qos-incompatible-durability` |
 
 An error or warning code with a remedy but without an artifact is listed under `no action`
-with that remedy. A code whose artifact is withheld is listed there with the reason instead.
+with that remedy. A code whose artifact is withheld is listed there with the reason,
+and without the remedy when that is what is withheld (bringing SHM back, for example).
 
 **What to confirm.** advise sees what the nodes announce, not why they are configured that
 way, so an artifact is a proposal:
 
 - bringing SHM back (`unset FASTDDS_BUILTIN_TRANSPORTS`, the profile) is right only when the
   nodes share `/dev/shm`. advise cannot tell: a node without SHM has no port to probe. The
-  artifacts say so themselves and the `unset` is commented out. `stat -c %d /dev/shm` prints
-  the same number in every container (and on the host) that shares it;
+  artifacts say so themselves and the `unset` is commented out. `stat -c %d:%i /dev/shm`
+  prints the same in every container (and on the host) that shares it;
 - the last alternative for a split IPC namespace, `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` on one
   side, makes that node one without SHM: later runs list the first point for it. Do not apply
   it while the namespaces are separate.
@@ -1088,5 +1089,5 @@ be loaded at all exits 1. A discovery still in progress is a warning on stderr.
 `scope.side` is `writer`, `reader`, `both`, `either` (one side of each pair is enough) or null
 for an action on the environment. `alternative_group` and `option` are null for an action that
 stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
-`withheld` is null for a code that never has an artifact, and `remedy` is null for one whose
-artifact is withheld.
+`withheld` is null for a code that never has an artifact, and `remedy` is null where the
+remedy itself is what is withheld.

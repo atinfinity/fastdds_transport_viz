@@ -237,7 +237,8 @@ TEST(AdviceCodes, TheRemediesNameTheReleasesThatReadTheVariable)
       "shm-ipc-namespace-split", "no-common-transport"})
   {
     EXPECT_NE(
-      remedy(code)->find("Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+"), std::string::npos) << code;
+      remedy(code)->find("Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+"),
+      std::string::npos) << code;
   }
   for (const auto & code : known_codes()) {
     EXPECT_EQ(remedy(code).value_or("").find(">= 2.6.7"), std::string::npos) << code;
@@ -513,6 +514,13 @@ TEST(AdviceCode, DurabilityThatRos2CannotOffer)
   EXPECT_TRUE(none.actions.empty());
   ASSERT_EQ(none.prose.size(), 1u);
   EXPECT_NE(none.prose[0].withheld, "");
+  EXPECT_EQ(none.prose[0].remedy, *remedy("qos-incompatible-durability"));
+  s.endpoint(0).qos.durability = "?";
+  const Advice unknown = s.advise();
+  EXPECT_TRUE(unknown.actions.empty());
+  ASSERT_EQ(unknown.prose.size(), 1u);
+  EXPECT_NE(unknown.prose[0].withheld.find("not known"), std::string::npos);
+  EXPECT_EQ(unknown.prose[0].remedy, *remedy("qos-incompatible-durability"));
 }
 
 TEST(AdviceCode, OneTopicWithSeveralWritersGetsTheWeakestOffer)
@@ -539,6 +547,7 @@ TEST(AdviceCode, NotForAServiceAndNamesTheOtherPolicy)
   EXPECT_TRUE(a.actions.empty());
   ASSERT_EQ(a.prose.size(), 2u);   // deadline is prose, reliability is withheld
   EXPECT_NE(a.prose[1].withheld, "");
+  EXPECT_EQ(a.prose[1].remedy, *remedy("qos-incompatible-reliability"));
 }
 
 TEST(AdviceCode, ADeliveryProofLeavesNothingToFix)
@@ -661,9 +670,10 @@ TEST(AdviceNoShm, IsConditionalInTheArtifactItself)
     const Advice a = s.advise(target);
     ASSERT_EQ(a.actions.size(), 3u);
     for (const auto & action : a.actions) {
-      EXPECT_NE(action.content.find("stat -c %d /dev/shm"), std::string::npos);
+      EXPECT_NE(action.content.find("stat -c %d:%i /dev/shm"), std::string::npos);
       EXPECT_NE(action.caveat.find("Conditional: only when"), std::string::npos);
       EXPECT_NE(action.caveat.find("has to stay on it"), std::string::npos);
+      EXPECT_EQ(action.apply.find("When the condition holds, "), 0u) << action.apply;
     }
     const std::string show =
       "\nprintenv FASTDDS_BUILTIN_TRANSPORTS FASTRTPS_DEFAULT_PROFILES_FILE "
@@ -677,7 +687,12 @@ TEST(AdviceNoShm, IsConditionalInTheArtifactItself)
     // what the condition allows is the last line, without its comment sign
     EXPECT_EQ(shell(set + "unset FASTDDS_BUILTIN_TRANSPORTS\n" + show).second, "");
     const std::string xml = render_advice_kind(a, AdviceKind::Xml);
-    EXPECT_LT(xml.find("stat -c %d /dev/shm"), xml.find("-->"));
+    const size_t only = xml.find("Use it only when\n     these nodes");
+    EXPECT_LT(only, xml.find("stat -c %d:%i /dev/shm"));
+    EXPECT_LT(xml.find("stat -c %d:%i /dev/shm"), xml.find("-->"));
+    for (const size_t i : {0, 2}) {
+      EXPECT_EQ(a.actions[i].content.find("# Only when these nodes"), 0u);
+    }
   }
 }
 
@@ -750,6 +765,7 @@ TEST(AdviceShm, AProcessGetsOneProfilesFile)
   EXPECT_EQ(of_kind(a, AdviceKind::Xml).size(), 1u);
   ASSERT_EQ(a.prose.size(), 1u);
   EXPECT_NE(a.prose[0].withheld.find("profiles file"), std::string::npos);
+  EXPECT_EQ(a.prose[0].remedy, *remedy("stats-writer-instance-limit-suspected"));
 }
 
 // ---- /dev/shm, statistics
@@ -797,7 +813,7 @@ TEST(RenderAdvice, Text)
       "    nodes:  /r (reader)\n"
       "\n"
       "        # Only when these nodes and those they talk to on the machine share /dev/shm "
-      "(\"stat -c %d /dev/shm\" prints the same number where each of them runs):\n"
+      "(\"stat -c %d:%i /dev/shm\" prints the same where each of them runs):\n"
       "        # unset FASTDDS_BUILTIN_TRANSPORTS\n"
       "\n"
       "    apply: "), std::string::npos) << text;
@@ -810,7 +826,22 @@ TEST(RenderAdvice, Text)
     "transport_viz advise: 0 actions, 0 codes without one (target jazzy)\n");
 }
 
-TEST(RenderAdvice, AWithheldActionHasAReasonAndNoFix)
+TEST(RenderAdvice, ARemedyThatHoldsStaysBesideTheReason)
+{
+  Scene s({"qos-incompatible-reliability"}, Transport::None);
+  s.snap.topics[0].kind = TopicKind::Service;
+  const std::string text = render_advice(s.advise(), false);
+  const std::string fix = *remedy("qos-incompatible-reliability");
+  EXPECT_NE(
+    text.find("  /t\n        fix: " + fix + "\n        no action here: not a plain"),
+    std::string::npos) << text;
+  const std::string json = render_advice_json(s.advise());
+  EXPECT_NE(json.find(fix), std::string::npos) << json;
+  EXPECT_EQ(json.find("\"remedy\": null"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"withheld\": \"not a plain"), std::string::npos) << json;
+}
+
+TEST(RenderAdvice, AWithheldRemedyIsNotShown)
 {
   Scene s({"reader-no-shm-locator", "no-common-transport"}, Transport::UDPv4);
   s.snap.shm.warnings = {"shm-nearly-full"};

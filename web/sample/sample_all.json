@@ -246,10 +246,10 @@
     "no-matching-reader": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
     "no-matching-writer": "Start a publisher on this topic, or check the topic name, namespace and remappings of the node expected to publish it.",
     "no-traffic-observed": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
-    "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+    "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
     "same-host-guid": null,
     "shm-stale-files": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
-    "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile."
+    "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile."
   },
   "schema_version": 1,
   "shm": {

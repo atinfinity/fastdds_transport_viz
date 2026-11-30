@@ -69,7 +69,7 @@ struct AdviceAction
 struct AdviceProse
 {
   std::string code;
-  std::string remedy;      // of the code in general: not shown when withheld
+  std::string remedy;      // of the code in general; "" when that is what is withheld
   std::set<std::string> topics;
   /// Why this code, which normally gets an action, gets none here. "" when it never does.
   std::string withheld;

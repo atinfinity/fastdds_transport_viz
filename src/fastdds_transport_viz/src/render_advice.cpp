@@ -98,9 +98,9 @@ std::string render_advice(const Advice & advice, bool color)
   for (const auto & p : advice.prose) {
     os << indent << p.code;
     if (!p.topics.empty()) {os << "  " << joined(p.topics);}
-    // the remedy of a withheld action would be the very thing withheld
-    os << "\n" << indent << indent
-       << (p.withheld.empty() ? "fix: " + p.remedy : "no action here: " + p.withheld) << "\n";
+    os << "\n";
+    if (!p.remedy.empty()) {os << indent << indent << "fix: " << p.remedy << "\n";}
+    if (!p.withheld.empty()) {os << indent << indent << "no action here: " << p.withheld << "\n";}
   }
   return os.str();
 }
@@ -134,7 +134,7 @@ std::string render_advice_json(const Advice & advice)
   for (const auto & p : advice.prose) {
     json entry = json::object();
     entry["code"] = p.code;
-    entry["remedy"] = p.withheld.empty() ? json(p.remedy) : json(nullptr);
+    entry["remedy"] = p.remedy.empty() ? json(nullptr) : json(p.remedy);
     entry["topics"] = p.topics;
     entry["withheld"] = p.withheld.empty() ? json(nullptr) : json(p.withheld);
     prose.push_back(std::move(entry));

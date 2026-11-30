@@ -15,12 +15,12 @@ Forthcoming
   seen to be, or may be, in several IPC namespaces and while ``/dev/shm`` is nearly full;
   elsewhere SHM is printed with the condition to confirm (the nodes share ``/dev/shm``), the
   ``unset`` commented out. It has no data-sharing profile (a publisher started with one
-  aborted once in the tests, cause unknown) and prints nothing for a normal state. Exit status 0, or 3 on a usage or runtime failure. ``doctor``
-  points to it; the ``--json`` snapshot schema is unchanged.
+  aborted once in the tests, cause unknown) and prints nothing for a normal state. Exit
+  status 0, or 3 on a usage or runtime failure. ``doctor`` points to it; the ``--json`` snapshot schema is unchanged.
 * The remedies of ``datasharing-disabled-writer`` / ``-reader`` say ``AUTOMATIC`` instead of
   ``ON``, with which a node of an unbounded type fails to start, and those of
   ``*-no-shm-locator`` say that ``FASTDDS_BUILTIN_TRANSPORTS`` needs Fast DDS 2.6.7+,
-  2.10.3+, 2.11.3+ or 2.13+, not 2.11: Humble's binaries have it (#248).
+  2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, not 2.11: Humble's binaries have it (#248).
 * CI runs the package's CTest tests four at a time (``CTEST_PARALLEL_LEVEL=4``, #265). Each
   launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.

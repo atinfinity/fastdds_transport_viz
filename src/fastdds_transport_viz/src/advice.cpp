@@ -260,8 +260,8 @@ const char kOneFile[] =
 /// How to see whether two nodes can use SHM. advise cannot tell for a node without it: such a
 /// node has no SHM port to probe.
 const char kSharesShm[] =
-  "these nodes and those they talk to on the machine share /dev/shm (\"stat -c %d /dev/shm\" "
-  "prints the same number where each of them runs)";
+  "these nodes and those they talk to on the machine share /dev/shm (\"stat -c %d:%i /dev/shm\" "
+  "prints the same where each of them runs)";
 
 const char kNotFastDds[] = "not a Fast DDS participant";
 const char kOtherProfile[] =
@@ -353,9 +353,25 @@ private:
     }
   }
 
-  void withhold(const std::string & code, const TopicSummary & t, const std::string & why)
+  /// What the general remedy of a code is worth where its action is not printed.
+  enum class Remedy
   {
-    withheld_[code][why].insert(t.display_topic);
+    IsWithheld,   // it says to do what must not be done, or does nothing here
+    Holds,        // it can be followed, only not with one of the artifacts
+  };
+
+  struct Withheld
+  {
+    Remedy remedy{Remedy::IsWithheld};
+    std::set<std::string> topics;
+  };
+
+  void withhold(
+    const std::string & code, const TopicSummary & t, const std::string & why, Remedy remedy)
+  {
+    Withheld & w = withheld_[code][why];
+    w.remedy = remedy;
+    w.topics.insert(t.display_topic);
   }
 
   void handled(const Scope & s)
@@ -432,13 +448,15 @@ private:
     const Codes & codes)
   {
     if (t.kind != TopicKind::Topic) {
-      withhold(code, t, "not a plain ROS 2 topic: no publisher or subscription sets its QoS");
+      withhold(
+        code, t, "not a plain ROS 2 topic: no publisher or subscription sets its QoS",
+        Remedy::Holds);
       return;
     }
     const int offer = durability_rank(p.writer->qos.durability);
     const int request = durability_rank(p.reader->qos.durability);
     if (code == "qos-incompatible-durability" && (offer < 0 || request < 0)) {
-      withhold(code, t, "the durability of one side is not known");
+      withhold(code, t, "the durability of one side is not known", Remedy::Holds);
       return;
     }
     m.topic = &t;
@@ -499,7 +517,7 @@ private:
           if (!codes.count(code)) {continue;}
           const std::string why = no_container_reason(p, is_split);
           if (!why.empty()) {
-            withhold(code, t, why);
+            withhold(code, t, why, Remedy::IsWithheld);
             continue;
           }
           for (const auto * e : {p.writer, p.reader}) {
@@ -578,7 +596,11 @@ private:
           const std::string code = e->is_writer ? "writer-no-shm-locator" : "reader-no-shm-locator";
           if (!codes.count(code)) {continue;}
           const std::string why = no_shm_reason(p, *e);
-          if (why.empty()) {s.add(code, t, *e);} else {withhold(code, t, why);}
+          if (why.empty()) {
+            s.add(code, t, *e);
+          } else {
+            withhold(code, t, why, Remedy::IsWithheld);
+          }
         }
       });
     if (s.empty()) {return;}
@@ -607,7 +629,7 @@ private:
       target_, x,
       "Transports of the participant: SHM and UDPv4, the builtin pair. Use it only when\n"
       "     these nodes and those they talk to on the machine share /dev/shm, which\n"
-      "     \"stat -c %d /dev/shm\" shows by printing the same number where each of them runs:\n"
+      "     \"stat -c %d:%i /dev/shm\" shows by printing the same where each of them runs:\n"
       "     in separate IPC namespaces every sample is lost.",
       kShmProfile);
     x.apply =
@@ -650,7 +672,9 @@ private:
     AdviceAction e = xml;
     e.kind = AdviceKind::Env;
     e.content = condition + profiles_env(target_, "<FILE>");
-    e.apply = "Run it where the nodes start, with the XML saved as <FILE>, and restart them.";
+    e.apply =
+      "When the condition holds, run it where the nodes start, with the XML saved as <FILE>, and "
+      "restart them.";
     out_.actions.push_back(e);
   }
 
@@ -705,11 +729,13 @@ private:
           if (!codes.count(code)) {continue;}
           const bool is_limit = code == "stats-writer-instance-limit-suspected";
           if (!is_fastdds(*p.writer)) {
-            withhold(code, t, kNotFastDds);
+            withhold(code, t, kNotFastDds, Remedy::IsWithheld);
           } else if (target_ == AdviceTarget::Humble) {
-            withhold(code, t, "the Fast DDS of Humble's binaries has no statistics module");
+            withhold(
+              code, t, "the Fast DDS of Humble's binaries has no statistics module",
+              Remedy::IsWithheld);
           } else if (is_limit && profiled_.count(process_key(*p.writer))) {
-            withhold(code, t, kOtherProfile);
+            withhold(code, t, kOtherProfile, Remedy::Holds);
           } else {
             (is_limit ? limit : env).add(code, t, *p.writer);
           }
@@ -774,8 +800,10 @@ private:
       rest.erase(t);
     }
     for (const auto & kv : withheld_[code]) {
-      out_.prose.push_back(AdviceProse{code, text, kv.second, kv.first});
-      for (const auto & t : kv.second) {
+      const Withheld & w = kv.second;
+      const std::string shown = w.remedy == Remedy::Holds ? text : "";
+      out_.prose.push_back(AdviceProse{code, shown, w.topics, kv.first});
+      for (const auto & t : w.topics) {
         rest.erase(t);
       }
     }
@@ -792,7 +820,7 @@ private:
   const AdviceFacts & facts_;
   bool nearly_full_{false};
   Advice out_;
-  std::map<std::string, std::map<std::string, std::set<std::string>>> withheld_;
+  std::map<std::string, std::map<std::string, Withheld>> withheld_;   // by code and reason
   std::map<std::string, std::set<std::string>> handled_;
   std::set<std::string> profiled_;   // processes another action gives a profiles file
 };

@@ -346,7 +346,7 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
   を出します。双方とも組み込みの UDPv4 transport を持っており、Fast DDS は実際に UDPv4 に
   フォールバックします。
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron 以降) はありません。
-  `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.13+) があるのは新しい Humble の
+  `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.12.2+、2.13+) があるのは新しい Humble の
   バイナリだけです。XML プロファイルならどのバイナリでも transport を設定できます
   (`test/launch/udpv4_only.xml` が UDPv4 のみの participant の例)。
 
@@ -639,10 +639,10 @@ error    qos-incompatible-reliability  1 pair on 1 topic
          fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
 warning  reader-no-shm-locator         6 pairs on 2 topics
          /chatter, /parameter_events
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  writer-no-shm-locator         2 pairs on 1 topic
          /parameter_events
-         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  shm-stale-files               environment
          fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
 info     6 codes on 11 pairs (see list -v --explain)
@@ -894,7 +894,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
     topics: /chatter
     nodes:  /listener_udp (reader)
 
-        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d /dev/shm" prints the same number where each of them runs):
+        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d:%i /dev/shm" prints the same where each of them runs):
         # unset FASTDDS_BUILTIN_TRANSPORTS
 
     apply: When the condition holds, run the last line without its # where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
@@ -924,7 +924,8 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 | `code` | QoS ポリシーを変える rclcpp と rclpy の行 | `qos-incompatible-reliability`、`qos-incompatible-durability` |
 
 対処はあるが設定として出せないエラーや警告のコードは、その対処とともに `no action` に並びます。
-出すのを控えたコードは、対処の代わりにその理由とともにここに並びます。
+出すのを控えたコードも、その理由とともにここに並びます。対処そのものを控えたとき (SHM を戻すなど) は
+対処を示しません。
 
 **確かめること。** advise に見えるのはノードが通知している内容で、そう設定した理由ではありません。
 出すものは提案です:
@@ -932,7 +933,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 - SHM を戻す設定 (`unset FASTDDS_BUILTIN_TRANSPORTS` とプロファイル) が正しいのは、ノードが
   `/dev/shm` を共有しているときだけです。SHM の無いノードには調べるポートが無いので、advise には
   判断できません。内容自体にその条件を書き、`unset` はコメントアウトして出します。
-  `stat -c %d /dev/shm` は、それを共有するすべてのコンテナ (とホスト) で同じ数を表示します。
+  `stat -c %d:%i /dev/shm` は、それを共有するすべてのコンテナ (とホスト) で同じ値を表示します。
 - IPC 名前空間の分断に対する最後の選択肢、片側の `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` は、その
   ノードを SHM の無いノードにします。以後の実行は、そのノードに 1 つ目の項目を出します。名前空間が
   別々のあいだは適用しないでください。
@@ -1030,4 +1031,4 @@ advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--nod
 `scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
 null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
 中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
-出すのを控えたコードの `remedy` は null です。
+対処そのものを控えたときの `remedy` は null です。

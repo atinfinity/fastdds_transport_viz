@@ -23,7 +23,7 @@
     "no-matching-reader": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
     "no-traffic-observed": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
     "same-host-guid": null,
-    "shm-ipc-namespace-split": "Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).",
+    "shm-ipc-namespace-split": "Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).",
     "shm-not-visible": "Run the tool where the nodes run (same host and IPC namespace: the same container, or --ipc=host on both) if the shared-memory line should describe their /dev/shm.",
     "shm-port-collision": null
   },
