@@ -457,8 +457,9 @@ declares `rmw_fastrtps_dynamic_cpp` as a test dependency on those three distribu
 jobs block pull requests like the default-RMW ones. `main` is protected: pull requests merge only when the `CI result` and
 `Docs result` jobs are green; they succeed when every job of their workflow passed or was
 skipped for a change that does not concern it (Rolling does not count). A new push to a pull
-request cancels its `CI` and `Docs` runs that are still going, and their result jobs turn red
-on the older commit; runs on `main` and manual runs are never cancelled by a later one
+request cancels its `CI` and `Docs` runs that are still going, and so does re-running an older
+run of it; a cancelled run normally leaves a red result job on its commit. Runs on `main` and
+manual runs are never cancelled by a later one
 ([#278](https://github.com/atinfinity/fastdds_transport_viz/issues/278)).
 
 A second job, `integration`, runs `scripts/integration_test.sh all` on the runner VM,
