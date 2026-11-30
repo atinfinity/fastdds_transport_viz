@@ -63,6 +63,8 @@ Snapshot snapshot()
   s.endpoints[1].datasharing_segment_visibility = ShmVisibility::NotVisible;
   s.endpoints[0].type_hash = "RIHS01_" + std::string(64, 'a');   // #85
   s.endpoints[1].type_hash = s.endpoints[0].type_hash;
+  s.endpoints[0].type_bounded = false;   // #251
+  s.endpoints[0].type_unbounded_members = {"data: string"};
   s.endpoints[0].type_information_hash = std::string(28, '1');   // #206
   s.endpoints[1].type_information_hash = s.endpoints[0].type_information_hash;
   s.endpoints[0].type_information_minimal_hash = std::string(28, '3');   // #213
@@ -182,6 +184,10 @@ TEST(RenderJson, DocumentKeys)
   EXPECT_EQ(t["writers"][0]["datasharing_segment_visibility"], "visible");
   EXPECT_EQ(t["readers"][0]["datasharing_segment_visibility"], "not-visible");
   EXPECT_EQ(t["writers"][0]["type_hash"], "RIHS01_" + std::string(64, 'a'));
+  EXPECT_EQ(t["writers"][0]["type_bounded"], false);
+  EXPECT_EQ(t["writers"][0]["type_unbounded_members"], json::array({"data: string"}));
+  EXPECT_TRUE(t["readers"][0]["type_bounded"].is_null());
+  EXPECT_EQ(t["readers"][0]["type_unbounded_members"], json::array());
   EXPECT_EQ(t["writers"][0]["type_information_hash"], std::string(28, '1'));
   EXPECT_EQ(t["writers"][0]["type_information_minimal_hash"], std::string(28, '3'));
   EXPECT_EQ(t["writers"][0]["host"], "robot");
@@ -525,6 +531,9 @@ TEST(ParseJson, RoundTripsEverythingTheRenderersShow)
   EXPECT_EQ(p.reader->datasharing_segment_visibility, ShmVisibility::NotVisible);
   EXPECT_EQ(p.writer->type_hash, "RIHS01_" + std::string(64, 'a'));
   EXPECT_EQ(p.reader->type_hash, p.writer->type_hash);
+  EXPECT_EQ(p.writer->type_bounded, std::optional<bool>(false));
+  EXPECT_EQ(p.writer->type_unbounded_members, std::vector<std::string>{"data: string"});
+  EXPECT_FALSE(p.reader->type_bounded.has_value());
   EXPECT_EQ(p.writer->type_information_hash, std::string(28, '1'));
   EXPECT_EQ(p.reader->type_information_hash, p.writer->type_information_hash);
   EXPECT_EQ(p.writer->type_information_minimal_hash, std::string(28, '3'));
@@ -762,6 +771,23 @@ TEST(ParseJson, EndpointsWithoutATypeHashReadAsEmpty)
   EXPECT_EQ(parsed.endpoints[1].type_hash, "RIHS01_" + std::string(64, 'a'));
   const auto again = json::parse(render_json(parsed, RenderOptions{}));
   EXPECT_EQ(again["topics"][0]["writers"][0]["type_hash"], "");
+}
+
+TEST(ParseJson, EndpointsWithoutTypeBoundsReadAsUnknown)
+{
+  // written before #251
+  auto s = snapshot();
+  s.endpoints[1].type_bounded = true;
+  auto doc = json::parse(render_json(s, RenderOptions{}));
+  EXPECT_EQ(doc["topics"][0]["readers"][0]["type_bounded"], true);
+  doc["topics"][0]["writers"][0].erase("type_bounded");
+  doc["topics"][0]["writers"][0].erase("type_unbounded_members");
+  const auto parsed = parse_json(doc.dump());
+  EXPECT_FALSE(parsed.endpoints[0].type_bounded.has_value());
+  EXPECT_TRUE(parsed.endpoints[0].type_unbounded_members.empty());
+  EXPECT_EQ(parsed.endpoints[1].type_bounded, std::optional<bool>(true));
+  const auto again = json::parse(render_json(parsed, RenderOptions{}));
+  EXPECT_TRUE(again["topics"][0]["writers"][0]["type_bounded"].is_null());
 }
 
 TEST(ParseJson, EndpointsWithoutATypeInformationHashReadAsEmpty)

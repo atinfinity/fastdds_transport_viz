@@ -91,6 +91,10 @@ ROS 2 ノードでない participant は広告しないため、型名だけで�
 同じメッセージパッケージの違うバージョンでビルドされた 2 つのノードは健全に見えます。表に出るのは
 ワイヤ上の transport で、それでも subscription には何も届きません。
 
+このハッシュからは、インストールされたどの型の記述がその型を定義しているかもわかり、型が
+data-sharing を使えるかどうかを判定できます (`type-unbounded`、[#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。
+[どの型で使えるか](data-sharing.ja.md#どの型で使えるか) を参照してください。
+
 ### プロセス内配送 (intra-process)
 
 *同じプロセス*の writer と reader は、サンプルを transport に載せることがありません。Fast DDS が
@@ -674,7 +678,8 @@ measurement not enabled (run with --stats)
 したがって実際に届いているペアはエラーではなく警告です。一般的な `qos-incompatible` は一致しない
 ポリシー (`qos-incompatible-reliability` など) と並ぶときは除き、`type-information-mismatch` は
 `type-hash-mismatch` と並ぶときは除きます。後者は同じ 2 つの定義について同じことを ROS 2 の
-言葉で言うためです。残ったコードが `--json` のスナップショットでの各ペアの `problem_codes` で、
+言葉で言うためです。`type-unbounded` は、自身が原因を示す `datasharing-disabled-writer` /
+`-reader` に置き換わります。残ったコードが `--json` のスナップショットでの各ペアの `problem_codes` で、
 [web viewer](web-viewer.ja.md#problems-タブ) の **Problems** タブはこれを数えます。
 
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
@@ -965,7 +970,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
   プロセスごとに 1 つです。
 - data-sharing のプロファイルは出しません。すでに SHM があるペアの最適化にすぎず、テスト中に一度、
   生成したプロファイルで起動した publisher (Jazzy、Fast DDS 2.14.6) が "cannot publish data" で
-  異常終了しました。再現できず原因も不明なので、不具合ではない `datasharing-disabled-*` には何も
+  異常終了しました。再現できず原因も不明なので、不具合ではない `datasharing-disabled-*` と `type-unbounded` には何も
   出しません。
 - ROS 2 の writer が提供できない durability と、サービス・アクションの QoS の行は出しません。
 

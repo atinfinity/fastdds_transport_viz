@@ -129,10 +129,10 @@ ros2 transport list -v --explain
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-/chatter  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /talker@local -> /listener@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+/chatter  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+    /talker@local -> /listener@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
-shared memory: /dev/shm 2.19 MB used of 16.7 GB (16.7 GB free) | Fast DDS 2.19 MB in 3 segment(s), 6 port(s), 0 data-sharing histories
+shared memory: /dev/shm 2.62 MB used of 67.1 MB (64.5 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
 
 Reason codes:
   both-shm-locators

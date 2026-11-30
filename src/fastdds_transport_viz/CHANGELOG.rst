@@ -4,6 +4,12 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``type-unbounded`` (info, #251): the type of an endpoint that announces data-sharing ``OFF``
+  has a string or an unbounded sequence, so data-sharing is not possible for it. Taken from
+  the installed type description whose hash is the announced one (Jazzy and later); nothing
+  is said otherwise. Endpoints have ``type_bounded`` and ``type_unbounded_members`` in the
+  JSON (``schema_version`` stays 1) and an ``unbounded`` row in the web viewer, and ``doctor``
+  counts the code instead of ``datasharing-disabled-*``. New dependency: ``ament_index_cpp``.
 * Documentation: common pitfalls, from the symptom to the fix and its confirmation, with
   captured output where one container reproduces the problem (#262).
 * Web viewer: the **Problems** tab (#256) lists the reason and warning codes grouped by code,

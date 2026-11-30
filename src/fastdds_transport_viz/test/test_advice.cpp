@@ -227,6 +227,10 @@ TEST(AdviceCodes, NothingForAHealthyPair)
     const Advice plain = Scene(codes, Transport::SHM).advise();
     EXPECT_TRUE(plain.actions.empty()) << code;
     EXPECT_TRUE(plain.prose.empty()) << code;
+    const std::vector<std::string> cause = {"same-host-guid", code, "type-unbounded"};
+    const Advice unbounded = Scene(cause, Transport::SHM).advise();
+    EXPECT_TRUE(unbounded.actions.empty()) << code;
+    EXPECT_TRUE(unbounded.prose.empty()) << code;
   }
 }
 

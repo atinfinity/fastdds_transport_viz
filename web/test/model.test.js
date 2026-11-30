@@ -240,6 +240,17 @@ test('typeHashText: the endpoint panel row from the REP-2011 type hash (#85)', (
     'a version this viewer does not know is shown as it is');
 });
 
+test('unboundedText: the members that make a type unbounded (#251)', () => {
+  assert.equal(M.unboundedText(null), '');
+  assert.equal(M.unboundedText({}), '', 'a document before #251');
+  assert.equal(M.unboundedText({ type_bounded: null, type_unbounded_members: [] }), '');
+  assert.equal(M.unboundedText({ type_bounded: true, type_unbounded_members: [] }), '');
+  assert.equal(M.unboundedText({ type_bounded: false }), '');
+  assert.equal(
+    M.unboundedText({ type_bounded: false, type_unbounded_members: ['header.frame_id: string', 'data: uint8[]'] }),
+    'header.frame_id: string, data: uint8[]');
+});
+
 test('shmText: summary line, stale count, visibility and warnings with descriptions', () => {
   assert.equal(M.shmText(null), '');
   assert.equal(M.shmText({ available: false }), '');

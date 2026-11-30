@@ -1,6 +1,6 @@
 # Data-sharing (zero-copy) 配送
 
-> 英語版が正です。この文書は 2026-09-22 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
 
 writer と reader が同じホストにあり、型が bounded (サイズ上限あり) なら、Fast DDS はすべての
 transport を迂回できます。reader が writer の履歴を直接マップする data-sharing 配送です。
@@ -26,6 +26,49 @@ ros2 transport list -v                              # /bounded -> DATA_SHARING? 
 既定プロファイルには `ON` ではなく `AUTO` (XML では `<kind>AUTOMATIC</kind>`。どの Fast DDS でも
 通る綴り) を使ってください。`ON` だと `/rosout` のような
 unbounded な型で writer の作成が失敗します。
+
+### どの型で使えるか
+
+data-sharing を使えるかどうかは、型のフィールドだけで決まります。rmw は、生成された
+シリアライズコードがメッセージの大きさの上限を持つときに型を bounded として Fast DDS に伝え、
+Fast DDS はそれ以外の型で `AUTO` を `OFF` に解決します。
+
+| 型のフィールド (入れ子の型も含む) | `AUTO` の解決結果 | loaned message |
+|---|---|---|
+| プリミティブと、その固定長配列 | data-sharing | 可 (メモリ上の配置が、パディングも含めてシリアライズ後と同じとき) |
+| 上記に加えて、上限付きシーケンス (`int32[<=8]`) | data-sharing | 不可 |
+| `string` / `wstring` (`string<=32` のような上限付きも含む)、または上限の無いシーケンス (`uint8[]`) | `OFF` | 不可 |
+
+文字列に上限を付けても変わりません。生成コードはすべての文字列を unbounded として扱います。
+そのため `std_msgs/Header` を含む型はすべて unbounded です (`frame_id`)。サービスの request /
+response やアクションの型も同じ規則です。この表は `rmw_fastrtps_cpp` と
+`rmw_fastrtps_dynamic_cpp` の両方に当てはまります。計測方法は
+[検証記録](verification-log.md) (英語) にあります。
+
+ROS 2 Jazzy 以降では、ツールがこれを表示します ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。同じホストのペアで、
+`datasharing-disabled-writer` (または `-reader`) のエンドポイントの型が unbounded なら、info の
+コード `type-unbounded` も付きます。エンドポイントは JSON に `type_bounded` (`true` / `false` /
+`null`) と `type_unbounded_members` (`header.frame_id: string` など、最初の 8 個) を持ち、web viewer の
+エンドポイントパネルには `unbounded` の行が出ます。このとき `doctor` は `datasharing-disabled-*` の
+代わりに `type-unbounded` を数えます。プロファイルで data-sharing を有効にしても、そのペアは何も
+変わらないからです。
+
+ツールは、メッセージパッケージとともにインストールされた型の記述
+(`share/<package>/msg/<Name>.json`) を読みます。使うのは、その型のハッシュがエンドポイントの広告する
+[type hash](how-it-works.ja.md#ros-2-の-type-hash) と一致するときだけです。それ以外では何も言わず、
+`type_bounded` は `null` で、ペアには `datasharing-disabled-*` だけが付きます。
+
+- type hash を広告しないエンドポイント (ROS 2 Humble、または ROS 2 ノードでないもの)
+- `transport_viz` を実行する場所にパッケージが無い (ワークスペースを source していないなど)
+- そこにあるパッケージが、エンドポイントのビルドに使われたものと違うバージョン
+
+したがって、`type-unbounded` が無いことは型が bounded であることを意味しません。それを意味するのは
+`type_bounded: true` だけです。このコードが示すのは data-sharing を使えない理由で、それが要求された
+ことは示しません。`rmw_fastrtps` は既定で、型にかかわらず `OFF` を要求します。
+
+Lyrical の `rmw_fastrtps_cpp` は、`uint8[]` のフィールドを持つトピックに 2 つ目のエンドポイントの組
+(`/_buf_cpu` の companion) を作り、ツールはそれを親にまとめます。型は unbounded のままで、そのように
+報告されます。
 
 ## 確信度
 

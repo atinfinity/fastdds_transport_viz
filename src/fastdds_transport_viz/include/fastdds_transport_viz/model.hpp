@@ -150,6 +150,11 @@ struct Endpoint
   // REP-2011 type hash ("RIHS01_<64 hex>") out of the endpoint's USER_DATA, "" when the
   // endpoint announces none: Humble's rmw does not, nor does a non-ROS participant (#85)
   std::string type_hash;
+  // whether Fast DDS considers the type bounded, so that it can use data-sharing for it, and
+  // the members that make it unbounded (the first 8); out of the installed definition with
+  // exactly this type_hash, unset when there is none (#251)
+  std::optional<bool> type_bounded;
+  std::vector<std::string> type_unbounded_members;
   // XTypes EK_COMPLETE equivalence hash out of the endpoint's TypeInformation, lowercase
   // hex, "" when it announces none: Fast DDS 2.x under rmw_fastrtps never does (#193), and
   // a 3.x peer that registered no TypeObject does not either (#206)

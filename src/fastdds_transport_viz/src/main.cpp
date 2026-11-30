@@ -57,6 +57,7 @@
 #include "fastdds_transport_viz/ros_graph_resolver.hpp"
 #include "fastdds_transport_viz/shm_info.hpp"
 #include "fastdds_transport_viz/stats_observer.hpp"
+#include "fastdds_transport_viz/type_bounds.hpp"
 
 namespace
 {
@@ -873,6 +874,15 @@ Snapshot collect(
   snap.local_host_id = observer.local_host_id();
   snap.discovery = std::move(discovery);
   snap.endpoints = std::move(kept);
+  // What an unbounded type means for data-sharing is a rule of Fast DDS and rmw_fastrtps: the
+  // endpoints of another DDS are left out (#251).
+  static fastdds_transport_viz::TypeBoundsCache type_bounds;
+  for (auto & e : snap.endpoints) {
+    if (e.guid_bytes[0] != 0x01 || e.guid_bytes[1] != 0x0f) {continue;}
+    auto bounds = type_bounds.lookup(e.ros_type, e.type_hash);
+    e.type_bounded = bounds.bounded;
+    e.type_unbounded_members = std::move(bounds.unbounded_members);
+  }
   {
     // Shared memory of this environment; data-sharing files are attributed to the
     // discovered writers (histories) and readers (notification segments) by name.

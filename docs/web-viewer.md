@@ -52,7 +52,9 @@ writer's history and whether the endpoint's data-sharing segment is in the tool'
 endpoint: its participant's SHM visibility from the tool's IPC namespace and the announced
 SHM ports with their lock state ([#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125)), and a `type hash` row with the first eight
 characters of the endpoint's ROS 2 type hash when it announces one - hover it for the full
-value ([#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)).
+value ([#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)). An `unbounded` row names the members that
+[keep the type from using data-sharing](data-sharing.md#which-types-can-use-it), when the tool knows them
+([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)).
 Click a node for its publishers, subscriptions and unmatched topics, and, for a client, the
 discovery protocol it announced, its participant prefix and metatraffic locators, and its
 server; a server's card lists the clients attributed to it.

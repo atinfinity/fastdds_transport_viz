@@ -297,8 +297,14 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
     const auto rd = reader.qos.data_sharing;
     if (wd == DataSharingKind::Off) {
       v.reasons.push_back("datasharing-disabled-writer");
+      if (writer.type_bounded == std::optional<bool>(false)) {
+        v.reasons.push_back("type-unbounded");
+      }
     } else if (rd == DataSharingKind::Off) {
       v.reasons.push_back("datasharing-disabled-reader");
+      if (reader.type_bounded == std::optional<bool>(false)) {
+        v.reasons.push_back("type-unbounded");
+      }
     } else if (wd == DataSharingKind::Unknown || rd == DataSharingKind::Unknown) {
       v.reasons.push_back("datasharing-qos-unknown");
     } else {
@@ -1910,6 +1916,13 @@ const std::map<std::string, CodeInfo> & explanations()
         "Enable data-sharing on the reader: <data_sharing><kind>AUTOMATIC</kind> in its "
         "data_reader XML profile, a bounded (fixed-size) message type and a PREALLOCATED or "
         "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.", Severity::Info}},
+    {"type-unbounded", {
+        "The message type has a string (bounded or not) or an unbounded sequence, listed on the "
+        "endpoint, so Fast DDS cannot use data-sharing for it, and AUTO resolves to OFF.",
+        "Accept SHM, or use a type with only fixed-size fields and arrays (bounded sequences "
+        "also allow data-sharing, but not loaned messages); never set data-sharing ON in a "
+        "default profile, with which endpoints of unbounded types fail to start.",
+        Severity::Info}},
     {"datasharing-qos-unknown", {
         "The data-sharing QoS of at least one endpoint could not be read from discovery data.",
         std::nullopt, Severity::Info}},
@@ -2342,6 +2355,11 @@ std::set<std::string> doctor_codes(const Verdict & v)
   }
   if (codes.count("type-hash-mismatch")) {
     codes.erase("type-information-mismatch");
+  }
+  // The type is a cause that no data-sharing setting changes.
+  if (codes.count("type-unbounded")) {
+    codes.erase("datasharing-disabled-writer");
+    codes.erase("datasharing-disabled-reader");
   }
   return codes;
 }

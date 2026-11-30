@@ -17,6 +17,8 @@
 
 QoS、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
+`type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) の追加後に採取したのは data-sharing の節だけです。
+ほかの節でも、文字列を含む型のペアには、今のツールはこのコードも表示します。
 各節は、このパッケージを source した新しいシェルで、ほかの ROS 2 ノードがいないコンテナで実行してください
 (`pkill -f` はコマンドラインが一致するプロセスをすべて止めます)。**コンテナとパケットを落とす回線の 2 節は、
 このページのためには再現していません**。複数のコンテナやパケットを落とすネットワークが必要なので、代わりに記録済みの検証を示します。
@@ -296,14 +298,15 @@ ros2 transport list -v --topic '^/(un)?bounded$'
 ros2 transport doctor --topic '^/(un)?bounded$'
 ```
 
-**ツールの表示:** どちらも `SHM` で、`datasharing-disabled-writer` が付きます。
+**ツールの表示:** どちらも `SHM` で、`datasharing-disabled-writer` が付きます。`/unbounded` には
+`type-unbounded` も付きます (Jazzy 以降)。その型では data-sharing を使えません。
 
 ```
 TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 /bounded    std_msgs/msg/Int32   1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
     /bounded_pub@local -> /bounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
-/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+/unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 ...
 ```
 
@@ -312,7 +315,7 @@ TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASO
 ```
 transport_viz doctor: no errors or warnings (2 pairs, 2 topics)
 
-info     3 codes on 2 pairs (see list -v --explain)
+info     4 codes on 2 pairs (see list -v --explain)
 measurement not enabled (run with --stats)
 ```
 
@@ -340,16 +343,18 @@ pkill -f bounded_
 ```
    TOPIC       TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
 ~  /bounded    std_msgs/msg/Int32   1     1     DATA_SHARING? x1  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
-   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
+   /unbounded  std_msgs/msg/String  1     1     SHM x1            -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 changes: ~1 changed
 ...
 ```
 
-`/unbounded` は `SHM` のままです。`String` のようなサイズ上限のない型では、Fast DDS が `AUTO` を `OFF` に解決するためです。
+`/unbounded` は `SHM` のままです。`String` のように文字列や上限の無いシーケンスを含む型では、Fast DDS が `AUTO` を `OFF` に解決するためです。
+文字列に上限を付けても変わりません。原因のメンバー (`data: string`) は JSON と web viewer に出ます。
 `?` は確信度 `likely` を表し、`--stats` で確認できます。
 
 **詳細:** [ROS 2 ノードが広告するもの](data-sharing.ja.md#ros-2-ノードが広告するもの)、
+[どの型で使えるか](data-sharing.ja.md#どの型で使えるか)、
 [確信度](data-sharing.ja.md#確信度)
 
 ## 強制終了したノードの残したファイル {#stale-files-of-killed-nodes}

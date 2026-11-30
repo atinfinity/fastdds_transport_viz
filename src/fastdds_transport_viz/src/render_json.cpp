@@ -71,6 +71,8 @@ json endpoint_json(const Snapshot & snap, const Endpoint & e, const RenderOption
     {"ros_topic", e.ros_topic},
     {"ros_type", e.ros_type},
     {"type_hash", e.type_hash},
+    {"type_bounded", e.type_bounded ? json(*e.type_bounded) : json(nullptr)},
+    {"type_unbounded_members", e.type_unbounded_members},
     {"type_information_hash", e.type_information_hash},
     {"type_information_minimal_hash", e.type_information_minimal_hash},
     {"unicast_locators", locators_json(e.unicast)},

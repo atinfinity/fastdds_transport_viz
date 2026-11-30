@@ -26,6 +26,50 @@ Use `AUTO` (`<kind>AUTOMATIC</kind>` in the XML, the spelling every Fast DDS ver
 accepts), not `ON`, in the default profile: `ON` makes writer creation fail for unbounded
 types such as `/rosout`.
 
+### Which types can use it
+
+Whether a type can use data-sharing follows from its fields alone. The rmw tells Fast DDS
+that a type is bounded when its generated serialization code has an upper limit for the size
+of a message, and Fast DDS resolves `AUTO` to `OFF` for the others:
+
+| Fields of the type, nested types included | `AUTO` resolves to | Loaned messages |
+|---|---|---|
+| primitives, and fixed-size arrays of them | data-sharing | yes, if the layout in memory, padding included, is the serialized one |
+| also a bounded sequence (`int32[<=8]`) of such fields | data-sharing | no |
+| any `string` or `wstring`, with an upper limit (`string<=32`) too, or an unbounded sequence (`uint8[]`) | `OFF` | no |
+
+A limit on a string does not help: the generated code counts every string as unbounded.
+Every type with a `std_msgs/Header` is therefore unbounded (`frame_id`). Requests and
+responses of services, and the types of actions, follow the same rule. The table holds for
+`rmw_fastrtps_cpp` and `rmw_fastrtps_dynamic_cpp` alike; how it was measured is in the
+[verification log](verification-log.md).
+
+From ROS 2 Jazzy on, the tool says so ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)): a pair on one host whose
+`datasharing-disabled-writer` (or `-reader`) endpoint has an unbounded type also carries
+`type-unbounded`, an info code. The endpoint has `type_bounded` (`true`, `false` or `null`)
+and `type_unbounded_members` (the first 8, such as `header.frame_id: string`) in the JSON,
+and an `unbounded` row in the web viewer's endpoint panel. `doctor` then counts
+`type-unbounded` instead of `datasharing-disabled-*`: switching data-sharing on in a profile
+changes nothing for that pair.
+
+The tool takes this from the type description installed beside the message package
+(`share/<package>/msg/<Name>.json`), and only when its hash for the type is the
+[type hash](how-it-works.md#the-ros-2-type-hash) the endpoint announces. In every other case
+it says nothing, `type_bounded` is `null` and the pair keeps `datasharing-disabled-*` alone:
+
+- an endpoint that announces no type hash (ROS 2 Humble, or not a ROS 2 node);
+- a package that is not installed where `transport_viz` runs, for example because its
+  workspace is not sourced;
+- a package installed there in another version than the endpoint was built with.
+
+The absence of `type-unbounded` therefore does not mean that a type is bounded; only
+`type_bounded: true` does. The code says why data-sharing is not possible. It does not say
+that it was requested: by default `rmw_fastrtps` asks for `OFF` whatever the type.
+
+On Lyrical, `rmw_fastrtps_cpp` gives a topic with a `uint8[]` field a second endpoint pair,
+the `/_buf_cpu` companion, which is folded into its parent. The type stays unbounded and is
+reported as such.
+
 ## Confidence
 
 The verdict is `likely` (`DATA_SHARING?`) when both endpoints announce data-sharing and

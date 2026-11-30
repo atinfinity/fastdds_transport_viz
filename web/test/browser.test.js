@@ -189,6 +189,23 @@ test('panel: an arrow shows its pairs, the background clears the selection', opt
   assert.equal(await page.count('#graph g.edge.selected'), 0);
 }));
 
+test('panel: an endpoint names the members of an unbounded type, as text (#251)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const evil = '<img src=x onerror="window.pwned=1">';
+  const doc = load('sample.json');
+  for (const t of doc.topics.filter(t => t.topic === '/chatter')) {
+    for (const ep of t.writers) Object.assign(ep, { type_bounded: false, type_unbounded_members: ['header.frame_id: string', evil] });
+  }
+  await dropDocument(page, doc);
+  const edge = S.sceneEdges(scene(doc, filter())).find(e => e.id.startsWith('/talker→/listener|'));
+  const before = await page.render();
+  await clickEdge(page, edge.id);
+  await page.waitForRender(before, 'the edge panel');
+  const rows = await page.evaluate(`[...document.querySelectorAll('#panel dt')].filter(e => e.textContent === 'unbounded').map(e => e.nextElementSibling.textContent)`);
+  assert.deepEqual(rows, [`header.frame_id: string, ${evil}`], 'the writer has the row, the reader of an older tool has none');
+  assert.equal(await page.count('#panel img'), 0);
+  assert.equal(await page.evaluate('window.pwned === undefined'), true);
+}));
+
 test('panel: a node shows its publishers, subscriptions and unmatched topics', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const node = M.buildModel(sample).nodes.get('/talker');
   const before = await page.render();

@@ -464,6 +464,15 @@
   }
 
   /**
+   * The endpoint panel's row on an unbounded type (#251): the members that keep Fast DDS from
+   * using data-sharing, '' when the type is bounded or not known. The tool lists the first 8.
+   */
+  function unboundedText(ep) {
+    const members = ep && ep.type_bounded === false && ep.type_unbounded_members;
+    return Array.isArray(members) ? members.join(', ') : '';
+  }
+
+  /**
    * The `stats` object as one line for the meta bar, warnings as tooltips like shmText.
    * `lost` is what never reached the tool (#134); `samples_lost_at_start` is the normal
    * burst from before the readers matched and stays out of it. Whether the loss cost a
@@ -817,7 +826,7 @@
     return s;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
 });
