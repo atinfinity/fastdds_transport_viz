@@ -45,8 +45,9 @@ scripts/integration_test.sh hostnet_split_shm     # services talker_hostnet_spli
 
 To look at the second one yourself after that, start its nodes with
 `docker compose up -d talker_hostnet_split listener_hostnet_split` and run the tool with
-`docker compose run --rm hostnet ros2 run fastdds_transport_viz transport_viz -v`. Neither scenario was run for this page; the recorded runs are the rows
-of 2026-09-05 (`multi_container`), 2026-09-06 (`shm-not-visible`) and 2026-09-13
+`docker compose run --rm hostnet ros2 run fastdds_transport_viz transport_viz -v`; remove the
+nodes with `docker compose rm -sf talker_hostnet_split listener_hostnet_split`. Neither
+scenario was run for this page; the recorded runs are the rows of 2026-09-05 (`multi_container`), 2026-09-06 (`shm-not-visible`) and 2026-09-13
 (`hostnet_split_shm`) in the [verification log](verification-log.md#verification-results).
 
 **What the tool says.** This is `doctor` on a committed sample, a `--json` document
@@ -70,7 +71,8 @@ measurement not enabled (run with --stats)
 The bridge case is not an error: `different-host` and `shm-not-visible` are information.
 
 **Remedy.** Run both containers with `--network host --ipc host` (in Compose,
-`network_mode: host` and `ipc: host`). For the split, `ros2 transport advise` prints the
+`network_mode: host` and `ipc: host`). It gives up isolation: the containers share the host's
+network and its `/dev/shm` with every process there. For the split, `ros2 transport advise` prints the
 option, the Compose key and the alternative of turning SHM off on one side, each with its
 side effects. Run the tool with the same options, too.
 
@@ -239,8 +241,8 @@ TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 ...
 ```
 
-All twelve pairs look like this in this run; in another run of the same setup one of them was
-measured. `LATENCY` is empty as well: with two listeners and the same variable, both pairs
+All twelve pairs look like this in this run; the count varies, and in other runs of the same
+setup one or two of them were measured. `LATENCY` is empty as well: with two listeners and the same variable, both pairs
 were measured and had a latency.
 
 The code is information, so `doctor` does not show it:

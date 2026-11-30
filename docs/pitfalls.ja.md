@@ -42,6 +42,7 @@ scripts/integration_test.sh hostnet_split_shm     # services talker_hostnet_spli
 
 そのあとで 2 つ目を自分で見るには、`docker compose up -d talker_hostnet_split listener_hostnet_split` でノードを起動し、
 `docker compose run --rm hostnet ros2 run fastdds_transport_viz transport_viz -v` でツールを実行します。
+ノードは `docker compose rm -sf talker_hostnet_split listener_hostnet_split` で削除します。
 どちらのシナリオも、このページのためには実行していません。記録済みの実行は、[検証ログ](verification-log.md#verification-results) (英語) の
 2026-09-05 (`multi_container`)、2026-09-06 (`shm-not-visible`)、2026-09-13 (`hostnet_split_shm`) の行です。
 
@@ -66,6 +67,7 @@ measurement not enabled (run with --stats)
 ブリッジの場合はエラーではありません。`different-host` と `shm-not-visible` は情報 (info) です。
 
 **対処:** 両方のコンテナを `--network host --ipc host` (Compose では `network_mode: host` と `ipc: host`) で起動します。
+これは隔離を手放す設定で、コンテナはホストのネットワークと `/dev/shm` を、ホスト上のすべてのプロセスと共有します。
 IPC 名前空間の分断については、`ros2 transport advise` がこのオプション、Compose のキー、片側の SHM を無効にする代替案を、
 それぞれの副作用とともに出します。ツールも同じオプションで実行してください。
 
@@ -223,7 +225,7 @@ TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 ...
 ```
 
-この実行では 12 ペアすべてがこうなりました。同じ構成の別の実行では、1 ペアが実測されました。`LATENCY` も空です。同じ環境変数で
+この実行では 12 ペアすべてがこうなりました。数は実行ごとに変わり、同じ構成の別の実行では 1〜2 ペアが実測されました。`LATENCY` も空です。同じ環境変数で
 listener が 2 つのときは、どちらのペアも実測され、遅延も出ました。
 
 このコードは情報 (info) なので、`doctor` には出ません。
