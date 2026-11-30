@@ -1,6 +1,6 @@
 # はじめに
 
-> 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
 
 このページでは、素の ROS 2 環境から、最初の `ros2 transport list`、statistics、web viewer
 までを通します。動作環境は Linux です。ツールは Fast DDS を観測するので、観測対象のノードは
@@ -220,24 +220,8 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 
 ## 6. コマンドリファレンス
 
-```
-ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--watch [--interval S]]
-ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never]
-ros2 transport codes
-```
-
-`ros2 transport` は `fastdds_transport_viz` の `transport_viz` バイナリを exec します。
-バイナリは `ros2 run fastdds_transport_viz transport_viz` で直接実行でき、同じオプションに
-加えて `--list-codes` があります。終了コード: 成功 0、使い方の誤り 2、RMW が `rmw_fastrtps_cpp` でも
-`rmw_fastrtps_dynamic_cpp` でもないとき (メッセージに RMW 名が出る) と、バイナリが見つからない・起動できないときの `ros2 transport` は 1。
-
-`ros2 transport diff` は保存済みの 2 つの `--json` 文書を、何も観測せずに比較します
-([how-it-works.ja.md](how-it-works.ja.md#2-つのスナップショットの比較))。終了コードは `diff(1)` と同じで、
-変化なし 0、変化あり 1、エラー 2 です。
+すべてのコマンド (`list`、`diff`、`doctor`、`check`、`advise`、`codes`) の書式、オプション、終了コードは
+[コマンドライン](cli.ja.md) にあります。
 
 ## うまくいかないときの最初の確認
 

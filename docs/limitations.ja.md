@@ -1,0 +1,67 @@
+# 制限事項
+
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+
+最初の 3 つで、このツールを使えるかどうかが決まります。残りは出力を読むときに知っておくことです。
+
+- **Fast DDS の RMW 専用。** `rmw_fastrtps_cpp` と `rmw_fastrtps_dynamic_cpp` に対応しています
+  (launch テスト一式が両方で通ります。CI 参照。dynamic は Lyrical までで、Rolling では
+  [ros2/rmw_fastrtps#923](https://github.com/ros2/rmw_fastrtps/pull/923) で削除されました)。CycloneDDS、Connext のノードは対象外で、
+  ROS ノードでない Fast DDS participant は `--all` でのみ表示されます (エンドポイントを持たない
+  Discovery Server は `--json` の `participants`、`-v` のフッタ、web viewer にだけ出ます)。
+  別の RMW ではツールは起動しません (その RMW 名を示して exit 1)。
+- **Linux 専用。** macOS には `/dev/shm` が無く、Docker Desktop からホスト上のノードは観測できません。
+- **ノードと同じ場所で実行する必要があります。** 同じドメイン、同じ環境変数と XML プロファイル、
+  同じネットワーク/IPC 名前空間。`ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` では何も見えません。
+- **type hash には ROS 2 Jazzy 以降が必要です。** 型 *名* が違う writer と reader は `NONE` と
+  `type-name-mismatch` で表示されます。例外は Fast DDS 3.x (Lyrical 以降) で両方が一致する XTypes の `TypeInformation` を広告する場合で、Fast DDS は型名に
+  かかわらずマッチさせ、ペアには `type-names-differ-same-type` が付きます
+  ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213))。同じメッセージ定義の
+  別バージョンを見分けるのは ROS 2 の type hash (REP-2011) ですが、これを広告するのは Jazzy 以降の
+  rmw だけです。Humble ではそうしたペアは健全に見え、それでも subscription には何も届きません。
+  Fast DDS 自身が持つ、より古い型情報で代用することもできません。2026-09-21 の実測では、Humble の
+  エンドポイントは `TypeIdentifier` も `TypeObject` も `TypeInformation` も広告しませんでした。
+  これらの供給元である `TypeObjectFactory` に `rmw_fastrtps` が型を登録しないためで、Fast DDS 2.14
+  (つまり Jazzy) も同様に広告しません ([検証ログ](verification-log.md) 参照)。Humble では、すべてのノードを
+  同じバージョンのメッセージパッケージでビルドし直してインストールしてください。Jazzy 以降のマシンが
+  あれば、同じグラフをそちらで観測すればツールが不一致を報告します。
+- **予測はモデルです。** 判定は Fast DDS の選択規則を写したもので、`--stats` で確認するまで
+  `likely` (`?` 付き) のままの状況があります。実測には観測対象ノードの *起動前* に
+  `FASTDDS_STATISTICS` を設定する必要があり、10 を超える locator と通信するノードには同梱の
+  プロファイルも必要です。
+- **statistics は participant 単位** (ROS ノードごとに 1 つ) なので、同じ 2 ノード間の複数トピックは
+  1 つの測定値を共有します。
+- **ベンチマークではありません。** `LATENCY` は Fast DDS 自身の statistics
+  (`HISTORY_LATENCY`: 2 つの履歴間の write-to-notification) を短い観測の間にサンプリングした値で、
+  負荷試験やエンドツーエンドの測定の代わりにはなりません。ホスト間では遅延にクロックのずれが
+  含まれます。`HZ` は各 reader に届いたサンプルを数えたものです
+  ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143))。writer 側の publish
+  レートは出しません。`PUBLICATION_THROUGHPUT` はレートに見えてレートではないためです
+  ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137))。
+- **DDS Security (SROS2) は未対応** で未検証です。ツールの participant にはセキュリティ設定が無いので、
+  secure enclave 内の participant は発見できません。
+- **ツール自身の痕跡。** ツールはドメインに自身の participant を 2 つ、Humble では 3 つ
+  (ノード名を読む SHM 無しの participant `fastdds_transport_viz_names`) 追加します。いずれも
+  出力からは除外されます。
+- **共有メモリの分断。** ホスト id が同じで IPC 名前空間が別のノード同士 (`ipc: host` の無い
+  `network_mode: host`) でも Fast DDS は SHM や data-sharing を選び、その間のメッセージはすべて失われ
+  ます。ツールが見分けられる場合、つまり 2 つが同じ SHM ポート番号を広告している
+  (`shm-port-collision`。コンテナにノードが 1 つずつの典型的な構成) か、ツールが片方と同じ IPC 名前空間に
+  いる (SHM ポートや data-sharing のセグメントが片方の分しか見えない) 場合、ペアは `NONE` と
+  `shm-ipc-namespace-split` になります。それ以外では `SHM` または `DATA_SHARING` のままで、手がかりは
+  共有メモリ行の `shm-not-visible` だけです
+  ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101)、[#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110))。
+- **native buffer のコンパニオン。** Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]`
+  フィールドを持つ型のサンプルをコンパニオントピック `<topic>/_buf_cpu` で送ります。ツールは
+  コンパニオンのカウンタを親のペアに加算し (`buffer-companion-folded`)、コンパニオンのトピックは
+  `--all` のときだけ表示します。親に結び付けられないコンパニオンは `buffer-companion-unmatched` 付きで
+  表示されたままで、そのとき親のペアには自身のトラフィックが見えません
+  ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119))。
+
+## 検証済みの環境
+
+Jazzy (Fast DDS 2.14) と Lyrical / Rolling (Fast DDS 3.x)、x86_64 と arm64、
+Discovery Server、`LARGE_DATA` (TCP)、`UDPv6`、`LOCALHOST` の discovery range、大きな SHM
+サンプル、zero-copy data-sharing、2 台の物理ホスト (x86_64 ↔ Jetson Orin NX、Wi-Fi 経由、両方向の
+予測と実測)。
+詳しくは [検証ログ](verification-log.md) (英語) を参照してください。

@@ -1,0 +1,70 @@
+# Limitations
+
+The first three decide whether the tool is for you; the rest is what to know when reading its
+output.
+
+- **Fast DDS RMWs only.** `rmw_fastrtps_cpp` and `rmw_fastrtps_dynamic_cpp` are supported
+  (the launch test suite passes on both, see CI; the dynamic one exists up to Lyrical only, as
+  Rolling removed it in [ros2/rmw_fastrtps#923](https://github.com/ros2/rmw_fastrtps/pull/923)); nodes on CycloneDDS or Connext are not
+  covered, and Fast DDS participants that are not ROS nodes appear only with `--all`
+  (Discovery Servers, which have no endpoints, only in the `participants` section of
+  `--json`, the `-v` footer and the web viewer).
+  The tool refuses to start on another RMW (exit 1, naming it).
+- **Linux only.** macOS has no `/dev/shm`, and Docker Desktop cannot observe nodes on the
+  host.
+- **Run it where the nodes run.** Same domain, same environment variables and XML profile,
+  same network and IPC namespace. `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` hides everything.
+- **Type hashes need ROS 2 Jazzy or later.** A writer and a reader whose type *names*
+  differ are shown as `NONE` with `type-name-mismatch`, except on Fast DDS 3.x (Lyrical and
+  later) when both announce an XTypes `TypeInformation` that agrees: Fast DDS then matches
+  them regardless of the names, and the pair carries `type-names-differ-same-type`
+  ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213)). Two versions
+  of the same message definition are told apart by the ROS 2 type hash (REP-2011), which
+  only the rmw of Jazzy and later announces: on Humble such a pair looks healthy, and the
+  subscription still receives nothing. Fast DDS's own, older type description cannot stand
+  in for it — measured on 2026-09-21, no Humble endpoint announces a `TypeIdentifier`, a
+  `TypeObject` or a `TypeInformation` either, because `rmw_fastrtps` registers no type in
+  the `TypeObjectFactory` those are filled from (Fast DDS 2.14, and so Jazzy, announces
+  them just as little; see [verification log](verification-log.md)). On Humble, rebuild and reinstall every node
+  against the same version of the message package, and, if a machine with Jazzy or later is
+  available, run the same graph there, where the tool does report the mismatch.
+- **A prediction is a model.** The verdicts encode Fast DDS's selection rules; some
+  situations stay `likely` (marked `?`) until `--stats` confirms them. Measuring requires
+  `FASTDDS_STATISTICS` on the observed nodes *before they start*, and the shipped profile
+  when a node talks to more than 10 locators.
+- **Statistics are per participant** (one per ROS node), so several topics between the
+  same two nodes share one measurement.
+- **Not a benchmark.** `LATENCY` is Fast DDS's own `HISTORY_LATENCY` statistic
+  (write-to-notification between the two histories), sampled during a short observation; it
+  does not replace a load test or an end-to-end measurement, and across hosts it includes
+  the clock offset. `HZ` counts the samples that reached each reader
+  ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143)); there is no
+  writer-side publish rate: `PUBLICATION_THROUGHPUT` looked like one but is not
+  ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137)).
+- **DDS Security (SROS2) is not supported** and untested: the tool's participants carry no
+  security configuration, so participants inside a secure enclave are not discovered.
+- **Footprint.** The tool adds two participants of its own to the domain, three on Humble
+  (`fastdds_transport_viz_names`, a participant without SHM that reads the node names); all
+  are filtered from the output.
+- **Split shared memory.** Nodes with the same host id in different IPC namespaces
+  (`network_mode: host` without `ipc: host`) still select SHM or data-sharing between each
+  other and lose every message. The pair is `NONE` with `shm-ipc-namespace-split` when the
+  tool can tell: the two announce the same SHM port number (`shm-port-collision`, the usual
+  case with one node per container), or the tool shares the IPC namespace of one of them
+  (their SHM ports or data-sharing segments are only half there). Otherwise the pair stays
+  `SHM` or `DATA_SHARING` and only `shm-not-visible` in the shared-memory line hints at it
+  ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101), [#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)).
+- **Native-buffer companions.** On Lyrical and later `rmw_fastrtps_cpp` sends the samples
+  of types with an unbounded `uint8[]` field over a companion topic `<topic>/_buf_cpu`. The
+  tool adds the companion's counters to the parent pair (`buffer-companion-folded`) and shows
+  the companion topic only with `--all`; a companion it cannot link to its parent stays
+  visible with `buffer-companion-unmatched`, and its parent pair then shows no traffic of its
+  own ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119)).
+
+## Verified on
+
+Jazzy (Fast DDS 2.14) and Lyrical / Rolling (Fast DDS 3.x), x86_64 and
+arm64, with Discovery Server, `LARGE_DATA` (TCP), `UDPv6`, `LOCALHOST` discovery range,
+large SHM samples, zero-copy data-sharing, and two physical hosts (x86_64 ↔ Jetson Orin
+NX over Wi-Fi, prediction and measurement in both directions).
+More in [Verification log](verification-log.md).

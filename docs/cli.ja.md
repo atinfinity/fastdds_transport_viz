@@ -1,0 +1,163 @@
+# コマンドライン
+
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+
+`ros2 transport` コマンドの書式、出力、オプション、終了コードをまとめます。オプションは `--help` でも
+表示できます。最初の手順は [はじめに](getting-started.ja.md)、理由コードとその判定は
+[仕組み](how-it-works.ja.md) を参照してください。
+
+## 書式
+
+```
+ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
+                    [--color auto|always|never] [--watch [--interval S]]
+ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
+                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
+                    [--advise] [--color auto|always|never]
+ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
+                      [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
+                      [--top N]
+ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
+                     [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
+                     [--color auto|always|never]
+ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
+                      [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
+                      [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
+                      [--stats] [--color auto|always|never]
+ros2 transport codes
+```
+
+`ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
+`transport_viz` バイナリを実行します。バイナリは
+`ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
+`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。
+
+## 出力
+
+```
+$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   108 µs       0     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+    /bounded_pub@ba8b86aa803d(688) -> /bounded_sub@ba8b86aa803d(690)  DATA_SHARING  108 µs (max 155 µs)  10.0  0  measured=SHM (unmeasured, delivered)  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  217 µs       0     same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic,both-shm-locators,measured-shm-traffic
+    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  185 µs (max 239 µs)  1.0  0  measured=UDPv4 9pkt 1.19 kB  same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic
+    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    217 µs (max 254 µs)  1.0  0  measured=SHM 10pkt 1.31 kB   same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+
+statistics: 448 samples from 5 participant(s)
+
+shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+```
+
+同じキャプチャの端末での表示 (`--color auto`、stdout が端末なら既定で有効):
+
+![colored table](images/example-table.svg)
+
+同じ実行結果を [web viewer](web-viewer.ja.md) で開いたところ (テーブルビュー):
+
+![table view](images/web-viewer-table.jpg)
+
+- **予測** は Fast DDS の discovery データ (各エンドポイントが広告する locator (通信先アドレス) と QoS)
+  から求めます。観測対象のノードには何も要求しません。
+- `--stats` を付けると、Fast DDS の statistics モジュールから **実測** を取り、実際にパケットを
+  運んだ transport を表示します。
+- すべての判定に理由コードが付きます。`--explain` で説明を表示できます。
+
+### できること
+
+- **discovery データだけで、ペアごとの transport を予測。** writer → reader の各ペアに
+  transport (`UDPv4`、`UDPv6`、`TCPv4`/`TCPv6`、`SHM`、`DATA_SHARING`) と機械可読な理由コードを
+  付けます。観測対象のノードに変更は不要です。QoS が合わないペア (reliability、durability、
+  deadline、liveliness、ownership、partition) は `NONE` と、合わないポリシー名で示します。
+- **`--stats` で実測。** Fast DDS の statistics モジュールから、locator ごとに実際に流れた
+  パケット数とバイト数、write-to-notification 遅延 (`LATENCY`)、ペアごとに 1 秒あたりに届いた
+  サンプル数 (`HZ`)、欠落と再送 (`LOSS`)、ホスト名とプロセス id、zero-copy data-sharing の
+  証明を取り、予測と食い違う実測は警告します。
+- **複数のフロントエンド。** 色付きの表、`--watch` (変化を強調するライブ表示)、スキーマ付きの
+  `--json`、`ros2 transport` コマンド、web viewer (グラフと表、`transport_viz_web` によるライブ更新と
+  受信済みフレームのタイムライン、`transport_viz_web --record` で録画したものの同じタイムラインでの
+  再生)。`transport_viz_web` は最新の文書を Prometheus メトリクスとして `/metrics` でも提供します。
+- **絞り込み。** `--topic` / `--node` の正規表現フィルタ、使われたコードの説明を出す `--explain`、
+  そのコードを解消するには何を変えるかを出す `--advise`、全コードを一覧する `ros2 transport codes`。
+- **環境の共有メモリ。** `/dev/shm` の容量、そこにある Fast DDS のセグメント・ポート・data-sharing
+  履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
+- **ホストのカーネルカウンタ。** 観測中にカーネルが捨てた、または再構成に失敗したデータグラムと、
+  証明できる場合は [どのノードのソケットがあふれたか](how-it-works.ja.md#kernel-counters-of-the-host)。
+- **discovery の負荷。** participant、プロセス、ホスト、エンドポイントの数と、`--stats` なら
+  [ノードが送った metatraffic の量](how-it-works.ja.md#discovery-load)。
+
+## オプション
+
+| オプション | 効果 |
+|---|---|
+| `-v` | 各トピックの下に writer → reader のペアを展開する |
+| `--explain` | 使われている理由コードの凡例を末尾に付ける |
+| `--locators` | ツールが選んだ locator と、実際にパケットを運んだ locator をペアごとに 1 行追加する (`-v` を暗黙に有効化。`--json` では無視され、JSON は常に同じ情報を持つ) |
+| `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
+| `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
+| `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
+| `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
+| `--topic REGEX` | 名前が一致するトピックだけ表示する |
+| `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
+| `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する |
+| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p v e a l f` (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
+| `--color` | transport と警告の ANSI 色 (`auto` = 端末のときだけ) |
+
+## 終了コード
+
+| コマンド | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ) | 使い方の誤り | |
+| `diff` | 変化なし | 変化あり | エラー | |
+| `doctor` | 何も無いか info だけ | 最悪が警告 | 最悪がエラー | 使い方の誤りや実行時の失敗 |
+| `check` | すべてのルールが成り立つ | 違反あり | | 使い方・ポリシー・実行時の失敗 |
+| `advise` | 実行できた (対処の有無によらない) | | | 使い方の誤りや実行時の失敗 |
+
+バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff` では 1、ほかでは 3 で
+終了します。次の 2 つはこのツールの終了コードではありません: `ros2` 自身が知らないオプションは 2、
+RMW をまったく読み込めないときは 1 です。詳細は、以下でリンクする [仕組み](how-it-works.ja.md) の各節を参照してください。
+
+## `diff`: 2 つの文書の比較
+
+`ros2 transport diff BEFORE.json AFTER.json` は保存した 2 つの `--json` 文書を比較します
+(プロファイルや環境変数を変えて、もう一度実行して、何が変わったかを見る)。観測はせず、後の
+スナップショットを `--watch` と同じ印 (追加 `+`、変更 `~`、削除 `-`) 付きの表で出すか、`--json`
+なら後の文書に `changes` オブジェクトを加えて出します。ペアはノード名で対応付けるので
+(`--key node`、既定)、ノードの再起動は変化になりません。GUID で対応付ける `--key guid` は
+`--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。終了コードは
+変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
+結果を強調表示します。詳細は
+[仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
+
+## `doctor`: コードごとの報告
+
+`ros2 transport doctor` は `list` と同じく観測し、表の代わりに短い報告を出します。使われている
+理由コード・警告コードをコードごとにまとめ、ペア数とトピック数、対処を添えます。並びはエラー
+(そのペアは通信できない) が先、次に警告で、info のコードは数えて 1 行にします。`--top N`
+(既定 10) は表示するエラーと警告の件数の上限です。`--json` はすべての問題を持つ独自の文書
+(`doctor_version: 1`) を出します。保存した `--json` の文書を渡すと、観測せずにその文書について
+報告します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
+エラーで 2、使い方の誤りや実行時の失敗で 3 です。[web viewer](web-viewer.ja.md#problems-タブ) の
+**Problems** タブは同じコードを同じ重大度で一覧します。詳細は
+[仕組み](how-it-works.ja.md#doctor-コードごとの報告)。
+
+## `check`: 期待するトランスポートのポリシー
+
+`ros2 transport check --expect POLICY.json` はポリシーファイルを観測結果に、またはその後に
+渡した保存済みの `--json` 文書に照らし (このときは何も観測しません)、違反を 1 行ずつ出します。
+各ルールは `topic` と `node` の正規表現 (どちらか一方でも可) でペアを選び、選んだすべてのペアに
+ついて許す `transport`、`forbid_codes`、`max_latency_us`、`max_loss` (この 2 つは `--stats`
+が必要) を確かめるか、トランスポートを持つペアの数の下限 `min_pairs` (`NONE` のペアは数えません)
+を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
+ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
+テストからシステムのトランスポートを確かめられます。詳細は
+[仕組み](how-it-works.ja.md#check-期待するトランスポートのポリシー)。
+
+## `advise`: 適用できる設定
+
+`ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または保存済みの `--json`
+文書) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
+ノードと、ほかに何が変わるかの注意とともに示します。`--kind xml` はそのファイルだけを出すので、
+リダイレクトできます。ツール自身は何も変更せず、正常な状態には何も出さず、条件を確かめてから
+適用するものにはその条件を付けます。詳細は
+[仕組み](how-it-works.ja.md#advise-適用できる設定)。

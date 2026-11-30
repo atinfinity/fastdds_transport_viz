@@ -222,25 +222,8 @@ The same `--bind 0.0.0.0` lets a laptop look at a robot.
 
 ## 6. Command reference
 
-```
-ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--watch [--interval S]]
-ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never]
-ros2 transport codes
-```
-
-`ros2 transport` execs the `transport_viz` binary of `fastdds_transport_viz`; the binary
-can be run directly as `ros2 run fastdds_transport_viz transport_viz` with the same options
-plus `--list-codes`. Exit codes: 0 on success, 2 on a usage error, and 1 when the RMW is
-neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it) or, from
-`ros2 transport`, when the binary cannot be found or started.
-
-`ros2 transport diff` compares two saved `--json` documents without observing anything
-([how-it-works.md](how-it-works.md#comparing-two-snapshots)). Its exit codes follow
-`diff(1)`: 0 without changes, 1 when something changed, 2 on an error.
+Every command (`list`, `diff`, `doctor`, `check`, `advise`, `codes`) with its synopsis, options
+and exit status is in [Command line](cli.md).
 
 ## First checks when something is off
 
