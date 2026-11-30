@@ -871,8 +871,9 @@ those, though a reason of theirs may be one of the setting (`writer-no-shm-locat
 pair to `/listener_udp` above). Only the pairs of the document are decided, none is added
 or removed: save it with `--all` and without filters to cover services and every pair. When
 this version decides a pair differently from the document even without the setting (a document
-of another version), a warning on stderr says how many; another one, when a pair of one host moves to
-`NONE` and the UDPv4 locators of one side may be hidden (a document of Fast DDS 2.6). The lines below the table (`shared memory:`, `host:`,
+of another version), a warning on stderr says how many; another one is printed
+when a pair of one host moves to `NONE` and the UDPv4 locators of one side may be hidden (a document of
+Fast DDS < 2.10; none of the endpoints of that host shows SHM and a network locator). The lines below the table (`shared memory:`, `host:`,
 `discovery:`) and their warnings stay as observed.
 
 **Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `-v`, `--explain`,

@@ -1340,6 +1340,7 @@ int run_whatif(const Options & o)
   Snapshot snap;
   if (!load_document(path, "whatif", "predicting from", snap)) {return 2;}
   viz::restore_decision_inputs(snap);
+  const auto before = snap.endpoints;
   apply_view_filters(snap, o);
   std::string first;
   const size_t mismatches = viz::replay_mismatches(snap, first);
@@ -1357,7 +1358,7 @@ int run_whatif(const Options & o)
               << " differently even without the setting (first: " << first
               << "); the comparison is with its own prediction\n";
   }
-  if (const size_t doubts = viz::hidden_locator_doubts(snap)) {
+  if (const size_t doubts = viz::hidden_locator_doubts(snap, before)) {
     std::cerr << "warning: " << doubts << " pair" << (doubts == 1 ? "" : "s")
               << " of one host predicted without a common transport may have UDPv4: in a "
       "document of Fast DDS < 2.10 (ROS 2 Humble) the UDPv4 locators of one side are hidden\n";

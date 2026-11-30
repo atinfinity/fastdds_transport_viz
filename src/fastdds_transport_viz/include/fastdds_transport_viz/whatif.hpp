@@ -74,8 +74,9 @@ std::vector<SettingEffect> what_if(Snapshot & snap, const std::vector<Setting> &
 
 /// After what_if(): the pairs that moved to no transport where a side with nothing but SHM
 /// locators may have a UDPv4 locator that Fast DDS < 2.10 hid. A document tells it only by a
-/// same-host-locators-hidden on one of its pairs.
-size_t hidden_locator_doubts(const Snapshot & snap);
+/// same-host-locators-hidden on one of its pairs. `before` are the endpoints without the settings:
+/// one that announces more than SHM shows that the locators of its host were not hidden.
+size_t hidden_locator_doubts(const Snapshot & snap, const std::vector<Endpoint> & before);
 
 }  // namespace fastdds_transport_viz
 

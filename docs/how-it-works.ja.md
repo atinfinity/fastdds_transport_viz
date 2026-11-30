@@ -797,7 +797,7 @@ participant のすべてのノードが対象になります。2 つの設定が
 追加も削除もしません。サービスとすべてのペアを対象にするには、`--all` を付け、フィルタなしで文書を
 保存します。設定が無くてもこのバージョンの判定が文書と違うペアがあれば (別のバージョンの文書)、
 その数を stderr に警告します。1 つのホスト内のペアが `NONE` に動き、片側の UDPv4 locator が隠れているかも
-しれないとき (Fast DDS 2.6 の文書) も警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
+しれないとき (Fast DDS < 2.10 の文書。そのホストに SHM とネットワークの locator の両方を示すエンドポイントが 1 つも無い) も警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
 
 **出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`-v`、`--explain`、`--locators`、
 `--advise`、`--changes-only`、`--color`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは

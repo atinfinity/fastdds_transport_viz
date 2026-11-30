@@ -364,19 +364,22 @@ TEST(WhatIf, DoubtsANoneThatAHiddenLocatorMayExplain) {
       e.qos.reliability = "RELIABLE";
     }
   }
+  const auto before = s.endpoints;
   what_if(s, settings({"reliability=RELIABLE@role=writer"}));
   size_t moved = 0;
   for (const auto & p : s.topics[0].pairs) {
     moved += p.verdict.transport == Transport::None;
   }
   ASSERT_GT(moved, 0u);
-  EXPECT_EQ(hidden_locator_doubts(s), moved);
+  EXPECT_EQ(hidden_locator_doubts(s, before), moved);
 
-  // with a UDPv4 locator it says what it has
-  for (auto & e : s.endpoints) {
-    if (e.is_writer) {e.unicast.push_back(locator(LocatorKind::UDPv4, "127.0.0.1", 7411));}
-  }
-  EXPECT_EQ(hidden_locator_doubts(s), 0u);
+  // an endpoint of that host shows both: the writer is SHM-only, and it says so plainly
+  auto both = before;
+  both.push_back(ep(false, "R3", "/other", 3));
+  EXPECT_EQ(hidden_locator_doubts(s, both), 0u);
+  // on another host it shows nothing about this one
+  both.back().host_id = HostId{9, 9, 9, 9};
+  EXPECT_EQ(hidden_locator_doubts(s, both), moved);
 }
 
 TEST(WhatIf, CountsThePairsThisVersionPredictsDifferently) {

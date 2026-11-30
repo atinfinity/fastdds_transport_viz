@@ -314,8 +314,17 @@ std::vector<SettingEffect> what_if(Snapshot & snap, const std::vector<Setting> &
   return out;
 }
 
-size_t hidden_locator_doubts(const Snapshot & snap)
+size_t hidden_locator_doubts(const Snapshot & snap, const std::vector<Endpoint> & before)
 {
+  const auto network = [](const Locator & l) {return l.kind != LocatorKind::SHM;};
+  std::set<HostId> shown;
+  for (const auto & e : before) {
+    if (announces(e, LocatorKind::SHM) &&
+      std::any_of(e.unicast.begin(), e.unicast.end(), network))
+    {
+      shown.insert(e.host_id);
+    }
+  }
   const auto only_shm = [](const Endpoint & e) {
       const auto shm = [](const Locator & l) {return l.kind == LocatorKind::SHM;};
       return announces(e, LocatorKind::SHM) &&
@@ -327,7 +336,7 @@ size_t hidden_locator_doubts(const Snapshot & snap)
     for (const auto & p : t.pairs) {
       const auto & reasons = p.verdict.reasons;
       if (contains(reasons, "whatif-setting") && contains(reasons, "no-common-transport") &&
-        !contains(reasons, "different-host") &&
+        !contains(reasons, "different-host") && shown.count(p.writer->host_id) == 0 &&
         ((only_shm(*p.writer) && !announces(*p.reader, LocatorKind::SHM)) ||
         (only_shm(*p.reader) && !announces(*p.writer, LocatorKind::SHM))))
       {
