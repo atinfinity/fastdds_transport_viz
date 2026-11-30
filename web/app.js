@@ -530,7 +530,7 @@
     const codes = found => found.map(c => codeList([c], warns.has(c))).join('');
     const path = decisionPath(state.doc, p);
     if (!path) {
-      return `<div class="muted path-none">${state.doc.decision_rules ? 'No decision path: the decision rules of this document are of a version this viewer does not know.' :
+      return `<div class="muted path-none">${state.doc.decision_rules ? 'No decision path: this viewer cannot read the decision rules of this document (a later version, or malformed).' :
         'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>
         ${codeList(p.reasons, false)}${codeList(p.warnings, true)}`;
     }
@@ -563,6 +563,9 @@
       }
     }
     flush();
+    if (path.unknown && (path.asked.some(a => a.step === path.unknown) || !state.doc.decision_rules.steps.includes(path.unknown))) {
+      items.push('<li class="unknown"><b>? cannot be told from this document</b></li>');   // no such step, or a circle
+    }
     if (path.end) {
       items.push(`<li class="end"><b>predicted:</b> <span class="badge" style="background:${COLORS[path.end] || COLORS.NONE}">${escapeHtml(path.end)}</span>${codes(path.endCodes)}</li>`);
     }
@@ -625,7 +628,10 @@
         return;
       }
       if (!vp) { select(null); return; }
+      const at = document.activeElement && document.activeElement.closest('#panel .path details');
       panel.html(`<h2>Pair</h2>${pairCard(vp, true, scene.marks)}`);
+      const back = at && [...panel.node().querySelectorAll('.path details')].find(d => d.dataset.step === at.dataset.step);
+      if (back) back.querySelector('summary').focus({ preventScroll: true });
     } else if (sel.kind === 'node') {
       const n = model.nodes.get(sel.id);
       if (!n) { select(null); return; }

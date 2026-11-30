@@ -497,6 +497,16 @@ test('decision path: the selected pair shows its answers and one end, a fact lis
   await setTransport(page, 'SHM', false);
   await page.waitForRender(before, 'the same panel again');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel .path details[open]")].map(d => d.dataset.step)'), [step]);
+
+  // the keyboard focus stays on the fact list too
+  await page.evaluate('(document.querySelectorAll("#panel .path summary")[1].focus(), true)');
+  const focused = 'document.activeElement.tagName === "SUMMARY" && document.activeElement.parentElement.dataset.step';
+  const was = await page.evaluate(focused);
+  assert.ok(was);
+  const again = await page.render();
+  await setTransport(page, 'SHM', true);
+  await page.waitForRender(again, 'the panel once more');
+  assert.equal(await page.evaluate(focused), was);
 }));
 
 test('decision path: an arrow lists its pairs without one, a document without rules says so', opts, async () => {
@@ -535,12 +545,48 @@ test('decision path: an answer that is not told has no end; the strings of the r
   assert.equal(await page.evaluate('window.pwned === undefined && document.querySelectorAll("#panel img").length === 0'), true);
   assert.ok((await page.text('#panel .path')).includes(hostile));
 
+  // ... as those of the answers taken and of the facts are
+  const full = JSON.parse(JSON.stringify(sample));
+  for (const step of full.decision_rules.steps) for (const o of step.outcomes) o.label += hostile;
+  for (const t of full.topics) {
+    for (const ep of [...t.writers, ...t.readers]) ep.dds_type = hostile;
+    for (const p of t.pairs) {
+      p.reasons = ['different-host', 'common-udpv4-locator', 'intra-process', 'some-later-code'];
+      p.warnings = ['type-hash-mismatch'];
+      p.transport = 'SHM';
+    }
+  }
+  let shown = await page.render();
+  await dropDocument(page, full);
+  await page.waitForRender(shown, 'a complete path');
+  await selectPair(page, full, () => true);
+  assert.equal(await page.evaluate('window.pwned === undefined && document.querySelectorAll("#panel img").length === 0'), true);
+  const taken = await page.evaluate('document.querySelector("#panel .path > li.taken").textContent');
+  assert.ok(taken.includes(`no mismatch found${hostile}`));
+  assert.equal(await page.evaluate('document.querySelector("#panel .path > li.taken dd").textContent.includes("<img")'), true);
+  assert.match(taken, /!type-hash-mismatch/);
+  assert.match(await page.text('#panel .path > li.end'), /predicted:\s*UDPv4[^]*intra-process/);
+  assert.match(await page.text('#panel .pair.selected'), /; the document reports SHM[^]*some-later-code/);
+
+  // no such step, or a circle: the path says that it stops
+  for (const breakIt of [r => { r.start = 'nowhere'; }, r => { r.steps[0].outcomes[1].next = r.start; }]) {
+    const broken = JSON.parse(JSON.stringify(sample));
+    breakIt(broken.decision_rules);
+    shown = await page.render();
+    await dropDocument(page, broken);
+    await page.waitForRender(shown, 'a broken table');
+    await selectPair(page, broken, () => true);
+    const end = await page.evaluate(PATH);
+    assert.equal(end.filter(c => c === 'unknown').length, 1);
+    assert.equal(end.at(-1), 'unknown');
+  }
+
   doc.decision_rules = { version: 2 };
   const before = await page.render();
   await dropDocument(page, doc);
   await page.waitForRender(before, 'rules of another version');
   await selectPair(page, doc, () => true);
-  assert.match(await page.text('#panel .path-none'), /version this viewer does not know/);
+  assert.match(await page.text('#panel .path-none'), /cannot read the decision rules/);
 }));
 
 // ------------------------------------------------------------------ comparison

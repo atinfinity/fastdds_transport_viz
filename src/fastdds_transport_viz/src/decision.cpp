@@ -575,7 +575,6 @@ DecisionPath decision_path(const DecisionRules & rules, const std::set<std::stri
       out.unknown = id;
       return out;
     }
-    claim(step->notes);
     const DecisionOutcome * taken = nullptr;
     const DecisionOutcome * silent = nullptr;
     size_t proven = 0;
@@ -596,6 +595,7 @@ DecisionPath decision_path(const DecisionRules & rules, const std::set<std::stri
       return out;
     }
     claim(taken->codes);
+    claim(step->notes);
     out.steps.emplace_back(id, taken->id);
     if (taken->end) {
       claim(rules.end_notes);

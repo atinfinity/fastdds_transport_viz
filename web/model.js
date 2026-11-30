@@ -1004,12 +1004,11 @@
     while (true) {
       const step = rules.steps.find(s => s && s.id === id);
       if (!step || asked.some(a => a.step === step)) return done({ unknown: step || { id } });
-      const notes = claim(of(step.notes));
       const outcomes = list(step.outcomes).filter(Boolean);
       const proven = outcomes.filter(o => of(o.codes).length);
-      const outcome = proven.length ? proven[0] : outcomes.find(o => !list(o.codes).length);
+      const outcome = proven.length ? proven[0] : outcomes.find(o => Array.isArray(o.codes) && !o.codes.length);
       if (proven.length > 1 || !outcome) return done({ unknown: step });
-      asked.push({ step, outcome, codes: [...claim(of(outcome.codes)), ...notes] });
+      asked.push({ step, outcome, codes: [...claim(of(outcome.codes)), ...claim(of(step.notes))] });
       if (outcome.end) return done({ end: outcome.end, endCodes: claim(of(rules.end_notes)) });
       id = outcome.next;
     }
@@ -1025,13 +1024,14 @@
     const missing = 'not in this document';
     const both = text => [['writer', vp.writer], ['reader', vp.reader]].map(([label, ep]) => [label, (ep && text(ep, label === 'writer')) || missing]);
     const locator = l => `${l.kind}${l.address ? ' ' + l.address : ''}:${l.port}`;
+    const hash = v => typeof v === 'string' && v ? `${v.slice(0, 8)}…` : '';
     const some = (items) => items.slice(0, FACT_LOCATORS).join(', ') + (items.length > FACT_LOCATORS ? `, +${items.length - FACT_LOCATORS} more` : '');
     const qos = ep => ep.qos || {};
     switch (fact) {
       case 'type':
         return both(ep => [ep.dds_type, ep.type_hash && `type hash ${typeHashText(ep).short}…`,
-          ep.type_information_hash && `TypeInformation ${ep.type_information_hash.slice(0, 8)}…`,
-          ep.type_information_minimal_hash && `minimal ${ep.type_information_minimal_hash.slice(0, 8)}…`].filter(Boolean).join(', '));
+          hash(ep.type_information_hash) && `TypeInformation ${hash(ep.type_information_hash)}`,
+          hash(ep.type_information_minimal_hash) && `minimal ${hash(ep.type_information_minimal_hash)}`].filter(Boolean).join(', '));
       case 'qos':
         return both(ep => {
           const q = qos(ep);
@@ -1048,17 +1048,20 @@
       case 'ipc':
         return both((ep, isWriter) => [participantShmText(doc, ep.participant_guid_prefix), datasharingText(ep, isWriter)].filter(Boolean).join(' · '));
       case 'shm_locators':
-        return both(ep => ep.unicast_locators && (some(list(ep.unicast_locators).filter(l => l.kind === 'SHM').map(locator)) || 'none'));
+        return both(ep => ep.unicast_locators && (some([...list(ep.unicast_locators), ...list(ep.multicast_locators)].filter(l => l.kind === 'SHM').map(locator)) || 'none'));
       case 'network_locators': {
         const network = (ep, name) => list(ep && ep[name]).filter(l => l.kind !== 'SHM');
         const sel = vp.pair.locator;
-        const mark = multicast => l => locator(l) + (multicast ? ' (multicast)' : '') +
-          (sel && l.kind === sel.kind && l.address === sel.address && l.port === sel.port && multicast === (sel.multicast === true) ? ' (selected by the rules)' : '');
+        const selected = (l, multicast) => sel && l.kind === sel.kind && l.address === sel.address && l.port === sel.port && multicast === (sel.multicast === true);
+        const at = (name, multicast) => network(vp.reader, name).map(l => ({ first: selected(l, multicast), text: locator(l) + (multicast ? ' (multicast)' : '') + (selected(l, multicast) ? ' (selected by the rules)' : '') }));
+        // the selected one first: the list is cut
+        const reader = [...at('unicast_locators', false), ...at('multicast_locators', true)];
+        const texts = [...reader.filter(l => l.first), ...reader.filter(l => !l.first)].map(l => l.text);
         const kinds = [...new Set([...network(vp.writer, 'unicast_locators'), ...network(vp.writer, 'multicast_locators')].map(l => l.kind))];
         return [
           ['writer', !vp.writer || !vp.writer.unicast_locators ? missing : `announces ${kinds.join(', ') || 'none'}`],
           ['reader', !vp.reader || !vp.reader.unicast_locators ? missing :
-            some([...network(vp.reader, 'unicast_locators').map(mark(false)), ...network(vp.reader, 'multicast_locators').map(mark(true))]) || 'none'],
+            some(texts) || 'none'],
           ['note', 'the first one of a kind the writer announces; Fast DDS may use another of them'],
         ];
       }

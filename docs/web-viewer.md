@@ -228,10 +228,11 @@ this path*.
 Some answers are told by the absence of a code and say so (*no code says otherwise*): a pair
 without a type or QoS code has no mismatch that the tool could find, and one without
 `shm-ipc-namespace-split` no split that it could see. When the codes of a pair do not tell an
-answer, the path stops there with *cannot be told from this document* and no transport.
+answer, the path stops there with *cannot be told from this document* and no transport, and the
+questions after it are *not reached or not known*.
 
 The path is the prediction. What was measured, and the codes that the rules do not emit, follow
-below it; when a measurement changed the transport, that line names both.
+below it; when a measurement changed the transport, the line says what the document reports.
 
 The questions come from the document (`decision_rules`,
 [#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)); the viewer has no table

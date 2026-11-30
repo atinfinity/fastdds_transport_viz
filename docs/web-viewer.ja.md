@@ -207,10 +207,10 @@ bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_t
 コードが無いことで決まる答えもあり、その場合は *no code says otherwise* と出ます。型や QoS のコードが
 無いペアには、ツールが見つけられる不一致がありません。`shm-ipc-namespace-split` の無いペアには、ツールから
 見える分断がありません。ペアのコードから答えが分からないときは、経路はそこで *cannot be told from this
-document* となって止まり、transport は出ません。
+document* となって止まり、transport は出ません。その先の問いは *not reached or not known* として並びます。
 
 経路は予測です。実測されたものと、ルールが出さないコードは、その下に続きます。実測が transport を
-変えた場合は、その行に両方が出ます。
+変えた場合は、文書の transport (*the document reports …*) がその行に出ます。
 
 問いは文書のもの (`decision_rules`、
 [#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)) で、viewer は独自の表を持ちません。

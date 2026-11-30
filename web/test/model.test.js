@@ -891,6 +891,8 @@ test('decisionPath: tables this viewer cannot read', () => {
   const turn = at({ version: 1, start: 'a', steps: [{ id: 'a', outcomes: [{ id: 'x', codes: [], next: 'a' }] }] });
   assert.deepEqual([turn.asked.length, turn.unknown.id, turn.end], [1, 'a', null]);
   assert.deepEqual(M.decisionPath({ decision_rules: RULES }, {}).rest, []);
+  // codes that are not a list prove nothing, and are not the absence of one
+  assert.equal(at({ version: 1, start: 'a', steps: [{ id: 'a', outcomes: [{ id: 'x', codes: 5, end: 'SHM' }] }] }).unknown.id, 'a');
 });
 
 test('pathFacts: what the endpoints announce, and what the document does not have', () => {
@@ -904,9 +906,12 @@ test('pathFacts: what the endpoints announce, and what the document does not hav
     for (const [, text] of M.pathFacts(fact, { pair: vp.pair, writer: {}, reader: {} }, {}).slice(0, 2)) assert.equal(text, 'not in this document', fact);
   }
   assert.deepEqual(M.pathFacts('some-later-fact', vp, doc), []);
+  const odd = { dds_type: 'T', type_information_hash: 5, type_information_minimal_hash: {} };
+  assert.deepEqual(M.pathFacts('type', { pair: vp.pair, writer: odd, reader: odd }, doc), [['writer', 'T'], ['reader', 'T']]);
   const shm = Array.from({ length: 8 }, (_, i) => ({ kind: 'SHM', address: '', port: i }));
   const many = { ...vp, reader: { ...vp.reader, unicast_locators: shm }, writer: { ...vp.writer, unicast_locators: [] } };
   assert.deepEqual(M.pathFacts('shm_locators', many, doc), [['writer', 'none'], ['reader', 'SHM:0, SHM:1, SHM:2, SHM:3, SHM:4, SHM:5, +2 more']]);
+  assert.deepEqual(M.pathFacts('shm_locators', { ...many, reader: { unicast_locators: [], multicast_locators: [shm[1]] } }, doc)[1], ['reader', 'SHM:1']);
   const udp = { kind: 'UDPv4', address: '10.0.0.2', port: 7411 };
   const net = {
     writer: { unicast_locators: [udp, shm[0]], multicast_locators: [] },
@@ -916,4 +921,8 @@ test('pathFacts: what the endpoints announce, and what the document does not hav
   assert.deepEqual(M.pathFacts('network_locators', net, doc).slice(0, 2), [
     ['writer', 'announces UDPv4'],
     ['reader', 'UDPv4 10.0.0.2:7411 (selected by the rules), UDPv4 10.0.0.2:7411 (multicast)']]);
+  const far = Array.from({ length: 8 }, (_, i) => ({ kind: 'UDPv4', address: `10.0.0.${i}`, port: 7411 }));
+  net.reader = { unicast_locators: far };
+  net.pair.locator = { ...far[7], multicast: false };
+  assert.match(M.pathFacts('network_locators', net, doc)[1][1], /^UDPv4 10\.0\.0\.7:7411 \(selected by the rules\), .*, \+2 more$/);
 });
