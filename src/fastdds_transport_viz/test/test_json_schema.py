@@ -107,6 +107,29 @@ def test_datasharing_fixture_uses_every_segment_visibility_value():
             assert e['qos']['data_sharing'] == 'OFF', e['guid']
 
 
+OVERFLOW = REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'host_overflow.json'
+
+
+def test_the_overflow_fixture_is_captured_from_the_kernel():
+    """fixtures/host_overflow.json (#252): what the schema says of `host`, and unknowns."""
+    schema = load(SCHEMA)
+    doc = load(OVERFLOW)
+    host = doc['host']
+    assert host['overflows'] and host['warnings'] == ['udp-receive-buffer-overflow']
+    validator = VALIDATOR(schema)
+    validator.validate(doc)
+    doc['host']['udp']['rcvbuf_errors'] = None
+    validator.validate(doc)
+    for key, bad in (('overflows', [{}]), ('window_s', -1), ('warnings', ['Not a code'])):
+        broken = {**doc, 'host': {**host, key: bad}}
+        assert list(validator.iter_errors(broken)), key
+    for key in host:
+        broken = {**doc, 'host': {k: v for k, v in host.items() if k != key}}
+        assert list(validator.iter_errors(broken)), key
+    del doc['host']
+    validator.validate(doc)
+
+
 def _resolve(node, schema):
     """Follow a local `$ref` to the node it names."""
     for _ in range(20):
@@ -214,6 +237,7 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'min_pairs': 1.5},
     {'topic': '.*', 'max_loss': 1e300},
     {'topic': '.*', 'forbid_codes': ['shm-not-visible']},    # snapshot-level
+    {'topic': '.*', 'forbid_codes': ['udp-receive-buffer-overflow']},
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(

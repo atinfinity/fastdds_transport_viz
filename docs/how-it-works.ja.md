@@ -553,6 +553,56 @@ IPC 名前空間をまたいでも失われません。ツールの statistics r
 locator だけを広告し SHM の locator を広告しないので、同一ホストの writer はツールがどこにいても
 statistics をネットワークスタック経由で送ります ([#106](https://github.com/atinfinity/fastdds_transport_viz/issues/106))。
 
+## ホストのカーネルカウンタ {#kernel-counters-of-the-host}
+
+共有メモリの行の次に、カーネルのネットワークカウンタについて 1 行を出します ([#252](https://github.com/atinfinity/fastdds_transport_viz/issues/252))。
+カーネルが Fast DDS に渡す前に捨てたデータグラムは、どの DDS の statistics にも現れないためです。
+
+```
+host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
+  !udp-receive-buffer-overflow: /large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411
+```
+
+- **数えるもの** は、行に書かれた時間の間の `/proc/net/snmp` と `/proc/net/snmp6` の変化です:
+  受信バッファでの破棄 (`RcvbufErrors`)、送信バッファのエラー (`SndbufErrors`)、IP の再構成の失敗
+  (`ReasmFails`)。これらは **ツールが動いているネットワーク名前空間の、全プログラムの** カウンタで、
+  ホストについての事実であり、DDS についての指摘ではありません。`n/a` は不明 (読めない、または
+  カウンタが減った) で、0 ではありません。IPv6 が無ければそのカウンタは省き、
+  `host-counters-unreadable` があるときは、不明なものもすべて書きます。`net.core.rmem_max` は要求された受信バッファの上限です。
+  ソケットの実際のバッファサイズはツールにはわかりません。
+- **期間** は、1 回だけの実行 (`list`、`doctor`、`check`、`advise`、`--observe`) では観測全体、
+  `--watch` (JSON Lines も同じなので、記録と web viewer のライブ配信も) では直近 10 秒か少し長い時間
+  です。最初のフレームではより短く、`--interval` がそれより長ければ前のフレームからの時間です。
+- **`udp-receive-buffer-overflow`** (warning) は、ノードを名指しする唯一の指摘です。カーネルは破棄を
+  ソケットごとに数えます (`/proc/net/udp`、`/proc/net/udp6`)。ツールがそれを participant に帰すのは、
+  証明できるときだけです: ホスト id がツールと同じ、announce されている (エンドポイントと discovery の)
+  UDP unicast アドレスがすべてこの名前空間のアドレス、名前空間にループバック以外のアドレスがある、
+  そのポートを announce する participant が 1 つだけ、ここでそのポートを持つソケットが 1 つだけで
+  期間の両端で同じもの、かつツール自身のものではない。ソケットは別の理由 (チェックサムの誤り) でも
+  破棄するので、名前空間で別の理由で破棄された全データグラムを引きます。そのため "at least" です。
+  ノードはその participant のもので、ソケットを共有します。`--topic` と `--node` はこの行を絞りません。
+- **checked** の participant は、announce した UDP unicast ポートすべてがこの条件を満たすものです。
+  警告が無ければ、それらのソケットは何も破棄していません。残りは *unchecked* で、何も言えません。
+  UDP アドレスを announce していない participant (SHM だけかもしれません)、2.10 より前の Fast DDS で SHM を
+  持つ participant (同じホストではエンドポイントの UDP ポートが隠されます。UDP だけの participant は見えます)、自分のネットワーク名前空間を持つ別コンテナのもの、期間中に
+  開始・終了したもの、破棄が受信バッファのあふれと証明できないものです。ホスト id が同じコンテナで、
+  ポートがループバックアドレスだけで announce されているものは、ポート番号でしか、この名前空間の
+  ノードと区別できません。ノードの名前空間でツールを実行してください。
+- **見えないもの**: マルチキャストのソケット (ポート 7400 + 250 x ドメインは全 participant が共有)、
+  TCP、別のホスト id の participant (そちらで実行してください)。ツールの開始前から停止していたり、
+  忙しすぎて discovery に応答できなかったりするプロセスは、発見されません。
+- **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
+  諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
+- **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い
+  コンテナ、macOS)、またはカウンタが減りました。
+
+JSON では同じデータが `host` オブジェクトになります。無い文書 (以前のバージョン) は何も述べていません。
+ネットワークインターフェース名は含みません。文書を読むコマンド (`diff`、ファイルを渡した
+`check`、`doctor`、`advise`) はその `host` オブジェクトを使い、実行しているマシンのカウンタは使いません。
+`check` は、ペアに付かない他のコードと同じく、この 3 つのコードを `forbid_codes` で拒否します。
+
+このページ群のうち、この行ができる前に採取した出力には、この行はありません。
+
 ## Watch モード
 
 `--watch` は `--interval` 秒ごとに再観測して再描画します。端末では代替スクリーンバッファを使い
@@ -663,7 +713,9 @@ measurement not enabled (run with --stats)
   `type-information-mismatch`) です。
 - **warning**: 通信はするが本来より悪い (片側に SHM が無い、パケットの欠落、想定と違う実測
   transport)、`*-but-delivered` のコード (規則では通信できないはずなのにサンプルが届いた)、
-  または環境の共有メモリに手当てが要る (`shm-stale-files`、`shm-nearly-full`)。
+  環境の共有メモリに手当てが要る (`shm-stale-files`、`shm-nearly-full`)、またはノードの UDP ソケットが
+  受信バッファのあふれでデータグラムを破棄した (`udp-receive-buffer-overflow`。
+  [ホストのカーネルカウンタ](#kernel-counters-of-the-host) 参照)。
 - **info**: それ以外。正常な状態 (`different-host`、`both-shm-locators`、上限の無い型での
   data-sharing OFF) や観測の限界 (`no-matching-reader`、`stats-not-enabled-on-writer`、
   `shm-not-visible`) で、対処があっても info です。
@@ -684,8 +736,9 @@ measurement not enabled (run with --stats)
 
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
-(相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリについての
-文書全体の警告: `shm-stale-files`、`shm-nearly-full`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+(相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリやカーネルカウンタについての
+文書全体の警告: `shm-stale-files`、`shm-nearly-full`、`udp-receive-buffer-overflow`)。最後のコードには、ソケットごとにノード、データグラム数、ポート、期間の行が付きます
+(`/large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411 (over 6.0 s)`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
 件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
 `--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
 伝えます。
@@ -734,7 +787,9 @@ discovery が途中だった文書については、ペアが欠けている可�
 
 `worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
 すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
-無いコードの `remedy` は null です。
+無いコードの `remedy` は null です。`udp-receive-buffer-overflow` の項目だけは、`overflows`
+(スナップショットの `host` オブジェクトと同じ `guid_prefix`、`nodes`、`kind`、`port`、`drops` のリスト) と
+`window_s` も持ちます。
 
 ## Check: 期待するトランスポートのポリシー
 
@@ -770,6 +825,7 @@ discovery が途中だった文書については、ペアが欠けている可�
 - `forbid_codes`: 選ばれたペアの理由・警告に、また選ばれたトピックの unmatched の理由
   (`no-matching-reader`) にあってはならないコード (`--list-codes`)。ホストや実行についての
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
+  `udp-receive-buffer-overflow`、`ip-reassembly-failed`、`host-counters-unreadable`、
   `stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)
@@ -1048,4 +1104,5 @@ advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--nod
 `scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
 null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
 中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
-対処そのものを控えたときの `remedy` は null です。
+対処そのものを控えたときの `remedy` は null です。`prose` の `udp-receive-buffer-overflow` は、
+`doctor --json` と同じ `overflows` と `window_s` も持ち、テキストにも同じ行が出ます。

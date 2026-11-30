@@ -2,7 +2,7 @@
 
 > 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
 
-「ROS 2 が動かない」ように見える 6 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
+「ROS 2 が動かない」ように見える 7 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
 ツールの表示、対処、直ったことの確認方法を示します。ツールがどう判定しているかは
 [仕組み](how-it-works.ja.md)、各コードの説明は `ros2 transport codes` を参照してください。
 
@@ -11,13 +11,14 @@
 | 同じマシンの 2 つのコンテナが UDP で通信する、または listener に何も届かない | [コンテナ](#containers-without-a-shared-ipc-namespace) |
 | 両方のノードが動いているのに何も届かない | [QoS](#qos-that-does-not-match) |
 | Wi-Fi 越しの大きなメッセージが遅れる、または届かない | [パケットを落とす回線](#large-messages-over-a-lossy-link) |
+| 同じマシンの UDP でも、大きなメッセージが遅れる、または届かない | [受信バッファ](#a-receive-buffer-that-overflows) |
 | `--stats` で一部のペアが実測されない | [インスタンスの上限](#unmeasured-pairs-the-10-instance-limit) |
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
-QoS、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
+QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
-`type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) の追加後に採取したのは data-sharing の節だけです。
+`type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) の追加後に採取したのは受信バッファと data-sharing の節だけです。
 ほかの節でも、文字列を含む型のペアには、今のツールはこのコードも表示します。
 各節は、このパッケージを source した新しいシェルで、ほかの ROS 2 ノードがいないコンテナで実行してください
 (`pkill -f` はコマンドラインが一致するプロセスをすべて止めます)。**コンテナとパケットを落とす回線の 2 節は、
@@ -198,6 +199,56 @@ best-effort の reader はメッセージ全体を失い、reliable の reader �
 
 **詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
 [LATENCY 列、HZ 列、LOSS 列](how-it-works.ja.md#latency-列hz-列loss-列)
+
+## あふれる受信バッファ {#a-receive-buffer-that-overflows}
+
+**症状:** UDP で、同じマシンの中でも、画像や点群が途切れる、遅れる、届かない。回線は問題ない。
+
+大きなメッセージはデータグラムのまとまりです。受信プロセスの読み出しが追い付かないと、ソケットのバッファが一杯になり、
+残りはカーネルが捨てます。捨てた場所では、どの DDS の statistics も数えません。
+
+**再現:** 4 秒間読み出しを止める subscriber は、長すぎるコールバックの代わりです (どれだけ失われるかはホストのバッファサイズ次第です)。
+
+```
+export FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+P=$(ros2 pkg prefix fastdds_transport_viz)/lib/fastdds_transport_viz
+ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
+$P/large_array_pub --size-kb 1000 --period-ms 50 > /dev/null 2>&1 &
+$P/large_array_sub > /dev/null 2>&1 &
+SUB=$!
+sleep 3
+(sleep 3; kill -STOP $SUB; sleep 4; kill -CONT $SUB) &
+ros2 transport list --timeout 6 --quiet 0
+```
+
+**ツールの表示:** 捨てられた数と、ソケットの持ち主です。`doctor` も報告し、終了コードは 1 です。
+
+```
+TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+...
+/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,writer-no-shm-locator,reader-no-shm-locator,common-udpv4-locator
+...
+host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
+  !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
+```
+
+`doctor` も同じものを名指しします。同じコマンドでの実行では、コードの下に
+`/large_array_sub lost at least 973 datagram(s) on UDPv4 port 7413 (over 6.0 s)` と出ました。
+
+この負荷では、何も止めなくても少数の破棄は普通に起きます。`kill -STOP` をしない 16 回の実行のうち 11 回で、subscriber が
+1 から 24 データグラムで名指しされ、ツールを動かしていない期間にも名前空間は同じように破棄します
+([検証ログ](verification-log.md#verification-results)、英語)。データグラムは失われているので、これも warning です。数を見てください。
+1 行目は名前空間の全ソケットを、2 行目よりわずかに長い時間で数えるので、
+違うことがあります (ここでは 1059 と 1044)。
+
+**対処:** コードの対処のとおりです。ソケットのバッファ (UDP の transport descriptor の `<receiveBufferSize>`) を大きくし、ホストの
+`net.core.rmem_max` も同じ以上にします。バッファが吸収するのはまとまりだけです。平均して遅すぎるプロセスには、短いコールバックか
+少ないデータが必要です。どちらもこのページのためには試していません。
+
+**直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、数が減るはずです。
+このような負荷では、少数のデータグラムと警告が残ることがあります。
+
+**詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
 
 ## 実測されないペア: 10 インスタンスの上限 {#unmeasured-pairs-the-10-instance-limit}
 

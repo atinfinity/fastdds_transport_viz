@@ -133,6 +133,7 @@ TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
     /talker@local -> /listener@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 shared memory: /dev/shm 2.62 MB used of 67.1 MB (64.5 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
+host: this network namespace over 1.2 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 2 of 2 participant(s) checked
 
 Reason codes:
   both-shm-locators
@@ -145,6 +146,8 @@ Reason codes:
   その根拠の理由コード (`--explain` で説明を表示、`ros2 transport codes` で全コードを一覧)。
 - `shared memory:` の行は、ツールが動いている環境の `/dev/shm` の状態です
   ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ))。
+- `host:` の行は、観測中にこのマシンのカーネルが数えたものです
+  ([how-it-works.ja.md](how-it-works.ja.md#kernel-counters-of-the-host))。
 
 共有メモリを使えない 2 つ目の listener を作ると、判定が変わります:
 
@@ -240,7 +243,7 @@ ros2 transport codes
 ペアの下と凡例に出します (`fix reader-no-shm-locator: Enable SHM on the reader's
 participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は全コードの対処を
 一覧し、`ros2 transport advise` は設定そのもの (XML プロファイル、環境変数の行、コンテナの
-オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、6 つの問題を症状から対処まで
+オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、7 つの問題を症状から対処まで
 順に説明しています。下の表は理由コードにならないものを扱います。
 
 | 症状 | 確認すること |
@@ -252,6 +255,7 @@ participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は
 | `--stats` で `!stats-not-enabled-on-writer` | ノードが `FASTDDS_STATISTICS` 無しで起動された (変数はノードの起動前に設定する) か、その participant が SHM transport しか持たない。ツールの statistics reader は UDP か TCP で受信する。 |
 | `!stats-samples-lost`、または `warning: ... statistics samples were lost` | statistics の一部がツールに届かず、配送が証明されているのに実測パケットの無いペアが 1 つ以上ある (`stats.pairs_delivered_unmeasured`)。実際には通信していても、ペアが `(unmeasured, delivered)` や `none(delivered)` と表示され得る。実測を失わせなかった損失は、この警告なしで `N sample(s) lost` とだけ出る。statistics を有効にするノードを減らすか、`FASTDDS_STATISTICS` を必要な別名に絞る (transport を見るだけなら `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` で足りる)。`--timeout` を延ばしても損失は減らず、より多く集めるだけ。`--json` では `stats.samples_lost` に数が出る。そのうち `stats.samples_lost_latency` は best-effort で受け取る `HISTORY_LATENCY` の分で、どのペアの実測も失わせないため警告には数えない。`stats.samples_lost_at_start` は reader がマッチする前の正常な分で、警告にはならない。 |
 | `!shm-not-visible` | ノードが別の `/dev/shm` (別コンテナまたは別ホスト) を使っている。共有メモリの行はツールの環境だけを表す。 |
+| `!udp-receive-buffer-overflow` | ノードの UDP ソケットの読み出しが遅く、カーネルがデータグラムを捨てた。[pitfalls.ja.md](pitfalls.ja.md#a-receive-buffer-that-overflows) 参照。 |
 | `NONE` のペアに `!shm-ipc-namespace-split` | 2 つのノードのホスト id は同じだが `/dev/shm` が別 (ホストネットワークで IPC 名前空間が別) なので、Fast DDS が SHM や data-sharing を選んでも受信側には何も届かない。両方のコンテナに `ipc: host` を付けるか、片側の SHM (と data-sharing) を無効にする (`--advise` で対処を表示できる)。 |
 | `!shm-stale-files` | クラッシュしたプロセスがセグメントを残している。`fastdds shm clean` で削除できる。 |
 | 実際にはあるペアが表に出ない、または `warning: discovery was still in progress (...)` | ノードが endpoint を announce し終える前に観測が終わっている。観測は discovery イベントが `--quiet` 秒間ないと終わるが、大規模なシステムでは announce の合間にも無音になる。メッセージが示す値で取り直す (`--quiet 3 --timeout 10` から。`--stats` 付きなら `--quiet 3 --timeout 60`)。`--json` では `discovery.complete` が `false` になり、その文書は diff にかける価値がない。 |

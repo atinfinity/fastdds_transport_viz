@@ -118,6 +118,40 @@
         "withheld": {
           "type": ["string", "null"],
           "description": "Why there is no action for these topics although the code can have one; null when the code never has one"
+        },
+        "overflows": {
+          "type": "array",
+          "description": "Only for udp-receive-buffer-overflow: the sockets that dropped datagrams, as in `host.overflows` of the snapshot",
+          "items": {
+            "type": "object",
+            "required": ["guid_prefix", "nodes", "kind", "port", "drops"],
+            "properties": {
+              "guid_prefix": {
+                "type": "string"
+              },
+              "nodes": {
+                "$ref": "#/$defs/names",
+                "description": "The nodes of the participant; empty when no name is known"
+              },
+              "kind": {
+                "enum": ["UDPv4", "UDPv6"]
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "drops": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Datagrams lost at least"
+              }
+            }
+          }
+        },
+        "window_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Only with overflows: the seconds they were counted over"
         }
       }
     }

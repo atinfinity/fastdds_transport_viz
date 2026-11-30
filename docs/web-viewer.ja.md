@@ -66,7 +66,9 @@ prefix と metatraffic locator、そのサーバーが、サーバーならそ�
 
 ヘッダの 2 行目は `transport_viz` が動いた環境の共有メモリの要約です (文書の `shm`
 オブジェクト。[how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ) 参照): `/dev/shm` の容量、
-Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。末尾には、通常の discovery でなかった
+Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。3 行目は文書の `host` オブジェクト、
+つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
+データグラムを失ったノードです (無い文書には行自体がありません)。2 行目の末尾には、通常の discovery でなかった
 場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) が
 付きます。
 

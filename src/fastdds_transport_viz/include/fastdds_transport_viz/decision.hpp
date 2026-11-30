@@ -350,6 +350,7 @@ struct DoctorProblem
   Severity severity{Severity::Info};
   size_t pairs{0};                   // pairs with the code among their reasons or warnings
   std::vector<std::string> topics;   // display names of the topics that carry it, sorted
+  std::optional<OverflowDetail> overflow{};   // set for udp-receive-buffer-overflow only
 };
 
 /// `transport_viz doctor` (#247): the codes of a snapshot grouped by code.

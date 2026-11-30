@@ -1,0 +1,665 @@
+// Copyright 2026 atinfinity
+// SPDX-License-Identifier: Apache-2.0
+//
+// The kernel counters of the tool's network namespace (#252), over a fake /proc: nothing here
+// depends on the counters of the machine the test runs on.
+
+#include <gtest/gtest.h>
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "fastdds_transport_viz/decision.hpp"
+#include "fastdds_transport_viz/host_info.hpp"
+#include "fastdds_transport_viz/parse_json.hpp"
+#include "fastdds_transport_viz/render.hpp"
+
+using namespace fastdds_transport_viz;  // NOLINT
+
+namespace
+{
+
+const char kSnmp[] =
+  "Ip: Forwarding ReasmReqds ReasmOKs ReasmFails FragOKs FragFails FragCreates\n"
+  "Ip: 1 40 18 2 0 0 7\n"
+  "Tcp: RtoAlgorithm MaxConn\n"
+  "Tcp: 1 -1\n"
+  "Udp: InDatagrams NoPorts InErrors OutDatagrams RcvbufErrors SndbufErrors InCsumErrors\n"
+  "Udp: 1144 0 12 1110 11 3 1\n";
+const char kSnmp6[] =
+  "Ip6ReasmReqds                   \t5\n"
+  "Ip6ReasmFails                   \t0\n"
+  "Ip6FragCreates                  \t0\n"
+  "Udp6InErrors                    \t0\n"
+  "Udp6RcvbufErrors                \t0\n"
+  "Udp6SndbufErrors                \t0\n";
+const char kUdp[] =
+  "   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout "
+  "inode ref pointer drops            \n"
+  " 1118: 020011AC:C215 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 "
+  "18343668 2 0000000000000000 0      \n"
+  " 8000: 00000000:1CF7 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 "
+  "18343682 2 0000000000000000 1290   \n";
+
+bool has(const std::vector<std::string> & v, const std::string & s)
+{
+  return std::find(v.begin(), v.end(), s) != v.end();
+}
+
+class FakeProc : public ::testing::Test
+{
+protected:
+  void SetUp() override
+  {
+    char tmpl[] = "/tmp/ftv_proc_XXXXXX";
+    ASSERT_NE(::mkdtemp(tmpl), nullptr);
+    root = tmpl;
+    for (const char * d : {"/proc", "/proc/net", "/proc/self", "/proc/self/fd", "/proc/sys",
+        "/proc/sys/net", "/proc/sys/net/core"})
+    {
+      ASSERT_EQ(::mkdir((root + d).c_str(), 0700), 0);
+      dirs.push_back(root + d);
+    }
+    write("/proc/net/snmp", kSnmp);
+    write("/proc/net/snmp6", kSnmp6);
+    write("/proc/net/udp", kUdp);
+    write("/proc/net/udp6", kUdp);
+    write("/proc/sys/net/core/rmem_max", "212992\n");
+    ASSERT_EQ(::symlink("socket:[77]", (root + "/proc/self/fd/3").c_str()), 0);
+    ASSERT_EQ(::symlink("/dev/null", (root + "/proc/self/fd/0").c_str()), 0);
+    files.insert({root + "/proc/self/fd/3", root + "/proc/self/fd/0"});
+  }
+  void TearDown() override
+  {
+    for (const auto & f : files) {
+      ::unlink(f.c_str());
+    }
+    for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+      ::rmdir(it->c_str());
+    }
+    ::rmdir(root.c_str());
+  }
+  void write(const std::string & path, const std::string & text)
+  {
+    std::ofstream(root + path) << text;
+    files.insert(root + path);
+  }
+  void remove(const std::string & path) {::unlink((root + path).c_str());}
+
+  std::string root;
+  std::vector<std::string> dirs;
+  std::set<std::string> files;
+};
+
+/// A sample without files: one socket on each of two ports.
+HostSample sample(
+  double at, uint64_t drops, uint64_t rcvbuf_errors, uint64_t in_errors)
+{
+  HostSample s;
+  s.at += std::chrono::milliseconds(static_cast<int64_t>(at * 1000));
+  s.before = {{"Udp.InErrors", in_errors}, {"Udp.RcvbufErrors", rcvbuf_errors},
+    {"Udp.SndbufErrors", 0}, {"Ip.ReasmReqds", 0}, {"Ip.ReasmFails", 0}, {"Ip.FragCreates", 0},
+    {"Udp6InErrors", 0}, {"Udp6RcvbufErrors", 0}};
+  s.after = s.before;
+  s.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, drops}};
+  s.udp6 = std::vector<UdpSocket>{};
+  s.own_inodes = std::set<uint64_t>{};
+  return s;
+}
+
+HostParticipant participant()
+{
+  HostParticipant p;
+  p.guid_prefix = "P1";
+  p.same_host = true;
+  p.nodes = {"/slow"};
+  p.unicast = {
+    {LocatorKind::UDPv4, "127.0.0.1", 7410}, {LocatorKind::UDPv4, "127.0.0.1", 7411},
+    {LocatorKind::SHM, "", 7411}};
+  return p;
+}
+
+const std::set<std::string> kLocal{"127.0.0.1", "172.17.0.2", "::1"};
+
+HostCounters attribute(
+  const HostSample & base, const HostSample & end,
+  const std::vector<HostParticipant> & participants = {participant()},
+  const std::set<std::string> & local = kLocal)
+{
+  auto h = host_delta(base, end);
+  attribute_overflows(h, base, end, participants, local);
+  set_host_warnings(h);
+  return h;
+}
+
+/// Nothing is said about the one participant.
+void expect_unchecked(const HostCounters & h)
+{
+  EXPECT_TRUE(h.overflows.empty());
+  EXPECT_EQ(h.participants_checked, 0u);
+  EXPECT_EQ(h.participants_unchecked, 1u);
+  EXPECT_FALSE(has(h.warnings, "udp-receive-buffer-overflow"));
+}
+
+}  // namespace
+
+TEST_F(FakeProc, ReadsEveryFile)
+{
+  const auto s = sample_host(root);
+  EXPECT_EQ(s.before.at("Udp.RcvbufErrors"), 11u);
+  EXPECT_EQ(s.before.at("Udp.InErrors"), 12u);
+  EXPECT_EQ(s.after.at("Ip.ReasmFails"), 2u);
+  EXPECT_EQ(s.after.at("Ip6ReasmReqds"), 5u);
+  EXPECT_EQ(s.before.count("Tcp.MaxConn"), 0u);   // -1 is not a count
+  ASSERT_TRUE(s.udp);
+  ASSERT_EQ(s.udp->size(), 2u);
+  EXPECT_EQ((*s.udp)[1].port, 7415u);
+  EXPECT_EQ((*s.udp)[1].inode, 18343682u);
+  EXPECT_EQ((*s.udp)[1].drops, 1290u);
+  ASSERT_TRUE(s.udp6);
+  ASSERT_TRUE(s.own_inodes);
+  EXPECT_EQ(*s.own_inodes, std::set<uint64_t>{77});
+  EXPECT_EQ(s.rmem_max, 212992u);
+  EXPECT_FALSE(s.rmem_default);   // absent here: not 0
+}
+
+TEST_F(FakeProc, CountsTheChangeAndWarnsOnlyForAFailedReassembly)
+{
+  const auto base = sample_host(root);
+  auto h = attribute(base, sample_host(root), {});
+  EXPECT_EQ(h.udp.rcvbuf_errors, 0u);
+  EXPECT_EQ(h.ip.reasm_fails, 0u);
+  EXPECT_EQ(h.ip6.reasm_fails, 0u);
+  EXPECT_TRUE(h.warnings.empty());
+
+  std::string snmp = kSnmp;
+  snmp.replace(snmp.find("Udp: 1144 0 12 1110 11 3"), 24, "Udp: 1144 0 32 1110 31 5");
+  write("/proc/net/snmp", snmp);
+  h = attribute(base, sample_host(root), {});
+  EXPECT_EQ(h.udp.rcvbuf_errors, 20u);
+  EXPECT_EQ(h.udp.sndbuf_errors, 2u);
+  EXPECT_EQ(h.udp6.rcvbuf_errors, 0u);
+  // the drops of the whole namespace, any program: a figure, no warning
+  EXPECT_TRUE(h.warnings.empty());
+
+  snmp.replace(snmp.find("Ip: 1 40 18 2"), 13, "Ip: 1 44 18 4");
+  write("/proc/net/snmp", snmp);
+  h = attribute(base, sample_host(root), {});
+  EXPECT_EQ(h.ip.reasm_reqds, 4u);
+  EXPECT_EQ(h.ip.reasm_fails, 2u);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"ip-reassembly-failed"});
+
+  std::string snmp6 = kSnmp6;
+  snmp6.replace(
+    snmp6.find("Ip6ReasmFails                   \t0"), 34,
+    "Ip6ReasmFails                   \t3");
+  write("/proc/net/snmp", kSnmp);
+  write("/proc/net/snmp6", snmp6);
+  h = attribute(base, sample_host(root), {});
+  EXPECT_EQ(h.ip6.reasm_fails, 3u);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"ip-reassembly-failed"});
+}
+
+TEST_F(FakeProc, WhatCannotBeReadIsUnknown)
+{
+  const auto full = sample_host(root);
+  // no IPv6 here: unknown, but nothing is wrong
+  remove("/proc/net/snmp6");
+  remove("/proc/net/udp6");
+  auto h = attribute(sample_host(root), sample_host(root), {});
+  EXPECT_FALSE(h.udp6.rcvbuf_errors);
+  EXPECT_FALSE(h.ip6.reasm_fails);
+  EXPECT_EQ(h.udp.rcvbuf_errors, 0u);
+  EXPECT_TRUE(h.warnings.empty());
+
+  // a column that is not there
+  std::string snmp = kSnmp;
+  snmp.replace(snmp.find("RcvbufErrors"), 12, "RcvbufOthers");
+  write("/proc/net/snmp", snmp);
+  h = attribute(full, sample_host(root), {});
+  EXPECT_FALSE(h.udp.rcvbuf_errors);
+  EXPECT_EQ(h.udp.sndbuf_errors, 0u);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"host-counters-unreadable"});
+
+  remove("/proc/net/snmp");
+  h = attribute(full, sample_host(root), {});
+  EXPECT_FALSE(h.udp.rcvbuf_errors);
+  EXPECT_FALSE(h.ip.reasm_fails);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"host-counters-unreadable"});
+
+  write("/proc/net/snmp", kSnmp);
+  remove("/proc/net/udp");
+  EXPECT_FALSE(sample_host(root).udp);
+  h = attribute(full, sample_host(root), {});
+  EXPECT_EQ(h.udp.rcvbuf_errors, 0u);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"host-counters-unreadable"});
+}
+
+TEST_F(FakeProc, AReadErrorIsUnknown)
+{
+  const auto full = sample_host(root);
+  // a directory opens, then every read of it fails
+  for (const char * f : {"/proc/net/udp", "/proc/net/udp6", "/proc/net/snmp", "/proc/net/snmp6",
+      "/proc/sys/net/core/rmem_max"})
+  {
+    remove(f);
+    ASSERT_EQ(::mkdir((root + f).c_str(), 0700), 0);
+    dirs.push_back(root + f);
+  }
+  const auto s = sample_host(root);
+  EXPECT_FALSE(s.udp);
+  EXPECT_FALSE(s.udp6);
+  EXPECT_TRUE(s.before.empty());
+  EXPECT_FALSE(s.rmem_max);
+  EXPECT_EQ(
+    attribute(full, s, {}).warnings, std::vector<std::string>{"host-counters-unreadable"});
+}
+
+TEST_F(FakeProc, AFileLongerThanOneReadIsWhole)
+{
+  std::string table = kUdp;
+  for (int i = 0; i < 200; ++i) {
+    table += " 1: 00000000:1CF8 00000000:0000 07 0:0 0:0 0 0 0 " + std::to_string(1000 + i) +
+      " 2 0 0\n";
+  }
+  write("/proc/net/udp", table);
+  const auto s = sample_host(root);
+  ASSERT_TRUE(s.udp);
+  ASSERT_EQ(s.udp->size(), 202u);
+  EXPECT_EQ(s.udp->back().inode, 1199u);
+}
+
+TEST(HostParsers, DamagedTablesAreUnknown)
+{
+  EXPECT_FALSE(parse_udp_sockets(""));
+  EXPECT_FALSE(parse_udp_sockets("  sl  local_address rem_address st\n"));   // no drops column
+  const std::string table = kUdp;
+  EXPECT_FALSE(parse_udp_sockets(table + " 1: 00000000:1CF7 short\n"));
+  std::string bad = table;
+  bad.replace(bad.find("1290"), 4, "-290");
+  EXPECT_FALSE(parse_udp_sockets(bad));
+  bad = table;
+  bad.replace(bad.find(":1CF7"), 5, ":1CFX");
+  EXPECT_FALSE(parse_udp_sockets(bad));
+  EXPECT_TRUE(parse_snmp("Udp: RcvbufErrors InErrors\nUdp: 1\n").empty());
+  EXPECT_TRUE(parse_snmp("Udp: RcvbufErrors\nIp: 1\n").empty());
+  EXPECT_TRUE(parse_snmp6("Udp6RcvbufErrors many\n").empty());
+}
+
+TEST(HostDelta, ABackwardsCounterIsUnknown)
+{
+  const auto base = sample(0, 0, 10, 10);
+  const auto end = sample(5, 0, 4, 10);
+  const auto h = attribute(base, end);
+  EXPECT_DOUBLE_EQ(h.window_s, 5.0);
+  EXPECT_FALSE(h.udp.rcvbuf_errors);
+  EXPECT_TRUE(has(h.warnings, "host-counters-unreadable"));
+  EXPECT_EQ(h.participants_unchecked, 1u);
+
+  // another counter than the two the tool needs
+  auto high = base;
+  high.before["Udp.SndbufErrors"] = 3;
+  const auto sndbuf = attribute(high, sample(5, 0, 10, 10));
+  EXPECT_FALSE(sndbuf.udp.sndbuf_errors);
+  EXPECT_EQ(sndbuf.udp.rcvbuf_errors, 0u);
+  EXPECT_TRUE(has(sndbuf.warnings, "host-counters-unreadable"));
+}
+
+TEST(HostDelta, ABackwardsIPv6CounterIsShownAsUnknown)
+{
+  Snapshot snap;
+  auto base = sample(0, 0, 10, 10);
+  const auto end = sample(5, 0, 10, 10);
+  snap.host = attribute(base, end);
+  // no Udp6SndbufErrors at all: no IPv6, nothing to say
+  auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(out.find("drops 0 (IPv6 0), send-buffer errors 0, "), std::string::npos) << out;
+
+  base.before["Udp6RcvbufErrors"] = 3;
+  snap.host = attribute(base, end);
+  EXPECT_EQ(snap.host.warnings, std::vector<std::string>{"host-counters-unreadable"});
+  out = render_table(snap, RenderOptions{});
+  EXPECT_NE(out.find("UDP receive-buffer drops 0 (IPv6 n/a), "), std::string::npos) << out;
+  // the same of the saved document
+  EXPECT_EQ(render_table(parse_json(render_json(snap, RenderOptions{})), RenderOptions{}), out);
+}
+
+TEST(HostDelta, TheCounterWindowEnclosesTheSockets)
+{
+  auto base = sample(0, 0, 10, 10);
+  auto end = sample(5, 0, 10, 10);
+  base.after["Udp.RcvbufErrors"] = 12;
+  end.after["Udp.RcvbufErrors"] = 15;
+  EXPECT_EQ(host_delta(base, end).udp.rcvbuf_errors, 5u);
+}
+
+TEST(HostOverflow, IsLaidToTheOneParticipantOfTheSocket)
+{
+  const auto h = attribute(sample(0, 5, 5, 5), sample(5, 105, 105, 105));
+  ASSERT_EQ(h.overflows.size(), 1u);
+  EXPECT_EQ(h.overflows[0].guid_prefix, "P1");
+  EXPECT_EQ(h.overflows[0].nodes, std::vector<std::string>{"/slow"});
+  EXPECT_EQ(h.overflows[0].kind, LocatorKind::UDPv4);
+  EXPECT_EQ(h.overflows[0].port, 7411u);
+  EXPECT_EQ(h.overflows[0].drops, 100u);
+  EXPECT_EQ(h.participants_checked, 1u);
+  EXPECT_EQ(h.warnings, std::vector<std::string>{"udp-receive-buffer-overflow"});
+}
+
+TEST(HostOverflow, NoDropsIsCheckedAndSilent)
+{
+  // the drops are older than the window; another program's socket overflowed in it
+  const auto h = attribute(sample(0, 100, 100, 100), sample(5, 100, 900, 900));
+  EXPECT_TRUE(h.overflows.empty());
+  EXPECT_EQ(h.participants_checked, 1u);
+  EXPECT_EQ(h.participants_unchecked, 0u);
+  EXPECT_EQ(h.udp.rcvbuf_errors, 800u);
+  EXPECT_TRUE(h.warnings.empty());
+}
+
+TEST(HostOverflow, OtherReasonsToDropAreSubtracted)
+{
+  // 30 of the namespace's errors were no overflow: at least 70 of the 100 drops were
+  auto h = attribute(sample(0, 0, 0, 0), sample(5, 100, 70, 100));
+  ASSERT_EQ(h.overflows.size(), 1u);
+  EXPECT_EQ(h.overflows[0].drops, 70u);
+  // all of them may have been checksum errors: neither an overflow nor proof of none
+  expect_unchecked(attribute(sample(0, 0, 0, 0), sample(5, 100, 50, 150)));
+  // ... and without the counter nothing can be subtracted
+  auto base = sample(0, 0, 0, 0);
+  base.before.erase("Udp.InErrors");
+  expect_unchecked(attribute(base, sample(5, 100, 100, 100)));
+}
+
+TEST(HostOverflow, AnIPv6SocketSubtractsBothFamilies)
+{
+  auto p = participant();
+  p.unicast = {{LocatorKind::UDPv6, "::1", 7411}};
+  auto base = sample(0, 0, 0, 0);
+  auto end = sample(5, 0, 0, 5);
+  base.udp6 = std::vector<UdpSocket>{{7411, 9, 0}};
+  end.udp6 = std::vector<UdpSocket>{{7411, 9, 100}};
+  end.after["Udp6InErrors"] = 100;
+  end.after["Udp6RcvbufErrors"] = 90;
+  const auto h = attribute(base, end, {p});
+  ASSERT_EQ(h.overflows.size(), 1u);
+  EXPECT_EQ(h.overflows[0].kind, LocatorKind::UDPv6);
+  EXPECT_EQ(h.overflows[0].drops, 85u);
+  // a number no subtraction would use up: the missing counter alone decides
+  end.udp6 = std::vector<UdpSocket>{{7411, 9, UINT64_MAX}};
+  end.after.erase("Udp6InErrors");
+  expect_unchecked(attribute(base, end, {p}));
+}
+
+TEST(HostOverflow, WhatIsNotProvenIsNotChecked)
+{
+  const auto base = sample(0, 0, 0, 0);
+  const auto end = sample(5, 100, 100, 100);
+
+  auto p = participant();
+  p.unicast = {{LocatorKind::SHM, "", 7411}};   // no UDP locator in sight (Fast DDS < 2.10)
+  expect_unchecked(attribute(base, end, {p}));
+
+  p = participant();
+  p.unicast.push_back({LocatorKind::UDPv4, "10.0.0.9", 7411});   // an address not of here
+  expect_unchecked(attribute(base, end, {p}));
+  p.unicast.back().address = "172.17.0.2";
+  EXPECT_EQ(attribute(base, end, {p}).overflows.size(), 1u);
+
+  // nothing but loopback: 127.0.0.1 is every namespace's
+  expect_unchecked(attribute(base, end, {participant()}, {"127.0.0.1", "::1"}));
+
+  // two participants announce the port: one of them is in another namespace
+  auto q = participant();
+  q.guid_prefix = "P2";
+  auto h = attribute(base, end, {participant(), q});
+  EXPECT_TRUE(h.overflows.empty());
+  EXPECT_EQ(h.participants_unchecked, 2u);
+
+  auto changed = end;
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}};   // no such socket here
+  expect_unchecked(attribute(base, changed));
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, 100}, {7411, 3, 0}};   // shared
+  expect_unchecked(attribute(base, changed));
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 3, 0}, {7411, 2, 100}};
+  expect_unchecked(attribute(base, changed));
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 3, 100}};   // another socket by now
+  expect_unchecked(attribute(base, changed));
+  auto reset = base;
+  reset.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, 101}};   // backwards
+  expect_unchecked(attribute(reset, end));
+  changed = end;
+  changed.own_inodes = std::set<uint64_t>{2};   // the tool's own socket has that number here
+  expect_unchecked(attribute(base, changed));
+  auto own = base;
+  own.own_inodes = std::set<uint64_t>{2};
+  expect_unchecked(attribute(own, end));
+  changed.own_inodes.reset();
+  expect_unchecked(attribute(base, changed));
+  changed = end;
+  changed.udp.reset();
+  expect_unchecked(attribute(base, changed));
+}
+
+TEST(HostOverflow, OneUnprovenSocketLeavesTheOthersFinding)
+{
+  auto base = sample(0, 0, 0, 0);
+  auto end = sample(5, 100, 100, 100);
+  (*end.udp)[0].inode = 99;   // 7410 is another socket by now; 7411 did overflow
+  const auto h = attribute(base, end);
+  ASSERT_EQ(h.overflows.size(), 1u);
+  EXPECT_EQ(h.overflows[0].port, 7411u);
+  EXPECT_EQ(h.participants_checked, 0u);
+  EXPECT_EQ(h.participants_unchecked, 1u);
+}
+
+TEST(HostOverflow, AHiddenPortLeavesTheParticipantUnchecked)
+{
+  // Fast DDS < 2.10: discovery's ports are announced, the endpoints' UDP ports are not
+  auto p = participant();
+  p.ports_hidden = true;
+  expect_unchecked(attribute(sample(0, 0, 0, 0), sample(5, 0, 0, 0), {p}));
+  // what is announced and did overflow is still named
+  const auto h = attribute(sample(0, 0, 0, 0), sample(5, 100, 100, 100), {p});
+  EXPECT_EQ(h.overflows.size(), 1u);
+  EXPECT_EQ(h.participants_checked, 0u);
+
+  Endpoint e;
+  e.unicast = {{LocatorKind::SHM, "", 7411}};
+  EXPECT_FALSE(udp_ports_hidden(e));
+  e.same_host_locators_filtered = true;
+  EXPECT_TRUE(udp_ports_hidden(e));
+  e.unicast.push_back({LocatorKind::UDPv4, "127.0.0.1", 7411});
+  EXPECT_FALSE(udp_ports_hidden(e));
+}
+
+TEST(HostOverflow, AnotherHostIsOnlyCounted)
+{
+  auto p = participant();
+  p.same_host = false;
+  const auto h = attribute(sample(0, 0, 0, 0), sample(5, 100, 100, 100), {p});
+  EXPECT_TRUE(h.overflows.empty());
+  EXPECT_EQ(h.other_host_participants, 1u);
+  EXPECT_EQ(h.participants_checked + h.participants_unchecked, 0u);
+}
+
+TEST(HostWindow, KeepsAboutTenSeconds)
+{
+  HostWindow w;
+  w.start(sample(0, 0, 0, 0));
+  const auto at = [&w](double t) {
+      const auto now = sample(t, 0, 0, 0);
+      return std::chrono::duration<double>(now.at - w.baseline(now).at).count();
+    };
+  EXPECT_DOUBLE_EQ(at(2), 2.0);    // all there is
+  EXPECT_DOUBLE_EQ(at(4), 4.0);
+  EXPECT_DOUBLE_EQ(at(4.1), 4.1);  // a key press does not shorten the window
+  EXPECT_DOUBLE_EQ(at(11), 11.0);
+  EXPECT_DOUBLE_EQ(at(13), 11.0);  // since 2
+  EXPECT_DOUBLE_EQ(at(60), 47.0);  // --interval 47: since the last frame
+}
+
+namespace
+{
+
+Snapshot overflow_snapshot()
+{
+  Snapshot snap;
+  snap.host = attribute(sample(0, 0, 0, 0), sample(5, 100, 100, 100));
+  snap.host.rmem_max = 212992;
+  snap.host.other_host_participants = 1;
+  return snap;
+}
+
+}  // namespace
+
+TEST(HostRender, Table)
+{
+  auto snap = overflow_snapshot();
+  auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      "host: this network namespace over 5.0 s: UDP receive-buffer drops 100 (IPv6 0), "
+      "send-buffer errors 0, failed IP reassemblies 0 | net.core.rmem_max 212992 | "
+      "sockets of 1 of 1 participant(s) checked; 1 on another host id: run the tool there\n"
+      "  !udp-receive-buffer-overflow: /slow lost at least 100 datagram(s) on UDPv4 port 7411\n"),
+    std::string::npos) << out;
+  snap.host.overflows[0].nodes.clear();
+  snap.host.rmem_max.reset();
+  snap.host.udp.rcvbuf_errors.reset();
+  snap.host.warnings.push_back("ip-reassembly-failed");
+  snap.host.warnings.push_back("host-counters-unreadable");
+  RenderOptions opt;
+  opt.explain = true;
+  out = render_table(snap, opt);
+  EXPECT_NE(out.find("UDP receive-buffer drops n/a"), std::string::npos) << out;
+  EXPECT_NE(out.find("net.core.rmem_max unreadable here"), std::string::npos);
+  EXPECT_NE(out.find("!udp-receive-buffer-overflow: participant P1 lost"), std::string::npos);
+  EXPECT_NE(out.find("!ip-reassembly-failed: may not be DDS traffic\n"), std::string::npos);
+  EXPECT_NE(
+    out.find("!host-counters-unreadable: n/a is unknown, not 0\n"), std::string::npos);
+  EXPECT_NE(
+    out.find("\n  ip-reassembly-failed\n      " + explain("ip-reassembly-failed")),
+    std::string::npos);
+  EXPECT_EQ(render_table(Snapshot{}, opt).find("host: "), std::string::npos);
+}
+
+TEST(HostRender, JsonRoundTrip)
+{
+  auto snap = overflow_snapshot();
+  snap.host.warnings.push_back("host-counters-unreadable");
+  snap.host.ip.reasm_fails = 3;
+  const auto text = render_json(snap, RenderOptions{});
+  EXPECT_NE(text.find("\"rcvbuf_errors\": 100"), std::string::npos) << text;
+  EXPECT_NE(text.find("\"rmem_default\": null"), std::string::npos) << text;
+  for (const auto & code : snap.host.warnings) {
+    // explained in the document
+    EXPECT_NE(text.find("\"" + code + "\": \"" + explain(code).substr(0, 20)), std::string::npos);
+  }
+  const auto parsed = parse_json(text);
+  EXPECT_TRUE(parsed.host.present);
+  EXPECT_FALSE(parsed.host.rmem_default);
+  EXPECT_FALSE(parsed.host.udp6.sndbuf_errors);   // null stays unknown
+  EXPECT_EQ(parsed.host.udp6.rcvbuf_errors, 0u);
+  ASSERT_EQ(parsed.host.overflows.size(), 1u);
+  EXPECT_EQ(parsed.host.overflows[0].drops, 100u);
+  EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
+
+  // what is no count is an error, not another number
+  const auto broken = [&text](const std::string & from, const std::string & to) {
+      std::string bad = text;
+      const auto at = bad.find(from);
+      EXPECT_NE(at, std::string::npos) << from;
+      return bad.replace(at, from.size(), to);
+    };
+  const std::pair<const char *, const char *> cases[] = {
+    {"\"drops\": 100", "\"drops\": -1"}, {"\"drops\": 100", "\"drops\": 1.5"},
+    {"\"drops\": 100", "\"drops\": 0"}, {"\"drops\": 100", "\"drops\": true"},
+    {"\"drops\": 100", "\"dropped\": 100"},
+    {"\"port\": 7411", "\"port\": -1"}, {"\"port\": 7411", "\"port\": 65536"},
+    {"\"port\": 7411", "\"port\": 0"}, {"\"port\": 7411", "\"ports\": 7411"},
+    {"\"kind\": \"UDPv4\"", "\"kind\": \"SHM\""},
+    {"\"kind\": \"UDPv4\"", "\"sort\": \"UDPv4\""},
+    {"\"guid_prefix\": \"P1\"", "\"prefix\": \"P1\""},
+    {"\"overflows\": [", "\"overflows\": {}, \"x\": ["},
+    {"\"rcvbuf_errors\": 100", "\"rcvbuf_errors\": -1"},
+    {"\"rmem_max\": 212992", "\"rmem_max\": -1"},
+    {"\"reasm_fails\": 3", "\"reasm_fails\": -3"},
+    {"\"participants_checked\": 1", "\"participants_checked\": -1"},
+    {"\"participants_checked\": 1", "\"participants_seen\": 1"},
+    {"\"participants_unchecked\": 0", "\"participants_unchecked\": -1"},
+    {"\"other_host_participants\": 1", "\"other_host_participants\": -1"},
+    {"\"window_s\": 5.0", "\"window_s\": -5.0"},
+  };
+  for (const auto & c : cases) {
+    EXPECT_THROW(parse_json(broken(c.first, c.second)), ParseError) << c.first << c.second;
+  }
+
+  // a document from before #252, or one without the object, says nothing
+  const auto old = render_json(Snapshot{}, RenderOptions{});
+  EXPECT_EQ(old.find("\"host\":"), std::string::npos);
+  EXPECT_FALSE(parse_json(old).host.present);
+}
+
+TEST(HostDoctor, OnlyTheAttributedOverflowChangesTheExitCode)
+{
+  Snapshot snap;
+  snap.host.warnings = {"ip-reassembly-failed", "host-counters-unreadable"};
+  auto r = doctor_report(snap, false);
+  EXPECT_EQ(r.problems.size(), 2u);
+  EXPECT_EQ(r.exit_code(), 0);
+  snap.host.warnings.push_back("udp-receive-buffer-overflow");
+  r = doctor_report(snap, false);
+  EXPECT_EQ(r.problems.size(), 3u);
+  EXPECT_EQ(r.exit_code(), 1);
+}
+
+TEST(HostDoctor, NamesTheNodeThePortTheCountAndTheWindow)
+{
+  auto snap = overflow_snapshot();
+  snap.shm.warnings = {"shm-stale-files"};
+  auto two = snap.host.overflows[0];
+  two.nodes = {"/a", "/b"};
+  two.kind = LocatorKind::UDPv6;
+  two.port = 7413;
+  two.drops = 3;
+  snap.host.overflows.push_back(two);
+  const auto saved = parse_json(render_json(snap, RenderOptions{}));
+  for (const Snapshot & s : std::vector<Snapshot>{snap, saved}) {
+    const auto report = doctor_report(s, false);
+    const auto text = render_doctor(report, 10, false);
+    EXPECT_NE(
+      text.find(
+        "udp-receive-buffer-overflow  environment\n"
+        "         /slow lost at least 100 datagram(s) on UDPv4 port 7411 (over 5.0 s)\n"
+        "         /a, /b lost at least 3 datagram(s) on UDPv6 port 7413 (over 5.0 s)\n"
+        "         fix: "), std::string::npos) << text;
+    for (const auto & p : report.problems) {
+      EXPECT_EQ(p.overflow.has_value(), p.code == "udp-receive-buffer-overflow") << p.code;
+    }
+  }
+  EXPECT_EQ(
+    render_doctor_json(doctor_report(saved, false)),
+    render_doctor_json(doctor_report(snap, false)));
+
+  snap.host.overflows.resize(1);
+  snap.host.overflows[0].nodes.clear();
+  EXPECT_NE(
+    render_doctor(doctor_report(snap, false), 10, false).find(
+      "\n         participant P1 lost at least 100 datagram(s) on UDPv4 port 7411 (over 5.0 s)\n"),
+    std::string::npos);
+  // a name off the wire need not be UTF-8
+  snap.host.overflows[0].nodes = {"/\xff"};
+  EXPECT_NO_THROW(render_doctor_json(doctor_report(snap, false)));
+}

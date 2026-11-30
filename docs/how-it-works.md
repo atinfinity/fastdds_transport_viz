@@ -595,6 +595,65 @@ themselves are not lost across IPC namespaces: the tool's statistics readers ann
 participant's UDP (or TCP) locators but no SHM locator, so a same-host writer sends its
 statistics over the network stack wherever the tool runs ([#106](https://github.com/atinfinity/fastdds_transport_viz/issues/106)).
 
+## Kernel counters of the host
+
+After the shared memory a run ends with one line about the kernel's network counters
+([#252](https://github.com/atinfinity/fastdds_transport_viz/issues/252)): datagrams the kernel drops before Fast DDS sees them appear in no DDS statistic.
+
+```
+host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
+  !udp-receive-buffer-overflow: /large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411
+```
+
+- **What is counted** is the change of `/proc/net/snmp` and `/proc/net/snmp6` during the
+  time the line names: receive-buffer drops (`RcvbufErrors`), send-buffer errors
+  (`SndbufErrors`) and failed IP reassemblies (`ReasmFails`). These are the counters of the
+  **network namespace the tool runs in, of every program in it**: a fact about the host, no
+  finding about DDS. `n/a` is unknown (unreadable, or the counter went backwards), never 0.
+  Without IPv6 its counters are left out; with `host-counters-unreadable` every unknown one
+  is written.
+  `net.core.rmem_max` is the cap of a requested receive buffer; the tool does not know the
+  size a socket has.
+- **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
+  `--observe`), and with `--watch`, also as JSON Lines, so in a recording and in the web
+  viewer's live stream, the last ten seconds or a little more; less in the first frames, and
+  the time since the last frame when `--interval` is longer.
+- **`udp-receive-buffer-overflow`** (warning) is the only finding that names a node. The
+  kernel counts drops per socket (`/proc/net/udp`, `/proc/net/udp6`), and the tool lays them
+  to a participant only when that is proven: it has the tool's host id, every UDP unicast
+  address it announces (of its endpoints and of discovery) is an address of this namespace,
+  the namespace has another address than loopback, exactly one participant announces the
+  port, exactly one socket here has it, the same one at both ends of the window, and it is
+  not the tool's own. The socket also drops datagrams for other reasons (a wrong checksum),
+  so every datagram of the namespace dropped for another reason is subtracted: "at least".
+  The nodes are those of the participant; they share its sockets. `--topic` and `--node` do
+  not filter this line.
+- **checked** participants are those all of whose announced UDP unicast ports meet these
+  conditions: with no warning, none of those sockets dropped anything. The others are
+  *unchecked*, which says nothing about them. That is every participant without an announced
+  UDP address (it may be SHM-only) or, below Fast DDS 2.10, with SHM, as that hides the
+  endpoints' UDP ports on the same host (a UDP-only participant is seen there too), in
+  another container with a network namespace of its own, started or ended during the window,
+  or with drops that are not provably overflows. A container of the same host id
+  whose ports are announced with the loopback address only is told from a node of this
+  namespace by its port number alone; run the tool in the namespace of the nodes.
+- **Not seen**: the multicast sockets (port 7400 + 250 x domain is shared by every
+  participant), TCP, and any participant on another host id: run the tool there. A process
+  that is stopped or too busy to answer discovery before the tool starts is not discovered.
+- **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
+  datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
+  `doctor`.
+- **`host-counters-unreadable`** (information): an IPv4 counter or `/proc/net/udp` could not
+  be read (a container without `/proc`, macOS), or a counter went backwards.
+
+In JSON the same data is the `host` object; a document without it says nothing (an earlier
+version). It names no network interface. Commands that read a document (`diff`, and `check`,
+`doctor` or `advise` with a file) use its `host` object and never the counters of the machine
+they run on. `check` refuses the three codes in `forbid_codes`, like every code that is on no
+pair.
+
+Outputs elsewhere in these pages that were captured before this line existed do not show it.
+
 ## Watch mode
 
 `--watch` re-observes and re-renders every `--interval` seconds. On a terminal it uses the
@@ -714,8 +773,10 @@ Every code has a severity:
   (`type-name-mismatch`, `type-hash-mismatch`, `type-information-mismatch`).
 - **warning**: the pair communicates, but worse than it could (no SHM on one side, packets
   lost, a measured transport other than the expected one), a `*-but-delivered` code (the
-  rules say the pair cannot communicate, yet samples arrived), or the shared memory of the
-  environment needs attention (`shm-stale-files`, `shm-nearly-full`).
+  rules say the pair cannot communicate, yet samples arrived), the shared memory of the
+  environment needs attention (`shm-stale-files`, `shm-nearly-full`), or a node's UDP socket
+  dropped datagrams for a full receive buffer (`udp-receive-buffer-overflow`, see
+  [Kernel counters](#kernel-counters-of-the-host)).
 - **info**: everything else, a normal state (`different-host`, `both-shm-locators`, data-sharing
   off for an unbounded type) or a limit of the observation (`no-matching-reader`,
   `stats-not-enabled-on-writer`, `shm-not-visible`), even when it has a remedy.
@@ -738,8 +799,10 @@ tab of the [web viewer](web-viewer.md#problems) counts those.
 The entries are sorted by severity, then by pair count. A code is counted once per pair
 that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
 without pairs counts topics (`no-matching-*` on a topic with no partner) or says
-`environment` (a document-level warning about the shared memory of this host:
-`shm-stale-files`, `shm-nearly-full`). `--top N` (default 10) shows at most N error and warning entries and counts the
+`environment` (a document-level warning about the shared memory or the kernel counters of
+this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`). The last one also has a line per socket with its nodes, the
+datagrams, the port and the window (`/large_array_sub lost at least 977 datagram(s) on UDPv4
+port 7411 (over 6.0 s)`). `--top N` (default 10) shows at most N error and warning entries and counts the
 rest; the info codes are one line, with the number of pairs carrying one of them. Without
 `--stats` a last line says the run measured nothing, since some warnings only come from
 measurement.
@@ -790,7 +853,9 @@ runs.
 
 `worst` is `error`, `warning`, `info` or `none`. `problems` lists every code in use, info
 included and whatever `--top` says, in the order of the text report; `remedy` is null for a
-code without one.
+code without one. The problem `udp-receive-buffer-overflow`, and no other, also has
+`overflows` (a list of `guid_prefix`, `nodes`, `kind`, `port` and `drops`, as in the `host`
+object of the snapshot) and `window_s`.
 
 ## Check: a policy of expected transports
 
@@ -826,8 +891,9 @@ and at least one **assertion**, which every selected pair has to satisfy:
 - `forbid_codes`: codes (`--list-codes`) no selected pair may carry among its reasons and
   warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
   snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
-  `shm-nearly-full`, `stats-samples-lost`, `rtps-sent-absent`), are on no pair or topic and
-  are refused here;
+  `shm-nearly-full`, `udp-receive-buffer-overflow`, `ip-reassembly-failed`,
+  `host-counters-unreadable`, `stats-samples-lost`, `rtps-sent-absent`), are on no pair or
+  topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;
 - `max_loss`: the most RTPS_LOST packets of a pair (participant level, as in the table);
@@ -1109,4 +1175,5 @@ be loaded at all exits 1. A discovery still in progress is a warning on stderr.
 for an action on the environment. `alternative_group` and `option` are null for an action that
 stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
 `withheld` is null for a code that never has an artifact, and `remedy` is null where the
-remedy itself is what is withheld.
+remedy itself is what is withheld. The entry of `udp-receive-buffer-overflow` in `prose` also
+has `overflows` and `window_s`, as in `doctor --json`, and its text the same lines.

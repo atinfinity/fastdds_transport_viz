@@ -49,6 +49,7 @@
 #include "fastdds_transport_viz/fastdds_util.hpp"
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/expect.hpp"
+#include "fastdds_transport_viz/host_info.hpp"
 #include "fastdds_transport_viz/model.hpp"
 #include "fastdds_transport_viz/parse_json.hpp"
 #include "fastdds_transport_viz/render.hpp"
@@ -707,7 +708,7 @@ Snapshot collect(
   fastdds_transport_viz::RosDiscoveryInfoObserver * names,
   fastdds_transport_viz::StatsObserver * stats,
   const Options & o, int domain, double observation_seconds, const std::string & stopped_on,
-  double settled_at_s = -1.0)
+  fastdds_transport_viz::HostWindow & host_window, double settled_at_s = -1.0)
 {
   const auto & prof = profiler();
   const auto collect_start = prof.now();
@@ -780,6 +781,8 @@ Snapshot collect(
   fastdds_transport_viz::ShmScanInput shm_in;   // SHM ports of every endpoint, filtered or not
   const auto local_host = observer.local_host_id();
   std::set<std::string> other_host_prefixes;
+  // the participants whose sockets the kernel counted drops on, filtered or not (#252)
+  std::map<std::string, fastdds_transport_viz::HostParticipant> host_participants;
   // SHM ports per participant with our host id, from every endpoint (ros_discovery_info
   // is the only one announcing the 7000+ port on Jazzy and newer), and those announced by
   // an endpoint other than the ros_discovery_info reader: that reader's unique-flow port is
@@ -807,6 +810,11 @@ Snapshot collect(
     participant.name = kv.second.name;
     participant.vendor = kv.second.vendor;
     participant.metatraffic_locators = kv.second.metatraffic_locators;
+    if (!participant.own) {
+      auto & hp = host_participants[kv.first];
+      hp.same_host = kv.second.host_id == local_host;
+      hp.unicast = kv.second.metatraffic_locators;
+    }
     // not counted among the other-host participants of the SHM verdict: that count is
     // about endpoints whose traffic SHM cannot carry, and a server has none
   }
@@ -848,6 +856,11 @@ Snapshot collect(
     if (ours) {
       continue;
     }
+    auto & hp = host_participants[e.participant_guid_prefix];
+    hp.same_host = e.host_id == local_host;
+    hp.unicast.insert(hp.unicast.end(), e.unicast.begin(), e.unicast.end());
+    hp.ports_hidden = hp.ports_hidden || fastdds_transport_viz::udp_ports_hidden(e);
+    if (!e.node_name.empty()) {hp.nodes.insert(e.node_name);}
     if (e.host_id != local_host) {other_host_prefixes.insert(e.participant_guid_prefix);}
     if (!o.all) {
       // Default view: ROS topics only. Services (rq/rr) and raw DDS topics need --all.
@@ -973,6 +986,19 @@ Snapshot collect(
     }
     fastdds_transport_viz::attribute_discovery_servers(
       snap.participants, !snap.discovery.easy_mode.empty());
+  }
+  {
+    // Kernel counters of this network namespace since the window's baseline (#252).
+    const auto end = fastdds_transport_viz::sample_host();
+    const auto base = host_window.baseline(end);
+    snap.host = fastdds_transport_viz::host_delta(base, end);
+    std::vector<fastdds_transport_viz::HostParticipant> list;
+    for (auto & kv : host_participants) {
+      kv.second.guid_prefix = kv.first;
+      list.push_back(std::move(kv.second));
+    }
+    fastdds_transport_viz::attribute_overflows(snap.host, base, end, list, local_ip_addresses());
+    fastdds_transport_viz::set_host_warnings(snap.host);
   }
   auto t = prof.now();
   snap.topics = fastdds_transport_viz::summarize(snap.endpoints);
@@ -1360,6 +1386,8 @@ int observe(int argc, char ** argv, Options & o)
     ropt.color = use_color(o);
 
     const auto start = std::chrono::steady_clock::now();
+    fastdds_transport_viz::HostWindow host_window;
+    host_window.start(fastdds_transport_viz::sample_host());
     double first_event_s = -1.0;
     std::string stopped_on = "timeout";
     double settled_at_s = -1.0;
@@ -1483,7 +1511,7 @@ int observe(int argc, char ** argv, Options & o)
       }
       Snapshot snap = collect(
         observer, resolver, names.get(), stats.get(), view, domain, elapsed, stopped_on,
-        settled_at_s);
+        host_window, settled_at_s);
       const auto t = prof.now();
       std::string out;
       if (verdict_command(o) && !rclcpp::ok()) {
@@ -1530,8 +1558,9 @@ int observe(int argc, char ** argv, Options & o)
             std::chrono::duration<double>(o.interval));
           double elapsed =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-          Snapshot snap =
-            collect(observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on);
+          Snapshot snap = collect(
+            observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
+            host_window);
           ropt.verbose = o.verbose;
           ropt.explain = o.explain;
           ropt.locators = o.locators;

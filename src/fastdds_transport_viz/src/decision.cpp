@@ -2246,6 +2246,32 @@ const std::map<std::string, CodeInfo> & explanations()
         "Run the tool where the nodes run (same host and IPC namespace: the same container, or "
         "--ipc=host on both) if the shared-memory line should describe their /dev/shm.",
         Severity::Info}},
+    // ---- kernel counters of the tool's network namespace (#252)
+    {"udp-receive-buffer-overflow", {
+        "A UDP socket of an observed participant dropped datagrams while the tool observed, "
+        "because its receive buffer was full: they arrived faster than the process read them. "
+        "The kernel counted it on the one socket here that has the announced port "
+        "(/proc/net/udp); datagrams dropped for another reason are subtracted, so the number "
+        "is a lower bound. RELIABLE writers send the data again, with BEST_EFFORT it is lost, "
+        "and one lost datagram costs the whole sample it was a fragment of.",
+        "Raise the socket's buffer: <receiveBufferSize> of the UDP transport descriptor, and "
+        "'sysctl -w net.core.rmem_max=<bytes>' to at least as much on the host, as the kernel "
+        "caps the request at it. A buffer only absorbs bursts: if the process is too slow, "
+        "shorten its callbacks or send less.",
+        Severity::Warning}},
+    {"ip-reassembly-failed", {
+        "The kernel gave up reassembling IP fragments in the tool's network namespace while "
+        "the tool observed: a fragment was lost, or the fragment queue was full. The counter "
+        "covers every program here, so it may not be DDS traffic.",
+        "If it is DDS traffic, stop fragmenting: set <maxMessageSize> of the UDP transport "
+        "descriptor to at most the path's MTU less 28 bytes (IPv4; 48 over IPv6), or use one "
+        "MTU along the whole path. net.ipv4.ipfrag_high_thresh (net.ipv6.ip6frag_high_thresh) "
+        "sizes the fragment queue.", Severity::Info}},
+    {"host-counters-unreadable", {
+        "Some of the kernel's network counters (/proc/net/snmp, /proc/net/udp) could not be "
+        "read here, or went backwards while the tool observed: they are unknown, not 0.",
+        "Run the tool on Linux with a readable /proc, in the network namespace of the nodes.",
+        Severity::Info}},
   };
   return m;
 }
@@ -2277,8 +2303,8 @@ std::vector<std::string> known_codes()
 bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
-    "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files",
-    "stats-samples-lost"};
+    "host-counters-unreadable", "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full",
+    "shm-not-visible", "shm-stale-files", "stats-samples-lost", "udp-receive-buffer-overflow"};
   return codes.count(code) > 0;
 }
 
@@ -2397,8 +2423,9 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
       by_code[c].topics.insert(t.display_topic);
     }
   }
-  // the document-level warnings: shared memory of this environment, statistics losses
-  for (const auto * warnings : {&snap.shm.warnings, &snap.stats.warnings}) {
+  // the document-level warnings: shared memory and kernel counters of this
+  // environment, statistics losses
+  for (const auto * warnings : {&snap.shm.warnings, &snap.host.warnings, &snap.stats.warnings}) {
     for (const auto & c : *warnings) {
       by_code[c];
     }
@@ -2409,6 +2436,7 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
     problem.severity = severity(kv.first);
     problem.pairs = kv.second.pairs;
     problem.topics.assign(kv.second.topics.begin(), kv.second.topics.end());
+    problem.overflow = overflow_detail(kv.first, snap.host);
     report.problems.push_back(std::move(problem));
   }
   auto key = [](const DoctorProblem & p) {

@@ -12,7 +12,7 @@
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
-    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText,
+    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
@@ -624,6 +624,7 @@
       statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
     const discovery = discoveryText(d);
     d3.select('#shm').html(shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies) + (discovery ? `${d.shm && d.shm.available ? ' · ' : ''}${escapeHtml(discovery)}` : ''));
+    d3.select('#host').html(hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
   }
 
   let renders = 0;

@@ -73,6 +73,7 @@ struct AdviceProse
   std::set<std::string> topics;
   /// Why this code, which normally gets an action, gets none here. "" when it never does.
   std::string withheld;
+  std::optional<OverflowDetail> overflow{};   // set for udp-receive-buffer-overflow only
 };
 
 struct Advice

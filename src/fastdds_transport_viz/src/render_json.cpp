@@ -11,6 +11,8 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/render.hpp"
 
+#include "overflow_json.hpp"
+
 namespace fastdds_transport_viz
 {
 
@@ -97,6 +99,43 @@ json endpoint_json(const Snapshot & snap, const Endpoint & e, const RenderOption
     j["buffer_parent_guid"] = e.buffer_parent_guid;
   }
   return j;
+}
+}  // namespace
+
+namespace
+{
+/// Kernel counters of the tool's network namespace (#252); null is unknown, never 0.
+json host_json(const HostCounters & h)
+{
+  const auto number = [](const std::optional<uint64_t> & n) {
+      return n ? json(*n) : json(nullptr);
+    };
+  json out;
+  out["window_s"] = h.window_s;
+  out["sysctl"] = json::object();
+  out["sysctl"]["rmem_max"] = number(h.rmem_max);
+  out["sysctl"]["rmem_default"] = number(h.rmem_default);
+  out["sysctl"]["wmem_max"] = number(h.wmem_max);
+  out["sysctl"]["wmem_default"] = number(h.wmem_default);
+  for (const auto * u : {&h.udp, &h.udp6}) {
+    json section;
+    section["rcvbuf_errors"] = number(u->rcvbuf_errors);
+    section["sndbuf_errors"] = number(u->sndbuf_errors);
+    out[u == &h.udp ? "udp" : "udp6"] = std::move(section);
+  }
+  for (const auto * i : {&h.ip, &h.ip6}) {
+    json section;
+    section["reasm_reqds"] = number(i->reasm_reqds);
+    section["reasm_fails"] = number(i->reasm_fails);
+    section["frag_creates"] = number(i->frag_creates);
+    out[i == &h.ip ? "ip" : "ip6"] = std::move(section);
+  }
+  out["overflows"] = overflows_json(h.overflows);
+  out["participants_checked"] = h.participants_checked;
+  out["participants_unchecked"] = h.participants_unchecked;
+  out["other_host_participants"] = h.other_host_participants;
+  out["warnings"] = h.warnings;
+  return out;
 }
 }  // namespace
 
@@ -280,6 +319,9 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   for (const auto & w : snap.shm.warnings) {
     codes.insert(w);
   }
+  for (const auto & w : snap.host.warnings) {
+    codes.insert(w);
+  }
   for (const auto & w : snap.stats.warnings) {
     codes.insert(w);
   }
@@ -447,6 +489,7 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   }
   shm["warnings"] = snap.shm.warnings;
   root["shm"] = shm;
+  if (snap.host.present) {root["host"] = host_json(snap.host);}
   return (opt.compact ? root.dump() : root.dump(2)) + "\n";
 }
 
@@ -469,10 +512,15 @@ std::string render_doctor_json(const DoctorReport & report)
     problem["remedy"] = r ? json(*r) : json(nullptr);
     problem["pairs"] = p.pairs;
     problem["topics"] = p.topics;
+    if (p.overflow) {
+      problem["overflows"] = overflows_json(p.overflow->overflows);
+      problem["window_s"] = p.overflow->window_s;
+    }
     problems.push_back(std::move(problem));
   }
   root["problems"] = std::move(problems);
-  return root.dump(2) + "\n";
+  // a name off the wire need not be UTF-8
+  return root.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 
 std::string render_check_json(const CheckReport & report)

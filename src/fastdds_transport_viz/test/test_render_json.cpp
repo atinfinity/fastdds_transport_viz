@@ -979,6 +979,18 @@ TEST(RenderDoctorJson, StandaloneDocumentWithEveryProblem)
   EXPECT_EQ(doc["problems"][1]["severity"], "info");
   EXPECT_TRUE(doc["problems"][1]["remedy"].is_null());
   EXPECT_EQ(json::parse(render_doctor_json(DoctorReport{}))["worst"], "none");
+
+  // #252: who lost datagrams, on that code's problem only
+  OverflowDetail detail;
+  detail.window_s = 6.5;
+  detail.overflows.push_back({"P1", {"/a", "/b"}, LocatorKind::UDPv4, 7411, 12});
+  DoctorReport o;
+  o.problems.push_back({"udp-receive-buffer-overflow", Severity::Warning, 0, {}, detail});
+  const auto problem = json::parse(render_doctor_json(o))["problems"][0];
+  EXPECT_EQ(problem["window_s"], 6.5);
+  json expected = {{"guid_prefix", "P1"}, {"kind", "UDPv4"}, {"port", 7411}, {"drops", 12}};
+  expected["nodes"] = {"/a", "/b"};
+  EXPECT_EQ(problem["overflows"], json::array({expected}));
 }
 
 TEST(RenderCheckJson, StandaloneDocument)

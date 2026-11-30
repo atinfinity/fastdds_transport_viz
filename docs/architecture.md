@@ -55,7 +55,7 @@ Inside the C++ package the sources are split into two libraries:
 
 | Library | Sources | Depends on |
 |---|---|---|
-| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp` | nothing but the C++ standard library and POSIX |
+| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp` | nothing but the C++ standard library and POSIX |
 | `fastdds_transport_viz_lib` | `discovery_observer.cpp`, `ros_discovery_info_observer.cpp`, `ros_graph_resolver.cpp`, `stats_observer.cpp`, `render_table.cpp`, `render_json.cpp`, `render_csv.cpp`, `parse_json.cpp` | core, rclcpp, Fast DDS, nlohmann_json, the vendored statistics types, the `rosidl_typesupport_fastrtps_cpp` type support of `rmw_dds_common` |
 
 The split is the point: the decision logic never sees a Fast DDS type, so `test_decision`
@@ -335,7 +335,8 @@ src/ros2transport/
 src/fastdds_transport_viz/
   include/fastdds_transport_viz/   model.hpp, decision.hpp, discovery_observer.hpp,
                                    ros_discovery_info_observer.hpp, ros_graph_resolver.hpp,
-                                   stats_observer.hpp, shm_info.hpp, render.hpp,
+                                   stats_observer.hpp, shm_info.hpp, host_info.hpp,
+                                   render.hpp,
                                    parse_json.hpp (--json document -> Snapshot, for diff),
                                    rmw_check.hpp (accept rmw_fastrtps_cpp / _dynamic_cpp only),
                                    type_bounds.hpp (bounded or not, from the installed type
@@ -356,6 +357,7 @@ src/fastdds_transport_viz/
   third_party/fastdds_statistics_types_v26/ same for Fast DDS 2.6 (Humble, fastcdr 1.0)
   third_party/fastdds_statistics_types_v3/  same for Fast DDS 3.x
   test/                            gtest (decision, render, render_json, render_csv, shm_info,
+                                   host_info,
                                    rmw_check, observers with real participants), pytest (CLI
                                    arguments and diff, json schema, installed statistics
                                    profiles, web serve, scale_measure, multicast stamping

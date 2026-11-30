@@ -198,6 +198,10 @@ reader が無い) も同様です。タイムアウト時の警告のもう半�
 
 ## RTPS_LOST
 
+数えるのは損失で、その場所ではありません。受信側ホストのカーネルが、ソケットのバッファが一杯のために
+捨てたデータグラムについては、statistics の要らない
+[ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) を参照してください。
+
 `RTPS_LOST` は、送信側 participant が RTPS パケットに付けるシーケンス番号の欠落を *受信側* participant が
 見つけたときに publish します。Fast DDS は送信側 participant と宛先 locator ごとに番号を振るので、
 項目 (JSON の `stats.lost[]`) は報告者 (`reporter_participant_guid_prefix`)、送信者
