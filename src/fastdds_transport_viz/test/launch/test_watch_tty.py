@@ -169,12 +169,12 @@ class TestWatchTty(Base):
                 return tuple(int(x) for x in m.groups())
         return None
 
-    def paused(self, rows, cols, extra=()):
+    def paused(self, rows, cols, extra=(), row='/chatter'):
         """Return a Tty that has painted its last own frame: what comes next are repaints."""
         self.wait_for_topic('/chatter')
         t = Tty(rows, cols, extra, topic='.', interval=2)
         self.addCleanup(t.kill)
-        t.until(lambda s: self.KEYS in s[-1] and any('/chatter' in line for line in s))
+        t.until(lambda s: self.KEYS in s[-1] and any(row in line for line in s))
         t.key('p')
         t.until(lambda s: '[PAUSED]' in s[0] and s[-1].endswith('? help'))
         return t
@@ -273,7 +273,7 @@ class TestWatchTty(Base):
         def pair(lines):
             return next(line for line in lines if '/talker@' in line and '/listener@' in line)
 
-        t = self.paused(60, 100, ['-v'])
+        t = self.paused(60, 100, ['-v'], row='-> /listener@')
         lines = t.screen()
         self.assertTrue(has_codes(lines), lines)
         self.assertNotIn('same-host-guid', pair(lines))
@@ -284,7 +284,7 @@ class TestWatchTty(Base):
         t.until(lambda s: self.KEYS in s[-1] and has_codes(s))
         self.leave(t)
 
-        t = self.paused(60, 100, ['-v', '--wide'])
+        t = self.paused(60, 100, ['-v', '--wide'], row='-> /listener@')
         lines = t.screen()
         self.assertFalse(has_codes(lines), lines)
         self.assertTrue(pair(lines).endswith('…'), lines)

@@ -1349,6 +1349,14 @@ TEST(RenderReason, AnErrorThatADeliveryProofOverridesIsNone)   // as in doctor_c
     EXPECT_NE(lines[i].find("  NONE"), std::string::npos) << lines[i];
   }
 
+  // the error of another cause stays one, and says nothing of this one
+  only_pair(s).verdict.warnings.push_back("type-hash-mismatch");
+  out = render_table(s, opt);
+  lines = lines_of(out);
+  ASSERT_GE(lines.size(), 3u);
+  EXPECT_NE(lines[2].find("\033[31m!type-hash-mismatch\033[0m,"), std::string::npos) << out;
+  EXPECT_NE(lines[2].find(",!shm-ipc-namespace-split,"), std::string::npos) << out;
+
   // in the topic row it is an error again when another pair has it without a proof
   s.endpoints.push_back(ep(false, "R2", "/listener2", LocatorKind::SHM));
   s.topics = summarize(s.endpoints);

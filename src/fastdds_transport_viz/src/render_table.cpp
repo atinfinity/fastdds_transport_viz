@@ -136,21 +136,20 @@ int code_rank(const CodeItem & item)
 }
 
 /// Adds `codes` to `items`; a code that is there already keeps the worse severity.
-/// `overridden`: an error among them is contradicted by a delivery proof, so it is an info.
+/// `v`: the pair they are of, whose delivery proof makes the code it contradicts an info.
 void add_codes(
   std::vector<CodeItem> & items, const std::vector<std::string> & codes, bool marked,
-  bool overridden = false)
+  const Verdict * v = nullptr)
 {
   for (const auto & c : codes) {
-    Severity s = severity(c);
-    if (overridden && s == Severity::Error) {s = Severity::Info;}
+    const Severity s = v && contradicted_by_delivery(*v, c) ? Severity::Info : severity(c);
     const auto it = std::find_if(
       items.begin(), items.end(),
       [&](const CodeItem & i) {return i.marked == marked && i.code == c;});
     if (it == items.end()) {
       items.push_back({c, marked, s});
-    } else if (s == Severity::Error) {
-      it->severity = s;
+    } else {
+      it->severity = std::max(it->severity, s);
     }
   }
 }
@@ -166,9 +165,8 @@ bool has_error(const Verdict & v)
 
 void add_codes(std::vector<CodeItem> & items, const Verdict & v)
 {
-  const bool overridden = !has_error(v);
-  add_codes(items, v.reasons, false, overridden);
-  add_codes(items, v.warnings, true, overridden);
+  add_codes(items, v.reasons, false, &v);
+  add_codes(items, v.warnings, true, &v);
 }
 
 std::vector<CodeItem> ordered_codes(std::vector<CodeItem> items)

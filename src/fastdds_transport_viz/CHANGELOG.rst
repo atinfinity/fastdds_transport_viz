@@ -12,7 +12,8 @@ Forthcoming
   without a terminal.
   With colors, errors are red and warnings yellow whether they have a ``!`` or not, and
   ``NONE`` is no longer dimmed: red with an error, else plain. A ``!`` code which is only an
-  info is no longer red. ``--json``, ``--csv`` and the exit statuses did not change.
+  info is no longer red, nor is an error that a ``*-but-delivered`` code of its pair
+  contradicts. ``--json``, ``--csv`` and the exit statuses did not change.
 * Documentation: the README is short, with a quick start from the prebuilt image, and the front
   page of the site is a guide by purpose (#288). The synopsis, options and exit statuses are on
   a page of their own (Command line), and so are the limitations.

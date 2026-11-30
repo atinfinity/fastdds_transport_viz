@@ -351,6 +351,9 @@ Severity severity(const std::string & code);
 /// "info" / "warning" / "error".
 std::string to_string(Severity severity);
 
+/// Whether a *-but-delivered code of the pair contradicts `code`: the rules were wrong.
+bool contradicted_by_delivery(const Verdict & v, const std::string & code);
+
 /// The codes of one pair as doctor and advise count them: one problem, one code (#247).
 std::set<std::string> doctor_codes(const Verdict & v);
 
