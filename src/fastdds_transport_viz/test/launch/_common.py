@@ -56,7 +56,13 @@ def transport_viz_json(extra_args=(), timeout=6.0, env=None):
     full_env = dict(os.environ)
     if env:
         full_env.update(env)
-    return json.loads(run_tool(cmd, timeout=timeout + 30, env=full_env).stdout)
+    p = run_tool(cmd, timeout=timeout + 30, env=full_env)
+    try:
+        return json.loads(p.stdout)
+    except json.JSONDecodeError as e:
+        raise AssertionError(
+            f'{" ".join(cmd)}: {e}\n--- stdout ---\n{p.stdout[:2000]}\n'
+            f'--- stderr ---\n{p.stderr[-2000:]}') from e
 
 
 def topic(doc, name):

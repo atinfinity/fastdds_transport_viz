@@ -17,6 +17,8 @@ Forthcoming
   ``unset`` commented out. It has no data-sharing profile (a publisher started with one
   aborted once in the tests, cause unknown) and prints nothing for a normal state. Exit
   status 0, or 3 on a usage or runtime failure. ``doctor`` points to it; the ``--json`` snapshot schema is unchanged.
+* Fast DDS log lines go to stderr. An error one, as for a wrong
+  ``FASTDDS_BUILTIN_TRANSPORTS``, was on stdout in front of the ``--json`` document (#248).
 * The remedies of ``datasharing-disabled-writer`` / ``-reader`` say ``AUTOMATIC`` instead of
   ``ON``, with which a node of an unbounded type fails to start, and those of
   ``*-no-shm-locator`` say that ``FASTDDS_BUILTIN_TRANSPORTS`` needs Fast DDS 2.6.7+,

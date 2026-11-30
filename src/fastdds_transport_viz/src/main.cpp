@@ -36,6 +36,8 @@
 
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/domain/DomainParticipantFactory.hpp>
+#include <fastdds/dds/log/Log.hpp>
+#include <fastdds/dds/log/StdoutErrConsumer.hpp>
 
 #include "rclcpp/rclcpp.hpp"
 #include "rmw/error_handling.h"
@@ -1206,6 +1208,17 @@ std::string advise(Snapshot & snap, const Options & o)
   return out;
 }
 
+// Fast DDS logs its errors on stdout by default, in front of the table or the JSON (or the
+// shell lines of advise --kind env). Every kind goes to stderr instead.
+void log_to_stderr()
+{
+  using eprosima::fastdds::dds::Log;
+  auto consumer = std::make_unique<eprosima::fastdds::dds::StdoutErrConsumer>();
+  consumer->stderr_threshold(Log::Kind::Info);
+  Log::ClearConsumers();
+  Log::RegisterConsumer(std::move(consumer));
+}
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -1217,6 +1230,8 @@ int observe(int argc, char ** argv, Options & o)
     }
     return 0;
   }
+
+  log_to_stderr();
 
   // The tool only makes sense on rmw_fastrtps_cpp: on another middleware the rclcpp node
   // (name resolution) would run elsewhere while the raw Fast DDS participant still sees

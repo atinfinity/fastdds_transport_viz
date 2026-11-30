@@ -175,6 +175,20 @@ def test_unloadable_rmw_exits_1_before_discovery():
     assert r.stdout == ''
 
 
+def test_fast_dds_errors_go_to_stderr():
+    # Fast DDS logs an error about the value and continues with the default transports
+    env = dict(os.environ, FASTDDS_BUILTIN_TRANSPORTS='bogus')
+    for args in (('--json',), ('advise', '--json'), ('advise', '--kind', 'env')):
+        r = subprocess.run(
+            [BINARY, *args, '--timeout', '0.5', '--quiet', '0'], capture_output=True, text=True,
+            timeout=30, env=env)
+        assert r.returncode == 0, r
+        assert "Wrong value 'bogus'" in r.stderr, (args, r.stderr)
+        assert 'Wrong value' not in r.stdout, (args, r.stdout)
+        if '--json' in args:
+            json.loads(r.stdout)
+
+
 def test_discovery_range_off_prints_a_warning():
     env = dict(os.environ, ROS_AUTOMATIC_DISCOVERY_RANGE='OFF')
     r = subprocess.run(
