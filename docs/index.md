@@ -24,8 +24,8 @@ selected arrow. The [glossary](glossary.md) has the terms, one line each.
 - **Know how it decides.** [How it works](how-it-works.md): the decision rules and the reason
   codes; [measuring](statistics.md) instead of predicting.
 - **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux. No, for another RMW,
-  another operating system ([limitations](limitations.md)) or a load test
-  ([which tool to use when](comparison.md#which-to-use-when)).
+  another operating system ([limitations](limitations.md)) or a load test. What other
+  tools are for: [which to use when](comparison.md#which-to-use-when).
 
 ## All pages
 

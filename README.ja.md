@@ -17,13 +17,14 @@
 [web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
 
 - *このトピックは本当に共有メモリか?* writer → reader のペアごとの transport を示します。
-- *なぜ違うのか?* すべての判定に理由コードが付きます。
+- *なぜ違うのか?* すべての判定に [理由コード](docs/glossary.ja.md) が付きます。
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
 
-talker と、UDP のままになっている listener が同じマシンで動いています。`doctor` が原因と対処を示し、
-環境変数を外すとトピックは SHM になります:
+同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです。
+`doctor` が原因と対処を示し、この環境変数なしで起動し直すとペアは SHM になります:
 
 ```
+$ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
 $ ros2 transport list -v --topic '^/chatter$'
 …
@@ -44,8 +45,9 @@ $ ros2 transport list -v --topic '^/chatter$'
 …
 ```
 
-Jazzy での実行結果を短縮したもので、`…` は省略した部分です。ここでの `doctor` の終了コードは 1、最後に
-もう一度実行すると警告はなく 0 になります。`doctor` はクイックスタートのイメージより新しい機能です (そちらを参照)。用語は
+ほかのノードがない Jazzy での実行結果を短縮したもので、`…` は省略した部分です。ここでの `doctor` の終了
+コードは 1、最後にもう一度実行すると警告はなく 0 になります。`doctor` は
+[クイックスタート](#クイックスタート) のイメージより新しい機能です。用語は
 [用語集](docs/glossary.ja.md) に 1 行ずつ。[ほかの出力](docs/cli.ja.md#出力)。
 
 ## クイックスタート
@@ -91,7 +93,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ## 自分に向いているか
 
 トピックがどの transport をなぜ使うかを見る、それを変える、CI で確かめるためのツールです。別の RMW や OS、
-負荷試験には向きません: [他のツールとの使い分け](docs/comparison.ja.md#使い分け)。
+負荷試験には向きません。他のツールの用途: [使い分け](docs/comparison.ja.md#使い分け)。
 
 ### 制限事項
 

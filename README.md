@@ -16,13 +16,14 @@ The [web viewer](docs/web-viewer.md): an arrow per pair of nodes and transport, 
 selected arrow.
 
 - *Is this topic really on shared memory?* The transport of every writer → reader pair.
-- *Why not?* Reason codes for every verdict.
+- *Why not?* [Reason codes](docs/glossary.md) for every verdict.
 - *What do I change?* The remedy of each code, and the configuration that applies it.
 
-A talker runs, and on the same machine a listener that was left on UDP. `doctor` names the cause and
-the fix; without the variable the topic is on SHM:
+A talker and a listener on one machine, the listener left on UDP by `FASTDDS_BUILTIN_TRANSPORTS`.
+`doctor` names the cause and the fix; restarted without that variable, the pair is on SHM:
 
 ```
+$ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
 $ ros2 transport list -v --topic '^/chatter$'
 …
@@ -43,9 +44,10 @@ $ ros2 transport list -v --topic '^/chatter$'
 …
 ```
 
-A run on Jazzy, shortened: `…` is what was left out. `doctor` exited 1 here; run again at the end it
-has no warning and exits 0. It is newer than the image of the quick start (see there).
-Terms, one line each: [glossary](docs/glossary.md). [More output](docs/cli.md#what-it-prints).
+A run on Jazzy without other nodes, shortened: `…` is what was left out. `doctor` exited 1 here; run
+again at the end it has no warning and exits 0. `doctor` is newer than the image of the
+[quick start](#quick-start). Terms, one line each: [glossary](docs/glossary.md).
+[More output](docs/cli.md#what-it-prints).
 
 ## Quick start
 
@@ -90,8 +92,8 @@ needs a [native build](docs/getting-started.md#native-recommended) or the
 ## Is it for me?
 
 Yes, to see which transport your topics use and why, to change it, and to check it in CI. No, for
-another RMW, another operating system or a load test:
-[which tool to use when](docs/comparison.md#which-to-use-when).
+another RMW, another operating system or a load test. What other tools are for:
+[which to use when](docs/comparison.md#which-to-use-when).
 
 ### Limitations
 

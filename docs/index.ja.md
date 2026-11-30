@@ -25,8 +25,8 @@
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
 - **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS
-  ([制限事項](limitations.ja.md))、負荷試験には向きません
-  ([他のツールとの使い分け](comparison.ja.md#使い分け))。
+  ([制限事項](limitations.ja.md))、負荷試験には向きません。他のツールの用途:
+  [使い分け](comparison.ja.md#使い分け)。
 
 ## すべてのページ
 
