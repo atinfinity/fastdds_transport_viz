@@ -52,6 +52,10 @@ Every release from 2.1.0 on is published as a ready-to-run image, for x86_64 and
 | `ghcr.io/atinfinity/fastdds_transport_viz:humble`, `:lyrical` | the newest release on Humble / Lyrical |
 | `ghcr.io/atinfinity/fastdds_transport_viz:<X.Y.Z>-<distro>` | one release, e.g. `2.1.0-jazzy` |
 
+The newest release is 2.1.0: `doctor`, `check`, `advise` and the other entries under Forthcoming in
+the [CHANGELOG](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/CHANGELOG.rst)
+need a build, native or in the development image.
+
 The image is `ros:<distro>-ros-core` with both packages installed (and `demo_nodes_cpp`
 for the examples); it runs `ros2 transport list` unless given another command. To observe
 the nodes on the Docker host, run it on the host's network and IPC namespace, with the

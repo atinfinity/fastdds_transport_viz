@@ -52,6 +52,10 @@ source install/setup.bash
 | `ghcr.io/atinfinity/fastdds_transport_viz:humble`, `:lyrical` | Humble / Lyrical 上の最新リリース |
 | `ghcr.io/atinfinity/fastdds_transport_viz:<X.Y.Z>-<distro>` | 特定のリリース (例: `2.1.0-jazzy`) |
 
+最新リリースは 2.1.0 です。`doctor`、`check`、`advise` など、
+[CHANGELOG](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming
+にあるものには、ネイティブ環境か開発用イメージでのビルドが必要です。
+
 イメージは `ros:<distro>-ros-core` に両パッケージ (と例で使う `demo_nodes_cpp`) を入れた
 もので、コマンドを指定しなければ `ros2 transport list` を実行します。Docker ホスト上の
 ノードを観測するには、ホストのネットワーク名前空間と IPC 名前空間で、ノードと同じ
@@ -220,7 +224,7 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 
 ## 6. コマンドリファレンス
 
-すべてのコマンド (`list`、`diff`、`doctor`、`check`、`advise`、`codes`) の書式、オプション、終了コードは
+すべてのコマンド (`list`、`diff`、`doctor`、`check`、`advise`、`codes`) の書式と終了コード、`list` のオプションは
 [コマンドライン](cli.ja.md) にあります。
 
 ## うまくいかないときの最初の確認

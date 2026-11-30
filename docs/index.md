@@ -3,6 +3,10 @@
 Shows **which Fast DDS transport each ROS 2 topic is communicated over** — UDPv4,
 UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 
+![The graph of the web viewer: five nodes on one host, an arrow per topic coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
+
+The [web viewer](web-viewer.md): an arrow per topic and transport, and for the selected one the reasons.
+
 ## What do you want to do?
 
 - **Try it.** [Getting started](getting-started.md): the

@@ -1,7 +1,7 @@
 # Command line
 
-The `ros2 transport` command: its synopsis, what it prints, its options and its exit
-statuses. `--help` prints the options too. The first steps are in
+The `ros2 transport` command: its synopsis, what it prints, the options of `list` and the
+exit statuses. `--help` prints the options too. The first steps are in
 [Getting started](getting-started.md), the reason codes and the decision behind them in
 [How it works](how-it-works.md).
 
@@ -93,6 +93,9 @@ The same run opened in the [web viewer](web-viewer.md) (table view):
 
 ## Options
 
+The options of `list` that change what it shows. The time limits, and the options of the other
+commands, are in `ros2 transport <command> --help`.
+
 | Option | Effect |
 |---|---|
 | `-v` | expand writer → reader pairs under each topic |
@@ -119,8 +122,9 @@ The same run opened in the [web viewer](web-viewer.md) (table view):
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes` and
-`diff` and 3 for the others. Two statuses are not of this tool: an option that `ros2` itself
-does not know exits 2, and an RMW that cannot be loaded at all exits 1. The details are in
+`diff` and 3 for the others. Two statuses are not of this tool: what the argument parser
+of `ros2` refuses (an unknown option, a missing `--expect` or value, an invalid value) exits 2
+for every command, and an RMW that cannot be loaded at all exits 1. The details are in
 the sections of [How it works](how-it-works.md) linked below.
 
 ## `diff`: compare two documents

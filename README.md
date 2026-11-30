@@ -45,7 +45,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 Pass on with `-e` what the nodes set ([details](docs/getting-started.md#docker-prebuilt-image-ghcr)).
 The image is the newest release, 2.1.0: what the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst)
-lists under Forthcoming (`doctor`, `check`, `advise`, the kernel counters, the discovery load)
+lists under Forthcoming (`doctor`, `check`, `advise`, the kernel counters, the discovery load and more)
 needs a [native build](docs/getting-started.md#native-recommended) or the
 [development image](docs/getting-started.md#docker-development-image).
 

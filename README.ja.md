@@ -47,7 +47,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ノードに設定している環境変数は `-e` で渡します ([詳細](docs/getting-started.ja.md#docker-prebuilt-image-ghcr))。
 イメージは最新リリースの 2.1.0 です。[CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming にあるもの
-(`doctor`、`check`、`advise`、カーネルカウンタ、discovery の負荷) には、
+(`doctor`、`check`、`advise`、カーネルカウンタ、discovery の負荷など) には、
 [ネイティブ環境でのビルド](docs/getting-started.ja.md#ネイティブ環境-推奨) か
 [開発用イメージ](docs/getting-started.ja.md#docker-開発用イメージ) が必要です。
 
@@ -88,7 +88,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ## 品質宣言
 
-[REP 2004](https://www.ros.org/reps/rep-2004.html) の Quality Level 3、Linux のみ (英語): [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md)、[`ros2transport`](src/ros2transport/QUALITY_DECLARATION.md)。
+[REP 2004](https://www.ros.org/reps/rep-2004.html) の Quality Level 3、Linux のみ: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md)、[`ros2transport`](src/ros2transport/QUALITY_DECLARATION.md) (英語)。
 
 ## ライセンス
 

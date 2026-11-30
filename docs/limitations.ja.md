@@ -9,7 +9,8 @@
   [ros2/rmw_fastrtps#923](https://github.com/ros2/rmw_fastrtps/pull/923) で削除されました)。CycloneDDS、Connext のノードは対象外で、
   ROS ノードでない Fast DDS participant は `--all` でのみ表示されます (エンドポイントを持たない
   Discovery Server は `--json` の `participants`、`-v` のフッタ、web viewer にだけ出ます)。
-  別の RMW ではツールは起動しません (その RMW 名を示して exit 1)。
+  別の RMW ではツールは起動しません (その RMW 名を示して exit 1、`doctor`、`check`、`advise` では 3)。
+  保存した文書を読むだけのコマンドは、どの RMW でも動きます。
 - **Linux 専用。** macOS には `/dev/shm` が無く、Docker Desktop からホスト上のノードは観測できません。
 - **ノードと同じ場所で実行する必要があります。** 同じドメイン、同じ環境変数と XML プロファイル、
   同じネットワーク/IPC 名前空間。`ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` では何も見えません。

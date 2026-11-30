@@ -709,8 +709,8 @@ Both packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2
    `src/ros2transport/setup.py`.
 4. In both CHANGELOGs, turn `Forthcoming` into `X.Y.Z (YYYY-MM-DD)`.
 5. Update the [Roadmap](#roadmap) below: the Done entries, the Open list and its "As of" date,
-   and in the Quick start of both READMEs the version of the image and what it does not have
-   yet.
+   and, in the Quick start of both READMEs and the GHCR section of both getting-started pages,
+   the version of the image and what it does not have yet.
 6. Open the pull request and merge it once CI is green.
 7. Tag the merge commit and push the tag:
    `git tag -a vX.Y.Z -m "fastdds_transport_viz X.Y.Z" <merge commit>` and
