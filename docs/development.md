@@ -221,6 +221,12 @@ every process a test starts inherit it. Domain 0 is left to the pytest tests and
 `ros2transport` package, `test_observers` uses 200-205. A new launch test is added with
 `ftv_add_launch_test`, or with `add_launch_test` when it sets `ROS_DOMAIN_ID` itself, and
 must not depend on a fixed domain or on domain 0's ports.
+`/dev/shm` is shared by all domains and is 64 MB in a container by default; when it is full,
+Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fast DDS 3.x)
+is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
+`test_large_shm.py` (38 MB each) share the `RESOURCE_LOCK dev_shm`. The other launch tests
+take up to 7 MB each, which leaves room for four tests at a time; a higher level needs a
+larger `--shm-size`, and a new test that maps large segments joins the lock.
 
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
   demangling.

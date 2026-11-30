@@ -7,6 +7,7 @@ Forthcoming
 * CI runs the package's CTest tests four at a time (``CTEST_PARALLEL_LEVEL=4``, #265). Each
   launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.
+  The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``).
   A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set.
 * ``transport_viz doctor`` (#247): observes like a one-shot run and prints a short report
   instead of the table, each reason or warning code in use grouped by code with its pair and
