@@ -50,19 +50,19 @@ jobs:
       (github.event_name == 'pull_request' && needs.changes.outputs.code == 'true')
     # GitHub-hosted arm64 runners have no floating label, hence the fixed name.
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    # Queue time does not count; the jobs themselves take 4-5 minutes.
+    # Queue time does not count; the jobs themselves take a few minutes.
     timeout-minutes: 30
     # ros:<distro> images are multi-arch, so the same tag serves both runners.
-    container: ros:${{ matrix.distro }}
     # Humble: Fast DDS 2.6 (no statistics module in the binary); Jazzy: Fast DDS 2.14;
-    # Lyrical: Fast DDS 3.6; Rolling: Fast DDS 3.x head, may break with upstream changes,
-    # so it does not block PRs - the weekly rolling.yml run is where a breakage fails
-    # visibly, on both architectures and with the integration scenarios (#79).
-    continue-on-error: ${{ matrix.distro == 'rolling' }}
+    # Lyrical: Fast DDS 3.6. Rolling is the next job.
+    container:
+      image: ros:${{ matrix.distro }}
+      # The tests run in parallel and share /dev/shm, 64 MB by default (#265).
+      options: --shm-size=512m
     strategy:
       fail-fast: false
       matrix:
-        distro: [humble, jazzy, lyrical, rolling]
+        distro: [humble, jazzy, lyrical]
         arch: [x86_64]
         rmw: [rmw_fastrtps_cpp]
         # arm64 for the two LTS distributions the bloom release targets; Humble on arm64
@@ -112,6 +112,49 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.distro }}-${{ matrix.arch }}-${{ matrix.rmw }}
+          path: |
+            build/**/test_results/**/*.xml
+            log/latest_test/**/*.log
+          if-no-files-found: ignore
+
+  build-and-test-rolling:
+    # Rolling: Fast DDS 3.x head, may break with upstream changes, so it does not block PRs -
+    # the weekly rolling.yml run is where a breakage fails visibly, on both architectures and
+    # with the integration scenarios (#79). A job of its own, which `CI result` does not need
+    # and so does not wait for (#265); the steps are those of build-and-test.
+    name: colcon build & test (ROS 2 rolling, x86_64, rmw_fastrtps_cpp)
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.code == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ros:rolling
+      options: --shm-size=512m   # as in build-and-test (#265)
+    # keeps a Rolling failure from failing the workflow run
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install git for checkout
+        run: |
+          apt-get update
+          apt-get upgrade -y --no-install-recommends   # as in build-and-test (#171)
+          apt-get install -y --no-install-recommends git iproute2
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/colcon-build-test
+        with:
+          distro: rolling
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-rolling-x86_64-rmw_fastrtps_cpp
           path: |
             build/**/test_results/**/*.xml
             log/latest_test/**/*.log
@@ -188,7 +231,9 @@ jobs:
       ((github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.code == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    container: ros:jazzy
+    container:
+      image: ros:jazzy
+      options: --shm-size=512m   # as in build-and-test (#265)
     defaults:
       run:
         shell: bash
@@ -208,7 +253,7 @@ jobs:
 
       - name: Build with --coverage, test, gcovr
         env:
-          CTEST_PARALLEL_LEVEL: 4   # as in build-and-test (#265)
+          CTEST_PARALLEL_LEVEL: 8   # as in build-and-test (#265)
         run: |
           source /opt/ros/jazzy/setup.bash
           mkdir -p coverage
@@ -257,10 +302,6 @@ jobs:
           FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
           FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
 
-  # Single check for main's branch protection: succeeds when every job above passed or
-  # was skipped (a skipped matrix job reports an unexpanded name, so the per-distro /
-  # per-arch names cannot be required directly). Rolling is continue-on-error and does
-  # not count.
   # Every workflow (and the local composite action they use), with shellcheck on the run:
   # scripts (preinstalled on the runner). Pinned by hand: Dependabot does not follow a
   # binary downloaded by a script, so bump ACTIONLINT_VERSION when a release matters.
@@ -300,6 +341,10 @@ jobs:
           load: true
       - run: scripts/image_smoke_test.sh fastdds_transport_viz:smoke
 
+  # Single check for main's branch protection: succeeds when every job it needs passed or
+  # was skipped (a skipped matrix job reports an unexpanded name, so the per-distro /
+  # per-arch names cannot be required directly). build-and-test-rolling is not among them:
+  # it neither counts nor is waited for.
   ci-result:
     name: CI result
     needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image]

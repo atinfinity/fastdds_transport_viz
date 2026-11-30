@@ -1,7 +1,7 @@
 name: Rolling
 
 # The weekly Rolling run (#79). Rolling tracks the Fast DDS head, so in ci.yml it is one
-# non-blocking x86_64 job of the pull-request matrix; here it builds and tests on both
+# non-blocking x86_64 job of a pull request; here it builds and tests on both
 # architectures and runs every multi-container scenario, and a breakage fails visibly: the
 # `report` job opens (or updates) the open `rolling-ci` issue, and closes it again once a
 # run passes. Monday, the same day as Dependabot's pull requests.
@@ -20,7 +20,9 @@ jobs:
     name: colcon build & test (ROS 2 rolling, ${{ matrix.arch }}, ${{ matrix.rmw }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 30
-    container: ros:rolling
+    container:
+      image: ros:rolling
+      options: --shm-size=512m   # as in ci.yml (#265)
     strategy:
       fail-fast: false
       matrix:
