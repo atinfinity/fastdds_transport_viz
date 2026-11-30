@@ -1,6 +1,6 @@
 # 実測 transport (`--stats`)
 
-> 英語版が正です。この文書は 2026-09-22 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
 
 discovery のデータは「こうなる*はず*」を教えてくれます。`--stats` を付けると、ツールは
 [Fast DDS statistics モジュール](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/statistics/statistics.html)
@@ -443,6 +443,49 @@ Jazzy で最大 1.2 秒、Lyrical で最大 3.9 秒あとに届きました。�
 バーストを伴うので、「直近 5 秒以内に新規マッチがある間」の損失を late-join と数えます。1 度も
 マッチしていない間も同じ扱いです (猶予時間の起点となるマッチがまだ無いため)。途中から起動した
 ノードが言い訳にできるのは 5 秒分だけで、その後も続く損失は計上されます。
+
+## 観測のコスト {#what-observing-costs}
+
+2026-12-01 に `scripts/overhead_measure.py` で測りました ([#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261))。1 つのコンテナの中で、2 つの
+プロセスに分けた publisher と subscription 1 つずつ (C++、`std_msgs/String`、reliable、depth 10) です。
+ホストは x86_64 の 16 CPU (i7-9800X)、Jazzy (Fast DDS 2.14.6) と Lyrical (3.6.2) です。statistics の
+*有効* は、[観測対象ノードで statistics を有効にする](#観測対象ノードで-statistics-を有効にする) のトピックの一覧と同梱の
+`statistics.xml` を使った状態です。
+
+| 負荷 | ディストリ | 1 メッセージの CPU: 無効 | 有効、読み手なし | 有効、`--watch --stats` | p50 遅延: 無効 | 有効、読み手なし | 有効、`--watch --stats` | ツールの CPU |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SHM 100 Hz × 100 B | Jazzy | 409 µs | 466 µs | 906 µs | 301 µs | ~ 283 µs | 345 µs | 6.0 % |
+| SHM 100 Hz × 100 B | Lyrical | 398 µs | 450 µs | 737 µs | 267 µs | ~ 345 µs | 312 µs | 4.8 % |
+| SHM 1000 Hz × 100 B | Jazzy | 173 µs | 220 µs | 420 µs | 80.1 µs | 106 µs | 126 µs | 17.4 % |
+| SHM 1000 Hz × 100 B | Lyrical | 147 µs | 196 µs | 385 µs | 74.5 µs | 94.1 µs | 117 µs | 13.4 % |
+| SHM 1000 Hz × 10 kB | Jazzy | 187 µs | 216 µs | 424 µs | 93.1 µs | 110 µs | 135 µs | 17.1 % |
+| SHM 1000 Hz × 10 kB | Lyrical | 165 µs | 204 µs | 412 µs | 84.9 µs | 102 µs | 136 µs | 13.7 % |
+| SHM 100 Hz × 100 kB | Jazzy | 649 µs | 790 µs | 1657 µs | 366 µs | 422 µs | 479 µs | 9.1 % |
+| SHM 100 Hz × 100 kB | Lyrical | 480 µs | 542 µs | 908 µs | 354 µs | 394 µs | 396 µs | 5.1 % |
+| UDPv4 1000 Hz × 100 B | Jazzy | 185 µs | 224 µs | 427 µs | 83.5 µs | 109 µs | 142 µs | 16.7 % |
+| UDPv4 1000 Hz × 100 B | Lyrical | 178 µs | 232 µs | 404 µs | 83.3 µs | 115 µs | 142 µs | 14.0 % |
+
+CPU は publisher と subscription の合計、遅延はメッセージに入れた時刻から測った publish から
+subscription のコールバックまで、ツールの CPU は 1 コアに対する割合です。どの数値も 8 秒の実行 3 回の
+中央値です。`~` は、3 回の範囲が statistics 無効の範囲と重なり、差があるとは言えない数値です。3 回は
+少ないので、印の無い小さな差も偶然でありえます。範囲を含むすべての数値は [verification-log.md](verification-log.md#overhead-results) にあります。
+
+- **ノードの statistics** は、読み手がいなくても 1 メッセージの CPU を 13〜33 % 増やし、`transport_viz --watch --stats` が読んでいる間は無効のときの 1.9〜2.6 倍にします。コストの大半は、マッチした reader がいるときにだけかかります。ペア全体では 1000 Hz で 1 コアの 23〜25 %、100 Hz で 3〜10 % の増加です。
+- **遅延** (p50) は、有効で読み手がいないときに (差があると言える場合で) 11〜38 %、ツールがいるときに 12〜71 % 増えました。
+- **配送** は変わりません。どの実行もレートを保ち、publish と受信の数の差は、計測の始めか終わりに送信途中だった 1 メッセージ以内でした。
+- **トピックを減らすと安くなります。** `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` だけにしてツールを動かすと、1000 Hz × 100 B の SHM のペアは 1 メッセージあたり 420 µs が 271 µs (Jazzy)、385 µs が 264 µs (Lyrical) になり、ツールの CPU は 17.4 % が 7.0 %、13.4 % が 5.2 % になります。この場合 `LATENCY` と `HZ` は使えません。
+- **メモリ** の増加は 1 ノードあたり 1〜3 MB でした。
+- **`--stats` 無しのツール** では、ノード側に statistics のコストはかかりません。`--watch` は 1 コアの 0.9 % (Jazzy)、1.2 % (Lyrical) と 33〜40 MB、ワンショットは 1.3 秒のうち CPU 0.1 秒です。`--stats` 付きではここでは 33〜41 MB です。大きなシステムは [Scale results](verification-log.md#scale-results) を参照してください。
+- **Web ビューア** (`transport_viz_web --stats --interval 1`、クライアント 1 つ) は `--watch --stats` と同じ CPU (17.6 % と 14.5 %) とサーバーの 0.2 % を使い、33 kB/s と 24 kB/s を流します。
+- **ネットワーク:** statistics 無効で、ペアが SHM で 100 Hz のとき、コンテナは全インターフェースで 1.1〜1.2 kB/s を送ります (おそらく discovery の分です)。`transport_viz --watch` がいる間は、ツール自身のパケットを含めて 3.5〜3.6 kB/s を送り、参加を含む最初の 5 秒は、ツールがいないときより 112 kB (Jazzy)、255 kB (Lyrical) 多く送ります。
+
+読み方:
+
+- これは **ベンチマークではありません**。ホストは他の用途にも使っており、CPU の周波数は負荷に追従します (`schedutil`)。100 Hz のメッセージのほうが 1000 Hz より CPU も時間もかかっているのは、おそらくそのためです。比べるのは行どうしではなく 1 行の中の列です。ディストリどうしは (別のイメージを続けて測ったものなので) 大まかな比較にとどめてください。
+- ノードのコストは送受信するメッセージごとにかかりますが、1 メッセージの CPU はレートによって変わる (Jazzy の SHM 100 B で statistics とツールが加えるのは、100 Hz で 497 µs、1000 Hz で 247 µs) ので、他のレートでは桁の目安にとどまります。トピックと reader の多いノードはここでは測っていません。
+- 測っていないもの: aarch64、最大スループット、ホスト間の遅延 (クロックのずれが入ります)、data-sharing と同一プロセスのペア、best-effort、サービス、他のトピックの一覧と `--interval` の値、Discovery Server、ブラウザ (ビューアのフレーム時間は [Scale results](verification-log.md#scale-results))。Humble の Fast DDS には statistics がありません。
+
+自分のホストで測る方法は [development.md](development.md#overhead-measurement) にあります。
 
 ## 実装メモ
 

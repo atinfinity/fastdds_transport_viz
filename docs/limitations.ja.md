@@ -41,6 +41,7 @@
   ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143))。writer 側の publish
   レートは出しません。`PUBLICATION_THROUGHPUT` はレートに見えてレートではないためです
   ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137))。
+  観測そのもののコストは [観測のコスト](statistics.ja.md#what-observing-costs) にあります。
 - **DDS Security (SROS2) は未対応** で未検証です。ツールの participant にはセキュリティ設定が無いので、
   secure enclave 内の participant は発見できません。
 - **ツール自身の痕跡。** ツールはドメインに自身の participant を 2 つ、Humble では 3 つ
