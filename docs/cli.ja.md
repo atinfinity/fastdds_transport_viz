@@ -31,13 +31,15 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--stats] [--color auto|always|never]
 ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
+ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
+                   [--storage-preset-profile NAME] [--time-offset SECONDS]
 ```
 
 `ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
 `transport_viz` バイナリを実行します。バイナリは
 `ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
-`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp` は拡張だけにある、アシスタント向けの
-サーバーです ([MCP サーバー](mcp.ja.md))。
+`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp` と `bag` は拡張だけにあります。`mcp` は
+アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))、`bag` は[録画の変換](#bag-a-recording-as-a-rosbag2-bag)です。
 
 ## 出力
 
@@ -143,6 +145,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `doctor` | 何も無いか info だけ | 最悪が警告 | 最悪がエラー | 使い方の誤りや実行時の失敗 |
 | `check` | すべてのルールが成り立つ | 違反あり | | 使い方・ポリシー・実行時の失敗 |
 | `advise` | 実行できた (対処の有無によらない) | | | 使い方の誤りや実行時の失敗 |
+| `bag` | bag を書いた | bag が無い、または録画の一部だけ | | |
 
 バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff`、`whatif` では 1、ほかでは 3 で
 終了します。次の 2 つはこのツールの終了コードではありません: `ros2` の引数解析が拒否するもの
@@ -203,3 +206,29 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 リダイレクトできます。ツール自身は何も変更せず、正常な状態には何も出さず、条件を確かめてから
 適用するものにはその条件を付けます。詳細は
 [仕組み](how-it-works.ja.md#advise-適用できる設定)。
+
+## `bag`: 録画を rosbag2 の bag にする {#bag-a-recording-as-a-rosbag2-bag}
+
+`ros2 transport bag RECORDING -o BAG_DIR` は、`--watch --json` の録画
+([録画と再生](web-viewer.ja.md#録画と再生)) を rosbag2 の bag に書きます。トランスポートをデータと並べて
+再生できます。`-` は標準入力を、終わりか Ctrl-C まで読みます:
+
+```
+ros2 transport list --watch --json | ros2 transport bag - -o run1_transport
+```
+
+bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/document` (`--topic`) です。1 メッセージが
+録画した 1 文書で、時刻はその `observed_at` です。観測も publish もせず、録画は viewer で再生できるまま
+残ります。文書でない行は飛ばして数えます。
+
+| オプション | |
+|---|---|
+| `-o`, `--output BAG_DIR` | bag のディレクトリ。既にあってはいけない |
+| `--topic NAME` | トピックの完全な名前 (既定 `/transport_viz/document`) |
+| `--storage ID` | `mcap` か `sqlite3`。既定は rosbag2 の既定で、Humble は `sqlite3`、Jazzy 以降は `mcap`。Humble の `mcap` には `ros-humble-rosbag2-storage-mcap` が必要 |
+| `--storage-preset-profile NAME` | ストレージのプリセット。`mcap` の `zstd_fast` なら圧縮する |
+| `--time-offset SECONDS` | すべての時刻に足す秒数。別の時計の bag に合わせる |
+
+`rosbag2_py` が必要です。`ros-base` と desktop にはあり、公開している Docker イメージにはありません
+(`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`)。
+再生の方法は [bag と並べる](web-viewer.ja.md#next-to-a-bag) にあります。

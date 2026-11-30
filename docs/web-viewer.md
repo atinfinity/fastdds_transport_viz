@@ -488,6 +488,37 @@ in 1.4-1.6 s and moves between frames in 33 ms, with about 45 MB of JavaScript h
 `--interval 1` is about 20 GB: record the minutes around the problem, or raise
 `--interval`, rather than a whole day.
 
+### Next to a bag
+
+[`ros2 transport bag`](cli.md#bag-a-recording-as-a-rosbag2-bag) turns a recording into a rosbag2 bag,
+so that "the latency rose at 12:03:07" and "the transport moved to UDPv4 at 12:03:06" are on one time
+line. Record both at the same time, each in its terminal, and convert afterwards:
+
+```
+ros2 bag record -o run1 -a
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --record rec.jsonl
+ros2 transport bag rec.jsonl -o run1_transport
+```
+
+- **As one bag** (every distribution): `ros2 bag convert -i run1 -i run1_transport -o merge.yaml`,
+  then `ros2 bag play merged`, with this `merge.yaml`:
+
+  ```yaml
+  output_bags:
+  - uri: merged
+    storage_id: sqlite3   # Jazzy and later: mcap
+    all: true             # Jazzy and later: all_topics: true
+  ```
+
+- **Both bags at once** (Lyrical and later): `ros2 bag play -i run1 -i run1_transport`.
+- **As text**: `ros2 topic echo --full-length --field data /transport_viz/document` prints the documents.
+
+The time of a message is the `observed_at` of its document, in whole seconds: up to a second earlier
+than what it describes. rosbag2 stamps the data with the clock of the host that records: if that is
+another host than the tool's, give the difference of the clocks as `--time-offset`. For a bag of
+`ros2 bag record --use-sim-time` that aligns the two only while the simulation runs in real time.
+`ros2 bag info` of the two bags shows where each starts.
+
 ## Large documents
 
 Measured in headless Chrome on an Apple M3 with documents of the scale verification, after

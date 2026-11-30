@@ -446,6 +446,35 @@ ros2 run fastdds_transport_viz transport_viz --watch --json --stats --interval 1
 この規模で `--interval 1` なら 1 時間で約 20 GB になります。丸 1 日ではなく、問題の前後数分を
 録画するか `--interval` を大きくしてください。
 
+### bag と並べる {#next-to-a-bag}
+
+[`ros2 transport bag`](cli.ja.md#bag-a-recording-as-a-rosbag2-bag) は録画を rosbag2 の bag にします。
+「12:03:07 に遅延が増えた」と「12:03:06 にトランスポートが UDPv4 に変わった」が 1 つの時間軸に並びます。
+別々の端末で両方を同時に記録し、あとで変換します:
+
+```
+ros2 bag record -o run1 -a
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --record rec.jsonl
+ros2 transport bag rec.jsonl -o run1_transport
+```
+
+- **1 つの bag にする** (すべてのディストリビューション): `ros2 bag convert -i run1 -i run1_transport -o merge.yaml`
+  の後に `ros2 bag play merged`。`merge.yaml` は次のとおりです:
+
+  ```yaml
+  output_bags:
+  - uri: merged
+    storage_id: sqlite3   # Jazzy 以降: mcap
+    all: true             # Jazzy 以降: all_topics: true
+  ```
+
+- **2 つの bag を同時に再生する** (Lyrical 以降): `ros2 bag play -i run1 -i run1_transport`。
+- **テキストで見る**: `ros2 topic echo --full-length --field data /transport_viz/document` が文書を表示します。
+
+メッセージの時刻は文書の `observed_at` で、秒単位です。内容より最大 1 秒早くなります。rosbag2 はデータに、
+記録するホストの時計で時刻を付けます。それがツールと別のホストなら、時計の差を `--time-offset` で指定して
+ください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
+
 ## 大きな文書
 
 スケール検証の文書を Apple M3 上のヘッドレス Chrome で開き、

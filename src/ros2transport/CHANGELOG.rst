@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport bag RECORDING -o BAG_DIR`` writes a recording of ``--watch --json`` into a rosbag2
+  bag, as ``std_msgs/msg/String`` on ``/transport_viz/document`` (#259); it needs ``rosbag2_py``.
 * ``ros2 transport mcp`` serves ``list``, ``doctor``, ``codes`` and ``diff`` to a Model Context
   Protocol client over stdin and stdout (#260), with summaries and pages of a limited size;
   ``--allow-dir`` names directories whose documents the client may read.

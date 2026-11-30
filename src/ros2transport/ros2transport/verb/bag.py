@@ -1,0 +1,46 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+import argparse
+
+from ros2transport.bag import DEFAULT_TOPIC
+from ros2transport.bag import NS
+from ros2transport.bag import run
+from ros2transport.verb import VerbExtension
+
+
+def seconds(value):
+    """Return a number of seconds in ns."""
+    try:
+        return round(float(value) * NS)
+    except (ValueError, OverflowError):     # nan and inf as well
+        raise argparse.ArgumentTypeError(f'not a number of seconds: {value}')
+
+
+class BagVerb(VerbExtension):
+    """Write a recording of --watch --json into a rosbag2 bag."""
+
+    def add_arguments(self, parser, cli_name):
+        parser.add_argument(
+            'recording', metavar='RECORDING',
+            help='JSON Lines of --watch --json, e.g. of transport_viz_web --record; - for stdin')
+        parser.add_argument(
+            '-o', '--output', metavar='BAG_DIR', required=True,
+            help='the directory of the bag, which must not exist')
+        parser.add_argument(
+            '--topic', metavar='NAME', default=DEFAULT_TOPIC,
+            help='the topic of the documents, std_msgs/msg/String (default: %(default)s)')
+        parser.add_argument(
+            '--storage', metavar='ID', default='',
+            help='mcap or sqlite3 (default: the default of rosbag2)')
+        parser.add_argument(
+            '--storage-preset-profile', metavar='NAME', default='',
+            help='of the storage, e.g. zstd_fast of mcap to compress')
+        parser.add_argument(
+            '--time-offset', metavar='SECONDS', type=seconds, default=0,
+            help='added to the time of every document, e.g. for a bag of another clock '
+                 '(default: 0)')
+
+    def main(self, *, args):
+        return run(
+            args.recording, args.output, args.topic, args.storage,
+            args.storage_preset_profile, args.time_offset)
