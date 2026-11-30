@@ -49,7 +49,8 @@ Three packages:
   verification nodes and `transport_viz_web` (installed from `web/serve.py`).
 - `ros2transport` (Python): the `ros2 transport` command. It mirrors the binary's options
   for ros2cli's argument parser and then `execv`s the binary, so output, colors, `--watch`
-  terminal handling and exit codes are the binary's. `TRANSPORT_VIZ_BINARY` overrides the
+  terminal handling and exit codes are the binary's. `mcp` runs the binary per call and `bag`
+  (a recording into a rosbag2 bag) does not run it. `TRANSPORT_VIZ_BINARY` overrides the
   lookup (used by its tests with a fake binary).
 - `rqt_transport_viz` (Python): an rqt panel ([rqt.md](rqt.md)) that runs
   `transport_viz --watch --json` and shows its documents. `model.py` is the only file that reads
@@ -351,7 +352,7 @@ only, so it installs with the package.
 src/ros2transport/
   ros2transport/api/               binary lookup, option mirroring, exec
   ros2transport/command/, verb/    ros2cli entry points (transport; list, codes, diff, whatif,
-                                   doctor, check, advise)
+                                   doctor, check, advise, mcp, bag)
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
 src/rqt_transport_viz/

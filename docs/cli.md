@@ -30,13 +30,16 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--stats] [--color auto|always|never]
 ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
+ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
+                   [--storage-preset-profile NAME] [--time-offset SECONDS]
 ```
 
 `ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
 `transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
 `ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
-(and `transport_viz diff` for `ros2 transport diff`). `mcp` is only in the extension: a server
-for assistants, described in [MCP server](mcp.md).
+(and `transport_viz diff` for `ros2 transport diff`). `mcp` and `bag` are only in the extension:
+a server for assistants, described in [MCP server](mcp.md), and the
+[conversion of a recording](#bag-a-recording-as-a-rosbag2-bag).
 
 ## What it prints
 
@@ -152,6 +155,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `doctor` | nothing or info only | the worst is a warning | the worst is an error | usage or runtime failure |
 | `check` | every rule holds | a violation | | usage, policy or runtime failure |
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
+| `bag` | the bag is written | no bag, or not all of the recording | | |
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes`,
 `diff` and `whatif` and 3 for the others. Two statuses are not of this tool: what the argument parser
@@ -220,3 +224,30 @@ it changes. `--kind xml` prints that file alone, to redirect. It changes nothing
 prints nothing for a normal state, and marks what is right only under a condition you have to
 confirm. Details in
 [How it works](how-it-works.md#advise-configuration-to-apply).
+
+## `bag`: a recording as a rosbag2 bag
+
+`ros2 transport bag RECORDING -o BAG_DIR` writes a recording of `--watch --json`
+([Recording and replaying](web-viewer.md#recording-and-replaying)) into a rosbag2 bag, so that the
+transports play next to the data. `-` reads the recording from stdin until it ends or Ctrl-C:
+
+```
+ros2 transport list --watch --json | ros2 transport bag - -o run1_transport
+```
+
+The bag has one topic, `/transport_viz/document` (`--topic`), of `std_msgs/msg/String`: one document
+per message, as recorded, at the time of its `observed_at`. Nothing is observed or published, and the
+recording stays what the viewer replays. Other lines are skipped and counted, and the bag is read back
+after writing.
+
+| Option | |
+|---|---|
+| `-o`, `--output BAG_DIR` | the directory of the bag, which must not exist |
+| `--topic NAME` | the topic, a full name (default `/transport_viz/document`) |
+| `--storage ID` | `mcap` or `sqlite3`; default: that of rosbag2, `sqlite3` on Humble and `mcap` on Jazzy and later. On Humble `mcap` needs `ros-humble-rosbag2-storage-mcap` |
+| `--storage-preset-profile NAME` | of the storage, e.g. `zstd_fast` of `mcap`, to compress |
+| `--time-offset SECONDS` | added to every time, for a bag with another clock |
+
+It needs `rosbag2_py`, which `ros-base` and the desktop have and the published Docker image does not
+(`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`).
+How to play the bag is in [Next to a bag](web-viewer.md#next-to-a-bag).

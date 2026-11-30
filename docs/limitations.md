@@ -67,6 +67,10 @@ what to know when reading its output.
   the companion topic only with `--all`; a companion it cannot link to its parent stays
   visible with `buffer-companion-unmatched`, and its parent pair then shows no traffic of its
   own ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119)).
+- **A recording as a bag.** `ros2 transport bag` writes the documents as text, at the whole second of
+  their `observed_at`: what came first within a second, the data or the transport, is not told,
+  and a tool that plots numbers does not plot them. The published Docker image has no rosbag2
+  ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259)).
 
 ## Verified on
 

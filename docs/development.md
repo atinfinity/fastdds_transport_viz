@@ -409,6 +409,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
 - `ros2transport/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
   `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
   deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
+- `ros2transport/test/test_bag.py` (pytest): `ros2 transport bag`, its bags read back with rosbag2, the
+  lines and arguments it refuses, stdin and a signal; no DDS.
 - `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
   `web/sample`, values of the wrong type) needs no Qt. `test_runner.py` (fake `transport_viz`: its
   documents, its end, no child left behind) and `test_widget.py` need it; without Qt they are left
