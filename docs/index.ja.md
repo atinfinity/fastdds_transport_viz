@@ -39,6 +39,7 @@
 - [実測 transport (`--stats`)](statistics.ja.md) — statistics トピック、有効化、10 インスタンスの落とし穴
 - [Data-sharing (zero-copy)](data-sharing.ja.md) — ROS 2 トピックが既定で `SHM` になる理由と data-sharing の有効化
 - [Web viewer](web-viewer.ja.md) — `--json` 出力のグラフ表示とトピックごとにまとめた表、ライブモード (`transport_viz_web`) とその履歴、録画と再生 (`--record`)、Prometheus の `/metrics`、JSON スキーマ
+- [MCP サーバー](mcp.ja.md) — `ros2 transport mcp`: ペア、問題とその対処をアシスタントへ
 - [用語集](glossary.ja.md) — 8 つの用語を 1 行ずつ
 - [制限事項](limitations.ja.md) — 対象外のこと、検証済みの環境
 - [Architecture](architecture.md) (英語) — コンポーネント、1 回の実行の流れ、データモデル、Fast DDS 2.14/3.x の互換層、拡張ポイント

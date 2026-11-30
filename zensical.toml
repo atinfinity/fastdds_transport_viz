@@ -23,6 +23,7 @@ nav = [
     { "Measured transports (--stats)" = "statistics.md" },
     { "Data-sharing (zero-copy)" = "data-sharing.md" },
     { "Web viewer" = "web-viewer.md" },
+    { "MCP server" = "mcp.md" },
     { "Glossary" = "glossary.md" },
     { "Limitations" = "limitations.md" },
   ] },
@@ -95,6 +96,7 @@ custom_fences = [
 "Compared with other tools" = "他のツールとの違い"
 "How it works" = "仕組み"
 "Measured transports (--stats)" = "実測 transport (--stats)"
+"MCP server" = "MCP サーバー"
 "Glossary" = "用語集"
 "Limitations" = "制限事項"
 "Developer guide" = "開発者ガイド"

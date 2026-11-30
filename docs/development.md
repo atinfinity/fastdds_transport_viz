@@ -401,6 +401,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   `ros2 transport list`, `diff` and `whatif`, parity with the binary's `--help`, `codes`, missing
   binary and missing input files.
   `test_list_live.py`: `ros2 transport list --json` against real demo nodes.
+- `ros2transport/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
+  `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
+  deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
 
 Line coverage of the C++ sources is measured with `scripts/coverage.sh` (a `--coverage`
 build in `build/<distro>/coverage/`, the package's test suite, then `gcovr`; extra `gcovr`
