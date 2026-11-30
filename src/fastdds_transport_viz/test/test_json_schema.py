@@ -194,8 +194,19 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'transport': ['shm']},
     {'topic': '', 'min_pairs': 1},
     {'topic': '.*', 'min_pairs': 1, 'qos': {}},     # unknown key
+    {'topic': '.*', 'min_pairs': 1.5},
+    {'topic': '.*', 'max_loss': 1e300},
+    {'topic': '.*', 'forbid_codes': ['shm-not-visible']},    # snapshot-level
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(
         {'expect_version': 1, 'rules': [rule]}))
     assert errors, rule
+
+
+def test_expect_schema_agrees_with_check_on_numbers_and_schema_key():
+    """1.0 is an integer for both; $schema is a string for both (test_expect has the parser)."""
+    validator = VALIDATOR(load(EXPECT_SCHEMA))
+    rules = [{'topic': '.*', 'max_loss': 0.0, 'min_pairs': 2.0}]
+    assert not list(validator.iter_errors({'expect_version': 1.0, 'rules': rules}))
+    assert list(validator.iter_errors({'expect_version': 1, '$schema': 1, 'rules': rules}))

@@ -68,24 +68,29 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": "string"
+            "type": "string",
+            "not": {
+              "enum": ["rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files", "stats-samples-lost"]
+            }
           },
-          "description": "codes (transport_viz --list-codes) no selected pair may carry among its reasons and warnings, nor a selected topic among its unmatched reasons"
+          "description": "codes (transport_viz --list-codes, less the snapshot-level ones no pair or topic carries) no selected pair may carry among its reasons and warnings, nor a selected topic among its unmatched reasons"
         },
         "max_latency_us": {
           "type": "number",
           "minimum": 0,
-          "description": "the highest mean HISTORY_LATENCY of a selected pair, microseconds (needs --stats)"
+          "description": "the highest mean HISTORY_LATENCY of a selected pair, microseconds (needs --stats; a pair with latency-clock-skew-suspected counts as not measured)"
         },
         "max_loss": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 9007199254740991,
           "description": "the most RTPS_LOST packets of a selected pair (needs --stats)"
         },
         "min_pairs": {
           "type": "integer",
           "minimum": 1,
-          "description": "how many pairs the selectors must find"
+          "maximum": 9007199254740991,
+          "description": "how many selected pairs must be able to communicate (a verdict other than NONE)"
         }
       }
     }

@@ -224,11 +224,27 @@ void usage()
     "A policy is {\"expect_version\": 1, \"rules\": [...]}; each rule selects pairs with\n"
     "`topic` and / or `node` (regexes, as --topic and --node) and asserts on every selected\n"
     "pair: `transport` (the allowed transports), `forbid_codes`, `max_latency_us`, `max_loss`\n"
-    "(both need --stats), `min_pairs`; a rule that selects no pair fails. Exit status: 0\n"
-    "every rule holds, 1 a violation, 3 a usage, policy or runtime failure. Takes --domain,\n"
-    "--timeout, --quiet, --stats (the four only when observing), --topic, --node, --all,\n"
-    "--color, --json (a document of its own, check_version 1) and:\n"
+    "(both need --stats), or `min_pairs` (the pairs that communicate, NONE not counted); a\n"
+    "rule that selects no pair fails. Exit status: 0 every rule holds, 1 a violation, 3 a\n"
+    "usage, policy or runtime failure (an interrupted run too). Takes --domain, --timeout,\n"
+    "--quiet, --stats (the four only when observing), --topic, --node, --all, --color,\n"
+    "--json (a document of its own, check_version 1) and:\n"
     "  --expect <file>    the policy file (required)\n";
+}
+
+/// A DDS domain id, 0 to 232 (the highest one the RTPS port mapping has ports for).
+bool valid_domain(const std::string & s)
+{
+  return !s.empty() && s.size() <= 3 && s.find_first_not_of("0123456789") == std::string::npos &&
+         std::stoi(s) <= 232;
+}
+
+/// check: the verdict counts only when it was written; false (after a message) otherwise.
+bool written(const Options & o)
+{
+  if (std::cout) {return true;}
+  std::cerr << "transport_viz " << o.command << ": cannot write the output\n";
+  return false;
 }
 
 bool parse(int argc, char ** argv, Options & o)
@@ -258,7 +274,14 @@ bool parse(int argc, char ** argv, Options & o)
       o.files.push_back(a);
       continue;
     }
-    if (a == "--domain") {o.domain = std::atoi(need(i, "--domain"));} else if (a == "--timeout") {
+    if (a == "--domain") {
+      const std::string n = need(i, "--domain");
+      if (o.command == "check" && !valid_domain(n)) {
+        std::cerr << "--domain expects an integer from 0 to 232\n";
+        return false;
+      }
+      o.domain = std::atoi(n.c_str());
+    } else if (a == "--timeout") {
       o.timeout = std::atof(need(i, "--timeout"));
     } else if (a == "--quiet") {o.quiet = std::atof(need(i, "--quiet"));} else if (a == "--topic") {
       o.topic_regex = need(i, "--topic");
@@ -315,6 +338,10 @@ bool parse(int argc, char ** argv, Options & o)
       }
       o.top = static_cast<size_t>(std::stoul(n));
     } else if (a == "--expect") {
+      if (!o.expect_file.empty()) {
+        std::cerr << "--expect given more than once: check takes one policy\n";
+        return false;
+      }
       o.expect_file = need(i, "--expect");
     } else if (a == "-h" || a == "--help") {
       usage(); std::exit(0);
@@ -1020,7 +1047,7 @@ bool load_document(const std::string & path, const char * verb, const char * use
   size_t documents = 0;
   try {
     out = fastdds_transport_viz::parse_json(text, &documents);
-  } catch (const fastdds_transport_viz::ParseError & e) {
+  } catch (const std::exception & e) {
     std::cerr << "transport_viz " << verb << ": " << path << ": " << e.what() << "\n";
     return false;
   }
@@ -1127,6 +1154,11 @@ int observe(int argc, char ** argv, Options & o)
   if (domain < 0) {
     const char * env = std::getenv("ROS_DOMAIN_ID");
     domain = env ? std::atoi(env) : 0;
+    if (o.command == "check" && env && *env != '\0' && !valid_domain(env)) {
+      std::cerr << "transport_viz check: ROS_DOMAIN_ID=" << env
+                << " is not an integer from 0 to 232\n";
+      return 3;
+    }
   }
 
   rclcpp::InitOptions init_opts;
@@ -1321,6 +1353,10 @@ int observe(int argc, char ** argv, Options & o)
         out = o.json ? fastdds_transport_viz::render_doctor_json(report) :
           fastdds_transport_viz::render_doctor(report, o.top, ropt.color);
         rc = report.exit_code();
+      } else if (o.command == "check" && !rclcpp::ok()) {
+        // a partial view is no verdict, whatever the rules say about it
+        std::cerr << "transport_viz check: interrupted before the observation ended\n";
+        rc = 3;
       } else if (o.command == "check") {
         const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
         out = o.json ? fastdds_transport_viz::render_check_json(report) :
@@ -1333,6 +1369,7 @@ int observe(int argc, char ** argv, Options & o)
       }
       prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});
       std::cout << out << std::flush;
+      if (o.command == "check" && !written(o)) {rc = 3;}
       warn_if_incomplete(snap, o);   // after the table: the last line stays in sight
       warn_if_statistics_lost(snap);
     } else {
@@ -1448,7 +1485,7 @@ int run_check(int argc, char ** argv, Options & o)
   try {
     o.policy = fastdds_transport_viz::parse_expect(
       std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
-  } catch (const fastdds_transport_viz::ExpectError & e) {
+  } catch (const std::exception & e) {   // ExpectError, or the read (a directory)
     std::cerr << "transport_viz check: " << o.expect_file << ": " << e.what() << "\n";
     return 3;
   }
@@ -1459,6 +1496,11 @@ int run_check(int argc, char ** argv, Options & o)
   if (!load_document(o.files[0], "check", "checking", snap)) {
     return 3;
   }
+  if (snap.discovery.complete.has_value() && !*snap.discovery.complete) {
+    std::cerr << "warning: discovery was still in progress when " << o.files[0]
+              << " was observed (" << snap.discovery.announced_not_discovered
+              << " announced endpoints were not seen); pairs may be missing from the check\n";
+  }
   apply_view_filters(snap, o);
   const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
   if (o.json) {
@@ -1466,7 +1508,7 @@ int run_check(int argc, char ** argv, Options & o)
   } else {
     std::cout << fastdds_transport_viz::render_check(report, use_color(o)) << std::flush;
   }
-  return report.exit_code();
+  return written(o) ? report.exit_code() : 3;
 }
 
 }  // namespace

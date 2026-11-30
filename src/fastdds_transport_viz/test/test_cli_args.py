@@ -11,10 +11,12 @@ import io
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import time
 
 from ament_index_python.packages import get_package_prefix
+import pytest
 
 BINARY = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
                       'transport_viz')
@@ -447,7 +449,8 @@ def test_check_on_a_document_exits_0_when_every_rule_holds(tmp_path):
     assert r.returncode == 0, r
     doc = json.loads(r.stdout)
     assert set(doc) == {'check_version', 'domain_id', 'ok', 'rules_total', 'pairs',
-                        'violations'}, doc
+                        'violations', 'discovery_complete'}, doc
+    assert doc['discovery_complete'] is True
     assert doc['check_version'] == 1 and doc['ok'] is True and doc['violations'] == []
     assert doc['rules_total'] == 4 and doc['domain_id'] == json.load(open(SAMPLE))['domain']
 
@@ -505,3 +508,70 @@ def test_check_live_exits_by_its_verdict():
     doc = json.loads(r.stdout)
     assert doc['ok'] is False
     assert (4, 'no-match') in [(v['rule'], v['kind']) for v in doc['violations']]
+
+
+@pytest.mark.parametrize('signum', [signal.SIGINT, signal.SIGTERM])
+def test_check_interrupted_is_no_verdict(signum, tmp_path):
+    # the pairs not yet seen could break a rule, or be the ones it needs
+    proc = subprocess.Popen([BINARY, 'check', '--expect', PASS, '--timeout', '20', '--quiet',
+                             '0'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    # once its handlers are in place (SigCgt, the mask of caught signals), and a little later
+    deadline = time.monotonic() + 15
+    caught = 0
+    while not caught >> (signum - 1) & 1 and time.monotonic() < deadline:
+        time.sleep(0.1)
+        status = pathlib.Path(f'/proc/{proc.pid}/status').read_text()
+        caught = int(status.split('SigCgt:')[1].split()[0], 16)
+    time.sleep(1)
+    proc.send_signal(signum)
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 3 and out == '', (proc.returncode, out, err)
+    assert 'interrupted' in err, err
+
+
+def test_check_that_cannot_write_its_output_exits_3():
+    for args in ([SAMPLE], ['--json', SAMPLE], ['--timeout', '0.5', '--quiet', '0']):
+        with open('/dev/full', 'w') as full:
+            r = subprocess.run([BINARY, 'check', '--expect', PASS, *args], stdout=full,
+                               stderr=subprocess.PIPE, text=True, timeout=30)
+        assert r.returncode == 3 and 'cannot write the output' in r.stderr, (args, r)
+
+
+def test_check_rejects_a_bad_domain_and_a_second_policy():
+    for domain in ('233', '-1', '1x', '', '99999999999'):
+        r = run('check', '--expect', PASS, '--domain', domain)
+        assert r.returncode == 3 and '--domain expects' in r.stderr, (domain, r)
+    r = subprocess.run([BINARY, 'check', '--expect', PASS], capture_output=True, text=True,
+                       timeout=30, env={**os.environ, 'ROS_DOMAIN_ID': '300'})
+    assert r.returncode == 3 and 'ROS_DOMAIN_ID=300' in r.stderr, r
+    r = run('check', '--expect', FAIL, '--expect', PASS, SAMPLE)
+    assert r.returncode == 3 and '--expect given more than once' in r.stderr, r
+
+
+def test_check_names_the_policy_it_cannot_use(tmp_path):
+    r = run('check', '--expect', str(tmp_path), SAMPLE)
+    assert r.returncode == 3 and f'transport_viz check: {tmp_path}: ' in r.stderr, r
+    policy = tmp_path / 'policy.json'
+    for rule, message in (('"max_latency_us": 1e400', 'not a JSON document'),
+                          ('"max_loss": 0, "max_loss": 9', 'duplicate key "max_loss"'),
+                          ('"forbid_codes": ["shm-not-visible"]', 'snapshot-level')):
+        policy.write_text('{"expect_version": 1, "rules": [{"topic": ".*", %s}]}' % rule)
+        r = run('check', '--expect', str(policy), SAMPLE)
+        assert r.returncode == 3, r
+        assert f'transport_viz check: {policy}: ' in r.stderr and message in r.stderr, r
+
+
+def test_check_warns_about_a_document_with_incomplete_discovery(tmp_path):
+    with open(SAMPLE) as f:
+        doc = json.load(f)
+    r = run('check', '--expect', PASS, SAMPLE)
+    assert r.stderr == '', r
+    doc['discovery']['complete'] = False
+    doc['discovery']['announced_not_discovered'] = 2
+    saved = tmp_path / 'saved.json'
+    saved.write_text(json.dumps(doc))
+    r = run('check', '--expect', PASS, '--json', str(saved))
+    assert r.returncode == 0, r     # the verdict is that of the rules
+    assert 'warning: discovery was still in progress' in r.stderr, r
+    assert '2 announced endpoints' in r.stderr, r
+    assert json.loads(r.stdout)['discovery_complete'] is False

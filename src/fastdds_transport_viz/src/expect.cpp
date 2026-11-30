@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <regex>
 #include <set>
 #include <string>
@@ -27,6 +28,8 @@ using json = nlohmann::json;
 const Transport kTransports[] = {
   Transport::UDPv4, Transport::UDPv6, Transport::TCPv4, Transport::TCPv6, Transport::SHM,
   Transport::DataSharing, Transport::None};
+
+const double kMaxInteger = 9007199254740991.0;
 
 std::string transport_list()
 {
@@ -63,11 +66,13 @@ const json & non_empty_array(const json & value, const std::string & where)
 
 uint64_t integer_of(const json & value, const std::string & where, uint64_t minimum)
 {
-  // nlohmann_json reads a non-negative integer as unsigned, a negative one as signed
-  if (!value.is_number_unsigned() || value.get<uint64_t>() < minimum) {
-    fail(where, "must be an integer >= " + std::to_string(minimum));
+  // 1.0 is an integer, as in JSON Schema; above 2^53 - 1 a JSON number is not exact
+  const double d = value.is_number() ? value.get<double>() : -1.0;
+  if (d != std::floor(d) || d < static_cast<double>(minimum) || d > kMaxInteger) {
+    fail(
+      where, "must be an integer >= " + std::to_string(minimum) + " (and at most 2^53 - 1)");
   }
-  return value.get<uint64_t>();
+  return static_cast<uint64_t>(d);
 }
 
 ExpectRule rule_of(const json & r, const std::string & where)
@@ -104,6 +109,11 @@ ExpectRule rule_of(const json & r, const std::string & where)
         {
           fail(at, "unknown code " + c.dump() + " (see transport_viz --list-codes)");
         }
+        if (is_snapshot_code(c.get<std::string>())) {
+          fail(
+            at, "code " + c.dump() + " is snapshot-level (about the host or the run), no pair "
+            "or topic carries it: a rule cannot forbid it");
+        }
         rule.forbid_codes.push_back(c.get<std::string>());
       }
       asserts = true;
@@ -136,13 +146,56 @@ ExpectRule rule_of(const json & r, const std::string & where)
   return rule;
 }
 
+std::string trim_zeros(std::string s)
+{
+  if (s.find('.') == std::string::npos || s.find('e') != std::string::npos) {return s;}
+  s.erase(s.find_last_not_of('0') + 1);
+  if (s.back() == '.') {s.pop_back();}
+  return s;
+}
+
+/// A limit as the policy gives it.
 std::string number(double v)
 {
-  char buf[64];
-  std::snprintf(buf, sizeof(buf), "%.1f", v);
-  std::string s = buf;
-  if (s.size() > 2 && s.compare(s.size() - 2, 2, ".0") == 0) {s.resize(s.size() - 2);}
-  return s;
+  return trim_zeros(json(v).dump());
+}
+
+/// A value above `limit`: one decimal, more when that would read as the limit or below it.
+std::string number_above(double v, double limit)
+{
+  for (int digits = 1; v < 1e15 && digits <= 17; ++digits) {
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.*f", digits, v);
+    if (std::strtod(buf, nullptr) > limit) {return trim_zeros(buf);}
+  }
+  return number(v);
+}
+
+/// Parse without letting a duplicate key hide the one before it.
+json parse_unique(const std::string & text)
+{
+  std::vector<std::set<std::string>> keys;
+  return json::parse(
+    text, [&keys](int, json::parse_event_t event, json & parsed) {
+      if (event == json::parse_event_t::object_start) {
+        keys.emplace_back();
+      } else if (event == json::parse_event_t::object_end) {
+        keys.pop_back();
+      } else if (event == json::parse_event_t::key) {
+        if (!keys.back().insert(parsed.get<std::string>()).second) {
+          throw ExpectError("duplicate key " + parsed.dump());
+        }
+      }
+      return true;
+    });
+}
+
+/// Whether the clocks of two hosts make the measured latency of a pair meaningless.
+bool clock_skew(const Pair & p)
+{
+  const auto & w = p.verdict.warnings;
+  return p.measured.latency.mean() < 0.0 ||
+         std::find(w.begin(), w.end(), "latency-clock-skew-suspected") != w.end();
 }
 
 std::string transports_expected(const std::vector<Transport> & ts)
@@ -168,8 +221,8 @@ ExpectPolicy parse_expect(const std::string & text)
 {
   json doc;
   try {
-    doc = json::parse(text);
-  } catch (const json::parse_error & e) {
+    doc = parse_unique(text);
+  } catch (const json::exception & e) {   // a syntax error, or a number out of range
     throw ExpectError(std::string("not a JSON document: ") + e.what());
   }
   if (!doc.is_object()) {throw ExpectError("the policy must be a JSON object");}
@@ -179,8 +232,11 @@ ExpectPolicy parse_expect(const std::string & text)
               "unknown key '" + it.key() + "' (a policy takes expect_version and rules)");
     }
   }
-  if (!doc.contains("expect_version") || !doc["expect_version"].is_number_integer() ||
-    doc["expect_version"].get<int64_t>() != 1)
+  if (doc.contains("$schema") && !doc["$schema"].is_string()) {
+    throw ExpectError("$schema must be a string");
+  }
+  if (!doc.contains("expect_version") || !doc["expect_version"].is_number() ||
+    doc["expect_version"].get<double>() != 1.0)
   {
     throw ExpectError("expect_version must be 1");
   }
@@ -199,6 +255,7 @@ CheckReport check_expect(const ExpectPolicy & policy, const Snapshot & snap)
   CheckReport report;
   report.domain = snap.domain;
   report.rules = policy.rules.size();
+  report.discovery_complete = snap.discovery.complete;
   for (const auto & t : snap.topics) {
     report.pairs += t.pairs.size();
   }
@@ -247,8 +304,12 @@ CheckReport check_expect(const ExpectPolicy & policy, const Snapshot & snap)
       };
 
     size_t selected = 0;
+    size_t none = 0;   // pairs that cannot communicate, which min_pairs does not count
     for (const auto & t : topics) {
       selected += t.pairs.size();
+      for (const auto & p : t.pairs) {
+        if (p.verdict.transport == Transport::None) {++none;}
+      }
     }
     if (selected == 0) {
       report.violations.push_back(violation("no-match", "at least one pair", "no pair"));
@@ -280,11 +341,16 @@ CheckReport check_expect(const ExpectPolicy & policy, const Snapshot & snap)
         }
         if (rule.max_latency_us) {
           const std::string expected = "<= " + number(*rule.max_latency_us) + " us";
-          if (!p.measured.latency_available) {
+          const double mean_us = p.measured.latency.mean() * 1e6;
+          if (!p.measured.latency_available || p.measured.latency.samples == 0) {
             on_pair(t, p, "not-measured", expected, "no latency measured (--stats)");
-          } else if (p.measured.latency.mean() * 1e6 > *rule.max_latency_us) {
+          } else if (clock_skew(p)) {
             on_pair(
-              t, p, "max-latency", expected, number(p.measured.latency.mean() * 1e6) + " us");
+              t, p, "not-measured", expected,
+              "no usable latency (latency-clock-skew-suspected)");
+          } else if (mean_us > *rule.max_latency_us) {
+            on_pair(
+              t, p, "max-latency", expected, number_above(mean_us, *rule.max_latency_us) + " us");
           }
         }
         if (rule.max_loss) {
@@ -299,11 +365,12 @@ CheckReport check_expect(const ExpectPolicy & policy, const Snapshot & snap)
         }
       }
     }
-    if (rule.min_pairs && selected > 0 && selected < *rule.min_pairs) {
+    const size_t counted = selected - none;
+    if (rule.min_pairs && selected > 0 && counted < *rule.min_pairs) {
+      std::string actual = std::to_string(counted) + (counted == 1 ? " pair" : " pairs");
+      if (none > 0) {actual += " (" + std::to_string(none) + " NONE not counted)";}
       report.violations.push_back(
-        violation(
-          "min-pairs", ">= " + std::to_string(*rule.min_pairs) + " pairs",
-          std::to_string(selected) + (selected == 1 ? " pair" : " pairs")));
+        violation("min-pairs", ">= " + std::to_string(*rule.min_pairs) + " pairs", actual));
     }
   }
   return report;

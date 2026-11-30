@@ -969,5 +969,8 @@ TEST(RenderCheckJson, StandaloneDocument)
   for (const char * key : {"topic", "writer_node", "reader_node", "writer_guid", "reader_guid"}) {
     EXPECT_TRUE(m[key].is_null()) << key;
   }
+  EXPECT_TRUE(doc["discovery_complete"].is_null()) << "not known";
+  r.discovery_complete = false;
+  EXPECT_EQ(json::parse(render_check_json(r))["discovery_complete"], false);
   EXPECT_EQ(json::parse(render_check_json(CheckReport{}))["ok"], true);
 }

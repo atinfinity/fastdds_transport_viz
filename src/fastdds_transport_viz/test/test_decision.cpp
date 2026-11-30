@@ -1467,6 +1467,18 @@ TEST(Codes, EveryKnownCodeHasADescriptionAndUnknownDoesNot)
   EXPECT_EQ(explain("not-a-code"), "(no description)");
 }
 
+TEST(Codes, SnapshotCodesAreKnownAndFew)
+{
+  // check rejects these in forbid_codes: a code that moves to a pair must leave the list
+  size_t snapshot = 0;
+  for (const auto & c : known_codes()) {
+    if (is_snapshot_code(c)) {++snapshot;}
+  }
+  EXPECT_EQ(snapshot, 5u);
+  EXPECT_FALSE(is_snapshot_code("latency-clock-skew-suspected"));
+  EXPECT_FALSE(is_snapshot_code("no-matching-reader"));
+}
+
 TEST(Codes, RemediesAreOneSentenceAndExplicitPerCode)
 {
   // The table forces every entry to state a remedy or std::nullopt; here the content:

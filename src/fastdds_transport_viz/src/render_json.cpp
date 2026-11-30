@@ -474,6 +474,8 @@ std::string render_check_json(const CheckReport & report)
   root["domain_id"] = report.domain;
   root["ok"] = report.ok();
   root["rules_total"] = report.rules;
+  root["discovery_complete"] =
+    report.discovery_complete ? json(*report.discovery_complete) : json(nullptr);
   root["pairs"] = report.pairs;
   json violations = json::array();
   for (const auto & v : report.violations) {

@@ -321,6 +321,10 @@ std::optional<std::string> remedy(const std::string & code);
 /// All known reason / warning codes (for --explain listing and tests).
 std::vector<std::string> known_codes();
 
+/// Codes about the whole snapshot (ShmInfo::warnings, StatsInfo::warnings): no pair and no
+/// unmatched_reasons ever carries one.
+bool is_snapshot_code(const std::string & code);
+
 /// How bad a code is for `transport_viz doctor` (#247): Error when the pair cannot
 /// communicate (incompatible QoS or type, no common transport, an IPC-namespace split),
 /// Warning when it communicates worse than it could or the environment needs attention,

@@ -255,7 +255,7 @@ def add_check_arguments(parser):
         help="a --json document of transport_viz to check instead of observing ('-' reads "
              'stdin; a JSON Lines file of --watch --json counts by its last document)')
     parser.add_argument(
-        '--expect', metavar='FILE', required=True,
+        '--expect', metavar='FILE', required=True, action='append',
         help='the policy: {"expect_version": 1, "rules": [...]}, see '
              'schema/transport_viz_expect.schema.json')
     add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
@@ -267,7 +267,9 @@ def add_check_arguments(parser):
 
 def check_argv(args):
     """Translate parsed ``check`` arguments into transport_viz arguments."""
-    argv = ['check', '--expect', args.expect]
+    argv = ['check']
+    for expect in args.expect:
+        argv += ['--expect', expect]
     for dest, option, has_value in _CHECK_OPTIONS:
         value = getattr(args, dest, None)
         if has_value:

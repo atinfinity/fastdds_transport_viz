@@ -147,6 +147,9 @@ def test_check_argv():
         'check', '--expect', 'p.json', '--json', 'doc.json']
     assert check_argv(parse_check(['--expect', 'p.json', '-'])) == [
         'check', '--expect', 'p.json', '-']
+    # a second policy reaches the binary, which refuses it (exit 3)
+    assert check_argv(parse_check(['--expect', 'p.json', '--expect', 'q.json'])) == [
+        'check', '--expect', 'p.json', '--expect', 'q.json']
     for rejected in ([], ['doc.json'], ['--expect', 'p', '-v'], ['--expect', 'p', '--csv'],
                      ['--expect', 'p', '--watch'], ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):

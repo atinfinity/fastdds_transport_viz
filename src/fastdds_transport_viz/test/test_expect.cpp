@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -93,9 +94,14 @@ Snapshot snapshot()
   return s;
 }
 
+CheckReport check(const std::string & rules, const Snapshot & snap)
+{
+  return check_expect(parse_expect(R"({"expect_version": 1, "rules": )" + rules + "}"), snap);
+}
+
 CheckReport check(const std::string & rules)
 {
-  return check_expect(parse_expect(R"({"expect_version": 1, "rules": )" + rules + "}"), snapshot());
+  return check(rules, snapshot());
 }
 }  // namespace
 
@@ -171,6 +177,80 @@ TEST(Expect, LatencyOrLossWithoutAMeasurementIsNotMeasured)
   EXPECT_EQ(r.violations[1].expected, "<= 0 lost packets");
 }
 
+TEST(Expect, LatencyAcrossSkewedClocksIsNotMeasured)
+{
+  // a negative mean is below every limit: that is the clocks, not the transport
+  const std::string rule = R"([{"topic": "^/camera/image$", "max_latency_us": 100}])";
+  auto s = snapshot();
+  s.topics[0].pairs[0].measured.latency = LatencyStat{};
+  s.topics[0].pairs[0].measured.latency.add(-0.5);
+  auto r = check(rule, s);
+  ASSERT_EQ(r.violations.size(), 1u);
+  EXPECT_EQ(r.violations[0].kind, "not-measured");
+  EXPECT_EQ(r.violations[0].actual, "no usable latency (latency-clock-skew-suspected)");
+  // the code alone (a saved document) says the same of a positive mean
+  s.topics[0].pairs[0].measured.latency = LatencyStat{};
+  s.topics[0].pairs[0].measured.latency.add(10e-6);
+  EXPECT_TRUE(check(rule, s).ok());
+  s.topics[0].pairs[0].verdict.warnings.push_back("latency-clock-skew-suspected");
+  r = check(rule, s);
+  ASSERT_EQ(r.violations.size(), 1u);
+  EXPECT_EQ(r.violations[0].kind, "not-measured");
+  // a latency without samples is no measurement either
+  s.topics[0].pairs[0].verdict.warnings.clear();
+  s.topics[0].pairs[0].measured.latency = LatencyStat{};
+  r = check(rule, s);
+  ASSERT_EQ(r.violations.size(), 1u);
+  EXPECT_EQ(r.violations[0].kind, "not-measured");
+}
+
+TEST(Expect, LatencyTextTellsTheLimitFromTheValue)
+{
+  auto s = snapshot();
+  const auto texts = [&s](double mean_us, const std::string & limit) {
+      s.topics[0].pairs[0].measured.latency = LatencyStat{};
+      s.topics[0].pairs[0].measured.latency.add(mean_us * 1e-6);
+      const auto r = check(
+        R"([{"topic": "^/camera/image$", "max_latency_us": )" + limit + "}]", s);
+      return r.violations.size() == 1 ?
+             r.violations[0].expected + " / " + r.violations[0].actual : std::string("ok");
+    };
+  EXPECT_EQ(texts(1000.04, "1000"), "<= 1000 us / 1000.04 us");
+  EXPECT_EQ(texts(1000.0, "999.96"), "<= 999.96 us / 1000 us");
+  EXPECT_EQ(texts(1520.32, "1000"), "<= 1000 us / 1520.3 us");
+  EXPECT_EQ(texts(0.04, "0"), "<= 0 us / 0.04 us");
+}
+
+TEST(Expect, MinPairsDoesNotCountPairsThatCannotCommunicate)
+{
+  auto s = snapshot();
+  s.topics[1].pairs[0].verdict.transport = Transport::None;
+  const std::string rule = R"([{"topic": "^/cmd_vel$", "min_pairs": 2}])";
+  auto r = check(rule, s);
+  ASSERT_EQ(r.violations.size(), 1u);
+  EXPECT_EQ(r.violations[0].kind, "min-pairs");
+  EXPECT_EQ(r.violations[0].actual, "1 pair (1 NONE not counted)");
+  // only NONE pairs: still min-pairs, since the rule did select something
+  s.topics[1].pairs[1].verdict.transport = Transport::None;
+  r = check(R"([{"topic": "^/cmd_vel$", "min_pairs": 1, "transport": ["SHM"]}])", s);
+  ASSERT_EQ(r.violations.size(), 3u);
+  EXPECT_EQ(r.violations[0].kind, "transport");
+  EXPECT_EQ(r.violations[1].kind, "transport");
+  EXPECT_EQ(r.violations[2].kind, "min-pairs");
+  EXPECT_EQ(r.violations[2].actual, "0 pairs (2 NONE not counted)");
+}
+
+TEST(Expect, ReportCarriesTheDiscoveryStatus)
+{
+  auto s = snapshot();
+  const std::string rule = R"([{"topic": ".*", "min_pairs": 1}])";
+  EXPECT_FALSE(check(rule, s).discovery_complete.has_value());
+  s.discovery.complete = false;
+  const auto r = check(rule, s);
+  EXPECT_EQ(r.discovery_complete, std::optional<bool>(false));
+  EXPECT_TRUE(r.ok()) << "the verdict stays the rules'";
+}
+
 TEST(Expect, MinPairsCountsTheSelectedPairs)
 {
   const auto r = check(R"([{"node": "^/teleop$", "min_pairs": 3}])");
@@ -241,6 +321,36 @@ TEST(Expect, InvalidPoliciesThrow)
   fails(
     rule(R"({"topic": ".*", "min_pairs": 1}, {"topic": ".*", "max_loss": true})"),
     "rules[1].max_loss");
+  // codes of the host or the run, which no pair or topic carries: the rule could never fail
+  for (const char * code : {"rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
+      "shm-stale-files", "stats-samples-lost"})
+  {
+    fails(
+      rule(R"({"topic": ".*", "forbid_codes": [")" + std::string(code) + "\"]}"),
+      "is snapshot-level");
+  }
+  // a duplicate key would drop the assertion before it
+  fails(
+    rule(R"({"topic": ".*", "max_loss": 0, "max_loss": 9})"), "duplicate key \"max_loss\"");
+  fails(
+    R"({"expect_version": 1, "rules": [], "rules": [{"topic": ".*", "min_pairs": 1}]})",
+    "duplicate key \"rules\"");
+  fails(rule(R"({"topic": ".*", "max_latency_us": 1e400})"), "not a JSON document");
+  fails(rule(R"({"topic": ".*", "max_loss": 1e300})"), "must be an integer >= 0");
+  fails(
+    R"({"$schema": 1, "expect_version": 1, "rules": [{"topic": ".*", "min_pairs": 1}]})",
+    "$schema must be a string");
+  fails(
+    R"({"expect_version": 1.5, "rules": [{"topic": ".*", "min_pairs": 1}]})", "must be 1");
+  // 1.0 is an integer, as in the schema
+  const auto p = parse_expect(
+    R"({"expect_version": 1.0, "rules": [{"topic": ".*", "max_loss": 0.0, "min_pairs": 2.0}]})");
+  EXPECT_EQ(*p.rules[0].max_loss, 0u);
+  EXPECT_EQ(*p.rules[0].min_pairs, 2u);
+  // the same key in two rules is no duplicate
+  EXPECT_EQ(
+    parse_expect(
+      rule(R"({"topic": "a", "min_pairs": 1}, {"topic": "b", "min_pairs": 1})")).rules.size(), 2u);
   // a $schema key is allowed, for editors
   const char * with_schema =
     R"({"$schema": "x", "expect_version": 1, "rules": [{"node": "n", "max_loss": 0}]})";

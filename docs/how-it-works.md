@@ -804,16 +804,23 @@ and at least one **assertion**, which every selected pair has to satisfy:
 - `transport`: the transports the verdict may be (`UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`,
   `SHM`, `DATA_SHARING`, `NONE`, spelled as in `--json`);
 - `forbid_codes`: codes (`--list-codes`) no selected pair may carry among its reasons and
-  warnings, and no selected topic among its unmatched reasons (`no-matching-reader`);
+  warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
+  snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
+  `shm-nearly-full`, `stats-samples-lost`, `rtps-sent-absent`), are on no pair or topic and
+  are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;
 - `max_loss`: the most RTPS_LOST packets of a pair (participant level, as in the table);
-- `min_pairs`: how many pairs the selectors have to find.
+- `min_pairs`: how many selected pairs have to be able to communicate: a pair whose verdict
+  is `NONE` does not count.
 
 A rule that selects no pair at all is a violation (`no-match`): a policy about `/cmd_vel`
-must not pass because `/cmd_vel` is gone. `max_latency_us` and `max_loss` need measurement:
+must not pass because `/cmd_vel` is gone. A `NONE` pair is selected like any other, so
+`transport` and `forbid_codes` report on it. `max_latency_us` and `max_loss` need measurement:
 on a pair without it (a run without `--stats`, or a node without `FASTDDS_STATISTICS`) they
-are a violation too (`not-measured`), not a pass. An unknown key, a bad regex, an unknown
+are a violation too (`not-measured`), not a pass; so is `max_latency_us` on a pair with
+`latency-clock-skew-suspected`, whose latency is the clock offset of two hosts. An unknown
+or a duplicate key, a bad regex, an unknown
 transport or code, or a rule without a selector or an assertion is a policy error; the
 policy is read before anything is observed.
 
@@ -841,8 +848,14 @@ the pair when there is one, the kind of violation (`transport`, `forbidden-code`
 `max-latency`, `max-loss`, `min-pairs`, `no-match`, `not-measured`), what the rule expected
 and what was found. Without a violation the first line says `no violations`.
 
+When discovery was still in progress at the end of the observation, or of the one a saved
+document holds, a warning on stderr says so, as for the table, and `discovery_complete` is
+false in the JSON. The verdict stays that of the pairs that were seen.
+
 **Exit status**: 0 when every rule holds, 1 on a violation, 3 on a usage error, a policy
-error, an unreadable document or a runtime failure (another RMW, an exception). As with
+error, an unreadable document or a runtime failure (another RMW, an exception, an output
+that cannot be written). An observation interrupted by SIGINT or SIGTERM has no verdict and
+exits 3 as well, and so do a domain outside 0 to 232 and a second `--expect`. As with
 doctor, an option `ros2` itself does not know exits 2 (argparse), and an RMW that cannot be
 loaded at all exits 1 from rcl before the tool runs.
 
@@ -851,6 +864,7 @@ loaded at all exits 1 from rcl before the tool runs.
 ```json
 {
   "check_version": 1,
+  "discovery_complete": true,
   "domain_id": 0,
   "ok": false,
   "pairs": 28,
@@ -874,7 +888,8 @@ loaded at all exits 1 from rcl before the tool runs.
 
 `topic` is null for `no-match` and `min-pairs`, the four pair fields for those and for a
 forbidden unmatched reason of a topic without pairs. `expected` and `actual` are the texts
-of the line above.
+of the line above. `discovery_complete` is `discovery.complete` of the snapshot, null for a
+document without it.
 
 **In a launch test.** The check is a process with an exit status, so a package asserts its
 own transports by starting its nodes and the check in a launch test and testing that status:

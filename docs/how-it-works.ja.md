@@ -749,15 +749,21 @@ doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`
 - `transport`: 判定として許すトランスポート (`UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、
   `DATA_SHARING`、`NONE`。綴りは `--json` と同じ)
 - `forbid_codes`: 選ばれたペアの理由・警告に、また選ばれたトピックの unmatched の理由
-  (`no-matching-reader`) にあってはならないコード (`--list-codes`)
+  (`no-matching-reader`) にあってはならないコード (`--list-codes`)。ホストや実行についての
+  スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
+  `stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
+  拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)
 - `max_loss`: ペアの RTPS_LOST パケット数の上限 (表と同じく参加者単位)
-- `min_pairs`: セレクタが見つけるべきペアの数
+- `min_pairs`: 選ばれたペアのうち通信できるものの数の下限。判定が `NONE` のペアは数えません
 
 どのペアも選ばないルールは違反 (`no-match`) です。`/cmd_vel` についてのポリシーが、
-`/cmd_vel` が無くなったことで成功してはいけないからです。`max_latency_us` と `max_loss` は
+`/cmd_vel` が無くなったことで成功してはいけないからです。`NONE` のペアも他と同じく
+選ばれるので、`transport` と `forbid_codes` はそれについても報告します。`max_latency_us` と `max_loss` は
 計測が必要です。計測の無いペア (`--stats` なしの実行や `FASTDDS_STATISTICS` なしのノード)
-では成功ではなく違反 (`not-measured`) になります。未知のキー、不正な正規表現、未知の
+では成功ではなく違反 (`not-measured`) になります。`latency-clock-skew-suspected` の付いた
+ペアの `max_latency_us` も同じです (そのレイテンシは 2 つのホストの時計のずれです)。未知のキー、
+重複したキー、不正な正規表現、未知の
 トランスポートやコード、セレクタやアサーションの無いルールはポリシーの誤りです。ポリシーは
 観測の前に読みます。
 
@@ -785,8 +791,14 @@ rule 4 (node ^/controller_server$): no-match expected at least one pair, got no 
 `not-measured`)、ルールが期待したものと実際の値を示します。違反が無ければ最初の行が
 `no violations` と言います。
 
+観測の終わりに (保存済みの文書ではその観測の終わりに) ディスカバリがまだ進行中だったときは、
+表と同じく stderr に警告を出し、JSON の `discovery_complete` が false になります。判定は見えた
+ペアについてのもののままです。
+
 **終了コード**: すべてのルールが成り立てば 0、違反があれば 1、使い方の誤り、ポリシーの誤り、
-読めない文書、実行時の失敗 (別の RMW、例外) で 3 です。doctor と同じく、`ros2` 自身が知らない
+読めない文書、実行時の失敗 (別の RMW、例外、書き込めない出力) で 3 です。SIGINT や SIGTERM で
+中断された観測には判定が無く、これも 3 です。0 から 232 の範囲外のドメインと 2 つ目の
+`--expect` も 3 です。doctor と同じく、`ros2` 自身が知らない
 オプションを付けた `ros2 transport check` は 2 (argparse) で終了し、読み込めない RMW では
 ツールが動く前に rcl が 1 で終了します。
 
@@ -795,6 +807,7 @@ rule 4 (node ^/controller_server$): no-match expected at least one pair, got no 
 ```json
 {
   "check_version": 1,
+  "discovery_complete": true,
   "domain_id": 0,
   "ok": false,
   "pairs": 28,
@@ -818,7 +831,8 @@ rule 4 (node ^/controller_server$): no-match expected at least one pair, got no 
 
 `no-match` と `min-pairs` では `topic` が null です。それらと、ペアの無いトピックの禁止された
 unmatched の理由では、ペアの 4 つのフィールドが null です。`expected` と `actual` は上の行の
-テキストです。
+テキストです。`discovery_complete` はスナップショットの `discovery.complete` で、それの無い文書
+では null です。
 
 **launch テストで。** check は終了コードを持つプロセスなので、パッケージは launch テストで
 ノードと check を起動し、その終了コードを確かめることで自身のトランスポートを確かめられます:

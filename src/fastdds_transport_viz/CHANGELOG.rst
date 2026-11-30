@@ -15,11 +15,14 @@ Forthcoming
   ``--topic`` and ``--node``) and asserts the allowed ``transport``\ s, ``forbid_codes``
   (reasons, warnings and unmatched reasons), ``max_latency_us``, ``max_loss`` or
   ``min_pairs`` on every selected pair; a rule that selects no pair is a ``no-match``
-  violation, a latency or loss assertion on a pair without measurement a ``not-measured``
-  one. It prints a summary line and one line per violation, or with ``--json`` a document of
-  its own (``check_version: 1``). The exit status is 0 (every rule holds), 1 (a violation)
-  or 3 (a usage, policy or runtime failure). The policy schema is
-  ``schema/transport_viz_expect.schema.json``; the ``--json`` snapshot schema is unchanged.
+  violation, a latency or loss assertion on a pair without measurement (or a latency with
+  ``latency-clock-skew-suspected``) a ``not-measured`` one. ``min_pairs`` counts the pairs
+  that communicate (not ``NONE``), and ``forbid_codes`` refuses the snapshot-level codes,
+  which no pair or topic carries. It prints a summary line and one line per violation, or
+  with ``--json`` a document of its own (``check_version: 1``, with
+  ``discovery_complete``). The exit status is 0 (every rule holds), 1 (a violation) or 3 (a
+  usage, policy or runtime failure, an interrupted observation or an unwritable output). The
+  policy schema is ``schema/transport_viz_expect.schema.json``; the ``--json`` snapshot schema is unchanged.
 * ``transport_viz doctor`` (#247): observes like a one-shot run and prints a short report
   instead of the table, each reason or warning code in use grouped by code with its pair and
   topic counts, up to three topic names and its remedy. Every code now has a severity in the

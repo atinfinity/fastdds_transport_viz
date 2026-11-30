@@ -252,10 +252,11 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   added, the node key does not, several endpoints of one node, the GUID fallback; and the
   severity of every code and `doctor_report()` (grouping, order, exit status).
 - `test_expect`: gtest over the `check` policy (#249): `parse_expect()` rejects every
-  malformed policy (unknown keys, bad regexes, unknown transports and codes, rules without a
-  selector or an assertion), and `check_expect()` reports each kind of violation (transport,
+  malformed policy (unknown and duplicate keys, bad regexes, unknown transports and codes,
+  snapshot-level codes, rules without a selector or an assertion), and `check_expect()` reports each kind of violation (transport,
   forbidden codes of pairs and of topics without pairs, latency and loss above the limit or
-  not measured, `min_pairs`, ANDed selectors and `no-match`).
+  not measured or across skewed clocks, `min_pairs` without the `NONE` pairs, ANDed selectors
+  and `no-match`).
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
@@ -265,7 +266,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   options and `--top` values (exit 3) and its `--json` shape; `transport_viz check`'s usage
   errors (exit 3), the fixture policies `test/fixtures/expect/` on `web/sample/sample.json`
   (exit 0 and 1, the text and `--json` output, filters, stdin, `not-measured` without
-  `--stats`) and a live check.
+  `--stats`, an incomplete discovery, an unwritable output), a live check and an interrupted
+  one (exit 3).
 - `test_stats_profiles` (pytest): the installed statistics profiles CMake generated from the
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
