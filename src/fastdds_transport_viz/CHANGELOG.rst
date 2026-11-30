@@ -4,6 +4,17 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: the **Problems** tab (#256) lists the reason and warning codes grouped by code,
+  with the severities and counts of ``doctor --all``, the remedy, and a click that selects
+  the pairs in the graph and the table. Codes that appeared or went away are marked in live
+  mode and when two documents are compared. An older document is listed without severities,
+  and the tab says so.
+* ``--json`` carries ``reason_code_severities`` (same keys as ``reason_code_descriptions``) and
+  ``problem_codes`` per pair, the codes ``doctor`` counts for it; ``schema_version`` stays 1
+  (#256).
+* ``transport_viz doctor [DOCUMENT.json]`` reports on a saved ``--json`` document and observes
+  nothing (#256). As ``check`` does, ``doctor`` now exits 3 when it is interrupted or its
+  output cannot be written, and refuses a domain outside 0..232.
 * Documentation: how the tool differs from Fast DDS Monitor, ``ros2 doctor``, ``rqt_graph``
   and ``ros2 topic hz`` / ``bw``, and which to use when (#263).
 * ``transport_viz advise [DOCUMENT.json]`` (#248): prints configuration that applies the

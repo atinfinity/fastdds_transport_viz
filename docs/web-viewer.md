@@ -109,6 +109,43 @@ and the partner nodes of the remaining pairs, and hides the rest. An invalid reg
 shown with a red border and filters nothing. Typing in a regex field applies it after a
 100 ms pause, or at once on Enter or when the field loses focus.
 
+## Problems
+
+The **Problems** tab lists the reason and warning codes of the document grouped by code, as
+`transport_viz doctor` does: severity, code and description, the number of pairs and topics
+it occurs on, and the remedy. The number on the tab counts the error and warning codes in
+view. The **error**, **warning** and **info** checkboxes choose the rows; info (normal
+states and limits of the observation) is off at first.
+
+Click a row (or focus it and press Enter or Space; Up and Down move between the rows) to
+select its pairs. They stay highlighted in the graph and in the table, and the side panel
+shows the description, the remedy and the first 100 of them; a click on one opens its card.
+A warning about the environment `transport_viz` ran in (`shm-stale-files`,
+`stats-samples-lost`, ...) is badged `environment`; it has no pairs and selects nothing.
+
+The severities and the codes that count for a pair come from the document
+(`reason_code_severities` and each pair's `problem_codes`); the viewer has no table of its
+own. Without a filter, and with the internal topics shown, the counts are those of
+`transport_viz doctor --all` of the version that wrote the document, and the tests hold both
+to the same reports. Otherwise they are the counts of the view, and the line above the table
+says so:
+
+- The topic, node and transport filters apply to the pairs. Only the topic and
+  internal-topic filters apply to topics without pairs (`no-matching-*`), none to the
+  environment.
+- `doctor` without `--all` leaves out what is not a ROS topic. The viewer has no such filter.
+
+A document written before these fields existed has no severities. The tab then shows no
+number, lists the raw reasons and warnings under **Found as** `reason` or `warning`, and says
+that the counts may differ from `doctor`, which leaves out a code that another one explains.
+
+A code that appeared is marked `+`, and one that went away leaves a row marked `-`: in live
+mode for three frames, and in a comparison of two documents for as long as it lasts. A
+`diff --json` document opened without its before shows the number of added (`+`) and changed
+(`~`) pairs on each row instead. The marks compare whole documents, whatever the filters.
+They are not drawn while a recording or the live history is stepped through, nor when only
+one of the two documents has severities; in the latter case the line above the table says so.
+
 ## Comparing two documents
 
 The viewer runs the comparison of `transport_viz diff` (see

@@ -614,3 +614,109 @@ test('compareCells: numbers numerically, missing values last both ways (#144)', 
   assert.deepEqual([null, 3, 1].sort((a, b) => M.compareCells(a, b, false)), [3, 1, null]);
   assert.deepEqual(['b', 'a'].sort((a, b) => M.compareCells(a, b)), ['a', 'b']);
 });
+
+// ------------------------------------------------------------------ problems (#256)
+
+const SAMPLES = fs.readdirSync(path.join(__dirname, '..', 'sample')).filter(n => n.endsWith('.json'));
+const doctorOf = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'doctor', name), 'utf8'));
+const problemsIn = (doc, filter) => M.problemsOf(doc, filter ? M.visiblePairs(M.buildModel(doc), filter) : M.buildModel(doc).pairs, filter);
+const brief = r => r.problems.map(p => ({ code: p.code, severity: p.severity, pairs: p.pairs, topics: p.topics }));
+/** A document with severities: topics = {name: {pairs: [[code, ...], ...], unmatched: [code, ...]}}. */
+const problemDoc = (topics, severities, over = {}) => ({
+  schema_version: 1, reason_code_severities: severities,
+  topics: Object.entries(topics).map(([name, t]) => ({
+    topic: name, dds_topic: `rt${name}`, type: 'T', unmatched_reasons: t.unmatched || [],
+    writers: [{ guid: `${name}w`, node: '/w', host: 'h', participant_guid_prefix: 'w' }],
+    readers: [{ guid: `${name}r`, node: '/r', host: 'h', participant_guid_prefix: 'r' }],
+    pairs: (t.pairs || []).map(codes => ({ writer_guid: `${name}w`, reader_guid: `${name}r`, transport: 'SHM', confidence: 'certain', reasons: codes, warnings: [], problem_codes: codes })),
+  })),
+  ...over,
+});
+
+test('problemsOf: the counts, severities and order of doctor --all on every sample (#256)', () => {
+  const rated = [];
+  for (const name of SAMPLES) {
+    const doc = load(name);
+    const r = problemsIn(doc);
+    if (r.legacy) continue;
+    rated.push(name);
+    const golden = doctorOf(name);
+    assert.deepEqual(brief(r), golden.problems.map(p => ({ code: p.code, severity: p.severity, pairs: p.pairs, topics: p.topics })), name);
+    assert.equal(r.pairs, golden.pairs, name);
+    assert.equal(r.complete, true, name);
+  }
+  assert.deepEqual(rated.sort(), ['diff.json', 'sample.json', 'sample_all.json', 'shm_split.json']);
+});
+
+test('problemsOf: a document without severities groups raw reasons and warnings, unrated (#256)', () => {
+  for (const name of ['services.json', 'easy_mode.json']) {
+    const doc = load(name);
+    const r = problemsIn(doc);
+    assert.equal(r.legacy, true, name);
+    assert.ok(r.problems.length > 0);
+    for (const p of r.problems) assert.ok(p.severity === null && ['warning', 'reason'].includes(p.kind), p.code);
+    const kinds = r.problems.map(p => p.kind);
+    assert.deepEqual(kinds, [...kinds].sort().reverse(), 'warnings first');
+    assert.deepEqual(brief(r).map(p => p.code).sort(), [...M.problemCodes(doc).keys()].sort());
+  }
+  // one pair without problem_codes, or no severities, makes a document one of those
+  const doc = problemDoc({ '/a': { pairs: [['x']] } }, { x: 'error' });
+  assert.equal(problemsIn(doc).legacy, false);
+  delete doc.topics[0].pairs[0].problem_codes;
+  assert.equal(problemsIn(doc).legacy, true);
+  // a code among both the reasons and the warnings of a pair is one pair's, a warning
+  doc.topics[0].pairs[0].warnings = ['x'];
+  assert.deepEqual(problemsIn(doc).problems.map(p => [p.code, p.kind, p.pairs]), [['x', 'warning', 1]]);
+});
+
+test('problemsOf: a code of the environment has no pair, one the document does not rate is info (#256)', () => {
+  const doc = problemDoc({ '/a': { pairs: [['x', 'x', 'constructor']] }, '/b': { unmatched: ['nobody'] } },
+    { x: 'warning', env: 'error', odd: 'fatal' }, { shm: { warnings: ['env'] }, stats: { warnings: ['odd', 'x'] } });
+  const r = problemsIn(doc);
+  assert.deepEqual(r.problems.map(p => [p.code, p.severity, p.pairs, p.topics.length, p.environment]), [
+    ['odd', 'fatal', 0, 0, true],   // a severity unknown here leads, it is not dropped
+    ['env', 'error', 0, 0, true],
+    ['x', 'warning', 1, 1, true],
+    ['constructor', 'info', 1, 1, false],
+    ['nobody', 'info', 0, 1, false]]);
+  assert.deepEqual([...r.problems[2].ids], ['rt/a#0']);
+});
+
+test('problemsOf: the filters apply to the counts, and the report says when something is out of view (#256)', () => {
+  const doc = problemDoc({ '/a': { pairs: [['x'], ['x']] }, '/b': { pairs: [['x']] }, '/rosout': { unmatched: ['nobody'] } }, { x: 'error', nobody: 'info' });
+  const all = { ...allFilter(), hideInternal: false };
+  assert.deepEqual(brief(problemsIn(doc, all)), brief(problemsIn(doc)));
+  assert.equal(problemsIn(doc, all).complete, true);
+  let r = problemsIn(doc, allFilter());   // /rosout's unmatched reason is hidden
+  assert.equal(r.complete, false);
+  assert.equal(r.pairs, r.totalPairs);
+  assert.deepEqual(r.problems.map(p => p.code), ['x']);
+  r = problemsIn(doc, { ...all, topic: '^/a$' });
+  assert.deepEqual([r.pairs, r.totalPairs, r.complete], [2, 3, false]);
+  assert.deepEqual(brief(r), [{ code: 'x', severity: 'error', pairs: 2, topics: ['/a'] }]);
+  r = problemsIn(doc, { ...all, node: 'nobody_has_this_name' });   // a node filter leaves the topics without pairs
+  assert.deepEqual(brief(r), [{ code: 'nobody', severity: 'info', pairs: 0, topics: ['/rosout'] }]);
+});
+
+test('diffProblems / holdProblems: codes that appeared or went away, held like the changes (#256)', () => {
+  const sev = { x: 'error', y: 'warning' };
+  const a = problemDoc({ '/a': { pairs: [['x']] } }, sev);
+  const b = problemDoc({ '/a': { pairs: [['y']] } }, sev);
+  const d = M.diffProblems(a, b);
+  assert.deepEqual([...d.added], ['y']);
+  assert.deepEqual([...d.removed], [['x', { severity: 'error', kind: null }]]);
+  const old = problemDoc({ '/a': { pairs: [['x']] } }, undefined);
+  assert.equal(M.diffProblems(old, b), null);
+  let h = M.holdProblems(null, null, a);
+  assert.deepEqual([h.added.size, h.removed.size], [0, 0], 'the first frame marks nothing');
+  h = M.holdProblems(h, a, b, 3);
+  assert.deepEqual([[...h.added.keys()], [...h.removed.keys()]], [['y'], ['x']]);
+  h = M.holdProblems(h, b, b, 3);
+  h = M.holdProblems(h, b, b, 3);
+  assert.deepEqual([[...h.added.keys()], [...h.removed.keys()]], [['y'], ['x']], 'three frames');
+  assert.deepEqual([M.holdProblems(h, b, b, 3).added.size, M.holdProblems(h, b, b, 3).removed.size], [0, 0]);
+  h = M.holdProblems(h, b, a, 3);   // back again: each mark is replaced by the other
+  assert.deepEqual([[...h.added.keys()], [...h.removed.keys()]], [['x'], ['y']]);
+  h = M.holdProblems(h, old, b, 3);   // not comparable: nothing is held over it
+  assert.deepEqual([h.added.size, h.removed.size], [0, 0]);
+});

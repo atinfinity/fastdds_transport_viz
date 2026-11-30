@@ -10,8 +10,12 @@ the per-participant SHM ports in `participants`
 fields of the one-shot rule (`stats.settled`, `settled_at_s`, `measurable_pairs`,
 `pairs_delivered*`); their `throughput_bytes_per_s` are null and their `stats.throughput` is
 empty because the `RATE` column was removed ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137)),
-and since #113 the binary fills `participants_with_stats` itself: nothing in them is edited
-by hand.
+and since #113 the binary fills `participants_with_stats` itself. Two fields were added after
+the capture ([#256](https://github.com/atinfinity/fastdds_transport_viz/issues/256)), in both
+and in `shm_split.json`: `reason_code_severities` and each pair's `problem_codes`. Their
+values are the binary's own: `transport_viz diff --all --json X.json X.json` prints them for
+the codes in `X.json`, and a script inserted them into `X.json` and changed nothing else.
+Nothing else in them is edited.
 
 `shm_split.json` is `scripts/integration_test.sh hostnet_split_shm` on Jazzy (no `--stats`),
 re-taken for [#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125): a
@@ -57,6 +61,21 @@ profile change with every node restarted in between, one raw DDS pair untouched)
 `test_cli_args.py` and `web/test/model.test.js` both assert that they reproduce it. Open
 `index.html?src=sample/diff.json` or `?src=sample/diff_before.json&diff=sample/diff_after.json`
 to see the comparison in the viewer.
+
+`services.json`, `easy_mode.json`, `recording.jsonl` and the `diff_before.json` /
+`diff_after.json` pair have no `reason_code_severities` and no `problem_codes`: the tests of
+the **Problems** tab use them as older documents.
+
+`web/test/fixtures/doctor/X.json` is what `transport_viz doctor --all --json` prints for
+`X.json`. `test_cli_args.py` asserts that the binary reproduces it, and `web/test/model.test.js`
+that the **Problems** tab counts the same. After a change to the codes, the severities or a
+sample, regenerate them:
+
+```
+for f in web/sample/*.json; do
+  transport_viz doctor --all --json "$f" > "web/test/fixtures/doctor/$(basename "$f")"
+done
+```
 
 `sample.js` is generated from `sample.json` so that the viewer can show it when opened
 from `file://`. Regenerate after replacing `sample.json`:

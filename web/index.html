@@ -24,6 +24,7 @@
   <div class="group">
     <button class="tab active" data-view="graph">Graph</button>
     <button class="tab" data-view="table">Table</button>
+    <button class="tab" data-view="problems" id="problems-tab">Problems</button>
   </div>
   <div class="group">
     <label>Topic <input type="text" id="filter-topic" placeholder="regex, e.g. ^/chatter"></label>
@@ -36,6 +37,7 @@
   <div class="group" id="table-tools" hidden>
     <button class="btn" id="collapse-all">Collapse all</button>
   </div>
+  <div class="group" id="problems-tools" hidden></div>
   <div class="group changes" id="changes-group" hidden>
     <span class="summary">changes: <b id="changes-summary"></b></span>
     <label><input type="checkbox" id="filter-changes"> changes only</label>
@@ -67,8 +69,16 @@
       <tbody id="pairs-body"></tbody>
     </table>
   </section>
+  <section id="problems-view" class="view" hidden>
+    <p id="problems-note" class="muted"></p>
+    <table id="problems-table" role="grid" aria-label="Problems">
+      <thead><tr id="problems-head"></tr></thead>
+      <tbody id="problems-body"></tbody>
+    </table>
+    <p id="problems-empty" class="muted" hidden></p>
+  </section>
   <aside id="panel">
-    <div class="panel-empty">Click a node or an edge for details.</div>
+    <div class="panel-empty">Click a node, an edge, a table row or a problem for details.</div>
   </aside>
 </main>
 

@@ -16,10 +16,12 @@ class DoctorVerb(VerbExtension):
         add_doctor_arguments(parser)
 
     def main(self, *, args):
-        # Exit status 0 / 1 / 2 is the report's verdict, so a failure to run is 3.
-        message = rmw_error()
-        if message:
-            print(message, file=sys.stderr)
-            return 3
+        # Exit status 0 / 1 / 2 is the report's verdict, so a failure to run is 3. A saved
+        # document needs no DDS participant, so the RMW only matters when observing.
+        if args.document is None:
+            message = rmw_error()
+            if message:
+                print(message, file=sys.stderr)
+                return 3
         exec_binary(doctor_argv(args))
         return 3      # only reached when the binary could not be run

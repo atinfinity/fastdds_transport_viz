@@ -57,11 +57,10 @@ const EDGE_IDS = 'd3.selectAll("#graph g.edge").data().map(d => d.id).sort()';
 const SELECTED = 'd3.selectAll("#graph g.edge.selected").data().map(d => d.id)';
 
 /** Start serve.py with the fake producer; resolves to {base, stop()}. */
-async function startServer(stepFile) {
+async function startServer(stepFile, files = [path.join(SAMPLE, 'diff_before.json'), path.join(SAMPLE, 'diff.json')]) {
   const proc = spawn('python3', [path.join(WEB, 'serve.py'), '--port', '0',
     '--transport-viz', path.join(__dirname, 'fake_transport_viz.js'),
-    path.join(SAMPLE, 'diff_before.json'), path.join(SAMPLE, 'diff.json'),
-    '--step-file', stepFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ...files, '--step-file', stepFile], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   proc.stderr.setEncoding('utf8');
   proc.stderr.on('data', chunk => { stderr += chunk; });
@@ -334,6 +333,55 @@ test('live mode: the reconnect banner and the recovery after it', opts, async (t
     await browser.close();
     await proxy.stop();
     step('stop');            // the producer exits and serve.py follows by itself
+    await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('live mode: a problem that appears or goes away is marked for three frames (#256)', opts, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-problems-'));
+  const stepFile = path.join(dir, 'step');
+  const step = value => fs.writeFileSync(stepFile, String(value));
+  const code = 'shm-ipc-namespace-split';
+  const split = load('shm_split.json');
+  const healed = structuredClone(split);
+  for (const tp of healed.topics) for (const p of tp.pairs) p.problem_codes = p.problem_codes.filter(c => c !== code);
+  // the split appears in the second frame and is gone from the fifth on
+  const files = [healed, split, split, split, split, healed].map((doc, i) => {
+    const file = path.join(dir, `frame${i}.json`);
+    fs.writeFileSync(file, JSON.stringify(doc));
+    return file;
+  });
+  const browser = await cdp.launch();
+  const server = await startServer(stepFile, files);
+  const page = await browser.open(`${server.base}/index.html?live=1`);
+  const row = `[...document.querySelectorAll('#problems-body tr')].find(tr => tr.dataset.code === ${JSON.stringify(code)})`;
+  const mark = `(() => { const tr = ${row}; return tr ? tr.querySelector('.c-mark').textContent : null; })()`;
+  const frame = async (i) => {
+    step(i);
+    await page.waitFor(`document.getElementById("meta").textContent.includes("frame-${i}")`, `frame ${i} on screen`);
+    return page.evaluate(mark);
+  };
+  try {
+    await frame(0);
+    await page.evaluate(`(document.querySelector('.tab[data-view="problems"]').click(), true)`);
+    assert.equal(await page.evaluate(mark), null, 'the first frame marks nothing');
+    assert.equal(await frame(1), '+');
+    await page.evaluate(`(${row}.click(), true)`);
+    assert.equal(await page.evaluate(`document.querySelector('#panel h2').textContent`), code);
+    assert.equal(await frame(2), '+');
+    assert.equal(await frame(3), '+');
+    assert.equal(await page.evaluate(`document.querySelector('#panel h2').textContent`), code, 'the selection is kept');
+    assert.equal(await frame(4), '', 'held for three frames');
+    assert.equal(await frame(5), '-');
+    assert.equal(await page.evaluate('document.querySelector("#panel h2")'), null, 'a problem that went away selects nothing');
+    assert.equal(await frame(6), '-');
+    assert.equal(await frame(7), '-');
+    assert.equal(await frame(8), null);
+    page.checkErrors();
+  } finally {
+    await page.close();
+    await browser.close();
     await server.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }

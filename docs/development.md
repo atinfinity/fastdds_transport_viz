@@ -277,7 +277,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   `transport_viz diff` on the fixture pair `web/sample/diff_before.json` /
   `diff_after.json` (node vs GUID key, `--changes-only`, the `--json` shape, filters, stdin
   and JSON Lines input, colors, every exit status); `transport_viz doctor`'s rejected
-  options and `--top` values (exit 3) and its `--json` shape; `transport_viz check`'s usage
+  options and `--top` values (exit 3), its `--json` shape, and saved documents, whose reports
+  have to be those in `web/test/fixtures/doctor/` (#256); `transport_viz check`'s usage
   errors (exit 3), the fixture policies `test/fixtures/expect/` on `web/sample/sample.json`
   (exit 0 and 1, the text and `--json` output, filters, stdin, `not-measured` without
   `--stats`, an incomplete discovery, an unwritable output), a live check and an interrupted
@@ -406,7 +407,9 @@ one tab per test. Together they cover the first render of `web/sample/sample.jso
 node filters including an invalid regular expression, the transport checkboxes and *Show
 internal topics*, the edge and node panels, the table's topic rows, collapse and sorting and
 a pair row's card, a `?diff=` load (summary, `.added` / `.changed` marks, ghost rows,
-`?key=guid`, *changes only*) and a document carrying its own `changes`, drag and drop, a
+`?key=guid`, *changes only*) and a document carrying its own `changes`, the Problems tab (the
+rows of `doctor --all`, selection, keyboard, marks, a document without severities, hostile
+strings, and `+` / `-` rows in live mode, #256), drag and drop, a
 failed `?src=`, replay of `web/sample/recording.jsonl` (the timeline with a tick per change,
 next / previous, the arrow keys, *change* and `?frame=`, a selected pair keeping its card and
 charts, a click on a chart, *Compare with…*, a dropped recording with foreign lines), and

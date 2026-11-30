@@ -1,0 +1,58 @@
+{
+  "doctor_version": 1,
+  "pairs": 6,
+  "problems": [
+    {
+      "code": "reader-no-shm-locator",
+      "description": "The reader's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+      "pairs": 1,
+      "remedy": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+      "severity": "warning",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "datasharing-disabled-writer",
+      "description": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+      "pairs": 6,
+      "remedy": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "/new_topic",
+        "raw_topic"
+      ]
+    },
+    {
+      "code": "same-host-guid",
+      "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+      "pairs": 6,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "/new_topic",
+        "raw_topic"
+      ]
+    },
+    {
+      "code": "both-shm-locators",
+      "description": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+      "pairs": 5,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "/new_topic",
+        "raw_topic"
+      ]
+    }
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "warning"
+}

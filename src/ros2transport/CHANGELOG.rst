@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport doctor [DOCUMENT.json]`` forwards a saved document to
+  ``transport_viz doctor`` (#256); the RMW is then not checked, as nothing is observed.
 * ``ros2 transport advise [DOCUMENT.json]`` runs ``transport_viz advise`` (#248) with the
   options of ``doctor`` other than ``--top`` plus ``--kind`` and ``--target``; it exits 3
   when the RMW is not Fast DDS (only when it observes) or the binary cannot be run.

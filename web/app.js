@@ -13,7 +13,7 @@
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, statsText, clientParticipants, discoveryText,
-    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds } = globalThis.TransportVizModel;
+    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, edgeLabel, layout, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -29,7 +29,8 @@
     scene: null,   // what the last render drew; selection changes reuse it (#136)
     view: 'graph',
     filter: { topic: '', node: '', transports: new Set(TRANSPORTS), hideInternal: true },
-    // {kind: 'node', id} | {kind: 'edge', id} | {kind: 'pair', id} | {kind: 'ghost', id}; while
+    // {kind: 'node', id} | {kind: 'edge', id} | {kind: 'pair', id} | {kind: 'ghost', id} |
+    // {kind: 'problem', code, ids: Set of the ids of its pairs in view} (#256); while
     // replaying, a pair also carries `ident` (its series, id null when not in the frame) and
     // an edge `follow` (keep its two nodes when its transport changes)
     selection: null,
@@ -38,6 +39,10 @@
     // comparison (transport_viz diff): `changes` from the document itself (a diff file or a
     // live frame) or computed here against `before`; `hold` ages live marks over 3 frames
     before: null, changes: null, hold: null, previousLive: null, key: 'node', changesOnly: false,
+    // the Problems tab (#256): what is listed; which codes appeared and went away, over the
+    // whole documents ({added, removed}, null when there is nothing to compare), held in live mode
+    severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
+    problemMarks: null, problemsIncomparable: false,
   };
   const HOLD_FRAMES = 3;
 
@@ -64,13 +69,15 @@
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>`).join(''));
   svg.call(d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform)));
 
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) ? 'selected' : ''}`;
+  /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
+  const inProblem = vp => !!state.selection && state.selection.kind === 'problem' && state.selection.ids.has(vp.id);
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
   const nodeTag = n => !n.server && clientParticipants(n).length ? 'client' : '';
   const locatorText = l => `${l.kind} ${l.address}:${l.port}`;
-  const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) ? 'selected' : ''}`);
+  const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''}`);
 
   function renderGraph(scene) {
     const edges = scene.edges || sceneEdges(scene);
@@ -251,6 +258,134 @@
     return escapeHtml(c.group(g));
   }
 
+  // ---------------------------------------------------------------- rendering: problems (#256)
+
+  const MAX_PANEL_PAIRS = 100;
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const textOf = (texts, code) => (texts && Object.prototype.hasOwnProperty.call(texts, code) && texts[code]) || '';   // a remedy may be null
+  const description = code => textOf(state.doc.reason_code_descriptions, code);
+  const remedy = code => textOf(state.doc.reason_code_remedies, code);
+  /** The severity of a problem, or where a document without severities had it. */
+  const levelOf = p => (p.severity === null ? p.kind : p.severity);
+  /** A severity this viewer does not know is never filtered out. */
+  const listed = p => (p.severity === null ? state.kinds.has(p.kind) : !SEVERITY_RANK.has(p.severity) || state.severities.has(p.severity));
+  const levelClass = p => (p.severity === null ? 'unrated' : SEVERITY_RANK.has(p.severity) ? p.severity : 'error');
+
+  /** The problems in view, and the rows of the table: those listed, then the codes that went away. */
+  function currentProblems(scene) {
+    const report = problemsOf(state.doc, scene.pairs, state.filter);
+    const marks = state.problemMarks;
+    const here = new Set(report.problems.map(p => p.code));
+    const gone = marks ? [...marks.removed].filter(([code]) => !here.has(code)).map(([code, m]) => ({ code, severity: m.severity, kind: m.kind, gone: true, pairs: 0, topics: [], ids: new Set() })) : [];
+    // a document that carries its own `changes` (a diff file, a recorded frame) has no before
+    // to take the codes of: its rows say how many of their pairs the changes name
+    const counts = state.changes && !marks && !state.before && !state.problemsIncomparable;
+    const rows = [...report.problems, ...gone].filter(listed).map(p => ({ ...p, mark: p.gone ? '-' : marks && marks.added.has(p.code) ? '+' : ' ', added: 0, changed: 0 }));
+    if (counts) {
+      for (const vp of scene.pairs) {
+        const m = markOf(vp, scene.marks);
+        if (m !== ' ') for (const r of rows) if (r.ids.has(vp.id)) { if (m === '+') r.added++; else r.changed++; }
+      }
+    }
+    return { ...report, rows };
+  }
+
+  /** The tab's count: errors and warnings in view; none for a document without severities. */
+  function renderProblemsTab(report) {
+    const n = report.problems.filter(p => p.severity !== null && p.severity !== 'info').length;
+    d3.select('#problems-tab').text(report.legacy ? 'Problems' : `Problems (${n})`)
+      .attr('title', report.legacy ? 'The document was written before severities: its problems cannot be counted' :
+        `${plural(n, 'error or warning code')} in view`);
+  }
+
+  function renderProblemTools(report) {
+    const levels = report.legacy ? ['warning', 'reason'] : ['error', 'warning', 'info'];
+    const set = report.legacy ? state.kinds : state.severities;
+    const box = d3.select('#problems-tools').selectAll('label').data(levels, d => `${report.legacy}${d}`);
+    box.exit().remove();
+    const enter = box.enter().append('label');
+    enter.append('input').attr('type', 'checkbox').on('change', function (ev, d) {
+      if (this.checked) set.add(d); else set.delete(d);
+      render();
+    });
+    enter.append('span');
+    const all = enter.merge(box);
+    all.select('input').property('checked', d => set.has(d)).attr('data-level', d => d);
+    all.select('span').text(d => ` ${d} (${report.problems.filter(p => levelOf(p) === d).length})`);
+  }
+
+  /** What the counts are over, and what they are not: the tab never differs from doctor unsaid. */
+  function problemsNote(report) {
+    const parts = [`${report.pairs} of ${plural(report.totalPairs, 'pair')} in view.`];
+    if (report.legacy) parts.push('This document was written before severities: the codes are its raw reasons and warnings, and the counts may differ from doctor, which leaves out the codes another one explains.');
+    else if (report.complete) parts.push('The counts are those of transport_viz doctor --all on this document.');
+    else parts.push('The counts cover the view; transport_viz doctor --all on this document counts all of it (clear the filters and show the internal topics for the same).');
+    if (state.problemsIncomparable) parts.push('Only one of the two documents has severities, so the problems that appeared or went away are not marked.');
+    return parts.join(' ');
+  }
+
+  const PROBLEM_COLUMNS = [
+    { key: 'mark', label: '', html: p => markHtml(p.mark) },
+    { key: 'severity', label: 'Severity', html: p => `<span class="level ${levelClass(p)}">${escapeHtml(levelOf(p))}</span>` },
+    { key: 'code', label: 'Code', html: p => `<b>${escapeHtml(p.code)}</b>` + (p.environment ? ' <span class="badge kind" title="Of the environment transport_viz ran in, not of a pair">environment</span>' : '') +
+      `<div class="muted">${escapeHtml(p.gone ? 'no longer in the document' : description(p.code))}</div>` },
+    { key: 'pairs', label: 'Pairs', html: p => (p.gone ? '' : `${p.pairs}` +
+      (p.added ? ` <span class="mark-count added" title="added pairs">+${p.added}</span>` : '') +
+      (p.changed ? ` <span class="mark-count changed" title="changed pairs">~${p.changed}</span>` : '')) },
+    { key: 'topics', label: 'Topics', html: p => (p.gone ? '' : `<span title="${escapeHtml(p.topics.slice(0, 20).join(', ') + (p.topics.length > 20 ? ', …' : ''))}">${p.topics.length}</span>`) },
+    { key: 'remedy', label: 'Remedy', html: p => (p.gone ? '' : escapeHtml(remedy(p.code))) },
+  ];
+  /** A code of no pair and no topic (the environment's, one that went away) selects nothing. */
+  const selectable = p => !p.gone && (p.pairs > 0 || p.topics.length > 0);
+  const problemSelected = p => !p.gone && !!state.selection && state.selection.kind === 'problem' && state.selection.code === p.code;
+  const problemClass = p => `${p.gone ? 'removed' : MARK_CLASS[p.mark]} ${selectable(p) ? 'selectable' : ''} ${problemSelected(p) ? 'selected' : ''}`;
+  const selectProblem = p => { if (selectable(p)) select({ kind: 'problem', code: p.code, ids: p.ids }); };
+
+  function renderProblems(report) {
+    d3.select('#problems-note').text(problemsNote(report));
+    const hidden = report.problems.filter(p => !listed(p)).length;
+    d3.select('#problems-empty').attr('hidden', report.rows.length ? true : null)
+      .text(hidden ? `No problem to list; ${plural(hidden, 'code')} not shown (see the checkboxes above).` : 'No problem in view.');
+    const body = d3.select('#problems-body');
+    const focused = document.activeElement && body.node().contains(document.activeElement) ? document.activeElement : null;
+    d3.select('#problems-head').selectAll('th').data(PROBLEM_COLUMNS).join('th').attr('scope', 'col')
+      .text(d => (d.key === 'severity' && report.legacy ? 'Found as' : d.label));
+    const tr = body.selectAll('tr').data(report.rows, d => `${d.gone ? '-' : ''}${d.code}`);
+    tr.exit().remove();
+    const all = tr.enter().append('tr').merge(tr)
+      .attr('class', problemClass)
+      .attr('tabindex', 0)
+      .attr('data-code', d => d.code)
+      .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null))
+      .attr('aria-disabled', d => (selectable(d) ? null : 'true'))
+      .on('click', (ev, d) => selectProblem(d))
+      .on('keydown', (ev, d) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        if (ev.key === 'Enter' || ev.key === ' ') selectProblem(d);
+        else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          const next = ev.key === 'ArrowDown' ? ev.currentTarget.nextElementSibling : ev.currentTarget.previousElementSibling;
+          if (next) next.focus();
+        } else return;
+        ev.preventDefault();
+      });
+    all.order();
+    all.selectAll('td').data(d => PROBLEM_COLUMNS.map(c => ({ c, d }))).join('td')
+      .attr('class', ({ c }) => `c-${c.key}`).html(({ c, d }) => c.html(d));
+    if (focused && focused.isConnected && document.activeElement !== focused) focused.focus();   // a row that moved
+  }
+
+  function problemPanel(p, scene) {
+    const pairs = scene.pairs.filter(vp => p.ids.has(vp.id));
+    const shown = pairs.slice(0, MAX_PANEL_PAIRS);
+    const fix = remedy(p.code);
+    panel.html(`<h2>${escapeHtml(p.code)}</h2><div><span class="level ${levelClass(p)}">${escapeHtml(levelOf(p))}</span> ${plural(p.pairs, 'pair')}, ${plural(p.topics.length, 'topic')} in view</div>
+      <p class="muted">${escapeHtml(description(p.code))}</p>${fix ? `<p>fix: ${escapeHtml(fix)}</p>` : ''}
+      ${pairs.length ? `<h3>Pairs</h3>${shown.map((vp, i) => `<button class="problem-pair" data-index="${i}">${badge(vp.pair)} <b>${escapeHtml(vp.topic.topic)}</b><br>${escapeHtml(vp.pair.writer_node || vp.writerNode)}@${escapeHtml(vp.pair.writer_host)} → ${escapeHtml(vp.pair.reader_node || vp.readerNode)}@${escapeHtml(vp.pair.reader_host)}</button>`).join('')}` +
+        (pairs.length > shown.length ? `<div class="muted">${pairs.length - shown.length} more pairs: see the Table</div>` : '') :
+        `<h3>Topics</h3>${p.topics.map(t => `<div>${escapeHtml(t)}</div>`).join('')}`}`);
+    panel.selectAll('button.problem-pair').on('click', function () { select({ kind: 'pair', id: shown[Number(this.dataset.index)].id }); });
+  }
+
   // ---------------------------------------------------------------- rendering: panel
 
   const panel = d3.select('#panel');
@@ -337,8 +472,12 @@
   function renderPanel(scene) {
     const sel = state.selection;
     const model = state.model;
-    if (!sel) { panel.html('<div class="panel-empty">Click a node or an edge for details.</div>'); return; }
-    if (sel.kind === 'edge') {
+    if (!sel) { panel.html('<div class="panel-empty">Click a node, an edge, a table row or a problem for details.</div>'); return; }
+    if (sel.kind === 'problem') {
+      const p = scene.problems.problems.find(x => x.code === sel.code);
+      if (!p || !selectable(p)) { select(null); return; }
+      problemPanel(p, scene);
+    } else if (sel.kind === 'edge') {
       const e = (scene.edges || bundle(scene.pairs)).find(x => x.id === sel.id);
       if (!e) { select(null); return; }
       if (e.client) {
@@ -439,14 +578,30 @@
     d3.selectAll('.tab').classed('active', function () { return this.dataset.view === state.view; });
     d3.select('#graph-view').attr('hidden', state.view === 'graph' ? null : true);
     d3.select('#table-view').attr('hidden', state.view === 'table' ? null : true);
+    d3.select('#problems-view').attr('hidden', state.view === 'problems' ? null : true);
+    d3.select('#problems-tools').attr('hidden', state.view === 'problems' && state.doc ? null : true);
     d3.select('#table-tools').attr('hidden', state.view === 'table' && state.doc ? null : true);
     if (!state.doc) { rendered(); return; }
     const scene = currentScene();
     state.scene = scene;
     followEdge(scene);
-    if (state.view === 'graph') renderGraph(scene); else renderTable(scene);
+    scene.problems = currentProblems(scene);
+    followProblem(scene);
+    renderProblemsTab(scene.problems);
+    renderProblemTools(scene.problems);
+    if (state.view === 'graph') renderGraph(scene);
+    else if (state.view === 'table') renderTable(scene);
+    else renderProblems(scene.problems);
     renderPanel(scene);
     rendered();
+  }
+
+  /** A selected problem selects the pairs that carry its code in the document and view shown now. */
+  function followProblem(scene) {
+    const sel = state.selection;
+    if (!sel || sel.kind !== 'problem') return;
+    const p = scene.problems.problems.find(x => x.code === sel.code);
+    sel.ids = p ? p.ids : new Set();
   }
 
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
@@ -458,6 +613,8 @@
     root.selectAll('g.edge').attr('class', edgeClass);
     root.selectAll('g.node').attr('class', nodeClass);
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
+    d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
+      .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));
     renderPanel(state.scene);
     rendered();
   }
@@ -478,6 +635,11 @@
     }
     normalizeDocument(doc);
     if (opts.before) normalizeDocument(opts.before);
+    const problemsBefore = opts.live ? state.previousLive : opts.before || null;
+    if (!problemsBefore) state.problemMarks = opts.live && state.problemMarks ? holdProblems(state.problemMarks, null, doc, HOLD_FRAMES) : null;
+    else if (opts.live) state.problemMarks = holdProblems(state.problemMarks, problemsBefore, doc, HOLD_FRAMES);
+    else state.problemMarks = diffProblems(problemsBefore, doc);
+    state.problemsIncomparable = !!problemsBefore && diffProblems(problemsBefore, doc) === null;
     if (opts.live) {
       state.hold = holdChanges(state.hold, doc.changes || null, state.previousLive, HOLD_FRAMES);
       state.previousLive = doc;
@@ -686,6 +848,7 @@
     // the hold starts over from the newest frame; its predecessor names the removed pairs
     const token = ++replay.showToken;
     state.hold = null;
+    state.problemMarks = null;
     state.previousLive = null;
     Promise.all([n >= 2 ? live.blobs[n - 2].text() : null, live.blobs[n - 1].text()]).then(([before, text]) => {
       if (token !== replay.showToken) return;

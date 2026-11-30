@@ -664,7 +664,9 @@ measurement not enabled (run with --stats)
   data-sharing OFF) や観測の限界 (`no-matching-reader`、`stats-not-enabled-on-writer`、
   `shm-not-visible`) で、対処があっても info です。
 
-`--list-codes` と `--json` は重大度を持たず、`doctor --json` が持ちます。
+`doctor --json` は各コードの重大度を持ち、`--json` のスナップショットは自身に現れる全コードの
+重大度を `reason_code_severities` (`reason_code_descriptions` と同じキー) に持ちます。
+`--list-codes` は持ちません。
 
 1 つの問題はペアごとに 1 回だけ数えます。`*-but-delivered` の警告は、そのペアで矛盾するエラーに
 置き換わります (`qos-incompatible-but-delivered` は `qos-incompatible*` のコード、
@@ -672,7 +674,8 @@ measurement not enabled (run with --stats)
 したがって実際に届いているペアはエラーではなく警告です。一般的な `qos-incompatible` は一致しない
 ポリシー (`qos-incompatible-reliability` など) と並ぶときは除き、`type-information-mismatch` は
 `type-hash-mismatch` と並ぶときは除きます。後者は同じ 2 つの定義について同じことを ROS 2 の
-言葉で言うためです。
+言葉で言うためです。残ったコードが `--json` のスナップショットでの各ペアの `problem_codes` で、
+[web viewer](web-viewer.ja.md#problems-タブ) の **Problems** タブはこれを数えます。
 
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
@@ -684,11 +687,18 @@ measurement not enabled (run with --stats)
 
 doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、
 `--all`、`--color`、`--json`、`--top` です。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、
-`--locators`、`--advise`、`--list-codes` は拒否し、保存した文書も読みません。詳細は同じ
-システムで `diff` か `list -v --explain` を実行してください。
+`--locators`、`--advise`、`--list-codes` は拒否します。詳細は同じシステムで
+`list -v --explain` を実行してください。
+
+**保存した文書。** `transport_viz doctor document.json` は保存した `--json` の文書 (`-` は標準入力。
+JSON Lines で複数あれば最後のもの) について報告し、観測は行わないので、Fast DDS の RMW も
+要りません。フィルタ、`--all`、`--color`、`--json`、`--top` は有効で、`--domain`、`--timeout`、
+`--quiet`、`--stats` は拒否します。重大度は文書が持つものではなく、文書を読むバイナリのものです。
+discovery が途中だった文書については、ペアが欠けている可能性があるという警告を標準エラーに出して
+報告します。
 
 **終了コード**: コードが無いか info だけで 0、最悪が警告で 1、エラーで 2、使い方の誤りや
-実行時の失敗 (別の RMW、例外) で 3 です。2 つの場合は独自の値になります: `ros2` 自身が
+実行時の失敗 (別の RMW、例外、読めない文書、中断、書き出せない出力) で 3 です。2 つの場合は独自の値になります: `ros2` 自身が
 知らないオプションを付けた `ros2 transport doctor` は 2 (argparse)、そもそも読み込めない RMW は
 ツールが動く前に rcl が 1 で終了します。
 
