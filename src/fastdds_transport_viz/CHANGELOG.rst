@@ -59,6 +59,8 @@ Forthcoming
   2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, not 2.11: Humble's binaries have it (#248).
 * CI runs the package's CTest tests eight at a time in containers with a 512 MB ``/dev/shm``,
   and ``CI result`` no longer waits for the Rolling job, which never counted (#265).
+* ``CI result`` and ``Docs result`` fail when the job that determines the changed paths does:
+  the jobs it would have started were skipped, which counted as passed (#265).
 * CI runs the package's CTest tests in parallel (``CTEST_PARALLEL_LEVEL``, #265). Each
   launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.

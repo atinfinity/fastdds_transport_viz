@@ -341,26 +341,50 @@ jobs:
           load: true
       - run: scripts/image_smoke_test.sh fastdds_transport_viz:smoke
 
-  # Single check for main's branch protection: succeeds when every job it needs passed or
-  # was skipped (a skipped matrix job reports an unexpanded name, so the per-distro /
-  # per-arch names cannot be required directly). build-and-test-rolling is not among them:
-  # it neither counts nor is waited for.
+  # Single check for main's branch protection (a skipped matrix job reports an unexpanded
+  # name, so the per-distro / per-arch names cannot be required directly): `changes` has to
+  # succeed, and every job it needs has to pass, or to be skipped where its `if` says so. A
+  # failed `changes` skips them all, which is no pass. build-and-test-rolling is not among
+  # them: it neither counts nor is waited for.
   ci-result:
     name: CI result
     needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          echo "build-and-test: ${{ needs.build-and-test.result }}"
-          echo "integration: ${{ needs.integration.result }}"
-          echo "coverage: ${{ needs.coverage.result }}"
-          echo "web-unit-tests: ${{ needs.web-unit-tests.result }}"
-          echo "actionlint: ${{ needs.actionlint.result }}"
-          echo "release-image: ${{ needs.release-image.result }}"
-          case "${{ needs.build-and-test.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.integration.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.coverage.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.web-unit-tests.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.actionlint.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.release-image.result }}" in success|skipped) ;; *) exit 1 ;; esac
+      - env:
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          WORKFLOWS: ${{ needs.changes.outputs.workflows }}
+          IMAGE: ${{ needs.changes.outputs.image }}
+          BUILD_AND_TEST: ${{ needs.build-and-test.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          WEB_UNIT_TESTS: ${{ needs.web-unit-tests.result }}
+          ACTIONLINT: ${{ needs.actionlint.result }}
+          RELEASE_IMAGE: ${{ needs.release-image.result }}
+        run: |
+          failed=0
+          echo "changes: $CHANGES ($EVENT, code: $CODE, workflows: $WORKFLOWS, image: $IMAGE)"
+          if [ "$CHANGES" != success ]; then failed=1; fi
+          # check JOB RESULT FILTER EVENT...: the job may be skipped if its filter output is
+          # false or it does not run on this event; workflow_dispatch runs every job. Keep in
+          # step with the `if` of the jobs.
+          check() {
+            local job=$1 result=$2 filter=$3 skippable=yes event
+            shift 3
+            for event in "$@"; do
+              if [ "$event" = "$EVENT" ] && [ "$filter" != false ]; then skippable=no; fi
+            done
+            if [ "$EVENT" = workflow_dispatch ]; then skippable=no; fi
+            echo "$job: $result (may be skipped: $skippable)"
+            case "$result/$skippable" in success/*|skipped/yes) ;; *) failed=1 ;; esac
+          }
+          check build-and-test "$BUILD_AND_TEST" "$CODE" pull_request
+          check integration "$INTEGRATION" "$CODE" push
+          check coverage "$COVERAGE" "$CODE" pull_request push
+          check web-unit-tests "$WEB_UNIT_TESTS" "$CODE" pull_request
+          check actionlint "$ACTIONLINT" "$WORKFLOWS" pull_request push
+          check release-image "$RELEASE_IMAGE" "$IMAGE" pull_request push
+          exit "$failed"
