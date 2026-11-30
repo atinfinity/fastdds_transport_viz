@@ -219,8 +219,15 @@ gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt`
 above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
 `ros2transport` package, `test_observers` uses 200-205. A new launch test is added with
-`ftv_add_launch_test`, or with `add_launch_test` when it sets `ROS_DOMAIN_ID` itself, and
-must not depend on a fixed domain or on domain 0's ports.
+`ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
+nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with
+`add_launch_test`, with a domain no other test uses.
+
+The domain passed to each test replaces a `ROS_DOMAIN_ID` of the caller, so setting a
+different one for each of two `colcon test` runs on one network (two containers on the same
+Docker network) does not isolate them from each other: run them on separate Docker networks,
+or one after the other.
+
 `/dev/shm` is shared by all domains and is 64 MB in a container by default; when it is full,
 Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fast DDS 3.x)
 is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
