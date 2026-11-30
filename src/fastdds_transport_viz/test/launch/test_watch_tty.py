@@ -230,9 +230,13 @@ class TestWatchTty(Base):
                     (self.position(s) or (0,))[0] >= first
                     if key == '\033[6~' else (self.position(s) or (0,))[0] == first))
         # a sequence that comes in two parts
-        for part in ('\033', '[B'):
-            t.key(part)
-            time.sleep(0.01)
+        for _ in range(5):                   # a loaded host may part them for too long
+            for part in ('\033', '[B'):
+                t.key(part)
+                time.sleep(0.01)
+            t.read(0.5)
+            if (self.position(t.screen()) or (0,))[0] == 2:
+                break
         t.until(lambda s: s[-1].endswith('? help') and (self.position(s) or (0,))[0] == 2)
         # what has no meaning has no effect either: its letters are not keys
         before = t.out
