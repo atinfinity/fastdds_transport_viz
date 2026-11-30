@@ -314,4 +314,28 @@ std::vector<SettingEffect> what_if(Snapshot & snap, const std::vector<Setting> &
   return out;
 }
 
+size_t hidden_locator_doubts(const Snapshot & snap)
+{
+  const auto only_shm = [](const Endpoint & e) {
+      const auto shm = [](const Locator & l) {return l.kind == LocatorKind::SHM;};
+      return announces(e, LocatorKind::SHM) &&
+             std::all_of(e.unicast.begin(), e.unicast.end(), shm) &&
+             std::all_of(e.multicast.begin(), e.multicast.end(), shm);
+    };
+  size_t count = 0;
+  for (const auto & t : snap.topics) {
+    for (const auto & p : t.pairs) {
+      const auto & reasons = p.verdict.reasons;
+      if (contains(reasons, "whatif-setting") && contains(reasons, "no-common-transport") &&
+        !contains(reasons, "different-host") &&
+        ((only_shm(*p.writer) && !announces(*p.reader, LocatorKind::SHM)) ||
+        (only_shm(*p.reader) && !announces(*p.writer, LocatorKind::SHM))))
+      {
+        ++count;
+      }
+    }
+  }
+  return count;
+}
+
 }  // namespace fastdds_transport_viz

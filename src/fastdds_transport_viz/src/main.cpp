@@ -1357,6 +1357,11 @@ int run_whatif(const Options & o)
               << " differently even without the setting (first: " << first
               << "); the comparison is with its own prediction\n";
   }
+  if (const size_t doubts = viz::hidden_locator_doubts(snap)) {
+    std::cerr << "warning: " << doubts << " pair" << (doubts == 1 ? "" : "s")
+              << " of one host predicted without a common transport may have UDPv4: in a "
+      "document of Fast DDS < 2.10 (ROS 2 Humble) the UDPv4 locators of one side are hidden\n";
+  }
 
   const auto count = [](size_t n, const char * what) {
       return std::to_string(n) + " " + what + (n == 1 ? "" : "s");

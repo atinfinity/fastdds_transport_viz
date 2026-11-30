@@ -779,6 +779,8 @@ changes: ~1 changed
 `@role=writer` か `@role=reader` は片側だけを選びます。セレクタが無ければ文書のすべてのエンドポイントが対象です。
 transport は participant 単位の設定なので、`builtin_transports` には `@node=` だけを付けられ、選ばれた
 participant のすべてのノードが対象になります。2 つの設定が重なるところでは後のものが勝ちます。何も選ばない設定はエラーです。
+`@` はセレクタの区切りなので、正規表現の中では `.` と書いてください。native buffer の companion トピック
+(`<topic>/_buf_cpu`) は別のトピックなので、`@topic=` の正規表現はそれにも一致する必要があります。
 
 **拒否する設定。** 予測するのは、文書から結果が決まるものだけです。`datasharing=auto` と `on`、ほかの
 `builtin_transports` の値、`ipc=`、`discovery_range=`、`move=` は理由を示して拒否します。どれも誰も広告していないこと
@@ -790,10 +792,12 @@ participant のすべてのノードが対象になります。2 つの設定が
 **比較。** 両側とも同じエンドポイントに対する予測で、設定なしと設定ありです。実測は、当時有効でなかった設定について
 何も語らないので、両側からも出力からも除きます。`--stats` で確認できていたペアも、ルールだけでは
 確実と言えなければ `likely` (`?`) に戻ります。動くペア (transport、選ばれた locator、警告のいずれかが変わる) は
-`likely` で、`whatif-setting` が付きます。ほかのペアは設定なしの予測のままです。判定するのは文書にあるペアだけで、
+`likely` で、`whatif-setting` が付きます。ほかのペアはその 3 つが変わりませんが、設定による理由コードが付くことは
+あります (上の `/listener_udp` へのペアの `writer-no-shm-locator`)。判定するのは文書にあるペアだけで、
 追加も削除もしません。サービスとすべてのペアを対象にするには、`--all` を付け、フィルタなしで文書を
 保存します。設定が無くてもこのバージョンの判定が文書と違うペアがあれば (別のバージョンの文書)、
-その数を stderr に警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
+その数を stderr に警告します。1 つのホスト内のペアが `NONE` に動き、片側の UDPv4 locator が隠れているかも
+しれないとき (Fast DDS 2.6 の文書) も警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
 
 **出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`-v`、`--explain`、`--locators`、
 `--advise`、`--changes-only`、`--color`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは

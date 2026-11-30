@@ -67,10 +67,15 @@ std::vector<SettingEffect> apply_settings(Snapshot & snap, const std::vector<Set
 
 /// Predict the pairs listed in `snap.topics` with the settings, against a prediction of the same
 /// pairs without them; none is added, because a document is a view. A pair that moves is `likely`
-/// and carries whatif-setting, the others are as predicted without the settings; `snap.changes`
-/// holds the moves. Strips the measurements; restore_decision_inputs() comes first. Throws
-/// WhatIfError.
+/// and carries whatif-setting; the others keep their transport, locator and warnings, though a
+/// reason may be one of the settings. `snap.changes` holds the moves. Strips the measurements;
+/// restore_decision_inputs() comes first. Throws WhatIfError.
 std::vector<SettingEffect> what_if(Snapshot & snap, const std::vector<Setting> & settings);
+
+/// After what_if(): the pairs that moved to no transport where a side with nothing but SHM
+/// locators may have a UDPv4 locator that Fast DDS < 2.10 hid. A document tells it only by a
+/// same-host-locators-hidden on one of its pairs.
+size_t hidden_locator_doubts(const Snapshot & snap);
 
 }  // namespace fastdds_transport_viz
 

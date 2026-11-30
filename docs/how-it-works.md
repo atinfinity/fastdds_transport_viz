@@ -851,7 +851,9 @@ each setting was applied to.
 matches), `@role=writer` or `@role=reader` takes one side; without a selector every endpoint of the document
 gets the setting. A transport is set per participant, so `builtin_transports` takes `@node=` only, and
 all nodes of a participant that is selected get it. Where two settings overlap, the last one wins. A
-setting that selects nothing is an error.
+setting that selects nothing is an error. `@` separates the selectors: in a regex write `.` for it.
+The companion topic of native buffers (`<topic>/_buf_cpu`) is a topic of its own, so a `@topic=` regex
+must match it too.
 
 **Refused settings.** Only what the document determines is predicted. `datasharing=auto` and `on`, the other
 `builtin_transports` values, `ipc=`, `discovery_range=` and `move=` are refused with the reason: each needs
@@ -864,11 +866,13 @@ for a participant with an endpoint that announces no UDPv4 locator (on Humble, F
 it. Measurements say nothing of a setting that was not in effect, so they are left out of both and of the
 output, and a pair that `--stats` had confirmed is `likely` (`?`) again if the rules alone
 cannot be certain of it. A pair that moves
-(transport, selected locator or warnings) is `likely` and carries `whatif-setting`; the others
-are as predicted without the setting. Only the pairs of the document are decided, none is added
+(transport, selected locator or warnings) is `likely` and carries `whatif-setting`; the others keep
+those, though a reason of theirs may be one of the setting (`writer-no-shm-locator` of the
+pair to `/listener_udp` above). Only the pairs of the document are decided, none is added
 or removed: save it with `--all` and without filters to cover services and every pair. When
 this version decides a pair differently from the document even without the setting (a document
-of another version), a warning on stderr says how many. The lines below the table (`shared memory:`, `host:`,
+of another version), a warning on stderr says how many; another one, when a pair of one host moves to
+`NONE` and the UDPv4 locators of one side may be hidden (a document of Fast DDS 2.6). The lines below the table (`shared memory:`, `host:`,
 `discovery:`) and their warnings stay as observed.
 
 **Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `-v`, `--explain`,

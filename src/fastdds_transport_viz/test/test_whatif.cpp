@@ -351,6 +351,34 @@ TEST(WhatIf, RestoresTheInputsThatAreNotOnTheEndpoints) {
   }
 }
 
+TEST(WhatIf, DoubtsANoneThatAHiddenLocatorMayExplain) {
+  // Fast DDS 2.6: an SHM participant shows nothing but SHM, and no pair of the document has
+  // same-host-locators-hidden, because the QoS decided first
+  auto s = snapshot();
+  for (auto & e : s.endpoints) {
+    if (e.is_writer) {
+      e.unicast = {locator(LocatorKind::SHM, "", 7411)};
+      e.qos.reliability = "BEST_EFFORT";
+    } else {
+      e.unicast = {locator(LocatorKind::UDPv4, "127.0.0.1", 7413)};
+      e.qos.reliability = "RELIABLE";
+    }
+  }
+  what_if(s, settings({"reliability=RELIABLE@role=writer"}));
+  size_t moved = 0;
+  for (const auto & p : s.topics[0].pairs) {
+    moved += p.verdict.transport == Transport::None;
+  }
+  ASSERT_GT(moved, 0u);
+  EXPECT_EQ(hidden_locator_doubts(s), moved);
+
+  // with a UDPv4 locator it says what it has
+  for (auto & e : s.endpoints) {
+    if (e.is_writer) {e.unicast.push_back(locator(LocatorKind::UDPv4, "127.0.0.1", 7411));}
+  }
+  EXPECT_EQ(hidden_locator_doubts(s), 0u);
+}
+
 TEST(WhatIf, CountsThePairsThisVersionPredictsDifferently) {
   auto s = snapshot();
   std::string first;
