@@ -263,6 +263,9 @@ jobs:
           FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
           FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
 
+  # Every workflow (and the local composite action they use), with shellcheck on the run:
+  # scripts (preinstalled on the runner). Pinned by hand: Dependabot does not follow a
+  # binary downloaded by a script, so bump ACTIONLINT_VERSION when a release matters.
   actionlint:
     name: actionlint
     needs: changes
