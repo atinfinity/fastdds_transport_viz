@@ -108,7 +108,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
-| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p v e a l f` (with `--json`: JSON Lines with a `changes` object) |
+| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p v e a l f`, arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports and warnings (`auto` = only on a terminal) |
 
 ## Exit statuses

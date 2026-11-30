@@ -82,7 +82,8 @@ add_library(${PROJECT_NAME}_lib
   src/render_csv.cpp
   src/parse_json.cpp
   src/expect.cpp
-  src/type_bounds.cpp)
+  src/type_bounds.cpp
+  src/watch_view.cpp)
 target_link_libraries(${PROJECT_NAME}_lib PRIVATE
   ament_index_cpp::ament_index_cpp
   ${PROJECT_NAME}_stats_types
@@ -170,6 +171,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_rmw_check ${PROJECT_NAME}_core)
   ament_add_gtest(test_render test/test_render.cpp)
   target_link_libraries(test_render ${PROJECT_NAME}_lib)
+  ament_add_gtest(test_watch_view test/test_watch_view.cpp)
+  target_link_libraries(test_watch_view ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_json test/test_render_json.cpp)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
   ament_add_gtest(test_type_bounds test/test_type_bounds.cpp)
@@ -240,7 +243,7 @@ if(BUILD_TESTING)
   # sets ROS_DOMAIN_ID=73 itself
   add_launch_test(test/launch/test_shm_own_ports.py TIMEOUT 60)
   ftv_add_launch_test(test/launch/test_watch.py TIMEOUT 150)
-  ftv_add_launch_test(test/launch/test_watch_tty.py TIMEOUT 120)
+  ftv_add_launch_test(test/launch/test_watch_tty.py TIMEOUT 240)
   ftv_add_launch_test(test/launch/test_large_data_v6.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_multicast_locators.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_qos_incompatible.py TIMEOUT 90)

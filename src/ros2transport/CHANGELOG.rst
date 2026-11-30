@@ -4,6 +4,7 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list --help`` names the scroll keys of ``--watch`` and ``?`` (#282).
 * ``ros2 transport doctor [DOCUMENT.json]`` forwards a saved document to
   ``transport_viz doctor`` (#256); the RMW is then not checked, as nothing is observed.
 * ``ros2 transport advise [DOCUMENT.json]`` runs ``transport_viz advise`` (#248) with the

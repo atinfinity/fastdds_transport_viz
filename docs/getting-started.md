@@ -200,7 +200,8 @@ ros2 transport list --watch --stats --interval 2
 
 re-observes every two seconds and marks what changed since the previous frame (`+`
 appeared, `~` changed, `-` disappeared). Keys: `q` quit, `p` pause, `v` pairs, `e`
-legend, `a` all topics, `l` locators, `f` fixes (`--advise`).
+legend, `a` all topics, `l` locators, `f` fixes (`--advise`), arrow keys, PgUp, PgDn, Home
+and End scroll a table that is longer than the terminal, `?` help.
 
 ## 5. See it in the browser
 

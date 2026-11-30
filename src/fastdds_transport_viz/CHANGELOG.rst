@@ -9,6 +9,13 @@ Forthcoming
   a page of their own (Command line), and so are the limitations.
   The README shows a topic that ``doctor`` brings from UDPv4 to SHM, and a glossary is
   linked from it (#289).
+* ``--watch`` scrolls on a terminal (#282): rows beyond the last line were not reachable.
+  Arrow keys or ``j`` ``k``, Space or PgDn, ``b`` or PgUp, ``g`` or Home and ``G`` or End
+  move the rows and the legend; the title, the column header and the footer stay, a line says
+  which rows are in sight and how many changed ones are not, and the view keeps to its topic
+  from frame to frame. ``?`` shows the keys and marks, a resize redraws at once. A frame as
+  high as the terminal no longer loses its first line, and arrow keys no longer toggle ``a``
+  or other keys. Without a terminal and with ``--json`` or ``--csv`` nothing changed.
 * Discovery load (#253): a ``discovery:`` line in the table and the web viewer and a
   ``discovery_load`` object in the JSON (``schema_version`` stays 1) with the participants,
   processes, hosts, protocols and endpoints and, with ``--stats``, the metatraffic the nodes
