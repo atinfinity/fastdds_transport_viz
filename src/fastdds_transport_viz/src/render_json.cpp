@@ -467,4 +467,33 @@ std::string render_doctor_json(const DoctorReport & report)
   return root.dump(2) + "\n";
 }
 
+std::string render_check_json(const CheckReport & report)
+{
+  json root;
+  root["check_version"] = 1;
+  root["domain_id"] = report.domain;
+  root["ok"] = report.ok();
+  root["rules_total"] = report.rules;
+  root["pairs"] = report.pairs;
+  json violations = json::array();
+  for (const auto & v : report.violations) {
+    const auto pair_field = [&v](const std::string & s) {
+        return v.has_pair ? json(s) : json(nullptr);
+      };
+    json entry = json::object();
+    entry["rule"] = v.rule;
+    entry["kind"] = v.kind;
+    entry["topic"] = v.topic.empty() ? json(nullptr) : json(v.topic);
+    entry["writer_node"] = pair_field(v.writer_node);
+    entry["reader_node"] = pair_field(v.reader_node);
+    entry["writer_guid"] = pair_field(v.writer_guid);
+    entry["reader_guid"] = pair_field(v.reader_guid);
+    entry["expected"] = v.expected;
+    entry["actual"] = v.actual;
+    violations.push_back(std::move(entry));
+  }
+  root["violations"] = std::move(violations);
+  return root.dump(2) + "\n";
+}
+
 }  // namespace fastdds_transport_viz

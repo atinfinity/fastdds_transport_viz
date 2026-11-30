@@ -45,6 +45,7 @@
 #include "fastdds_transport_viz/fastdds_compat.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
 #include "fastdds_transport_viz/discovery_observer.hpp"
+#include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/model.hpp"
 #include "fastdds_transport_viz/parse_json.hpp"
 #include "fastdds_transport_viz/render.hpp"
@@ -119,12 +120,20 @@ struct Options
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
-  std::string command;              // "" (observe), "diff" or "doctor"
-  std::vector<std::string> files;   // the two documents ('-' = stdin)
+  std::string command;              // "" (observe), "diff", "doctor" or "check"
+  std::vector<std::string> files;   // diff: the two documents, check: one or none ('-' = stdin)
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
   size_t top{10};                   // doctor: error and warning entries shown
+  std::string expect_file;          // check: the policy
+  fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
 };
+
+/// doctor and check: the exit status is a verdict, so a failure is 3 rather than 1 or 2.
+bool verdict_command(const Options & o)
+{
+  return o.command == "doctor" || o.command == "check";
+}
 
 void usage()
 {
@@ -132,6 +141,7 @@ void usage()
     "Usage: transport_viz [options]\n"
     "       transport_viz diff <before.json> <after.json> [options]\n"
     "       transport_viz doctor [options]\n"
+    "       transport_viz check --expect <policy.json> [<document.json>] [options]\n"
     "\n"
     "Show which Fast DDS transport each ROS 2 topic is communicated over and why.\n"
     "Run it in the same environment (env vars, XML profile, network/IPC namespace)\n"
@@ -207,7 +217,18 @@ void usage()
     "--topic, --node, --all, --color, --json (a document of its own, doctor_version 1,\n"
     "with every problem whatever --top says) and:\n"
     "  --top <n>          show at most this many error and warning codes, the rest counted\n"
-    "                     (default: 10)\n";
+    "                     (default: 10)\n"
+    "\n"
+    "check evaluates a policy file against what it observes (as doctor does), or against a\n"
+    "saved --json document when one is given ('-' reads stdin; nothing is observed then).\n"
+    "A policy is {\"expect_version\": 1, \"rules\": [...]}; each rule selects pairs with\n"
+    "`topic` and / or `node` (regexes, as --topic and --node) and asserts on every selected\n"
+    "pair: `transport` (the allowed transports), `forbid_codes`, `max_latency_us`, `max_loss`\n"
+    "(both need --stats), `min_pairs`; a rule that selects no pair fails. Exit status: 0\n"
+    "every rule holds, 1 a violation, 3 a usage, policy or runtime failure. Takes --domain,\n"
+    "--timeout, --quiet, --stats (the four only when observing), --topic, --node, --all,\n"
+    "--color, --json (a document of its own, check_version 1) and:\n"
+    "  --expect <file>    the policy file (required)\n";
 }
 
 bool parse(int argc, char ** argv, Options & o)
@@ -215,14 +236,14 @@ bool parse(int argc, char ** argv, Options & o)
   auto need = [&](int & i, const char * flag) -> const char * {
       if (i + 1 >= argc) {
         std::cerr << flag << " requires a value\n";
-        std::exit(o.command == "doctor" ? 3 : 2);
+        std::exit(verdict_command(o) ? 3 : 2);
       }
       return argv[++i];
     };
   int first = 1;
   if (argc > 1 && argv[1][0] != '-') {
     o.command = argv[1];
-    if (o.command != "diff" && o.command != "doctor") {
+    if (o.command != "diff" && o.command != "doctor" && o.command != "check") {
       std::cerr << "unknown command: " << o.command << "\n";
       usage();
       return false;
@@ -233,7 +254,7 @@ bool parse(int argc, char ** argv, Options & o)
   for (int i = first; i < argc; ++i) {
     std::string a = argv[i];
     if (a.size() > 1 && a[0] == '-') {seen.insert(a);}
-    if (o.command == "diff" && (a == "-" || a[0] != '-')) {
+    if ((o.command == "diff" || o.command == "check") && (a == "-" || a[0] != '-')) {
       o.files.push_back(a);
       continue;
     }
@@ -293,6 +314,8 @@ bool parse(int argc, char ** argv, Options & o)
         return false;
       }
       o.top = static_cast<size_t>(std::stoul(n));
+    } else if (a == "--expect") {
+      o.expect_file = need(i, "--expect");
     } else if (a == "-h" || a == "--help") {
       usage(); std::exit(0);
     } else if (a == "--ros-args") {
@@ -359,6 +382,37 @@ bool parse(int argc, char ** argv, Options & o)
     }
   } else if (seen.count("--top")) {
     std::cerr << "--top applies to 'transport_viz doctor' only\n";
+    return false;
+  }
+  if (o.command == "check") {
+    for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes"})
+    {
+      if (seen.count(flag)) {
+        std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
+        return false;
+      }
+    }
+    if (o.expect_file.empty()) {
+      std::cerr << "check needs a policy: transport_viz check --expect <policy.json>\n";
+      return false;
+    }
+    if (o.files.size() > 1) {
+      std::cerr << "check takes at most one document: transport_viz check --expect "
+        "<policy.json> [<document.json>]\n";
+      return false;
+    }
+    if (!o.files.empty()) {
+      for (const char * flag : {"--domain", "--timeout", "--quiet", "--stats"}) {
+        if (seen.count(flag)) {
+          std::cerr << flag << " does not apply to check on a document: it was already "
+            "observed\n";
+          return false;
+        }
+      }
+    }
+  } else if (seen.count("--expect")) {
+    std::cerr << "--expect applies to 'transport_viz check' only\n";
     return false;
   }
   return true;
@@ -947,6 +1001,36 @@ void apply_view_filters(Snapshot & snap, const Options & o)
   apply_node_filter(snap.topics, o);
 }
 
+/// Read a saved --json document ('-' = stdin) for `transport_viz <verb>`; false (after a
+/// message) when it cannot be read or parsed. A JSON Lines file counts by its last document.
+bool load_document(const std::string & path, const char * verb, const char * use, Snapshot & out)
+{
+  std::string text;
+  if (path == "-") {
+    text.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
+  } else {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+      std::cerr << "transport_viz " << verb << ": cannot read " << path << ": "
+                << std::strerror(errno) << "\n";
+      return false;
+    }
+    text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  }
+  size_t documents = 0;
+  try {
+    out = fastdds_transport_viz::parse_json(text, &documents);
+  } catch (const fastdds_transport_viz::ParseError & e) {
+    std::cerr << "transport_viz " << verb << ": " << path << ": " << e.what() << "\n";
+    return false;
+  }
+  if (documents > 1) {
+    std::cerr << "transport_viz " << verb << ": " << path << ": " << documents
+              << " documents (JSON Lines), " << use << " the last one\n";
+  }
+  return true;
+}
+
 /// `transport_viz diff <before> <after>`: no participant, no RMW; exit 0 when the two
 /// documents show the same pairs and transports, 1 when something changed, 2 on an error.
 int run_diff(const Options & o)
@@ -958,34 +1042,10 @@ int run_diff(const Options & o)
   ropt.advise = o.advise;
   ropt.color = use_color(o);
 
-  auto load = [](const std::string & path, Snapshot & out) {
-      std::string text;
-      if (path == "-") {
-        text.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
-      } else {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) {
-          std::cerr << "transport_viz diff: cannot read " << path << ": " << std::strerror(errno)
-                    << "\n";
-          return false;
-        }
-        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-      }
-      size_t documents = 0;
-      try {
-        out = fastdds_transport_viz::parse_json(text, &documents);
-      } catch (const fastdds_transport_viz::ParseError & e) {
-        std::cerr << "transport_viz diff: " << path << ": " << e.what() << "\n";
-        return false;
-      }
-      if (documents > 1) {
-        std::cerr << "transport_viz diff: " << path << ": " << documents
-                  << " documents (JSON Lines), comparing the last one\n";
-      }
-      return true;
-    };
   Snapshot before, after;
-  if (!load(o.files[0], before) || !load(o.files[1], after)) {
+  if (!load_document(o.files[0], "diff", "comparing", before) ||
+    !load_document(o.files[1], "diff", "comparing", after))
+  {
     return 2;
   }
   if (before.domain != after.domain) {
@@ -1045,7 +1105,7 @@ int observe(int argc, char ** argv, Options & o)
       load_error);
     if (rv.kind == fastdds_transport_viz::RmwVerdictKind::Reject) {
       std::cerr << "transport_viz: " << rv.message << "\n";
-      return o.command == "doctor" ? 3 : 1;
+      return verdict_command(o) ? 3 : 1;
     }
   }
 
@@ -1261,6 +1321,11 @@ int observe(int argc, char ** argv, Options & o)
         out = o.json ? fastdds_transport_viz::render_doctor_json(report) :
           fastdds_transport_viz::render_doctor(report, o.top, ropt.color);
         rc = report.exit_code();
+      } else if (o.command == "check") {
+        const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
+        out = o.json ? fastdds_transport_viz::render_check_json(report) :
+          fastdds_transport_viz::render_check(report, ropt.color);
+        rc = report.exit_code();
       } else {
         out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
           o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
@@ -1369,25 +1434,60 @@ int observe(int argc, char ** argv, Options & o)
   return rc;
 }
 
+/// `transport_viz check --expect <policy> [<document>]`: the policy is read first, so a bad
+/// one fails before anything is observed; with a document nothing is (no participant, no
+/// RMW), the view filters apply to it as in diff.
+int run_check(int argc, char ** argv, Options & o)
+{
+  std::ifstream in(o.expect_file, std::ios::binary);
+  if (!in) {
+    std::cerr << "transport_viz check: cannot read " << o.expect_file << ": "
+              << std::strerror(errno) << "\n";
+    return 3;
+  }
+  try {
+    o.policy = fastdds_transport_viz::parse_expect(
+      std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+  } catch (const fastdds_transport_viz::ExpectError & e) {
+    std::cerr << "transport_viz check: " << o.expect_file << ": " << e.what() << "\n";
+    return 3;
+  }
+  if (o.files.empty()) {
+    return observe(argc, argv, o);
+  }
+  Snapshot snap;
+  if (!load_document(o.files[0], "check", "checking", snap)) {
+    return 3;
+  }
+  apply_view_filters(snap, o);
+  const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
+  if (o.json) {
+    std::cout << fastdds_transport_viz::render_check_json(report) << std::flush;
+  } else {
+    std::cout << fastdds_transport_viz::render_check(report, use_color(o)) << std::flush;
+  }
+  return report.exit_code();
+}
+
 }  // namespace
 
 int main(int argc, char ** argv)
 {
   Options o;
   if (!parse(argc, argv, o)) {
-    return o.command == "doctor" ? 3 : 2;
+    return verdict_command(o) ? 3 : 2;
   }
   if (o.command == "diff") {
     return run_diff(o);
   }
-  if (o.command != "doctor") {
+  if (!verdict_command(o)) {
     return observe(argc, argv, o);
   }
-  // doctor's exit status is its verdict (0 / 1 / 2), so a failure has to say itself apart
+  // the exit status of doctor and check is their verdict, so a failure has to say itself apart
   try {
-    return observe(argc, argv, o);
+    return o.command == "check" ? run_check(argc, argv, o) : observe(argc, argv, o);
   } catch (const std::exception & e) {
-    std::cerr << "transport_viz doctor: " << e.what() << "\n";
+    std::cerr << "transport_viz " << o.command << ": " << e.what() << "\n";
     return 3;
   }
 }

@@ -716,3 +716,150 @@ doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`
 `worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
 すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
 無いコードの `remedy` は null です。
+
+## Check: 期待するトランスポートのポリシー
+
+`transport_viz check --expect POLICY.json` (`ros2 transport check`) は表が示す内容を
+アサーションにします。トランスポート層の退行は、誰かが手でツールを実行するのを待たずにジョブの
+失敗になります。たとえば Dockerfile やプロファイルの変更で SHM だったトピックが UDPv4 に
+落ちる、QoS の変更でペアが通信できなくなる、ノードが購読しなくなる、といった退行です。
+ポリシーは JSON 文書です
+([schema/transport_viz_expect.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_expect.schema.json)):
+
+```json
+{
+  "expect_version": 1,
+  "rules": [
+    {"topic": "^/camera/", "transport": ["SHM", "DATA_SHARING"]},
+    {"topic": "^/cmd_vel$", "max_latency_us": 1000, "max_loss": 0},
+    {"topic": ".*", "forbid_codes": ["qos-incompatible", "type-name-mismatch"]},
+    {"node": "^/controller_server$", "min_pairs": 3}
+  ]
+}
+```
+
+ルールには少なくとも 1 つの **セレクタ** があり、両方あれば AND です。意味は `--topic` と
+`--node` と同じです:
+
+- `topic`: トピックの表示名 (ROS 名) を検索する正規表現
+- `node`: writer または reader のノードの完全名を検索する正規表現
+
+そして少なくとも 1 つの **アサーション** があり、選ばれたすべてのペアが満たす必要があります:
+
+- `transport`: 判定として許すトランスポート (`UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、
+  `DATA_SHARING`、`NONE`。綴りは `--json` と同じ)
+- `forbid_codes`: 選ばれたペアの理由・警告に、また選ばれたトピックの unmatched の理由
+  (`no-matching-reader`) にあってはならないコード (`--list-codes`)
+- `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)
+- `max_loss`: ペアの RTPS_LOST パケット数の上限 (表と同じく参加者単位)
+- `min_pairs`: セレクタが見つけるべきペアの数
+
+どのペアも選ばないルールは違反 (`no-match`) です。`/cmd_vel` についてのポリシーが、
+`/cmd_vel` が無くなったことで成功してはいけないからです。`max_latency_us` と `max_loss` は
+計測が必要です。計測の無いペア (`--stats` なしの実行や `FASTDDS_STATISTICS` なしのノード)
+では成功ではなく違反 (`not-measured`) になります。未知のキー、不正な正規表現、未知の
+トランスポートやコード、セレクタやアサーションの無いルールはポリシーの誤りです。ポリシーは
+観測の前に読みます。
+
+check は `doctor` と同じく観測し、`--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、
+`--node`、`--all`、`--color`、`--json` を受け付けます。表示のオプションはルールより先に効くので、
+ルールが見るのは同じオプションの `list` が表示するものだけです (サービスとネイティブバッファの
+付随トピックには `--all` が必要です)。オプションの後に保存済みの `--json` 文書を渡すと
+(`-` は標準入力。JSON Lines のファイルは最後の文書)、何も観測せずその文書を調べます。`diff` が
+2 つの文書を読むのと同じです。このとき `--domain`、`--timeout`、`--quiet`、`--stats` は
+拒否します。どちらの場合も `--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、
+`--advise`、`--list-codes` は拒否します。
+
+```
+$ ros2 transport check --expect policy.json web/sample/sample.json
+transport_viz check: 4 violations (4 rules, 28 pairs)
+
+rule 1 (topic ^/chatter$) /chatter /talker -> /listener_udp: transport expected one of SHM, DATA_SHARING, got UDPv4
+rule 2 (topic ^/bounded$) /bounded /bounded_pub -> /bounded_sub: max-latency expected <= 100 us, got 126.6 us
+rule 3 (topic .*) /rosout: forbidden-code expected not no-matching-reader, got no-matching-reader
+rule 4 (node ^/controller_server$): no-match expected at least one pair, got no pair
+```
+
+各行はルール (`rules` 内の 1 から数えた位置とセレクタ)、あればトピックとペア、違反の種類
+(`transport`、`forbidden-code`、`max-latency`、`max-loss`、`min-pairs`、`no-match`、
+`not-measured`)、ルールが期待したものと実際の値を示します。違反が無ければ最初の行が
+`no violations` と言います。
+
+**終了コード**: すべてのルールが成り立てば 0、違反があれば 1、使い方の誤り、ポリシーの誤り、
+読めない文書、実行時の失敗 (別の RMW、例外) で 3 です。doctor と同じく、`ros2` 自身が知らない
+オプションを付けた `ros2 transport check` は 2 (argparse) で終了し、読み込めない RMW では
+ツールが動く前に rcl が 1 で終了します。
+
+**JSON。** `check --json` は独自の文書を出します:
+
+```json
+{
+  "check_version": 1,
+  "domain_id": 0,
+  "ok": false,
+  "pairs": 28,
+  "rules_total": 4,
+  "violations": [
+    {
+      "actual": "UDPv4",
+      "expected": "one of SHM, DATA_SHARING",
+      "kind": "transport",
+      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.14.04",
+      "reader_node": "/listener_udp",
+      "rule": 1,
+      "topic": "/chatter",
+      "writer_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.14.03",
+      "writer_node": "/talker"
+    },
+    ...
+  ]
+}
+```
+
+`no-match` と `min-pairs` では `topic` が null です。それらと、ペアの無いトピックの禁止された
+unmatched の理由では、ペアの 4 つのフィールドが null です。`expected` と `actual` は上の行の
+テキストです。
+
+**launch テストで。** check は終了コードを持つプロセスなので、パッケージは launch テストで
+ノードと check を起動し、その終了コードを確かめることで自身のトランスポートを確かめられます:
+
+```python
+import unittest
+
+import launch
+import launch_ros.actions
+import launch_testing.actions
+import launch_testing.asserts
+import pytest
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    check = launch.actions.ExecuteProcess(
+        cmd=['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', 'check',
+             '--expect', '/path/to/policy.json', '--timeout', '10'],
+        output='screen')
+    return launch.LaunchDescription([
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='talker'),
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='listener'),
+        launch.actions.TimerAction(period=3.0, actions=[check]),
+        launch_testing.actions.ReadyToTest(),
+    ]), {'check': check}
+
+
+class TestCheck(unittest.TestCase):
+
+    def test_check_ends(self, proc_info, check):
+        proc_info.assertWaitForShutdown(process=check, timeout=60)
+
+
+@launch_testing.post_shutdown_test()
+class TestCheckExit(unittest.TestCase):
+
+    def test_exit_status(self, proc_info, check):
+        launch_testing.asserts.assertExitCodes(proc_info, process=check)
+```
+
+遅延は discovery に先行させるため、`--timeout` は観測の上限です。レイテンシや損失のルールには
+check の `--stats` (と長めの `--timeout`) と、ノードの `FASTDDS_STATISTICS` も必要です
+([統計](statistics.ja.md))。

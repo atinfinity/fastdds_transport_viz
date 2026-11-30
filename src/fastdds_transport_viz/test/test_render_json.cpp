@@ -922,3 +922,52 @@ TEST(RenderDoctorJson, StandaloneDocumentWithEveryProblem)
   EXPECT_TRUE(doc["problems"][1]["remedy"].is_null());
   EXPECT_EQ(json::parse(render_doctor_json(DoctorReport{}))["worst"], "none");
 }
+
+TEST(RenderCheckJson, StandaloneDocument)
+{
+  CheckReport r;
+  r.domain = 4;
+  r.rules = 2;
+  r.pairs = 5;
+  ExpectViolation v;
+  v.rule = 2;
+  v.kind = "max-latency";
+  v.topic = "/cmd_vel";
+  v.has_pair = true;
+  v.writer_node = "/teleop";
+  v.reader_node = "/base";
+  v.writer_guid = "W";
+  v.reader_guid = "R";
+  v.expected = "<= 1000 us";
+  v.actual = "1520.3 us";
+  r.violations.push_back(v);
+  ExpectViolation n;
+  n.rule = 1;
+  n.kind = "no-match";
+  n.expected = "at least one pair";
+  n.actual = "no pair";
+  r.violations.push_back(n);
+  const auto doc = json::parse(render_check_json(r));
+  EXPECT_EQ(doc["check_version"], 1);
+  EXPECT_EQ(doc["domain_id"], 4);
+  EXPECT_EQ(doc["ok"], false);
+  EXPECT_EQ(doc["rules_total"], 2);
+  EXPECT_EQ(doc["pairs"], 5);
+  ASSERT_EQ(doc["violations"].size(), 2u);
+  json expected = json::object();
+  expected["rule"] = 2;
+  expected["kind"] = "max-latency";
+  expected["topic"] = "/cmd_vel";
+  expected["writer_node"] = "/teleop";
+  expected["reader_node"] = "/base";
+  expected["writer_guid"] = "W";
+  expected["reader_guid"] = "R";
+  expected["expected"] = "<= 1000 us";
+  expected["actual"] = "1520.3 us";
+  EXPECT_EQ(doc["violations"][0], expected);
+  const auto & m = doc["violations"][1];
+  for (const char * key : {"topic", "writer_node", "reader_node", "writer_guid", "reader_guid"}) {
+    EXPECT_TRUE(m[key].is_null()) << key;
+  }
+  EXPECT_EQ(json::parse(render_check_json(CheckReport{}))["ok"], true);
+}

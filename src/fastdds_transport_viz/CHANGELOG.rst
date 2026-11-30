@@ -9,6 +9,17 @@ Forthcoming
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.
   The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``).
   A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set.
+* ``transport_viz check --expect POLICY.json`` (#249): checks a JSON policy of rules against
+  what it observes, or against a saved ``--json`` document given after the options (nothing
+  is observed then). A rule selects pairs by ``topic`` and / or ``node`` regex (ANDed, as
+  ``--topic`` and ``--node``) and asserts the allowed ``transport``\ s, ``forbid_codes``
+  (reasons, warnings and unmatched reasons), ``max_latency_us``, ``max_loss`` or
+  ``min_pairs`` on every selected pair; a rule that selects no pair is a ``no-match``
+  violation, a latency or loss assertion on a pair without measurement a ``not-measured``
+  one. It prints a summary line and one line per violation, or with ``--json`` a document of
+  its own (``check_version: 1``). The exit status is 0 (every rule holds), 1 (a violation)
+  or 3 (a usage, policy or runtime failure). The policy schema is
+  ``schema/transport_viz_expect.schema.json``; the ``--json`` snapshot schema is unchanged.
 * ``transport_viz doctor`` (#247): observes like a one-shot run and prints a short report
   instead of the table, each reason or warning code in use grouped by code with its pair and
   topic counts, up to three topic names and its remedy. Every code now has a severity in the

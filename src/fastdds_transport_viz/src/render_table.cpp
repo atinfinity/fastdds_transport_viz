@@ -1106,4 +1106,23 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
   return os.str();
 }
 
+std::string render_check(const CheckReport & report, bool color)
+{
+  std::ostringstream os;
+  std::string verdict = "no violations";
+  if (!report.ok()) {verdict = plural(report.violations.size(), "violation", "violations");}
+  os << "transport_viz check: " << verdict << " (" << plural(report.rules, "rule", "rules") << ", "
+     << plural(report.pairs, "pair", "pairs") << ")\n";
+  if (!report.ok()) {os << "\n";}
+  const auto node = [](const std::string & name) {return name.empty() ? "-" : name;};
+  for (const auto & v : report.violations) {
+    os << "rule " << v.rule << " (" << v.selector << ")";
+    if (!v.topic.empty()) {os << " " << v.topic;}
+    if (v.has_pair) {os << " " << node(v.writer_node) << " -> " << node(v.reader_node);}
+    os << ": " << paint(v.kind, RED, color) << " expected " << v.expected << ", got "
+       << v.actual << "\n";
+  }
+  return os.str();
+}
+
 }  // namespace fastdds_transport_viz

@@ -4,6 +4,10 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport check --expect POLICY.json [DOCUMENT.json]`` runs ``transport_viz check``
+  (#249) with the options of ``doctor`` other than ``--top``; it exits 3 when the RMW is not
+  Fast DDS (only when it observes, not on a saved document) or the binary cannot be run, so
+  that 1 keeps meaning a violation.
 * ``ros2 transport doctor`` runs ``transport_viz doctor`` (#247) with the options of
   ``list`` that apply to it plus ``--top N``; it exits 3 when the RMW is not Fast DDS or the
   binary cannot be run, so that 1 and 2 keep meaning a warning and an error.

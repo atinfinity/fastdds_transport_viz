@@ -244,6 +244,42 @@ def doctor_argv(args):
     return argv
 
 
+# `check` observes like `doctor`, or reads a saved document, and checks a policy (#249)
+_CHECK_OPTIONS = tuple(o for o in _DOCTOR_OPTIONS if o[0] != 'top')
+
+
+def add_check_arguments(parser):
+    """Mirror the options of ``transport_viz check`` (see its ``--help``)."""
+    parser.add_argument(
+        'document', metavar='DOCUMENT', nargs='?',
+        help="a --json document of transport_viz to check instead of observing ('-' reads "
+             'stdin; a JSON Lines file of --watch --json counts by its last document)')
+    parser.add_argument(
+        '--expect', metavar='FILE', required=True,
+        help='the policy: {"expect_version": 1, "rules": [...]}, see '
+             'schema/transport_viz_expect.schema.json')
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    parser.add_argument(
+        '--json', action='store_true',
+        help='emit the result as a JSON document of its own (check_version 1) with every '
+             'violation')
+
+
+def check_argv(args):
+    """Translate parsed ``check`` arguments into transport_viz arguments."""
+    argv = ['check', '--expect', args.expect]
+    for dest, option, has_value in _CHECK_OPTIONS:
+        value = getattr(args, dest, None)
+        if has_value:
+            if value is not None:
+                argv += [option, _format(value)]
+        elif value:
+            argv.append(option)
+    if args.document is not None:
+        argv.append(args.document)
+    return argv
+
+
 def _format(value):
     if isinstance(value, float) and value.is_integer():
         return str(int(value))

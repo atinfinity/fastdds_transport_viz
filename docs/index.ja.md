@@ -98,6 +98,9 @@ ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [-
                     [--advise] [--color auto|always|never]
 ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                       [--all] [--stats] [--json] [--color auto|always|never] [--top N]
+ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
+                     [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
+                     [--color auto|always|never]
 ros2 transport codes
 ```
 
@@ -138,6 +141,15 @@ ros2 transport codes
 (`doctor_version: 1`) を出します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
 エラーで 2、使い方の誤りや実行時の失敗で 3 です。詳細は
 [仕組み](how-it-works.ja.md#doctor-コードごとの報告)。
+
+`ros2 transport check --expect POLICY.json` はポリシーファイルを観測結果に、またはその後に
+渡した保存済みの `--json` 文書に照らし (このときは何も観測しません)、違反を 1 行ずつ出します。
+各ルールは `topic` と `node` の正規表現 (どちらか一方でも可) でペアを選び、選んだすべてのペアに
+ついて許す `transport`、`forbid_codes`、`max_latency_us`、`max_loss` (この 2 つは `--stats`
+が必要)、`min_pairs` を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
+ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
+テストからシステムのトランスポートを確かめられます。詳細は
+[仕組み](how-it-works.ja.md#check-期待するトランスポートのポリシー)。
 
 ## ドキュメント
 

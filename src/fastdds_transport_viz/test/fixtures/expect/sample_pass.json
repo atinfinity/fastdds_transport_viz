@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../../../schema/transport_viz_expect.schema.json",
+  "expect_version": 1,
+  "rules": [
+    {"topic": "^/bounded$", "transport": ["DATA_SHARING"], "max_latency_us": 1000, "max_loss": 0},
+    {"topic": "^/chatter$", "node": "^/listener$", "transport": ["SHM", "DATA_SHARING"]},
+    {"topic": ".*", "forbid_codes": ["qos-incompatible", "type-name-mismatch"]},
+    {"node": "^/talker$", "min_pairs": 2}
+  ]
+}

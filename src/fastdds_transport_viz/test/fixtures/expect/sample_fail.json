@@ -1,0 +1,9 @@
+{
+  "expect_version": 1,
+  "rules": [
+    {"topic": "^/chatter$", "transport": ["SHM", "DATA_SHARING"]},
+    {"topic": "^/bounded$", "max_latency_us": 100},
+    {"topic": ".*", "forbid_codes": ["no-matching-reader"]},
+    {"node": "^/controller_server$", "min_pairs": 3}
+  ]
+}
