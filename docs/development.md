@@ -455,8 +455,10 @@ architecture and RMW. The matrix's `rmw` axis is `rmw_fastrtps_cpp` everywhere p
 declares `rmw_fastrtps_dynamic_cpp` as a test dependency on those three distributions so
 `rosdep` installs it ([#245](https://github.com/atinfinity/fastdds_transport_viz/issues/245)). These
 jobs block pull requests like the default-RMW ones. `main` is protected: pull requests merge only when the `CI result` and
-`Docs result` jobs are green; they succeed when every job of their workflow passed or was
-skipped for a change that does not concern it (Rolling does not count). A new push to a pull
+`Docs result` jobs are green; they succeed when the changed paths were determined and every
+job of their workflow passed or was skipped for a change that does not concern it (Rolling does
+not count). A job that its `if` should have run and that was skipped is a failure, so a change
+to a job's `if` goes with one to `CI result`. A new push to a pull
 request cancels its `CI` and `Docs` runs that are still going, and so does re-running an older
 run of it; a cancelled run normally leaves a red result job on its commit. Runs on `main` and
 manual runs are never cancelled by a later one

@@ -90,14 +90,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      # A cancelled run skips the jobs it had not started, and skipped counts as passed below.
-      - if: cancelled()
-        run: exit 1
-      - run: |
-          echo "changes: ${{ needs.changes.result }}"
-          echo "build: ${{ needs.build.result }}, links: ${{ needs.links.result }}"
-          # So does a failed `changes`, with every other job.
-          [ "${{ needs.changes.result }}" = success ] || exit 1
-          for r in "${{ needs.build.result }}" "${{ needs.links.result }}"; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+      # As `CI result` in ci.yml: `changes` has to succeed, and the jobs may be skipped only
+      # where their `if` says so (a failed `changes` or a cancellation skips them, which is no pass).
+      - env:
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ needs.changes.result }}
+          DOCS: ${{ needs.changes.outputs.docs }}
+          BUILD: ${{ needs.build.result }}
+          LINKS: ${{ needs.links.result }}
+        run: |
+          echo "changes: $CHANGES ($EVENT, docs: $DOCS), build: $BUILD, links: $LINKS"
+          if [ "$CHANGES" != success ]; then exit 1; fi
+          skippable=no
+          if [ "$EVENT" != workflow_dispatch ] && [ "$DOCS" = false ]; then skippable=yes; fi
+          for r in "$BUILD" "$LINKS"; do
+            case "$r/$skippable" in success/*|skipped/yes) ;; *) exit 1 ;; esac
           done
