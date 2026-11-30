@@ -452,7 +452,7 @@ runs the whole file set with both set, in the `web viewer tests (node)` job.
 
 `.github/workflows/ci.yml` runs `rosdep install`, `colcon build`, `colcon test` inside
 `ros:humble`, `ros:jazzy`, `ros:lyrical` and `ros:rolling` containers for every pull request that touches
-code (changes to documentation and `CHANGELOG.rst` only skip the job); Rolling may break with
+code (a change to nothing but documentation and `CHANGELOG.rst` skips the job); Rolling may break with
 upstream changes and does not block (`continue-on-error`). Jazzy and Lyrical are built and tested twice, on the
 x86_64 runner and on GitHub's `ubuntu-24.04-arm` runner (the `ros:<distro>` images are
 multi-arch); the arm64 jobs block pull requests like the x86_64 ones. Humble on arm64 is
