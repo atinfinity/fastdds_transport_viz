@@ -10,10 +10,10 @@ exit statuses. `--help` prints the options too. The first steps are in
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--watch [--interval S]]
+                    [--color auto|always|never] [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never]
+                    [--advise] [--color auto|always|never] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -37,18 +37,24 @@ ros2 transport codes
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
-/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   108 µs       0     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-    /bounded_pub@ba8b86aa803d(688) -> /bounded_sub@ba8b86aa803d(690)  DATA_SHARING  108 µs (max 155 µs)  10.0  0  measured=SHM (unmeasured, delivered)  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  217 µs       0     same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic,both-shm-locators,measured-shm-traffic
-    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  185 µs (max 239 µs)  1.0  0  measured=UDPv4 9pkt 1.19 kB  same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic
-    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    217 µs (max 254 µs)  1.0  0  measured=SHM 10pkt 1.31 kB   same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   117 µs       0     same-host-guid,datasharing-qos-enabled-both,+2 codes
+    /bounded_pub@f6b18761bc1b(62) -> /bounded_sub@f6b18761bc1b(58)  DATA_SHARING  117 µs (max 146 µs)  10.0  0  measured=SHM (unmeasured, delivered)
+        codes: same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  193 µs       0     reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,+5 codes
+    /talker@f6b18761bc1b(60) -> /listener@f6b18761bc1b(59)      SHM    193 µs (max 252 µs)  1.0  0  measured=SHM 10pkt 1.30 kB
+        codes: same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic
+    /talker@f6b18761bc1b(60) -> /listener_udp@f6b18761bc1b(61)  UDPv4  167 µs (max 213 µs)  1.0  0  measured=UDPv4 10pkt 1.30 kB  reader-no-shm-locator
+        codes: same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator,measured-udpv4-traffic
 
-statistics: 448 samples from 5 participant(s)
+statistics: 479 samples from 5 participant(s)
 
-shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+shared memory: /dev/shm 3.99 MB used of 67.1 MB (63.1 MB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+host: this network namespace over 6.0 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 5 of 5 participant(s) checked
+discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.18 kB/s (multicast 835 B/s), to this tool 1.77 kB/s, other 2.61 kB/s over 6.0 s
 ```
 
-The same capture on a terminal (`--color auto`, default when stdout is a terminal):
+That is a terminal of 155 columns; the same capture with its colors (`--color auto`, the default,
+has them when stdout is a terminal):
 
 ![colored table](images/example-table.svg)
 
@@ -61,6 +67,24 @@ The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table
 - With `--stats`, the **measurement** comes from the Fast DDS statistics module and shows
   the transport that actually carried packets.
 - Every verdict carries reason codes; `--explain` describes them.
+
+### The `REASON` column
+
+The codes of the column are ordered by what they say: the errors (the pair cannot communicate),
+the warnings, then the other codes with a `!`, which flags what is worth a look, then
+the rest, which is why the tool chose the transport. The severities are those of
+[`doctor`](#doctor-a-report-by-code): an error that a `*-but-delivered` code of the same pair
+contradicts is none. With colors, errors are red and warnings yellow, with a
+`!` or without, and `NONE` is red when the pair has an error.
+
+On a terminal the column is shortened to its width. Errors, warnings and the codes with a `!`
+always stay; the others are left out of the row of a topic or service, which then says how
+many (`,+2 codes`), and move from the row of a pair (`-v`) to a `codes:` line below it. A row
+is longer than the terminal only where what stays does not fit; with `--watch` it is then cut
+at the edge. The column header, the `locators:` and `fix` lines below a pair and the lines below
+the table (`shared memory:` and so on) are not shortened. `--wide` prints the rows in full;
+without a terminal (a pipe, a file; for `--watch`, stdin too) they always are. `--json` and
+`--csv` carry every code and are not ordered this way.
 
 ### Features
 
@@ -109,7 +133,8 @@ the other commands are in `ros2 transport <command> --help`.
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p v e a l f`, arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
-| `--color` | ANSI colors for transports and warnings (`auto` = only on a terminal) |
+| `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
+| `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column); with `--watch`, lines are still cut at the edge |
 
 ## Exit statuses
 

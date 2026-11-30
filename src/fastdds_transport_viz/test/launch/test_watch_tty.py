@@ -169,12 +169,12 @@ class TestWatchTty(Base):
                 return tuple(int(x) for x in m.groups())
         return None
 
-    def paused(self, rows, cols, extra=()):
+    def paused(self, rows, cols, extra=(), row=('/chatter',)):
         """Return a Tty that has painted its last own frame: what comes next are repaints."""
         self.wait_for_topic('/chatter')
         t = Tty(rows, cols, extra, topic='.', interval=2)
         self.addCleanup(t.kill)
-        t.until(lambda s: self.KEYS in s[-1] and any('/chatter' in line for line in s))
+        t.until(lambda s: self.KEYS in s[-1] and any(all(w in line for w in row) for line in s))
         t.key('p')
         t.until(lambda s: '[PAUSED]' in s[0] and s[-1].endswith('? help'))
         return t
@@ -264,6 +264,33 @@ class TestWatchTty(Base):
         t.resize(400, 110)
         lines = t.until(lambda s: len(s) > 18 and self.KEYS in s[-1])
         self.assertIsNone(self.position(lines))            # everything fits
+        self.leave(t)
+
+    def test_codes_fit_the_window(self):                   # #281
+        def has_codes(lines):
+            return any(line.lstrip().startswith('codes: ') for line in lines)
+
+        def pair(lines):
+            return next(line for line in lines if '/talker@' in line and '/listener@' in line)
+
+        t = self.paused(60, 100, ['-v'], row=('/talker@', '-> /listener@'))
+        lines = t.screen()
+        self.assertTrue(has_codes(lines), lines)
+        self.assertNotIn('same-host-guid', pair(lines))
+        t.resize(60, 250)
+        lines = t.until(lambda s: self.KEYS in s[-1] and not has_codes(s))
+        self.assertIn('same-host-guid', pair(lines))
+        t.resize(60, 100)
+        t.until(lambda s: self.KEYS in s[-1] and has_codes(s))
+        self.leave(t)
+
+        t = self.paused(60, 100, ['-v', '--wide'], row=('/talker@', '-> /listener@'))
+        lines = t.screen()
+        self.assertFalse(has_codes(lines), lines)
+        self.assertTrue(pair(lines).endswith('…'), lines)
+        t.resize(60, 99)
+        lines = t.until(lambda s: max(len(x) for x in s) == 99)
+        self.assertFalse(has_codes(lines), lines)
         self.leave(t)
 
     def test_help(self):

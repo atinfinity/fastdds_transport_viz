@@ -2604,38 +2604,40 @@ int DoctorReport::exit_code() const
   return !w ? 0 : *w == Severity::Error ? 2 : *w == Severity::Warning ? 1 : 0;
 }
 
+bool contradicted_by_delivery(const Verdict & v, const std::string & code)
+{
+  const auto delivered = [&v](const char * proof) {
+      const auto has = [proof](const std::vector<std::string> & codes) {
+          return std::find(codes.begin(), codes.end(), proof) != codes.end();
+        };
+      return has(v.reasons) || has(v.warnings);
+    };
+  if (code.compare(0, 16, "qos-incompatible") == 0) {
+    return code != "qos-incompatible-but-delivered" &&
+           delivered("qos-incompatible-but-delivered");
+  }
+  if (code == "type-name-mismatch" || code == "type-information-mismatch" ||
+    code == "type-hash-mismatch")
+  {
+    return delivered("type-name-mismatch-but-delivered") ||
+           delivered("type-information-mismatch-but-delivered");
+  }
+  return code == "shm-ipc-namespace-split" && delivered("shm-ipc-namespace-split-but-delivered");
+}
+
 std::set<std::string> doctor_codes(const Verdict & v)
 {
-  std::set<std::string> codes(v.reasons.begin(), v.reasons.end());
-  codes.insert(v.warnings.begin(), v.warnings.end());
-  auto erase_if = [&codes](const auto & pred) {
-      for (auto it = codes.begin(); it != codes.end(); ) {
-        it = pred(*it) ? codes.erase(it) : std::next(it);
-      }
-    };
+  // A delivery proof overrides the error it contradicts: the pair does communicate, and
+  // the *-but-delivered warning says the rules were wrong for it.
+  std::set<std::string> codes;
+  for (const auto * list : {&v.reasons, &v.warnings}) {
+    for (const auto & c : *list) {
+      if (!contradicted_by_delivery(v, c)) {codes.insert(c);}
+    }
+  }
   auto starts_with = [](const std::string & c, const std::string & prefix) {
       return c.compare(0, prefix.size(), prefix) == 0;
     };
-  // A delivery proof overrides the error it contradicts: the pair does communicate, and
-  // the *-but-delivered warning says the rules were wrong for it.
-  if (codes.count("qos-incompatible-but-delivered")) {
-    erase_if(
-      [&](const std::string & c) {
-        return starts_with(c, "qos-incompatible") && c != "qos-incompatible-but-delivered";
-      });
-  }
-  if (codes.count("type-name-mismatch-but-delivered") ||
-    codes.count("type-information-mismatch-but-delivered"))
-  {
-    for (const auto * c : {"type-name-mismatch", "type-information-mismatch",
-        "type-hash-mismatch"})
-    {
-      codes.erase(c);
-    }
-  }
-  if (codes.count("shm-ipc-namespace-split-but-delivered")) {
-    codes.erase("shm-ipc-namespace-split");
-  }
   // One cause, two codes: the policy that does not match says more than the general
   // qos-incompatible, and the REP-2011 hash names the cause in ROS 2 terms where the
   // TypeInformation of Fast DDS 3.x says the same of the same definitions.

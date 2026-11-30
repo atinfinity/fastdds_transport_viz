@@ -681,12 +681,15 @@ watch 中のキー: `q` 終了、
 フレーム数も減りません。小さいウィンドウでは、表の行を 3 行残すために、表の下の行から先に切り詰めます (`… +2 lines`)。
 
 色 (`--color auto|always|never`、既定は `auto` で、`auto` は `NO_COLOR` を尊重) は一回きりの表にも適用されます。
-transport は web viewer と同じ配色、警告は赤です。
+transport は web viewer と同じ配色、エラーは赤、警告は黄で、`NONE` はペアにエラーがあれば赤です。
+端末ではどちらの表の行も端末の幅に合わせて省略されます ([`REASON` 列](cli.ja.md#the-reason-column))。watch モードでは、
+それでも長い行は端末の右端で切れます。
 
 ![colored table](images/example-table.svg)
 
 どちらの画像も実際の出力です (`scripts/render_examples.sh` が `--color always` で採取し、
-`scripts/ansi2svg.py` が ANSI の色を SVG に変換します)。
+`scripts/ansi2svg.py` が ANSI の色を SVG に変換します)。表は 155 桁の端末で、フレームは端末なしで
+採取したので、フレームの長い行は画像の幅で切れています。
 
 ## 2 つのスナップショットの比較
 
@@ -706,7 +709,7 @@ ros2 transport diff before.json after.json
 消えたペアは `-` (以前のラベルを持つ薄い行。トピックごと消えた場合は薄いトピック行) です。
 表の後に `changes:` の要約行が続きます。一回きりの実行の表示オプションは比較の前に両方の文書へ
 適用されます: `--topic`、`--node`、`--all` (無ければ観測時と同じくサービスと生の DDS トピックは
-除外)、`-v`、`--explain`、`--locators`、`--advise`、`--color`。`--changes-only` は印か削除された
+除外)、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--wide`。`--changes-only` は印か削除された
 ペアのあるトピックだけを残します。
 
 **ペアの対応付け。** `--watch` はフレーム間でペアを `(トピック, writer GUID, reader GUID)` で
@@ -798,7 +801,7 @@ measurement not enabled (run with --stats)
 
 doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、
 `--all`、`--color`、`--json`、`--top` です。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、
-`--locators`、`--advise`、`--list-codes` は拒否します。詳細は同じシステムで
+`--locators`、`--advise`、`--wide`、`--list-codes` は拒否します。詳細は同じシステムで
 `list -v --explain` を実行してください。
 
 **保存した文書。** `transport_viz doctor document.json` は保存した `--json` の文書 (`-` は標準入力。
@@ -902,7 +905,7 @@ check は `doctor` と同じく観測し、`--domain`、`--timeout`、`--quiet`�
 (`-` は標準入力。JSON Lines のファイルは最後の文書)、何も観測せずその文書を調べます。`diff` が
 2 つの文書を読むのと同じです。このとき `--domain`、`--timeout`、`--quiet`、`--stats` は
 拒否します。どちらの場合も `--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、
-`--advise`、`--list-codes` は拒否します。
+`--advise`、`--wide`、`--list-codes` は拒否します。
 
 ```
 $ ros2 transport check --expect policy.json web/sample/sample.json
@@ -1115,7 +1118,7 @@ Humble の `ROS_LOCALHOST_ONLY=1` は自身の transport を加えるので、12
 advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、`--all`、`--color`、
 `--json`、`--kind`、`--target` を取ります。`--json` と `--kind` は排他で、最初の 4 つは文書とともには
 使えません。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、`--advise`、
-`--list-codes` は受け付けません。`list` の `--advise` は別のもので、表に対処を文章で加えます。
+`--wide`、`--list-codes` は受け付けません。`list` の `--advise` は別のもので、表に対処を文章で加えます。
 
 **終了コード**: 項目の有無によらず実行できれば 0 (判定を返すのは `doctor` です)、使い方の誤り、
 読めない文書、実行時の失敗で 3。SIGINT や SIGTERM で中断された観測は何も出さずに 3 で終わります。

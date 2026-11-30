@@ -7,12 +7,17 @@ Also `transport_viz diff`, which never creates one: the two fixture documents un
 web/sample/ (a profile change with every node restarted in between, see docs/how-it-works.md).
 """
 import csv
+import fcntl
 import io
 import json
 import os
 import pathlib
+import pty
+import select
 import signal
+import struct
 import subprocess
+import termios
 import time
 from xml.etree import ElementTree
 
@@ -48,8 +53,8 @@ def test_help_exits_zero_with_usage():
         assert r.returncode == 0, r
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
-                    '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--watch',
-                    '--interval', '--list-codes', '--key', '--changes-only', '--top',
+                    '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--wide',
+                    '--watch', '--interval', '--list-codes', '--key', '--changes-only', '--top',
                     '--expect', '--kind', '--target'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
@@ -348,6 +353,74 @@ def test_diff_colors_marks_when_asked():
     assert '\033[1mchanges: \033[0m' in r.stdout, r.stdout
 
 
+def run_on_terminal(cols, *args):
+    """Stdout of transport_viz on a terminal of `cols` columns; stdin and stderr are none."""
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 50, cols, 0, 0))
+    proc = subprocess.Popen([BINARY, *args], stdin=subprocess.DEVNULL, stdout=slave,
+                            stderr=subprocess.DEVNULL)
+    os.close(slave)
+    out = b''
+    end = time.monotonic() + 30
+    while True:
+        if not select.select([master], [], [], max(0, end - time.monotonic()))[0]:
+            proc.kill()
+            break
+        try:
+            data = os.read(master, 65536)
+        except OSError:      # EIO: the other side is closed
+            break
+        if not data:
+            break
+        out += data
+    os.close(master)
+    proc.wait(timeout=30)
+    return out.decode().replace('\r\n', '\n')
+
+
+def test_warnings_come_first_without_a_terminal_too():   # #281
+    r = run('diff', '-v', SHM_SPLIT, SHM_SPLIT)
+    assert r.returncode == 0, r
+    rows = [line for line in r.stdout.splitlines() if '!shm-ipc-namespace-split' in line]
+    assert len(rows) == 5, r.stdout      # two topics and three of their pairs
+    for row in rows:
+        assert '  !shm-ipc-namespace-split,same-host-guid,' in row, row
+    # nothing is shortened, whatever the options or the environment say
+    for flags in (['--wide'], ['--color', 'never']):
+        assert run('diff', '-v', *flags, SHM_SPLIT, SHM_SPLIT).stdout == r.stdout
+    narrow = subprocess.run([BINARY, 'diff', '-v', SHM_SPLIT, SHM_SPLIT], capture_output=True,
+                            text=True, timeout=30, env=dict(os.environ, COLUMNS='80'))
+    assert narrow.stdout == r.stdout
+
+
+def test_rows_fit_the_terminal_unless_wide():   # #281
+    piped = run('diff', SHM_SPLIT, SHM_SPLIT).stdout
+    args = ('diff', '--color', 'never', SHM_SPLIT, SHM_SPLIT)
+    rows = run_on_terminal(145, *args).split('\nchanges:')[0].splitlines()
+    assert all(len(row) <= 145 for row in rows), rows
+    assert sum('  !shm-ipc-namespace-split,' in row and ' codes' in row for row in rows) == 2, rows
+    assert run_on_terminal(145, 'diff', '--wide', *args[1:]) == piped
+    assert run_on_terminal(1000, *args) == piped
+
+    # 90 columns are too few for the codes of a pair: the warning stays, the rest goes below
+    lines = run_on_terminal(90, 'diff', '-v', *args[1:]).split('\nchanges:')[0].splitlines()
+    pair = next(i for i, line in enumerate(lines) if '/talker@local -> /listener@local' in line)
+    assert lines[pair].endswith('  !shm-ipc-namespace-split'), lines
+    assert lines[pair + 1].lstrip().startswith('codes: same-host-guid,'), lines
+    assert all(len(line) <= 90 for line in lines if '@' in line or 'codes: ' in line), lines
+    assert run_on_terminal(90, 'diff', '-v', '--wide', *args[1:]) == \
+        run('diff', '-v', SHM_SPLIT, SHM_SPLIT).stdout
+
+
+def test_wide_is_ignored_where_there_is_no_table():
+    assert run('--wide', '--list-codes').stdout == run('--list-codes').stdout
+    assert run('diff', '--wide', '--json', BEFORE, AFTER).stdout == \
+        run('diff', '--json', BEFORE, AFTER).stdout
+    for flags in (['--wide'], ['--wide', '--csv'], ['--wide', '--json']):
+        r = run(*flags, '--timeout', '0.5', '--quiet', '0')
+        assert r.returncode == 0, (flags, r)
+
+
 def test_diff_errors_exit_2(tmp_path):
     r = run('diff', BEFORE)
     assert r.returncode == 2 and 'diff needs two documents' in r.stderr, r
@@ -381,7 +454,7 @@ def test_diff_errors_exit_2(tmp_path):
 
 
 def test_doctor_usage_errors_exit_3():
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('doctor', *flag)
         assert r.returncode == 3 and 'does not apply to doctor' in r.stderr, (flag, r)
@@ -532,7 +605,7 @@ def test_doctor_json_is_a_document_of_its_own():
 
 
 def test_check_usage_errors_exit_3(tmp_path):
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to check' in r.stderr, (flag, r)
@@ -759,7 +832,7 @@ def advise_json(*args):
 
 
 def test_advise_usage_errors_exit_3(tmp_path):
-    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['-v'], ['--verbose'],
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['-v'], ['--verbose'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)

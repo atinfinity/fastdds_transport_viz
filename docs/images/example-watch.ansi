@@ -1,14 +1,16 @@
-transport_viz  domain 0  2026-09-22T03:59:49Z  refresh 3s  [topic: ^/chatter$]
+transport_viz  domain 0  2026-11-30T17:15:43Z  refresh 3s  [topic: ^/chatter$]
 
    TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-[32m+[0m  /chatter  std_msgs/msg/String  1     2     [32mSHM[0m x2     227 µs       0     same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-udpv4-traffic,measured-shm-traffic
-[32m+[0m      /talker@ba8b86aa803d(691) -> /listener_new@ba8b86aa803d(822)  [32mSHM[0m    209 µs (max 223 µs)  1.0  0  measured=UDPv4+SHM 24pkt 3.14 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-udpv4-traffic,measured-shm-traffic
-       /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      [32mSHM[0m    227 µs (max 263 µs)  1.0  0  measured=SHM 18pkt 2.39 kB        same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
-[2m-[0m  [2m    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)[0m  [2mUDPv4[0m  -                    -       [2m(removed)[0m
+[32m+[0m  /chatter  std_msgs/msg/String  1     2     [32mSHM[0m x2     182 µs       0     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic,measured-udpv4-traffic
+       /talker@f6b18761bc1b(60) -> /listener@f6b18761bc1b(59)       [32mSHM[0m    182 µs (max 245 µs)  1.0  0  measured=SHM 17pkt 2.24 kB        same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic
+[32m+[0m      /talker@f6b18761bc1b(60) -> /listener_new@f6b18761bc1b(196)  [32mSHM[0m    165 µs (max 171 µs)  1.0  0  measured=UDPv4+SHM 24pkt 3.12 kB  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-udpv4-traffic,measured-shm-traffic
+[2m-[0m  [2m    /talker@f6b18761bc1b(60) -> /listener_udp@f6b18761bc1b(61)[0m   [2mUDPv4[0m  -                    -       [2m(removed)[0m
 
 [1mchanges: [0m+1 pair  -1 pair
 
-statistics: 1104 samples from 6 participant(s)
+statistics: 1061 samples from 6 participant(s)
 
-[1mshared memory: [0m/dev/shm 38.0 MB used of 16.7 GB (16.6 GB free) | Fast DDS 4.55 MB in 7 segment(s), 13 port(s), 2 data-sharing histories (2 unmatched)
+[1mshared memory: [0m/dev/shm 4.65 MB used of 67.1 MB (62.5 MB free) | Fast DDS 4.55 MB in 7 segment(s), 13 port(s), 2 data-sharing histories (2 unmatched)
+[1mhost: [0mthis network namespace over 12.1 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 4 of 5 participant(s) checked
+[1mdiscovery: [0m5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 12.3 kB/s (multicast 841 B/s), to this tool 2.66 kB/s, other 2.89 kB/s over 12.1 s
 

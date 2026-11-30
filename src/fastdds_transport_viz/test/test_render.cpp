@@ -332,16 +332,17 @@ TEST(RenderTable, SharedMemoryFooterAndWarnings)
     std::string::npos);
   EXPECT_NE(
     out.find(
-      "\033[31m!shm-stale-files\033[0m: 117 file(s) without a living owner, "
+      "\033[33m!shm-stale-files\033[0m: 117 file(s) without a living owner, "
       "run 'fastdds shm clean'"),
     std::string::npos);
   EXPECT_NE(
     out.find(
-      "!shm-not-visible\033[0m: 1 of 2 SHM port(s) of the nodes not open here "
+      "  !shm-not-visible: 1 of 2 SHM port(s) of the nodes not open here "
       "(other IPC namespace), 2 participant(s) on another host id"),
     std::string::npos);
   EXPECT_NE(
-    out.find("!shm-nearly-full\033[0m: Fast DDS cannot create segments when /dev/shm is full"),
+    out.find(
+      "\033[33m!shm-nearly-full\033[0m: Fast DDS cannot create segments when /dev/shm is full"),
     std::string::npos);
   // the legend lists the shm warnings and the pair's reason codes
   EXPECT_NE(out.find("Reason codes:"), std::string::npos);
@@ -390,8 +391,8 @@ TEST(RenderTable, HostLabelsAndWarningsInColor)
   auto out = render_table(s, opt);
   EXPECT_NE(out.find("/listener@robot(42)"), std::string::npos);
   EXPECT_NE(out.find("/talker@host:05050505"), std::string::npos);
-  EXPECT_NE(out.find("\033[31m!some-warning\033[0m"), std::string::npos) <<
-    "a warning painted red";
+  EXPECT_NE(out.find("!some-warning"), std::string::npos);
+  EXPECT_EQ(out.find("m!some-warning"), std::string::npos) << "an unknown code is info: plain";
   opt.host_labels["05050505"] = "named-host";
   EXPECT_NE(render_table(s, opt).find("/talker@named-host"), std::string::npos);
 }
@@ -1130,12 +1131,13 @@ TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
   full.host.present = true;
   full.discovery_load.emplace();
   for (const auto & snap : {snapshot(), full, service_snapshot(), Snapshot{}}) {
-    for (int bits = 0; bits < 16; ++bits) {
+    for (int bits = 0; bits < 32; ++bits) {
       RenderOptions opt;
       opt.verbose = opt.locators = opt.advise = (bits & 1) != 0;
       opt.explain = (bits & 2) != 0;
       opt.watch = (bits & 4) != 0 ? &w : nullptr;
       opt.max_width = (bits & 8) != 0 ? 40 : 0;
+      opt.fit_width = (bits & 16) != 0 ? 40 : 0;
       const auto parts = render_table_parts(snap, opt);
       std::string all;
       for (const auto * part : {&parts.head, &parts.body, &parts.foot, &parts.legend}) {
@@ -1196,9 +1198,261 @@ TEST(RenderTableParts, AnchorsNameTheBlocksOfTheBody)
   EXPECT_NE(parts.body[2].find("/zulu"), std::string::npos);
   EXPECT_NE(parts.body[5].find("/gone"), std::string::npos);
 
+  opt.fit_width = opt.max_width = 80;
+  parts = render_table_parts(snap, opt);
+  ASSERT_EQ(parts.anchors.size(), 3u);
+  EXPECT_EQ(parts.anchors[1].line, 3u);     // /chatter, its pair and the codes: line
+  EXPECT_EQ(parts.anchors[2].line, 7u);     // a codes: line for the pair of /zulu, none for a ghost
+  ASSERT_EQ(parts.body.size(), 8u);
+  EXPECT_NE(parts.body[2].find("codes: "), std::string::npos);
+  EXPECT_NE(parts.body[3].find("/zulu"), std::string::npos);
+  EXPECT_NE(parts.body[7].find("/gone"), std::string::npos);
+
   // a service has one row for each client-server pair: the sides are part of the key
   parts = render_table_parts(service_snapshot(), RenderOptions{});
   ASSERT_EQ(parts.anchors.size(), 1u);
   EXPECT_EQ(
     parts.anchors[0].key, std::string("/add_two_ints ") + kClientPrefix + " " + kServerPrefix);
+}
+
+// ---- the REASON cell: order, colors, fitting to a width (#281) ----------------------
+
+namespace
+{
+/// A pair that loses everything: an error, a warning and info codes, in the order the
+/// decision could list them.
+Snapshot split_snapshot()
+{
+  auto s = snapshot();
+  auto & v = only_pair(s).verdict;
+  v.transport = Transport::None;
+  v.confidence = Confidence::Certain;
+  v.reasons = {"same-host-guid", "reader-no-shm-locator", "both-shm-locators"};
+  v.warnings = {"no-traffic-observed", "shm-ipc-namespace-split"};
+  return s;
+}
+
+std::vector<std::string> lines_of(const std::string & text)
+{
+  std::vector<std::string> out;
+  std::istringstream in(text);
+  for (std::string line; std::getline(in, line); ) {
+    out.push_back(line);
+  }
+  return out;
+}
+
+const char kKept[] = "!shm-ipc-namespace-split,reader-no-shm-locator,!no-traffic-observed";
+const char kPlain[] = "same-host-guid,both-shm-locators";
+}  // namespace
+
+TEST(RenderReason, ErrorsThenWarningsThenMarkedInfo)
+{
+  RenderOptions opt;
+  opt.verbose = true;
+  const auto lines = lines_of(render_table(split_snapshot(), opt));
+  ASSERT_GE(lines.size(), 3u);
+  const std::string all = std::string("  ") + kKept + "," + kPlain;
+  for (const size_t i : {1u, 2u}) {    // the topic row and the pair row
+    ASSERT_GE(lines[i].size(), all.size());
+    EXPECT_EQ(lines[i].substr(lines[i].size() - all.size()), all);
+  }
+}
+
+TEST(RenderReason, TheOrderInsideARankStays)
+{
+  auto s = split_snapshot();
+  auto & v = only_pair(s).verdict;
+  v.reasons = {"same-host-guid", "qos-incompatible-durability", "both-shm-locators",
+    "qos-incompatible-reliability", "intra-process"};
+  v.warnings = {"qos-incompatible"};
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      "  qos-incompatible-durability,qos-incompatible-reliability,!qos-incompatible,"
+      "same-host-guid,both-shm-locators,intra-process\n"), std::string::npos) << out;
+}
+
+TEST(RenderReason, ServiceRowsAreOrderedAndColoredToo)
+{
+  auto s = service_snapshot();
+  auto & v = s.topics[0].pairs[0].verdict;
+  v.transport = Transport::None;
+  v.warnings = {"shm-ipc-namespace-split"};
+  RenderOptions opt;
+  opt.color = true;
+  const auto row = lines_of(render_table(s, opt))[1];
+  EXPECT_NE(row.find("\033[31mNONE"), std::string::npos) << row;
+  EXPECT_NE(row.find("  \033[31m!shm-ipc-namespace-split\033[0m,"), std::string::npos) << row;
+}
+
+TEST(RenderReason, ColorsFollowTheSeverity)
+{
+  RenderOptions opt;
+  opt.color = true;
+  const auto out = render_table(split_snapshot(), opt);
+  EXPECT_NE(
+    out.find(
+      std::string(
+        "  \033[31m!shm-ipc-namespace-split\033[0m,"
+        "\033[33mreader-no-shm-locator\033[0m,!no-traffic-observed,") + kPlain + "\n"),
+    std::string::npos) << out;
+}
+
+TEST(RenderReason, NoneIsRedWithAnErrorAndNeverDim)
+{
+  RenderOptions opt;
+  opt.color = true;
+  opt.verbose = true;
+  auto s = split_snapshot();
+  auto out = render_table(s, opt);
+  EXPECT_NE(out.find("\033[31mNONE\033[0m x1"), std::string::npos) << out;
+  EXPECT_NE(out.find("  \033[31mNONE\033[0m  "), std::string::npos) << out;
+
+  only_pair(s).verdict.warnings = {"no-traffic-observed"};
+  out = render_table(s, opt);
+  EXPECT_NE(out.find("  NONE x1"), std::string::npos) << out;
+  EXPECT_NE(out.find("  NONE  "), std::string::npos) << out;
+  EXPECT_EQ(out.find("\033[2m"), std::string::npos) << out;
+  EXPECT_EQ(out.find("\033[31m"), std::string::npos) << out;
+
+  // an error counts for the label of its own pair, also when that is not the first one
+  s.endpoints.push_back(ep(false, "R2", "/listener2", LocatorKind::SHM));
+  s.endpoints.push_back(ep(false, "R3", "/listener3", LocatorKind::SHM));
+  s.topics = summarize(s.endpoints);
+  auto & pairs = s.topics[0].pairs;
+  ASSERT_EQ(pairs.size(), 3u);
+  pairs[0].verdict.transport = pairs[1].verdict.transport = Transport::None;
+  pairs[1].verdict.warnings = {"shm-ipc-namespace-split"};
+  opt.verbose = false;
+  out = render_table(s, opt);
+  EXPECT_NE(
+    out.find("\033[31mNONE\033[0m x2, \033[32mSHM\033[0m x1"), std::string::npos) << out;
+}
+
+TEST(RenderReason, AnErrorThatADeliveryProofOverridesIsNone)   // as in doctor_codes()
+{
+  auto s = split_snapshot();
+  only_pair(s).verdict.warnings = {
+    "shm-ipc-namespace-split", "shm-ipc-namespace-split-but-delivered"};
+  RenderOptions opt;
+  opt.color = true;
+  opt.verbose = true;
+  auto out = render_table(s, opt);
+  const std::string codes = std::string(
+    "  \033[33mreader-no-shm-locator\033[0m,"
+    "\033[33m!shm-ipc-namespace-split-but-delivered\033[0m,!shm-ipc-namespace-split,") + kPlain;
+  auto lines = lines_of(out);
+  ASSERT_GE(lines.size(), 3u);
+  for (const size_t i : {1u, 2u}) {
+    EXPECT_NE(lines[i].find(codes), std::string::npos) << lines[i];
+    EXPECT_NE(lines[i].find("  NONE"), std::string::npos) << lines[i];
+  }
+
+  // the error of another cause stays one, and says nothing of this one
+  only_pair(s).verdict.warnings.push_back("type-hash-mismatch");
+  out = render_table(s, opt);
+  lines = lines_of(out);
+  ASSERT_GE(lines.size(), 3u);
+  EXPECT_NE(lines[2].find("\033[31m!type-hash-mismatch\033[0m,"), std::string::npos) << out;
+  EXPECT_NE(lines[2].find(",!shm-ipc-namespace-split,"), std::string::npos) << out;
+
+  // in the topic row it is an error again when another pair has it without a proof
+  s.endpoints.push_back(ep(false, "R2", "/listener2", LocatorKind::SHM));
+  s.topics = summarize(s.endpoints);
+  auto & pairs = s.topics[0].pairs;
+  ASSERT_EQ(pairs.size(), 2u);
+  pairs[0].verdict.warnings = {
+    "shm-ipc-namespace-split", "shm-ipc-namespace-split-but-delivered"};
+  pairs[1].verdict.warnings = {"shm-ipc-namespace-split"};
+  opt.verbose = false;
+  out = render_table(s, opt);
+  EXPECT_NE(out.find("  \033[31m!shm-ipc-namespace-split\033[0m,"), std::string::npos) << out;
+}
+
+TEST(RenderReason, ATopicRowCountsTheCodesItHasNoRoomFor)
+{
+  const auto s = split_snapshot();
+  RenderOptions opt;
+  const std::string full = lines_of(render_table(s, opt))[1];
+  const size_t start = full.find(kKept);
+  ASSERT_NE(start, std::string::npos);
+  const auto cell = [&](size_t room) {
+      opt.fit_width = start + room;
+      return lines_of(render_table(s, opt))[1].substr(start);
+    };
+  const std::string kept = kKept;
+  EXPECT_EQ(cell(full.size() - start), kept + "," + kPlain);
+  EXPECT_EQ(cell(full.size() - start - 1), kept + ",same-host-guid,+1 code");
+  const size_t one = kept.size() + std::string(",same-host-guid,+1 code").size();
+  EXPECT_EQ(cell(one), kept + ",same-host-guid,+1 code");
+  EXPECT_EQ(cell(one - 1), kept + ",+2 codes");
+  EXPECT_EQ(cell(10), kept + ",+2 codes") << "the kept codes are never hidden";
+  opt.fit_width = 1;
+  EXPECT_EQ(lines_of(render_table(s, opt))[1].substr(start), kept + ",+2 codes");
+  // nothing but plain codes, and no room for one
+  auto plain = snapshot();
+  EXPECT_NE(render_table(plain, opt).find("  +3 codes\n"), std::string::npos);
+  opt.verbose = true;
+  EXPECT_NE(render_table(plain, opt).find("  +3 codes\n"), std::string::npos) << "with -v too";
+}
+
+TEST(RenderReason, APairRowMovesItsPlainCodesToLinesBelow)
+{
+  auto s = split_snapshot();
+  RenderOptions opt;
+  opt.verbose = opt.locators = opt.advise = true;
+  only_pair(s).verdict.transport = Transport::SHM;   // a locator to show
+  only_pair(s).verdict.locator = Locator{LocatorKind::SHM, "", 7411};
+  const auto wide = lines_of(render_table(s, opt));
+  ASSERT_NE(wide[2].find(kPlain), std::string::npos);
+
+  opt.fit_width = wide[2].size();
+  auto lines = lines_of(render_table(s, opt));
+  EXPECT_EQ(lines[2], wide[2]);
+  EXPECT_NE(lines[3].find("    locators: "), std::string::npos);
+
+  opt.fit_width = wide[2].size() - 1;
+  lines = lines_of(render_table(s, opt));
+  EXPECT_EQ(lines[2] + "," + kPlain, wide[2]) << "the kept codes stay on the row";
+  EXPECT_EQ(lines[3], std::string("        codes: ") + kPlain);
+  EXPECT_EQ(lines[4], wide[3]) << "then the locators";
+  EXPECT_EQ(lines[5], wide[4]) << "then the fixes";
+  EXPECT_EQ(lines[5].find("        fix "), 0u);
+
+  opt.fit_width = 32;
+  lines = lines_of(render_table(s, opt));
+  EXPECT_EQ(lines[3], "        codes: same-host-guid,");
+  EXPECT_EQ(lines[4], "               both-shm-locators");
+  EXPECT_EQ(lines[5], wide[3]);
+
+  // the last column counts, and one column less does not do
+  opt.fit_width = std::string("        codes: ").size() + std::string(kPlain).size();
+  EXPECT_EQ(lines_of(render_table(s, opt))[3], std::string("        codes: ") + kPlain);
+  --opt.fit_width;
+  EXPECT_EQ(lines_of(render_table(s, opt))[3], "        codes: same-host-guid,");
+}
+
+TEST(RenderReason, APairRowWithPlainCodesOnlyEndsBeforeReason)
+{
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 60;
+  const auto lines = lines_of(render_table(snapshot(), opt));
+  ASSERT_GE(lines.size(), 5u);
+  EXPECT_EQ(lines[2].find("same-host-guid"), std::string::npos);
+  EXPECT_NE(lines[2].back(), ' ') << lines[2];
+  EXPECT_EQ(lines[3], "        codes: same-host-guid,datasharing-disabled-writer,");
+  EXPECT_EQ(lines[4], "               both-shm-locators");
+}
+
+TEST(RenderReason, AWidthThatIsEnoughChangesNothing)
+{
+  for (const auto & snap : {snapshot(), split_snapshot(), service_snapshot()}) {
+    RenderOptions opt;
+    opt.verbose = opt.locators = true;
+    const auto wide = render_table(snap, opt);
+    opt.fit_width = 1000;
+    EXPECT_EQ(render_table(snap, opt), wide);
+  }
 }

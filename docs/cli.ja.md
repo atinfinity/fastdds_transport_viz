@@ -11,10 +11,10 @@
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--watch [--interval S]]
+                    [--color auto|always|never] [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never]
+                    [--advise] [--color auto|always|never] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -38,18 +38,23 @@ ros2 transport codes
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
-/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   108 µs       0     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-    /bounded_pub@ba8b86aa803d(688) -> /bounded_sub@ba8b86aa803d(690)  DATA_SHARING  108 µs (max 155 µs)  10.0  0  measured=SHM (unmeasured, delivered)  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  217 µs       0     same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic,both-shm-locators,measured-shm-traffic
-    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  185 µs (max 239 µs)  1.0  0  measured=UDPv4 9pkt 1.19 kB  same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic
-    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    217 µs (max 254 µs)  1.0  0  measured=SHM 10pkt 1.31 kB   same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   117 µs       0     same-host-guid,datasharing-qos-enabled-both,+2 codes
+    /bounded_pub@f6b18761bc1b(62) -> /bounded_sub@f6b18761bc1b(58)  DATA_SHARING  117 µs (max 146 µs)  10.0  0  measured=SHM (unmeasured, delivered)
+        codes: same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  193 µs       0     reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,+5 codes
+    /talker@f6b18761bc1b(60) -> /listener@f6b18761bc1b(59)      SHM    193 µs (max 252 µs)  1.0  0  measured=SHM 10pkt 1.30 kB
+        codes: same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic
+    /talker@f6b18761bc1b(60) -> /listener_udp@f6b18761bc1b(61)  UDPv4  167 µs (max 213 µs)  1.0  0  measured=UDPv4 10pkt 1.30 kB  reader-no-shm-locator
+        codes: same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator,measured-udpv4-traffic
 
-statistics: 448 samples from 5 participant(s)
+statistics: 479 samples from 5 participant(s)
 
-shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+shared memory: /dev/shm 3.99 MB used of 67.1 MB (63.1 MB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+host: this network namespace over 6.0 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 5 of 5 participant(s) checked
+discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.18 kB/s (multicast 835 B/s), to this tool 1.77 kB/s, other 2.61 kB/s over 6.0 s
 ```
 
-同じキャプチャの端末での表示 (`--color auto`、stdout が端末なら既定で有効):
+これは 155 桁の端末での出力です。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
 
 ![colored table](images/example-table.svg)
 
@@ -62,6 +67,21 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
 - `--stats` を付けると、Fast DDS の statistics モジュールから **実測** を取り、実際にパケットを
   運んだ transport を表示します。
 - すべての判定に理由コードが付きます。`--explain` で説明を表示できます。
+
+### `REASON` 列 {#the-reason-column}
+
+この列のコードは意味の順に並びます。エラー (そのペアは通信できない)、警告、それ以外の `!` 付きのコード
+(見ておくべきもの)、残り (その transport を選んだ理由) の順です。深刻度は
+[`doctor`](how-it-works.ja.md#doctor-コードごとの報告) と同じで、同じペアの
+`*-but-delivered` のコードが否定するエラーは数えません。色付きの出力では、`!` の有無によらずエラーは赤、警告は黄で、
+`NONE` はペアにエラーがあれば赤です。
+
+端末では、この列は端末の幅に合わせて省略されます。エラー、警告、`!` 付きのコードは必ず残ります。
+残りのコードは、トピックやサービスの行では省略されてその数が付き (`,+2 codes`)、ペアの行 (`-v`) では下の
+`codes:` の行に移ります。端末より長い行になるのは、残すものが収まらないときだけで、
+`--watch` ではその行は右端で切れます。列見出し、ペアの下の `locators:` と `fix` の行、表の下の行
+(`shared memory:` など) は省略されません。`--wide` は行を省略せずに表示し、端末でないとき
+(パイプ、ファイル。`--watch` では stdin も) は常に省略しません。`--json` と `--csv` はすべてのコードを含み、この順には並びません。
 
 ### できること
 
@@ -104,7 +124,8 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する |
 | `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p v e a l f`、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
-| `--color` | transport と警告の ANSI 色 (`auto` = 端末のときだけ) |
+| `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
+| `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。`--watch` では行は端末の右端で切れる |
 
 ## 終了コード
 

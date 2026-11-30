@@ -746,13 +746,17 @@ also while paused: nothing is observed for them, and marks do not age. In a smal
 lines below the table are cut first (`… +2 lines`), so that three rows stay in sight.
 
 Colors (`--color auto|always|never`, default `auto`, which honours `NO_COLOR`) apply to
-the one-shot table as well: transports use the same palette as the web viewer and
-warnings are red.
+the one-shot table as well: transports use the same palette as the web viewer,
+errors are red and warnings yellow, and `NONE` is red when the pair has an error. On a terminal
+the rows of both are shortened to its width, see
+[The `REASON` column](cli.md#the-reason-column); in watch mode what is still too long is cut
+at the edge.
 
 ![colored table](images/example-table.svg)
 
 Both images are real output (`scripts/render_examples.sh` captures it with
-`--color always` and `scripts/ansi2svg.py` turns the ANSI colors into SVG).
+`--color always`, the table on a terminal of 155 columns and the frame without a terminal, so it
+is cut by the picture, and `scripts/ansi2svg.py` turns the ANSI colors into SVG).
 
 ## Comparing two snapshots
 
@@ -774,7 +778,7 @@ ghost row with the labels it had before; a topic that disappeared entirely gets 
 topic row). The `changes:` summary line follows the table, and the view options of a
 one-shot run apply to both documents before the comparison: `--topic`, `--node`, `--all`
 (without it services and raw DDS topics are left out, as when observing), `-v`,
-`--explain`, `--locators`, `--advise`, `--color`. `--changes-only` keeps only the topics with
+`--explain`, `--locators`, `--advise`, `--color`, `--wide`. `--changes-only` keeps only the topics with
 a marked or removed pair.
 
 **Matching pairs.** `--watch` matches a pair from one frame to the next by
@@ -873,7 +877,7 @@ measurement.
 
 doctor takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
 `--color`, `--json` and `--top`. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise` and `--list-codes`: run `list -v --explain` on the same
+`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes`: run `list -v --explain` on the same
 system for the details.
 
 **A saved document.** `transport_viz doctor document.json` reports on a saved `--json`
@@ -981,7 +985,7 @@ native-buffer companion topics need `--all`). Given a saved `--json` document af
 options (`-` reads stdin; a JSON Lines file counts by its last document), it observes
 nothing and checks that document, as `diff` reads its two; `--domain`, `--timeout`,
 `--quiet` and `--stats` are refused then. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise` and `--list-codes` in both cases.
+`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes` in both cases.
 
 ```
 $ ros2 transport check --expect policy.json web/sample/sample.json
@@ -1194,7 +1198,7 @@ transports, and the node listens on every interface instead of on 127.0.0.1 only
 advise takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
 `--color`, `--json`, `--kind` and `--target`; `--json` and `--kind` exclude each other, and the
 first four are refused with a document. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise` and `--list-codes`. The `--advise` of `list` is another
+`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes`. The `--advise` of `list` is another
 thing: it adds the remedies as prose to the table.
 
 **Exit status**: 0 when it ran, with actions or without (`doctor` is the one with a verdict),

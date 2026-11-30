@@ -22,7 +22,10 @@ was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) 
 this repository; `...` marks what was left out. Only the receive buffer and data-sharing
 sections were captured after
 `type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) was added: in the
-others, the tool now also prints that code for pairs of a type with a string. Run each section in a new shell where this
+others, the tool now also prints that code for pairs of a type with a string. The codes of a
+`REASON` cell were put in the order the tool prints since
+[#281](https://github.com/atinfinity/fastdds_transport_viz/issues/281), and are in full, as with
+[`--wide`](cli.md#the-reason-column). Run each section in a new shell where this
 package is sourced, in a container without other ROS 2 nodes: `pkill -f` stops every process
 whose command line matches. **Containers and lossy link were not reproduced for this page**:
 they need several containers or a lossy network, so they point to the recorded
@@ -247,7 +250,7 @@ ros2 transport list --timeout 6 --quiet 0
 ```
 TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 ...
-/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,writer-no-shm-locator,reader-no-shm-locator,common-udpv4-locator
+/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator
 ...
 host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
   !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
@@ -297,9 +300,9 @@ ros2 transport doctor --stats --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
-    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
-    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
 ...
 ```
 
