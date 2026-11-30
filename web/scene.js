@@ -97,6 +97,8 @@
   const prefixOf = (ep, guid) => (ep && ep.participant_guid_prefix) || String(guid || '').split('|')[0];
   const isMulticast = a => /^(22[4-9]|23\d)\.|^ff[0-9a-f]{2}:/i.test(a || '');
 
+  const positive = n => Number.isFinite(n) && n > 0;
+
   /** Whether the document has statistics at all: without them no arrow was measured. */
   function hasStats(doc) { return !!(doc && doc.stats && doc.stats.enabled); }
 
@@ -107,8 +109,9 @@
    * locator, not to a pair: every pair between the same two participants carries the same
    * numbers, so a locator counts once per writer participant and not once per pair. Returns
    * {bytesPerS, measured, pairs, multicast, why}: `bytesPerS` is null when nothing was
-   * measured (`why` says the reason) and 0 only for a link measured idle; `measured` is how
-   * many of the `pairs` of the arrow it covers, `multicast` whether a multicast locator is in it.
+   * measured (`why` says the reason) and never 0: without a packet counted, an idle link and
+   * one whose counters were lost look the same. `measured` is how many of the `pairs` of the
+   * arrow it covers, `multicast` whether a multicast locator is in it.
    */
   function edgeTraffic(edge, doc) {
     const pairs = edge.pairs.length;
@@ -117,65 +120,59 @@
     if (edge.transport === 'NONE') return none('no transport');
     if (edge.transport === 'DATA_SHARING') return none('data-sharing sends no RTPS data');
     if (!hasStats(doc)) return none('no statistics in the document');
-    if (!(doc.observation_seconds > 0)) return none('no observation time in the document');
-    const counters = new Map();   // writer participant and locator -> {packets, bytes, multicast, unproven}
-    const keysOf = [];            // per pair with statistics, the counters of it
+    if (!positive(doc.observation_seconds)) return none('no observation time in the document');
+    const counters = new Map();   // writer participant and locator -> {bytes, multicast}
     const others = new Set();     // other transports with packets between the endpoints
-    let delivered = false;
+    let measured = 0, available = false, delivered = false, invalid = false;
     for (const { pair, writer, reader } of edge.pairs) {
       const m = pair.measured;
       if (!m || !m.available) continue;
+      available = true;
       const from = prefixOf(writer, pair.writer_guid);
       let found;
       if (Array.isArray(m.locators)) {
         for (const l of m.locators) if (l.kind !== edge.transport && l.packets > 0) others.add(l.kind);
-        found = m.locators.filter(l => l.kind === edge.transport && typeof l.bytes === 'number')
+        found = m.locators.filter(l => l.kind === edge.transport)
           .map(l => ({ key: `${from}|${l.kind}|${l.address}|${l.port}`, packets: l.packets, bytes: l.bytes, multicast: isMulticast(l.address) }));
       } else {
         // a document without `locators` has only the sum over every transport, usable when
         // the arrow's own transport is the only one in it
         const transports = m.transports || [];
-        const own = transports.length === 1 && transports[0] === edge.transport && typeof m.bytes === 'number';
-        if (!own) for (const t of transports) if (t !== edge.transport || transports.length > 1) others.add(t);
+        const own = transports.length === 1 && transports[0] === edge.transport;
+        if (!own && m.packets > 0) for (const t of transports) if (t !== edge.transport || transports.length > 1) others.add(t);
         found = own ? [{ key: `${from}|${prefixOf(reader, pair.reader_guid)}`, packets: m.packets, bytes: m.bytes, multicast: false }] : [];
       }
-      // delivered without a packet counted: the counters missed it, and their 0 says nothing;
-      // between endpoints of one process there is no packet to count
-      const silent = !found.some(l => l.packets > 0);
-      if (silent && m.delivered) delivered = true;
-      const unproven = silent && (!!m.delivered || (pair.reasons || []).includes('intra-process'));
-      for (const { key, packets, bytes, multicast } of found) {
-        const c = counters.get(key) || { packets, bytes, multicast, unproven: false };
-        c.unproven = c.unproven || unproven;
-        counters.set(key, c);
-      }
-      keysOf.push(found.map(l => l.key));
+      // a locator without a packet adds nothing: idle and lost counters look the same
+      found = found.filter(l => l.packets !== 0);
+      if (!found.length && m.delivered) delivered = true;
+      // a pair with a counter that cannot be right is not covered, not even in part
+      if (found.some(l => !positive(l.packets) || !positive(l.bytes))) { invalid = true; continue; }
+      for (const { key, bytes, multicast } of found) counters.set(key, { bytes, multicast });
+      if (found.length) measured++;
     }
     let bytes = 0, multicast = false;
-    const counted = new Set();
-    for (const [key, c] of counters) {
-      if (c.unproven && !(c.packets > 0)) continue;
-      counted.add(key);
+    for (const c of counters.values()) {
       bytes += c.bytes;
       multicast = multicast || c.multicast;
     }
-    const measured = keysOf.filter(keys => keys.some(k => counted.has(k))).length;
+    const bytesPerS = bytes / doc.observation_seconds;
     if (!measured) {
-      return none(!keysOf.length ? 'the writer publishes no statistics' :
+      return none(!available ? 'the writer publishes no statistics' :
+        invalid ? `the ${edge.transport} counters of the document are invalid` :
         others.size ? `no ${edge.transport} packet was counted, only ${[...others].sort().join(', ')}` :
         delivered ? `samples were delivered, but no ${edge.transport} packet was counted` :
-        `no ${edge.transport} packet was counted`);
+        `no ${edge.transport} packet was counted, which does not tell an idle link from lost counters`);
     }
-    return { bytesPerS: bytes / doc.observation_seconds, measured, pairs, multicast, why: '' };
+    if (!positive(bytesPerS)) return none(`the ${edge.transport} counters of the document are invalid`);
+    return { bytesPerS, measured, pairs, multicast, why: '' };
   }
 
   // absolute, so that a width means the same in every document; the widest stays below the
   // 14 px between parallel arrows
-  const WIDTH = { idle: 1, min: 1.5, max: 9, low: 1e3, high: 1e8 };
+  const WIDTH = { min: 1.5, max: 9, low: 1e3, high: 1e8 };
 
   /** Arrow width in px for a measured rate: log scale from 1 kB/s to 100 MB/s, clamped. */
   function edgeWidth(bytesPerS) {
-    if (!(bytesPerS > 0)) return WIDTH.idle;
     const t = Math.log(bytesPerS / WIDTH.low) / Math.log(WIDTH.high / WIDTH.low);
     return WIDTH.min + Math.max(0, Math.min(1, t)) * (WIDTH.max - WIDTH.min);
   }

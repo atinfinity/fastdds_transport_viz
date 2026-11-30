@@ -116,7 +116,7 @@ shown with a red border and filters nothing. Typing in a regex field applies it 
 **width: bytes/s** in the toolbar, or `&width=bytes` in the address, draws each arrow as wide as the
 RTPS bytes/s measured on it ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255)). It is off by default, and
 disabled for a document without [statistics](statistics.md). The scale is logarithmic and the
-same for every document: 1 px for a link measured idle, 1.5 px up to 1 kB/s, 3 px at 10 kB/s,
+same for every document: 1.5 px up to 1 kB/s, 3 px at 10 kB/s,
 6 px at 1 MB/s, 9 px from 100 MB/s on; the legend shows three of them. The click on an
 arrow shows the number in the side panel.
 
@@ -138,10 +138,14 @@ What the number is:
 
 An arrow without a measurement keeps the plain width and is drawn faint; it is never shown as
 0. That is a writer whose process publishes no statistics, DATA_SHARING (it sends no RTPS data)
-and NONE, endpoints inside one process, removed pairs, and samples that arrived although no
-packet was counted. The panel says which. When only some pairs of a bundle were measured, the panel says how
+and NONE, endpoints inside one process, removed pairs, invalid counters, and every link
+without a packet counted: an idle link and one whose counters were lost
+[look the same](statistics.md), and the `(idle)` of the `measured` column does not tell them
+apart either. The panel says which. When only some pairs of a bundle were measured, the panel says how
 many were not. A document from before `measured.locators` has one sum over all transports,
-which is used only when the arrow's own transport is the only one in it.
+which is used only when the arrow's own transport is the only one in it. Such a sum does not
+tell its locators apart, so a multicast locator that several readers share may be counted
+more than once on one arrow, and the panel cannot say so.
 
 While the mode is on, a selected arrow keeps its width and gets a blue outline, the arrowheads all have one
 size, and the red, green and orange halos lie around the width.

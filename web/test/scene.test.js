@@ -101,11 +101,37 @@ test('edgeTraffic: null, never 0, where nothing was measured', () => {
   isNull(edgeOf([vp('A', 'B', { locators: [loc('DATA_SHARING', 1, 3, 300)] })], { transport: 'DATA_SHARING' }), /data-sharing/);
 });
 
-test('edgeTraffic: 0 is a known locator without a packet and without a delivery', () => {
-  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false })])), 0);
-  // one delivered pair on the same silent counter takes that 0 back
-  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false }),
-    vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: true })])), null);
+test('edgeTraffic: a locator without a packet is not measured: idle and lost counters look the same', () => {
+  const traffic = (m, edge) => S.edgeTraffic(edgeOf([].concat(m).map(x => vp('A', 'B', x)), edge), statsDoc());
+  const silent = { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false };
+  assert.equal(traffic(silent).bytesPerS, null);
+  assert.equal(traffic(silent).why, 'no UDPv4 packet was counted, which does not tell an idle link from lost counters');
+  assert.equal(traffic({ transports: ['UDPv4'], packets: 0, bytes: 0, delivered: false }).bytesPerS, null);
+  // the own locator is silent and another transport carried the traffic: the panel names it
+  const other = traffic({ locators: [loc('SHM', 8169, 0, 0), loc('UDPv4', 7413, 5, 500)], delivered: false }, { transport: 'SHM' });
+  assert.deepEqual([other.bytesPerS, other.why], [null, 'no SHM packet was counted, only UDPv4']);
+  // next to a measured pair it only lowers the coverage
+  const part = traffic([silent, { locators: [loc('UDPv4', 7415, 5, 500)], delivered: false }]);
+  assert.deepEqual([part.bytesPerS, part.measured, part.pairs], [50, 1, 2]);
+});
+
+test('edgeTraffic: a counter that cannot be right is not measured', () => {
+  const traffic = (ms, doc) => S.edgeTraffic(edgeOf(ms.map(m => vp('A', 'B', m))), doc || statsDoc());
+  for (const bytes of [-1, 0, Infinity, NaN, null, undefined, '500']) {
+    const bad = { locators: [loc('UDPv4', 7413, 5, bytes)] };
+    const t = traffic([bad]);
+    assert.deepEqual([t.bytesPerS, t.why], [null, 'the UDPv4 counters of the document are invalid'], String(bytes));
+    assert.equal(traffic([{ transports: ['UDPv4'], packets: 5, bytes }]).bytesPerS, null, String(bytes));
+    const part = traffic([bad, { locators: [loc('UDPv4', 7415, 5, 500)] }]);
+    assert.deepEqual([part.bytesPerS, part.measured, part.pairs], [50, 1, 2], String(bytes));
+    // a pair with one good and one bad counter is not covered
+    assert.equal(traffic([{ locators: [loc('UDPv4', 7413, 5, bytes), loc('UDPv4', 7415, 5, 500)] }]).bytesPerS, null, String(bytes));
+  }
+  for (const packets of [-1, Infinity, NaN, undefined]) assert.match(traffic([{ locators: [loc('UDPv4', 7413, packets, 500)] }]).why, /invalid/, String(packets));
+  const l = { locators: [loc('UDPv4', 7413, 5, 500)] };
+  for (const s of [-1, Infinity]) assert.match(traffic([l], statsDoc({ observation_seconds: s })).why, /observation time/, String(s));
+  // each number is finite, the rate is not
+  assert.equal(traffic([l], statsDoc({ observation_seconds: 1e-320 })).bytesPerS, null);
 });
 
 test('edgeTraffic: a partly measured bundle says how many pairs it covers', () => {
@@ -128,9 +154,8 @@ test('sceneEdges: the traffic only with a document', () => {
   assert.deepEqual(on.map(e => e.id), S.sceneEdges(sc).map(e => e.id));
 });
 
-test('edgeWidth: 1 px idle, 1.5 px up to 1 kB/s, 9 px from 100 MB/s, logarithmic and monotone between', () => {
+test('edgeWidth: 1.5 px up to 1 kB/s, 9 px from 100 MB/s, logarithmic and monotone between', () => {
   const near = (v, w) => assert.ok(Math.abs(S.edgeWidth(v) - w) < 1e-9, `${v}: ${S.edgeWidth(v)} != ${w}`);
-  near(0, 1);
   near(1e-3, 1.5);
   near(1e3, 1.5);
   near(1e4, 3);
