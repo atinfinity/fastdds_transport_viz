@@ -140,9 +140,10 @@ number, lists the raw reasons and warnings under **Found as** `reason` or `warni
 that the counts may differ from `doctor`, which leaves out a code that another one explains.
 
 A code that appeared is marked `+`, and one that went away leaves a row marked `-`: in live
-mode for three frames, and in a comparison of two documents for as long as it lasts. A
-`diff --json` document opened without its before shows the number of added (`+`) and changed
-(`~`) pairs on each row instead. The marks compare whole documents, whatever the filters.
+mode for three frames (the first frame of a restarted server is compared with nothing), and in a
+comparison of two documents for as long as it lasts. A `diff --json` document opened without its
+before, and a frame of a recording or of the live history that carries changes, show the number of
+added (`+`) and changed (`~`) pairs on each row instead. The marks compare whole documents, whatever the filters.
 They are not drawn while a recording or the live history is stepped through, nor when only
 one of the two documents has severities; in the latter case the line above the table says so.
 

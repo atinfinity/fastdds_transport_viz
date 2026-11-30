@@ -687,6 +687,8 @@
     pending: null,          // the newest frame while paused without a history
     blobs: [], bytes: 0,    // the kept frames' text, frame i of replay.rec in blobs[i]
     ids: streamIds(), received: 0, newest: '',
+    restarted: false,       // the server restarted and no frame of the new stream arrived yet
+    firstBlob: null,        // the first frame of the stream after a restart
     trimmed: false,         // the oldest frames were dropped to stay within the bound
     shownDropped: false,    // ... and the frame on screen was one of them
     scanning: false,        // the kept frames are being read into a new recording (Match by)
@@ -718,12 +720,18 @@
     live.es.addEventListener('document', (e) => {
       if (live.conn !== 'ended') live.conn = '';
       // serve.py numbers its documents: the latest one sent again on a reconnect is known
-      if (trackId(live.ids, e.lastEventId === '' ? NaN : Number(e.lastEventId)) === 'duplicate') { liveHeader(); return; }
+      const kind = trackId(live.ids, e.lastEventId === '' ? NaN : Number(e.lastEventId));
+      if (kind === 'duplicate') { liveHeader(); return; }
+      // a restarted server's first frame is not compared with the old stream's last one
+      if (kind === 'restart') live.restarted = true;
       const doc = parseFrame(e.data);
       if (!doc) { console.error('live: not a transport_viz --json document', e.data.slice(0, 200)); liveHeader(); return; }
+      const first = live.restarted;
+      live.restarted = false;
+      if (first) { state.previousLive = null; state.problemMarks = null; }
       live.received++;
       live.newest = String(doc.observed_at || '');
-      if (live.limit > 0) appendFrame(doc, e.data);
+      if (live.limit > 0) appendFrame(doc, e.data, first);
       else if (live.following) setDocument(doc, 'live', true, { live: true });
       else live.pending = doc;
       liveHeader();
@@ -744,8 +752,9 @@
   }
 
   /** Keep a received frame: shown at once while following, else the timeline and charts grow. */
-  function appendFrame(doc, text) {
+  function appendFrame(doc, text, first) {
     const blob = new Blob([text]);
+    if (first) live.firstBlob = blob;
     live.blobs.push(blob);
     live.bytes += blob.size;
     if (!replay.live) { startHistory(); return; }   // it reads the kept frames, this one too
@@ -850,7 +859,8 @@
     state.hold = null;
     state.problemMarks = null;
     state.previousLive = null;
-    Promise.all([n >= 2 ? live.blobs[n - 2].text() : null, live.blobs[n - 1].text()]).then(([before, text]) => {
+    const alone = n < 2 || live.blobs[n - 1] === live.firstBlob;   // nothing of its stream before it
+    Promise.all([!alone ? live.blobs[n - 2].text() : null, live.blobs[n - 1].text()]).then(([before, text]) => {
       if (token !== replay.showToken) return;
       state.previousLive = before ? parseFrame(before) : null;
       showNewest(parseFrame(text));
