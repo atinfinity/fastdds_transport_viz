@@ -244,7 +244,9 @@ to get past the reason codes in use (`fix reader-no-shm-locator: Enable SHM on t
 reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`); `ros2 transport codes` lists
 the remedy of every code, and `ros2 transport advise` prints the configuration itself (XML
 profile, environment line, container option; see
-[How it works](how-it-works.md#advise-configuration-to-apply)). The table below covers what is not a reason code.
+[How it works](how-it-works.md#advise-configuration-to-apply)). [Common pitfalls](pitfalls.md)
+walks through six problems from the symptom to the fix. The table below covers what is not a
+reason code.
 
 | Symptom | Check |
 |---|---|

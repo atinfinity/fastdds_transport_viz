@@ -655,9 +655,9 @@ the script (Docker host) after changing the table layout or the palette and comm
 ## Japanese documentation
 
 `README.ja.md` and `docs/*.ja.md` mirror the English user documentation (README,
-index, getting-started, how-it-works, statistics, data-sharing, web-viewer); English is the
-source of truth and tool output stays English. When one of those English files changes,
-update its `.ja.md` and the "as of" date in its header. The developer guide (this file
+index, getting-started, pitfalls, how-it-works, statistics, data-sharing, web-viewer,
+comparison); English is the source of truth and tool output stays English. When one of
+those English files changes, update its `.ja.md` and the "as of" date in its header. The developer guide (this file
 and architecture.md) has no translation.
 
 ## Layout
