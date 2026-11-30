@@ -1178,12 +1178,10 @@ TEST(RenderTableParts, AnchorsNameTheBlocksOfTheBody)
   ASSERT_EQ(parts.anchors.size(), 3u);
   ASSERT_EQ(parts.body.size(), 3u);
   EXPECT_EQ(parts.anchors[0].key, "/chatter");
-  EXPECT_EQ(parts.anchors[0].mark, '~');
   EXPECT_EQ(parts.anchors[1].key, "/zulu");
-  EXPECT_EQ(parts.anchors[1].mark, ' ');    // nothing of the ghost pair is shown
   EXPECT_FALSE(parts.anchors[1].gone);
   EXPECT_EQ(parts.anchors[2].key, "/gone");
-  EXPECT_EQ(parts.anchors[2].mark, '-');
+  EXPECT_EQ(parts.marked, (std::vector<size_t>{0, 2}));   // the ghost pair is not shown
   EXPECT_TRUE(parts.anchors[2].gone);
 
   opt.verbose = true;
@@ -1191,9 +1189,10 @@ TEST(RenderTableParts, AnchorsNameTheBlocksOfTheBody)
   ASSERT_EQ(parts.anchors.size(), 3u);
   EXPECT_EQ(parts.anchors[0].line, 0u);
   EXPECT_EQ(parts.anchors[1].line, 2u);     // /chatter and its pair
-  EXPECT_EQ(parts.anchors[1].mark, '-');    // the ghost pair is a row of the block
   EXPECT_EQ(parts.anchors[2].line, 5u);     // /zulu, its pair and the ghost pair
   EXPECT_EQ(parts.body.size(), 6u);
+  // /chatter and its pair, the ghost pair of /zulu, /gone
+  EXPECT_EQ(parts.marked, (std::vector<size_t>{0, 1, 4, 5}));
   EXPECT_NE(parts.body[2].find("/zulu"), std::string::npos);
   EXPECT_NE(parts.body[5].find("/gone"), std::string::npos);
 

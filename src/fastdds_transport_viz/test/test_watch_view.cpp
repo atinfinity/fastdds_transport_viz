@@ -34,7 +34,7 @@ TableParts table(size_t topics, size_t lines = 1, const std::string & prefix = "
   p.head = {"HEAD"};
   for (size_t i = 0; i < topics; ++i) {
     const std::string key = prefix + std::to_string(i);
-    p.anchors.push_back({p.body.size(), key, ' ', false});
+    p.anchors.push_back({p.body.size(), key, false});
     p.body.push_back(key);
     for (size_t j = 1; j < lines; ++j) {
       p.body.push_back("  " + key + " pair " + std::to_string(j));
@@ -97,13 +97,13 @@ TEST(ParseKey, ArrowsAndPagesOfCsiAndSs3)
 
 TEST(ParseKey, UnknownSequencesAreSwallowed)   // their letters are keys of --watch
 {
-  EXPECT_EQ(parsed("\033[C"), is(Key::None, 3));
-  EXPECT_EQ(parsed("\033[3~"), is(Key::None, 4));
-  EXPECT_EQ(parsed("\033[1;5A"), is(Key::None, 6));
-  EXPECT_EQ(parsed("\033OP"), is(Key::None, 3));       // F1
-  EXPECT_EQ(parsed("\033[[A"), is(Key::None, 4));      // F1 of the Linux console
-  EXPECT_EQ(parsed("\033[200~a"), is(Key::None, 6));
-  EXPECT_EQ(parsed("\033q"), is(Key::None, 2));        // Alt-q
+  EXPECT_EQ(parsed("\033[C"), is(Key::Other, 3));
+  EXPECT_EQ(parsed("\033[3~"), is(Key::Other, 4));
+  EXPECT_EQ(parsed("\033[1;5A"), is(Key::Other, 6));
+  EXPECT_EQ(parsed("\033OP"), is(Key::Other, 3));       // F1
+  EXPECT_EQ(parsed("\033[[A"), is(Key::Other, 4));      // F1 of the Linux console
+  EXPECT_EQ(parsed("\033[200~a"), is(Key::Other, 6));
+  EXPECT_EQ(parsed("\033q"), is(Key::Other, 2));        // Alt-q
 }
 
 TEST(ParseKey, IncompleteSequencesWait)
@@ -114,9 +114,9 @@ TEST(ParseKey, IncompleteSequencesWait)
   EXPECT_EQ(parsed("\033[1;"), is(Key::None, 0));
   EXPECT_EQ(parsed("\033O"), is(Key::None, 0));
   // ... but not for ever: the key after it counts
-  EXPECT_EQ(parsed("\033\x03"), is(Key::None, 1));
-  EXPECT_EQ(parsed("\033\033[A"), is(Key::None, 1));
-  EXPECT_EQ(parsed("\033[1\x03"), is(Key::None, 3));
+  EXPECT_EQ(parsed("\033\x03"), is(Key::Other, 1));
+  EXPECT_EQ(parsed("\033\033[A"), is(Key::Other, 1));
+  EXPECT_EQ(parsed("\033[1\x03"), is(Key::Other, 3));
 }
 
 TEST(Compose, WhatFitsIsTheWholeFrame)
@@ -150,15 +150,12 @@ TEST(Compose, TitleHeaderAndFootStay)
 TEST(Compose, ChangesOutsideTheView)
 {
   auto p = table(20, 2);
-  p.anchors[0].mark = '+';
-  p.anchors[1].mark = '~';
-  p.anchors[3].mark = '-';    // lines 6-7, half in sight
-  p.anchors[19].mark = '+';
+  p.marked = {0, 2, 6, 7, 13, 38};    // 7: a pair line of the block of line 6
   Viewport v;
   v.top = 7;
-  EXPECT_EQ(position(frame(p, v, 12)), "rows 8-12 of 40   changed outside: 2 above, 1 below");
+  EXPECT_EQ(position(frame(p, v, 12)), "rows 8-12 of 40   changed outside: 3 above, 2 below");
   v.top = 8;
-  EXPECT_EQ(position(frame(p, v, 12)), "rows 9-13 of 40   changed outside: 3 above, 1 below");
+  EXPECT_EQ(position(frame(p, v, 12)), "rows 9-13 of 40   changed outside: 4 above, 2 below");
 }
 
 TEST(Compose, TheLegendScrollsWithTheRows)
@@ -376,7 +373,7 @@ TEST(Reanchor, ATopicThatIsGoneLeavesTheLineNumber)
     p.anchors[i].line = i;
   }
   // its ghost row is at the end of the table: the view does not go there
-  p.anchors.push_back({p.body.size(), "/t10", '-', true});
+  p.anchors.push_back({p.body.size(), "/t10", true});
   p.body.push_back("- /t10");
   reanchor(v, p, 12);
   EXPECT_EQ(v.top, 10u);

@@ -110,7 +110,6 @@ struct RowAnchor
 {
   size_t line;          // index into TableParts::body
   std::string key;      // the same from frame to frame
-  char mark;            // of --watch: ' ', '+', '~' or '-' (pairs gone, shown as ghosts)
   bool gone;            // a ghost row of a topic that is gone
 };
 
@@ -123,6 +122,7 @@ struct TableParts
   std::vector<std::string> foot;     // changes, statistics, shared memory, host, discovery
   std::vector<std::string> legend;   // --explain
   std::vector<RowAnchor> anchors;    // in the order of the body
+  std::vector<size_t> marked;        // the lines of the body with a mark of --watch, ascending
 
   /// All of it, as render_table() prints it.
   std::string text() const;

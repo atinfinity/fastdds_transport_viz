@@ -18,7 +18,8 @@ namespace fastdds_transport_viz
 
 enum class Key
 {
-  None,    // nothing, or a sequence without a meaning here
+  None,    // nothing
+  Other,   // a key without a meaning here
   Char,    // KeyEvent::ch
   Up,
   Down,
@@ -35,8 +36,8 @@ struct KeyEvent
 };
 
 /// The first key of `buf`; `consumed` is how many of its bytes that took. An escape sequence
-/// without a meaning is swallowed as a whole (None), so that its letters are no keys. 0 bytes:
-/// the buffer is empty or ends inside a sequence (a lone ESC too), read on.
+/// without a meaning is swallowed as a whole (Other), so that its letters are no keys. None and
+/// 0 bytes: the buffer is empty or ends inside a sequence (a lone ESC too), read on.
 KeyEvent parse_key(const std::string & buf, size_t & consumed);
 
 /// What is in sight: `top` is the first visible line of the rows followed by the legend. From

@@ -1088,7 +1088,7 @@ public:
   bool enabled() const {return enabled_;}
 
   /// Wait up to timeout_ms for a key; Key::None when there is none. The rest of an escape
-  /// sequence is waited for once more, then what there is of it is dropped (a lone ESC too).
+  /// sequence is waited for once more, then what there is of it is Key::Other (a lone ESC too).
   fastdds_transport_viz::KeyEvent read_key(int timeout_ms)
   {
     if (!enabled_) {
@@ -1107,8 +1107,9 @@ public:
       ssize_t n = 0;
       if (poll(&fd, 1, timeout_ms) > 0) {n = read(STDIN_FILENO, buf, sizeof(buf));}
       if (n <= 0) {
+        const bool broken_off = !input_.empty();
         input_.clear();
-        return {};
+        return {broken_off ? fastdds_transport_viz::Key::Other : fastdds_transport_viz::Key::None};
       }
       input_.append(buf, static_cast<size_t>(n));
     }

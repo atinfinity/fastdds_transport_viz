@@ -873,14 +873,17 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   // Widths are computed over the topic rows only so the header stays aligned.
   const auto widths = column_widths(rows);
   emit_row(parts.head, rows[0], widths, opt.max_width);
+  const auto emit_body_row = [&](
+    const std::vector<std::string> & row, const std::vector<size_t> & row_widths) {
+      if (watch && row[0] != mark_cell(' ', color)) {parts.marked.push_back(parts.body.size());}
+      emit_row(parts.body, row, row_widths, opt.max_width);
+    };
   size_t idx = 1;
   for (const auto & r : drows) {
     const auto ghost_rows = opt.verbose ?
       ghost_rows_for(r.name) : std::vector<std::vector<std::string>>{};
-    char mark = watch ? row_mark(r, *watch) : ' ';
-    if (mark == ' ' && !ghost_rows.empty()) {mark = '-';}
-    parts.anchors.push_back({parts.body.size(), anchor_key(r), mark, false});
-    emit_row(parts.body, rows[idx++], widths, opt.max_width);
+    parts.anchors.push_back({parts.body.size(), anchor_key(r), false});
+    emit_body_row(rows[idx++], widths);
     if (opt.verbose) {
       std::vector<std::vector<std::string>> pair_rows;
       std::vector<std::string> locator_lines;   // parallel to pair_rows, "" when not shown
@@ -946,7 +949,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       // does not widen the pair rows' first column.
       const auto pair_widths = column_widths(pair_rows);
       for (size_t i = 0; i < pair_rows.size(); ++i) {
-        emit_row(parts.body, pair_rows[i], pair_widths, opt.max_width);
+        emit_body_row(pair_rows[i], pair_widths);
         if (!locator_lines[i].empty()) {
           parts.body.push_back(
             truncate_visible(locator_indent + locator_lines[i], opt.max_width));
@@ -958,8 +961,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
   }
   for (const auto * g : orphan_ghosts) {
-    parts.anchors.push_back({parts.body.size(), g->key.topic, '-', true});
-    emit_row(parts.body, rows[idx++], widths, opt.max_width);
+    parts.anchors.push_back({parts.body.size(), g->key.topic, true});
+    emit_body_row(rows[idx++], widths);
   }
 
   std::ostringstream os;

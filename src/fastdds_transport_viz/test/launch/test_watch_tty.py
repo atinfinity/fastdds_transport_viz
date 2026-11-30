@@ -176,7 +176,7 @@ class TestWatchTty(Base):
         self.addCleanup(t.kill)
         t.until(lambda s: self.KEYS in s[-1] and any('/chatter' in line for line in s))
         t.key('p')
-        t.until(lambda s: '[PAUSED]' in s[0] and 'p resume' in s[-1])
+        t.until(lambda s: '[PAUSED]' in s[0] and s[-1].endswith('? help'))
         return t
 
     def leave(self, t):
@@ -226,8 +226,14 @@ class TestWatchTty(Base):
                 ('\033[B', 2), ('\033[B', 3), ('\033[A', 2), ('\033OB', 3), ('\033OA', 2),
                 ('j', 3), ('k', 2), ('\033[H', 1), ('\033[6~', 4), ('\033[5~', 1)):
             t.key(key)
-            t.until(lambda s: (self.position(s) or (0,))[0] >= first
-                    if key == '\033[6~' else (self.position(s) or (0,))[0] == first)
+            t.until(lambda s: s[-1].endswith('? help') and (
+                    (self.position(s) or (0,))[0] >= first
+                    if key == '\033[6~' else (self.position(s) or (0,))[0] == first))
+        # a sequence that comes in two parts
+        for part in ('\033', '[B'):
+            t.key(part)
+            time.sleep(0.01)
+        t.until(lambda s: s[-1].endswith('? help') and (self.position(s) or (0,))[0] == 2)
         # what has no meaning has no effect either: its letters are not keys
         before = t.out
         t.key('\033[1;5A')
@@ -267,6 +273,11 @@ class TestWatchTty(Base):
             self.assertIn(word, text)
         t.key('q')                                         # closes the help, does not quit
         t.until(lambda s: s == before)
+        for key in ('\033', '\033[C', 'x'):                # so does a key without a meaning
+            t.key('?')
+            t.until(lambda s: 'any key closes this help' in s[-1])
+            t.key(key)
+            t.until(lambda s: s == before)
         t.key('?')
         t.until(lambda s: 'any key closes this help' in s[-1])
         t.key('\x03')                                      # Ctrl-C does quit

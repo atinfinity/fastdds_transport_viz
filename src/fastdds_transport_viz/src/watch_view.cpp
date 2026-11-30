@@ -28,7 +28,7 @@ Key letter_key(char c)
     case 'B': return Key::Down;
     case 'H': return Key::Home;
     case 'F': return Key::End;
-    default: return Key::None;
+    default: return Key::Other;
   }
 }
 
@@ -38,7 +38,7 @@ Key tilde_key(const std::string & number)
   if (number == "6") {return Key::PageDown;}
   if (number == "1" || number == "7") {return Key::Home;}
   if (number == "4" || number == "8") {return Key::End;}
-  return Key::None;
+  return Key::Other;
 }
 
 /// How the lines of a terminal are shared out. The parts that do not fit give way in this
@@ -126,10 +126,9 @@ std::string position_line(const TableParts & parts, size_t top, size_t region)
   std::string s = "rows " + std::to_string(region ? top + 1 : top) + "-" +
     std::to_string(top + region) + " of " + std::to_string(lines);
   size_t above = 0, below = 0;
-  for (size_t i = 0; i < parts.anchors.size(); ++i) {
-    if (parts.anchors[i].mark == ' ') {continue;}
-    if (block_end(parts, i) <= top) {++above;}
-    if (parts.anchors[i].line >= top + region) {++below;}
+  for (const size_t line : parts.marked) {
+    if (line < top) {++above;}
+    if (line >= top + region) {++below;}
   }
   if (above + below > 0) {
     s += "   changed outside: " + std::to_string(above) + " above, " + std::to_string(below) +
@@ -192,11 +191,11 @@ KeyEvent parse_key(const std::string & buf, size_t & consumed)
   const char kind = buf[1];
   if (is_control(kind)) {   // ESC, then a key such as Ctrl-C
     consumed = 1;
-    return {};
+    return {Key::Other};
   }
   if (kind != '[' && kind != 'O') {   // Alt and a key
     consumed = 2;
-    return {};
+    return {Key::Other};
   }
   // CSI: parameter and intermediate bytes, then one final byte. SS3: one byte.
   size_t end = 2;
@@ -206,17 +205,17 @@ KeyEvent parse_key(const std::string & buf, size_t & consumed)
   if (end >= buf.size()) {return {};}
   if (is_control(buf[end])) {   // broken off
     consumed = end;
-    return {};
+    return {Key::Other};
   }
   const std::string parameters = buf.substr(2, end - 2);
   if (kind == '[' && parameters.empty() && buf[end] == '[') {   // F1-F5 of the Linux console
     if (end + 1 >= buf.size()) {return {};}
     consumed = end + 2;
-    return {};
+    return {Key::Other};
   }
   consumed = end + 1;
   if (buf[end] == '~') {return {tilde_key(parameters), 0};}
-  return {parameters.empty() ? letter_key(buf[end]) : Key::None, 0};
+  return {parameters.empty() ? letter_key(buf[end]) : Key::Other, 0};
 }
 
 bool scroll(Viewport & view, const KeyEvent & event, const TableParts & parts, size_t rows)
