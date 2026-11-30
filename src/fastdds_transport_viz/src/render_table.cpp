@@ -479,7 +479,7 @@ std::vector<size_t> column_widths(const std::vector<std::vector<std::string>> & 
 }
 
 void emit_row(
-  std::ostringstream & os, const std::vector<std::string> & r,
+  std::vector<std::string> & lines, const std::vector<std::string> & r,
   const std::vector<size_t> & widths, size_t max_width)
 {
   std::string line;
@@ -490,17 +490,19 @@ void emit_row(
       line += std::string(w - std::min(w, visible_width(r[i])) + 2, ' ');
     }
   }
-  os << truncate_visible(line, max_width) << '\n';
+  lines.push_back(truncate_visible(line, max_width));
 }
 
-void print_rows(
-  std::ostringstream & os, const std::vector<std::vector<std::string>> & rows,
-  size_t max_width = 0)
+/// The lines of `text`, each cut to the width.
+std::vector<std::string> cut_lines(const std::string & text, size_t max_width)
 {
-  auto widths = column_widths(rows);
-  for (const auto & r : rows) {
-    emit_row(os, r, widths, max_width);
+  std::vector<std::string> out;
+  std::istringstream in(text);
+  std::string line;
+  while (std::getline(in, line)) {
+    out.push_back(truncate_visible(line, max_width));
   }
+  return out;
 }
 
 /// Mark column for --watch: "+" / "~" / "-" painted, or a space.
@@ -655,6 +657,13 @@ GroupStats group_stats(const DisplayRow & r)
   return g;
 }
 
+/// The topic, or the two sides of a service or action: its rows share the name, one for each
+/// client-server pair.
+std::string anchor_key(const DisplayRow & r)
+{
+  return r.topic != nullptr ? r.name : r.name + " " + r.requester + " " + r.replier;
+}
+
 char row_mark(const DisplayRow & r, const WatchDecorations & w)
 {
   if (r.topic != nullptr) {
@@ -762,9 +771,26 @@ void render_discovery_load(
 }
 }  // namespace
 
+std::string TableParts::text() const
+{
+  std::string out;
+  for (const auto * part : {&head, &body, &foot, &legend}) {
+    for (const auto & line : *part) {
+      out += line;
+      out += '\n';
+    }
+  }
+  return out;
+}
+
 std::string render_table(const Snapshot & snap, const RenderOptions & opt)
 {
-  std::ostringstream os;
+  return render_table_parts(snap, opt).text();
+}
+
+TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
+{
+  TableParts parts;
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
   const std::string indent = watch ? "     " : "    ";
@@ -844,15 +870,18 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
       return out;
     };
 
-  if (!opt.verbose) {
-    print_rows(os, rows, opt.max_width);
-  } else {
-    // Widths are computed over the topic rows only so the header stays aligned.
-    auto widths = column_widths(rows);
-    emit_row(os, rows[0], widths, opt.max_width);
-    size_t idx = 1;
-    for (const auto & r : drows) {
-      emit_row(os, rows[idx++], widths, opt.max_width);
+  // Widths are computed over the topic rows only so the header stays aligned.
+  const auto widths = column_widths(rows);
+  emit_row(parts.head, rows[0], widths, opt.max_width);
+  size_t idx = 1;
+  for (const auto & r : drows) {
+    const auto ghost_rows = opt.verbose ?
+      ghost_rows_for(r.name) : std::vector<std::vector<std::string>>{};
+    char mark = watch ? row_mark(r, *watch) : ' ';
+    if (mark == ' ' && !ghost_rows.empty()) {mark = '-';}
+    parts.anchors.push_back({parts.body.size(), anchor_key(r), mark, false});
+    emit_row(parts.body, rows[idx++], widths, opt.max_width);
+    if (opt.verbose) {
       std::vector<std::vector<std::string>> pair_rows;
       std::vector<std::string> locator_lines;   // parallel to pair_rows, "" when not shown
       std::vector<std::vector<std::string>> fix_lines;   // parallel to pair_rows, --advise
@@ -908,7 +937,7 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
       }
       // Ghost pairs are gone, so their locators are stale by definition and there is nothing
       // left to fix: no line for them.
-      for (auto & g : ghost_rows_for(r.name)) {
+      for (const auto & g : ghost_rows) {
         pair_rows.push_back(g);
         locator_lines.push_back("");
         fix_lines.push_back({});
@@ -917,19 +946,23 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
       // does not widen the pair rows' first column.
       const auto pair_widths = column_widths(pair_rows);
       for (size_t i = 0; i < pair_rows.size(); ++i) {
-        emit_row(os, pair_rows[i], pair_widths, opt.max_width);
+        emit_row(parts.body, pair_rows[i], pair_widths, opt.max_width);
         if (!locator_lines[i].empty()) {
-          os << truncate_visible(locator_indent + locator_lines[i], opt.max_width) << '\n';
+          parts.body.push_back(
+            truncate_visible(locator_indent + locator_lines[i], opt.max_width));
         }
         for (const auto & f : fix_lines[i]) {
-          os << truncate_visible(locator_indent + f, opt.max_width) << '\n';
+          parts.body.push_back(truncate_visible(locator_indent + f, opt.max_width));
         }
       }
     }
-    for (; idx < rows.size(); ++idx) {
-      emit_row(os, rows[idx], widths, opt.max_width);
-    }
   }
+  for (const auto * g : orphan_ghosts) {
+    parts.anchors.push_back({parts.body.size(), g->key.topic, '-', true});
+    emit_row(parts.body, rows[idx++], widths, opt.max_width);
+  }
+
+  std::ostringstream os;
   if (watch && !watch->summary.empty()) {
     os << "\n" << paint("changes: ", BOLD, color) << watch->summary << "\n";
   }
@@ -1067,7 +1100,10 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
     render_discovery_load(os, *snap.discovery_load, snap.stats.enabled, color);
   }
 
+  parts.foot = cut_lines(os.str(), opt.max_width);
+
   if (opt.explain) {
+    os.str("");
     std::set<std::string> used;
     for (const auto & w : snap.shm.warnings) {
       used.insert(w);
@@ -1104,20 +1140,9 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
     }
     os << "\nLegend: '?' after a transport = confidence 'likely' (see reason codes);"
        << " '!' prefix = warning.\n";
+    parts.legend = cut_lines(os.str(), opt.max_width);
   }
-  if (opt.max_width == 0) {
-    return os.str();
-  }
-  // The table rows were cut while being emitted; cut the footer lines (changes,
-  // statistics, shared memory, legend) the same way so that nothing wraps on a terminal.
-  std::string out;
-  std::istringstream lines(os.str());
-  std::string line;
-  while (std::getline(lines, line)) {
-    out += truncate_visible(line, opt.max_width);
-    out += '\n';
-  }
-  return out;
+  return parts;
 }
 
 namespace

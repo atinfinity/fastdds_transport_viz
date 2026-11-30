@@ -104,6 +104,31 @@ std::string host_label(
   const Snapshot & snap, const HostId & host_id, const std::string & host_name,
   const RenderOptions & opt);
 
+/// Where the block of a topic, service or action starts in TableParts::body. It ends where
+/// the next one starts.
+struct RowAnchor
+{
+  size_t line;          // index into TableParts::body
+  std::string key;      // the same from frame to frame
+  char mark;            // of --watch: ' ', '+', '~' or '-' (pairs gone, shown as ghosts)
+  bool gone;            // a ghost row of a topic that is gone
+};
+
+/// The table in the parts --watch lays out on a terminal, one element per terminal line. A
+/// part brings the blank line before it along.
+struct TableParts
+{
+  std::vector<std::string> head;     // the column header
+  std::vector<std::string> body;     // the rows
+  std::vector<std::string> foot;     // changes, statistics, shared memory, host, discovery
+  std::vector<std::string> legend;   // --explain
+  std::vector<RowAnchor> anchors;    // in the order of the body
+
+  /// All of it, as render_table() prints it.
+  std::string text() const;
+};
+
+TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt);
 std::string render_table(const Snapshot & snap, const RenderOptions & opt);
 std::string render_json(const Snapshot & snap, const RenderOptions & opt);
 /// One row per pair (#83): RFC 4180 quoting, LF line ends, an empty cell for a null value.

@@ -3,8 +3,8 @@
 """
 --watch on a pseudo terminal.
 
-Alternate screen, in-place painting, the key bindings, width truncation and
-Ctrl-C.
+Alternate screen, in-place painting, the key bindings, scrolling, resizing,
+width truncation and Ctrl-C.
 """
 import fcntl
 import os
@@ -37,9 +37,11 @@ def generate_test_description():
 class Tty:
     """transport_viz --watch with stdin/stdout on a pty of the given size."""
 
-    def __init__(self, rows, cols, extra=()):
+    def __init__(self, rows, cols, extra=(), topic='^/chatter$', interval=1):
         self.master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+        self.resize(rows, cols)
+        self.saved = termios.tcgetattr(self.master)
+        self.running = True
         self.pid = os.fork()
         if self.pid == 0:   # child
             os.setsid()
@@ -49,8 +51,8 @@ class Tty:
             os.dup2(slave, 2)
             try:
                 os.execv(BINARY, [
-                    BINARY, '--watch', '--interval', '1', '--timeout', '1', '--quiet', '0',
-                    '--topic', '^/chatter$', *extra])
+                    BINARY, '--watch', '--interval', str(interval), '--timeout', '1',
+                    '--quiet', '0', '--topic', topic, *extra])
             finally:
                 os._exit(127)
         os.close(slave)
@@ -67,6 +69,25 @@ class Tty:
                     break
         return self.out.decode('utf-8', 'replace')
 
+    def resize(self, rows, cols):
+        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+
+    def screen(self):
+        """Return the last painted frame: its lines, without escape sequences."""
+        frame = self.out.decode('utf-8', 'replace').split('\033[H')[-1]
+        frame = re.sub(r'\033\[[0-9;?]*[A-Za-z]', '', frame)
+        return frame.replace('\r', '').split('\n')
+
+    def until(self, what, timeout=20):
+        """Read until what(lines of the last frame) holds; return these lines."""
+        end = time.time() + timeout
+        while time.time() < end:
+            self.read(0.2)
+            lines = self.screen()
+            if what(lines):
+                return lines
+        raise AssertionError('the last frame:\n' + '\n'.join(self.screen()))
+
     def key(self, ch):
         os.write(self.master, ch.encode())
 
@@ -75,11 +96,18 @@ class Tty:
         while time.time() < end:
             pid, status = os.waitpid(self.pid, os.WNOHANG)
             if pid:
+                self.running = False
                 return os.waitstatus_to_exitcode(status)
             self.read(0.2)
-        os.kill(self.pid, signal.SIGKILL)
-        os.waitpid(self.pid, 0)
+        self.kill()
         raise AssertionError('transport_viz did not exit')
+
+    def kill(self):
+        """End the process of a test that failed before it quit."""
+        if self.running:
+            os.kill(self.pid, signal.SIGKILL)
+            os.waitpid(self.pid, 0)
+            self.running = False
 
 
 class TestWatchTty(Base):
@@ -122,12 +150,139 @@ class TestWatchTty(Base):
         t = Tty(20, 60, ['-v'])
         out = t.read(4)
         self.assertIn('…', out)               # lines cut to 60 columns
-        for line in out.replace('\r', '').split('\n'):
+        for line in re.split(r'\n|\033\[H', out.replace('\r', '')):
             visible = re.sub(r'\033\[[0-9;?]*[A-Za-z]', '', line)
             self.assertLessEqual(len(visible), 60, line)
         t.key('\x03')                              # Ctrl-C in raw mode: key 3, like 'q'
         code = t.wait()
         self.assertEqual(code, 0, t.out.decode('utf-8', 'replace')[-1500:])
+
+    # ---- more rows than the terminal has lines (#282) ------------------------------------
+
+    KEYS = ' q quit   p '
+
+    def position(self, lines):
+        """Return (first, last, all) of the position line, or None."""
+        for line in lines:
+            m = re.match(r'rows (\d+)-(\d+) of (\d+)', line)
+            if m:
+                return tuple(int(x) for x in m.groups())
+        return None
+
+    def paused(self, rows, cols, extra=()):
+        """Return a Tty that has painted its last own frame: what comes next are repaints."""
+        self.wait_for_topic('/chatter')
+        t = Tty(rows, cols, extra, topic='.', interval=2)
+        self.addCleanup(t.kill)
+        t.until(lambda s: self.KEYS in s[-1] and any('/chatter' in line for line in s))
+        t.key('p')
+        t.until(lambda s: '[PAUSED]' in s[0] and 'p resume' in s[-1])
+        return t
+
+    def leave(self, t):
+        t.key('q')
+        self.assertEqual(t.wait(), 0, t.out.decode('utf-8', 'replace')[-1500:])
+        t.read(0.5)
+        self.assertIn(b'\033[?25h\033[?1049l', t.out)
+        self.assertEqual(termios.tcgetattr(t.master), t.saved)   # raw mode is undone
+
+    def test_every_row_is_reachable_in_a_small_window(self):
+        t = self.paused(16, 110, ['-v', '--all', '--explain'])
+        lines = t.screen()
+        title = lines[0]
+        self.assertTrue(title.startswith('transport_viz  domain '), title)
+        seen = {}
+        while True:
+            self.assertEqual(len(lines), 16, lines)        # full, and no newline at its end
+            self.assertEqual(lines[0], title)              # from the cache: nothing observed
+            self.assertIn('TOPIC', lines[1])
+            self.assertTrue(any(line.startswith('changes: ') for line in lines), lines)
+            self.assertIn(self.KEYS, lines[-1])
+            first, last, count = self.position(lines)
+            for i in range(first, last + 1):
+                seen[i] = lines[2 + i - first]
+            if last == count:
+                break
+            t.key(' ')
+            lines = t.until(
+                lambda s: self.KEYS in s[-1] and (self.position(s) or (0, 0))[1] > last)
+        self.assertEqual(sorted(seen), list(range(1, count + 1)))
+        self.assertGreater(count, 16)
+        self.assertTrue(any('/chatter' in row for row in seen.values()), seen)
+        self.assertTrue(seen[count].startswith('Legend:'), seen[count])
+
+        t.key('g')
+        lines = t.until(lambda s: (self.position(s) or (0,))[0] == 1 and self.KEYS in s[-1])
+        self.assertEqual(lines[2], seen[1])
+        t.key('G')
+        lines = t.until(
+            lambda s: (self.position(s) or (0, 0))[1] == count and self.KEYS in s[-1])
+        self.assertTrue(any(line.startswith('Legend:') for line in lines), lines)
+        self.leave(t)
+
+    def test_arrow_keys_scroll_and_are_no_letters(self):
+        t = self.paused(12, 110, ['-v', '--explain'])
+        for key, first in (
+                ('\033[B', 2), ('\033[B', 3), ('\033[A', 2), ('\033OB', 3), ('\033OA', 2),
+                ('j', 3), ('k', 2), ('\033[H', 1), ('\033[6~', 4), ('\033[5~', 1)):
+            t.key(key)
+            t.until(lambda s: (self.position(s) or (0,))[0] >= first
+                    if key == '\033[6~' else (self.position(s) or (0,))[0] == first)
+        # what has no meaning has no effect either: its letters are not keys
+        before = t.out
+        t.key('\033[1;5A')
+        t.key('\033OP')
+        t.key('\033')
+        t.read(1.5)
+        self.assertEqual(t.out, before)
+        self.assertNotIn(b'[all]', t.out)
+        self.leave(t)
+
+    def test_a_resize_redraws(self):
+        t = self.paused(12, 110, ['-v', '--explain'])
+        self.assertEqual(len(t.screen()), 12)
+        title = t.screen()[0]
+        t.resize(18, 60)
+        lines = t.until(lambda s: len(s) == 18 and self.KEYS in s[-1])
+        for line in lines:
+            self.assertLessEqual(len(line), 60, line)
+        self.assertEqual(lines[0], title if len(title) <= 60 else title[:59] + '…')
+        t.resize(5, 110)
+        lines = t.until(lambda s: len(s) == 5 and self.position(s) is not None)
+        self.assertEqual(lines[0], title)                  # the same frame, nothing observed
+        self.assertEqual(self.position(lines)[:2], (1, 3))
+        t.resize(400, 110)
+        lines = t.until(lambda s: len(s) > 18 and self.KEYS in s[-1])
+        self.assertIsNone(self.position(lines))            # everything fits
+        self.leave(t)
+
+    def test_help(self):
+        t = self.paused(24, 80, ['-v', '--explain'])
+        before = t.screen()
+        t.key('?')
+        lines = t.until(lambda s: 'any key closes this help' in s[-1])
+        self.assertEqual(lines[0], before[0])
+        text = '\n'.join(lines)
+        for word in ('PgDn', 'Home g, End G', 'quit', 'Marks', 'appeared'):
+            self.assertIn(word, text)
+        t.key('q')                                         # closes the help, does not quit
+        t.until(lambda s: s == before)
+        t.key('?')
+        t.until(lambda s: 'any key closes this help' in s[-1])
+        t.key('\x03')                                      # Ctrl-C does quit
+        self.assertEqual(t.wait(), 0, t.out.decode('utf-8', 'replace')[-1500:])
+
+    def test_scrolled_while_frames_come(self):
+        self.wait_for_topic('/chatter')
+        t = Tty(16, 110, ['-v', '--all', '--explain'], topic='.')
+        self.addCleanup(t.kill)
+        t.until(lambda s: self.KEYS in s[-1] and self.position(s) is not None)
+        t.key('G')
+        t.until(lambda s: self.KEYS in s[-1] and (self.position(s) or (0,))[0] > 1)
+        title = t.screen()[0]
+        lines = t.until(lambda s: s[0] != title and self.KEYS in s[-1])   # a new frame
+        self.assertGreater(self.position(lines)[0], 1)
+        self.leave(t)
 
 
 @launch_testing.post_shutdown_test()

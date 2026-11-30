@@ -1117,3 +1117,89 @@ TEST(RenderTable, TheDiscoveryLoadIsOneLine)   // #253
       "\ndiscovery: 5 participants (1 type not announced, 3 CLIENT, 1 SERVER), 0 pairs, "
       "140 endpoints\n"), std::string::npos) << out;
 }
+
+TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
+{
+  WatchDecorations w;
+  w.summary = "none";
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/gone", "W5", "R5"}, "std_msgs/msg/Int32", "/a@local", "/b@local", "SHM"});
+  auto full = stats_snapshot();
+  full.shm.available = true;
+  full.shm.path = "/dev/shm";
+  full.host.present = true;
+  full.discovery_load.emplace();
+  for (const auto & snap : {snapshot(), full, service_snapshot(), Snapshot{}}) {
+    for (int bits = 0; bits < 16; ++bits) {
+      RenderOptions opt;
+      opt.verbose = opt.locators = opt.advise = (bits & 1) != 0;
+      opt.explain = (bits & 2) != 0;
+      opt.watch = (bits & 4) != 0 ? &w : nullptr;
+      opt.max_width = (bits & 8) != 0 ? 40 : 0;
+      const auto parts = render_table_parts(snap, opt);
+      std::string all;
+      for (const auto * part : {&parts.head, &parts.body, &parts.foot, &parts.legend}) {
+        for (const auto & line : *part) {
+          EXPECT_EQ(line.find('\n'), std::string::npos) << line;
+          all += line + "\n";
+        }
+      }
+      EXPECT_EQ(all, render_table(snap, opt));
+      EXPECT_EQ(parts.head.size(), 1u);
+      EXPECT_NE(parts.head[0].find("TOPIC"), std::string::npos);
+      EXPECT_EQ(parts.legend.empty(), !opt.explain);
+      if (opt.watch != nullptr) {EXPECT_EQ(parts.foot[1], "changes: none");}
+    }
+  }
+}
+
+TEST(RenderTableParts, AnchorsNameTheBlocksOfTheBody)
+{
+  auto snap = snapshot();
+  auto other = ep(true, "W2", "/talker", LocatorKind::SHM);
+  other.dds_topic = "rt/zulu";
+  other.ros_topic = "/zulu";
+  snap.endpoints.push_back(other);
+  other = ep(false, "R2", "/listener", LocatorKind::SHM);
+  other.dds_topic = "rt/zulu";
+  other.ros_topic = "/zulu";
+  snap.endpoints.push_back(other);
+  snap.topics = summarize(snap.endpoints);
+  WatchDecorations w;
+  w.marks[pair_key(snap.topics[0], snap.topics[0].pairs[0])] = '~';
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/zulu", "W2", "R9"}, "std_msgs/msg/String", "/talker@local",
+      "/old_listener@local", "UDPv4"});
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/gone", "W5", "R5"}, "std_msgs/msg/Int32", "/a@local", "/b@local", "SHM"});
+  RenderOptions opt;
+  opt.watch = &w;
+  auto parts = render_table_parts(snap, opt);
+  ASSERT_EQ(parts.anchors.size(), 3u);
+  ASSERT_EQ(parts.body.size(), 3u);
+  EXPECT_EQ(parts.anchors[0].key, "/chatter");
+  EXPECT_EQ(parts.anchors[0].mark, '~');
+  EXPECT_EQ(parts.anchors[1].key, "/zulu");
+  EXPECT_EQ(parts.anchors[1].mark, ' ');    // nothing of the ghost pair is shown
+  EXPECT_FALSE(parts.anchors[1].gone);
+  EXPECT_EQ(parts.anchors[2].key, "/gone");
+  EXPECT_EQ(parts.anchors[2].mark, '-');
+  EXPECT_TRUE(parts.anchors[2].gone);
+
+  opt.verbose = true;
+  parts = render_table_parts(snap, opt);
+  ASSERT_EQ(parts.anchors.size(), 3u);
+  EXPECT_EQ(parts.anchors[0].line, 0u);
+  EXPECT_EQ(parts.anchors[1].line, 2u);     // /chatter and its pair
+  EXPECT_EQ(parts.anchors[1].mark, '-');    // the ghost pair is a row of the block
+  EXPECT_EQ(parts.anchors[2].line, 5u);     // /zulu, its pair and the ghost pair
+  EXPECT_EQ(parts.body.size(), 6u);
+  EXPECT_NE(parts.body[2].find("/zulu"), std::string::npos);
+  EXPECT_NE(parts.body[5].find("/gone"), std::string::npos);
+
+  // a service has one row for each client-server pair: the sides are part of the key
+  parts = render_table_parts(service_snapshot(), RenderOptions{});
+  ASSERT_EQ(parts.anchors.size(), 1u);
+  EXPECT_EQ(
+    parts.anchors[0].key, std::string("/add_two_ints ") + kClientPrefix + " " + kServerPrefix);
+}

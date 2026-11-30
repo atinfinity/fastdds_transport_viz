@@ -90,7 +90,8 @@ def add_list_arguments(parser, exclude=()):
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '
              'changed (~) and removed (-) pairs; on a terminal, keys: q quit, p pause, '
-             'v pairs, e legend, a all, l locators, f fixes. With --json, emits one compact '
+             'v pairs, e legend, a all, l locators, f fixes, arrows or j/k, PgUp/PgDn or '
+             'b/Space, Home/End or g/G scroll, ? help. With --json, emits one compact '
              'document per line '
              '(JSON Lines) with a `changes` object')
     add(

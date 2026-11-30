@@ -56,7 +56,7 @@ Inside the C++ package the sources are split into two libraries:
 | Library | Sources | Depends on |
 |---|---|---|
 | `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp` | nothing but the C++ standard library and POSIX |
-| `fastdds_transport_viz_lib` | `discovery_observer.cpp`, `ros_discovery_info_observer.cpp`, `ros_graph_resolver.cpp`, `stats_observer.cpp`, `render_table.cpp`, `render_json.cpp`, `render_csv.cpp`, `parse_json.cpp` | core, rclcpp, Fast DDS, nlohmann_json, the vendored statistics types, the `rosidl_typesupport_fastrtps_cpp` type support of `rmw_dds_common` |
+| `fastdds_transport_viz_lib` | `discovery_observer.cpp`, `ros_discovery_info_observer.cpp`, `ros_graph_resolver.cpp`, `stats_observer.cpp`, `render_table.cpp`, `render_json.cpp`, `render_csv.cpp`, `parse_json.cpp`, `watch_view.cpp` | core, rclcpp, Fast DDS, nlohmann_json, the vendored statistics types, the `rosidl_typesupport_fastrtps_cpp` type support of `rmw_dds_common` |
 
 The split is the point: the decision logic never sees a Fast DDS type, so `test_decision`
 builds endpoints by hand and checks verdicts, statistics overlays and diffs without a DDS
@@ -159,7 +159,11 @@ sequenceDiagram
    the measured locators, warnings) of
    every pair with the previous frame; the table marks additions and changes for three
    frames and keeps removed pairs as dimmed ghost rows. On a terminal the frame is
-   painted into the alternate screen buffer and single keys toggle options.
+   painted into the alternate screen buffer and single keys toggle options:
+   `render_table_parts()` gives the column header, rows, footer and legend apart, and
+   `watch_view.cpp` (pure functions: key parsing, scrolling, the lines of a frame) lays them
+   out. A scroll key, `?` or a resize repaints the last frame without collect() or diff()
+   ([#282](https://github.com/atinfinity/fastdds_transport_viz/issues/282)).
 7. **`transport_viz diff`** skips steps 1-4: `parse_json()` (the inverse of
    `render_json()`) rebuilds a `Snapshot` from each saved document, the view filters of a
    one-shot run are applied to both, and `diff_snapshots()` matches their pairs by GUID or

@@ -710,7 +710,8 @@ no such line, and neither has output elsewhere in these pages that was captured 
 
 `--watch` re-observes and re-renders every `--interval` seconds. On a terminal it uses the
 alternate screen buffer (no flicker, restored on exit), truncates lines to the terminal
-width, and highlights what changed since the previously rendered frame:
+width, scrolls what is longer than the terminal, and highlights what changed since the
+previously rendered frame:
 
 | Mark | Meaning |
 |---|---|
@@ -728,10 +729,21 @@ One frame, right after a new listener appeared and the UDP listener went away:
 
 Keys while watching: `q` quit, `p` pause/resume (changes made while paused are
 highlighted on resume), `v` toggle pair rows, `e` toggle the reason-code legend, `a` toggle
-`--all`, `l` toggle `--locators`, `f` toggle `--advise` (the fixes). Unless both stdin and stdout are a terminal the frames are printed one after
+`--all`, `l` toggle `--locators`, `f` toggle `--advise` (the fixes), `?` help (any key
+closes it). Unless both stdin and stdout are a terminal the frames are printed one after
 another (without escape sequences, unless `--color always`); with `--json` every frame is one JSON Lines document that additionally
 carries a `changes` object (`added_pairs`, `removed_pairs`, `changed_pairs` with
 `from`/`to`).
+
+When the frame has more lines than the terminal, the rows scroll, and after them the legend
+of `e`: arrow keys or `j` `k` by one line, Space or PgDn and `b` or PgUp by one page, `g` or
+Home and `G` or End to the ends. The title, the column header and the lines below the table
+stay, and a line such as `rows 12-38 of 108   changed outside: 2 above, 1 below` says what is
+in sight (one row is one line, so with `v` the pair lines count too) and how many rows with a
+mark are not. The view stays on its topic from frame to frame, unless it is at the top, where
+it stays at the top. Scrolling, the help and a resize of the window repaint the last frame,
+also while paused: nothing is observed for them, and marks do not age. In a small window the
+lines below the table are cut first (`… +2 lines`), so that three rows stay in sight.
 
 Colors (`--color auto|always|never`, default `auto`, which honours `NO_COLOR`) apply to
 the one-shot table as well: transports use the same palette as the web viewer and

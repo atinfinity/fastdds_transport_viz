@@ -247,6 +247,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   marks and ghost rows, every `measured=` cell value, the statistics and shared-memory
   footers, the `--explain` legend, host labels), the `doctor` text report (#247) and the
   `check` text report (#249). The `advise` text is in `test_advice`.
+- `test_watch_view`: gtest over the view of `--watch` on a terminal (key parsing, scrolling,
+  the layout in windows of any size, the bytes of a repaint)
 - `test_render_json`: gtest over the JSON renderer (every documented key, the `stats` and
   `shm` objects, the `--watch` and `diff` `changes` objects, JSON Lines mode, the `doctor`
   and `check` documents) and its
@@ -346,7 +348,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   appears, disappears and comes back while watching, `+`/`-` marks, ghost rows, the
   `changes` object in `--watch --json`), `test_watch_tty.py` (`--watch` on a pseudo
   terminal: alternate screen, in-place painting, the `q`/`p`/`v`/`e`/`a` keys, width
-  truncation, Ctrl-C), `test_large_data_v6.py` (`LARGE_DATAv6`: TCPv6 announced, SHM
+  truncation, Ctrl-C; in a small window every row reachable with the title and the footer in
+  place, arrow keys, a resize, `?`, the terminal restored, #282),
+  `test_large_data_v6.py` (`LARGE_DATAv6`: TCPv6 announced, SHM
   chosen; skipped without an IPv6 interface), `test_multicast_locators.py` (endpoints
   announcing a multicast locator through `defaultMulticastLocatorList`),
   `test_qos_incompatible.py` (`unbounded_pub --best-effort` and `unbounded_sub

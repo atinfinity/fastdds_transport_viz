@@ -59,6 +59,7 @@
 #include "fastdds_transport_viz/shm_info.hpp"
 #include "fastdds_transport_viz/stats_observer.hpp"
 #include "fastdds_transport_viz/type_bounds.hpp"
+#include "fastdds_transport_viz/watch_view.hpp"
 
 namespace
 {
@@ -199,7 +200,8 @@ void usage()
     "                     (default: auto = only when stdout is a terminal; honours NO_COLOR)\n"
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
-    "                     q quit, p pause, v pairs, e legend, a all, l locators, f fixes.\n"
+    "                     q quit, p pause, v pairs, e legend, a all, l locators, f fixes,\n"
+    "                     arrows or j/k, PgUp/PgDn or b/Space, Home/End or g/G scroll, ? help.\n"
     "                     With --json, emits one\n"
     "                     compact document per line (JSON Lines) with a `changes` object\n"
     "  --interval <sec>   refresh period for --watch (default: 2)\n"
@@ -1085,19 +1087,35 @@ public:
   }
   bool enabled() const {return enabled_;}
 
-  /// Wait up to timeout_ms for a key; returns 0 when none.
-  char read_key(int timeout_ms)
+  /// Wait up to timeout_ms for a key; Key::None when there is none. The rest of an escape
+  /// sequence is waited for once more, then what there is of it is dropped (a lone ESC too).
+  fastdds_transport_viz::KeyEvent read_key(int timeout_ms)
   {
     if (!enabled_) {
       std::this_thread::sleep_for(std::chrono::milliseconds(timeout_ms));
-      return 0;
+      return {};
     }
-    pollfd fd{STDIN_FILENO, POLLIN, 0};
-    if (poll(&fd, 1, timeout_ms) > 0) {
-      char c = 0;
-      if (read(STDIN_FILENO, &c, 1) == 1) {return c;}
+    for (int waits = 0; waits < 2; ++waits) {
+      size_t consumed = 0;
+      const auto event = fastdds_transport_viz::parse_key(input_, consumed);
+      if (consumed > 0) {
+        input_.erase(0, consumed);
+        return event;
+      }
+      pollfd fd{STDIN_FILENO, POLLIN, 0};
+      char buf[256];
+      ssize_t n = 0;
+      if (poll(&fd, 1, timeout_ms) > 0) {n = read(STDIN_FILENO, buf, sizeof(buf));}
+      if (n <= 0) {
+        input_.clear();
+        return {};
+      }
+      input_.append(buf, static_cast<size_t>(n));
     }
-    return 0;
+    size_t consumed = 0;
+    const auto event = fastdds_transport_viz::parse_key(input_, consumed);
+    input_.erase(0, consumed);
+    return event;
   }
 
   void size(size_t & rows, size_t & cols) const
@@ -1111,25 +1129,16 @@ public:
     }
   }
 
-  /// Paint a frame in place: home the cursor, overwrite line by line, clear the rest.
-  void paint(const std::string & frame, size_t max_rows)
+  /// Paint a frame in place.
+  void paint(const std::vector<std::string> & lines)
   {
-    std::ostringstream os;
-    os << "\033[H";
-    std::istringstream in(frame);
-    std::string line;
-    size_t n = 0;
-    while (std::getline(in, line) && (max_rows == 0 || n < max_rows)) {
-      os << line << "\033[K\n";
-      ++n;
-    }
-    os << "\033[J";
-    std::cout << os.str() << std::flush;
+    std::cout << fastdds_transport_viz::paint_sequence(lines) << std::flush;
   }
 
 private:
   bool enabled_;
   termios saved_{};
+  std::string input_;   // read, not yet taken as a key
 };
 
 /// The view options of a one-shot run applied to a loaded document: the default view keeps
@@ -1564,6 +1573,18 @@ int observe(int argc, char ** argv, Options & o)
       bool paused = false;
       bool quit = false;
       bool force = true;
+      // the last frame, for a repaint that observes nothing: a scroll key, `?`, a resize
+      std::string title;
+      fastdds_transport_viz::TableParts parts;
+      fastdds_transport_viz::Viewport view;
+      size_t rows = 0, cols = 0;
+      const auto repaint = [&]() {
+          const std::string keys = std::string(" q quit   p ") +
+            (paused ? "resume" : "pause") +
+            "   v pairs   e legend   a all   l locators   f fixes   ? help";
+          term.paint(
+            fastdds_transport_viz::compose(title, parts, keys, view, rows, cols));
+        };
       auto next_frame = std::chrono::steady_clock::now();
       while (rclcpp::ok() && !quit) {
         if (force || (!paused && std::chrono::steady_clock::now() >= next_frame)) {
@@ -1594,7 +1615,6 @@ int observe(int argc, char ** argv, Options & o)
             prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});
             std::cout << out << std::flush;
           } else {
-            size_t rows = 0, cols = 0;
             term.size(rows, cols);
             ropt.max_width = cols;
             ropt.watch = &ws.deco;
@@ -1604,21 +1624,21 @@ int observe(int argc, char ** argv, Options & o)
                    << (o.all ? "  [all]" : "")
                    << (o.topic_regex.empty() ? "" : "  [topic: " + o.topic_regex + "]")
                    << (o.node_regex.empty() ? "" : "  [node: " + o.node_regex + "]");
-            std::ostringstream frame;
-            frame << fastdds_transport_viz::truncate_visible(header.str(), cols) << "\n\n";
-            frame << fastdds_transport_viz::render_table(snap, ropt);
+            title = header.str();
+            parts = fastdds_transport_viz::render_table_parts(snap, ropt);
+            const auto text = [&]() {
+                return fastdds_transport_viz::truncate_visible(title, cols) + "\n\n" +
+                       parts.text();
+              };
             if (prof.enabled()) {
-              const std::string text = frame.str();
-              prof.emit("render", t, {{"bytes", text.size()}, {"lines", line_count(text)}});
+              const std::string frame = text();
+              prof.emit("render", t, {{"bytes", frame.size()}, {"lines", line_count(frame)}});
             }
             if (term.enabled()) {
-              const std::string keys = std::string(" q quit   p ") +
-                (paused ? "resume" : "pause") +
-                "   v pairs   e legend   a all   l locators   f fixes";
-              frame << "\n" << fastdds_transport_viz::truncate_visible(keys, cols) << "\n";
-              term.paint(frame.str(), rows);
+              fastdds_transport_viz::reanchor(view, parts, rows);
+              repaint();
             } else {
-              std::cout << frame.str() << "\n" << std::flush;
+              std::cout << text() << "\n" << std::flush;
             }
           }
           prof.emit("frame", frame_start, {{"pairs", count_pairs(snap.topics)}});
@@ -1631,8 +1651,35 @@ int observe(int argc, char ** argv, Options & o)
           }
           ws.keep(std::move(snap));
         }
-        char key = term.read_key(50);
-        switch (key) {
+        if (term.enabled()) {
+          // A resize: the last frame again in the new size. The 50 ms of read_key are soon
+          // enough, so no SIGWINCH handler.
+          size_t now_rows = 0, now_cols = 0;
+          term.size(now_rows, now_cols);
+          if (now_rows != rows || now_cols != cols) {
+            rows = now_rows;
+            cols = now_cols;
+            ropt.max_width = cols;
+            parts = fastdds_transport_viz::render_table_parts(ws.last_snapshot, ropt);
+            fastdds_transport_viz::reanchor(view, parts, rows);
+            repaint();
+          }
+        }
+        const auto event = term.read_key(50);
+        if (event.key == fastdds_transport_viz::Key::None) {continue;}
+        const bool is_char = event.key == fastdds_transport_viz::Key::Char;
+        if (view.help && !(is_char && event.ch == 3)) {   // any key closes it, Ctrl-C quits
+          view.help = false;
+          repaint();
+          continue;
+        }
+        if (fastdds_transport_viz::scroll(view, event, parts, rows)) {
+          repaint();
+          continue;
+        }
+        if (!is_char) {continue;}
+        switch (event.ch) {
+          case '?': view.help = true; repaint(); break;
           case 'q': case 'Q': case 3: quit = true; break;     // 3 = Ctrl-C in raw mode
           case 'p': case 'P': paused = !paused; force = true; break;
           case 'v': case 'V': o.verbose = !o.verbose; force = true; break;
