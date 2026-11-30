@@ -113,6 +113,8 @@ jobs:
         with:
           distro: ${{ matrix.distro }}
           rmw: ${{ matrix.rmw }}
+          # rqt_transport_viz with Qt, once per Qt: 5 on Humble (and Jazzy), 6 on Lyrical (#258)
+          gui: ${{ matrix.arch == 'x86_64' && matrix.rmw == 'rmw_fastrtps_cpp' && (matrix.distro == 'humble' || matrix.distro == 'lyrical') }}
 
       - name: Upload test results
         if: always()
@@ -217,7 +219,8 @@ jobs:
       - name: Install dependencies (rosdep)
         run: |
           rosdep update --rosdistro jazzy
-          rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
+          rosdep install --from-paths src --ignore-src --rosdistro jazzy -y \
+            --skip-keys "python_qt_binding rqt_gui rqt_gui_py"   # C++ only (#258)
 
       - name: Build with --coverage, test, gcovr
         env:

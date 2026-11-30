@@ -12,6 +12,12 @@ inputs:
     description: RMW_IMPLEMENTATION for the tests
     required: false
     default: rmw_fastrtps_cpp
+  gui:
+    description: >-
+      'true' installs rqt (about 90 s and 450 MB) and runs the tests of rqt_transport_viz that
+      need Qt; otherwise they are left out (#258)
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -19,7 +25,8 @@ runs:
       shell: bash
       run: |
         rosdep update --rosdistro ${{ inputs.distro }}
-        rosdep install --from-paths src --ignore-src --rosdistro ${{ inputs.distro }} -y
+        rosdep install --from-paths src --ignore-src --rosdistro ${{ inputs.distro }} -y \
+          --skip-keys "${{ inputs.gui == 'true' && ' ' || 'python_qt_binding rqt_gui rqt_gui_py' }}"
 
     - name: Build
       shell: bash
@@ -33,6 +40,9 @@ runs:
         RMW_IMPLEMENTATION: ${{ inputs.rmw }}
         # four CTest tests at a time; every launch test has a ROS domain of its own (#265)
         CTEST_PARALLEL_LEVEL: 4
+        QT_QPA_PLATFORM: offscreen
+        # no Qt is a failure where it was asked for, and a skip elsewhere
+        FTV_REQUIRE_QT: ${{ inputs.gui == 'true' && '1' || '0' }}
       run: |
         source /opt/ros/${{ inputs.distro }}/setup.bash
         source install/setup.bash

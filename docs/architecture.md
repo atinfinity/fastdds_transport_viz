@@ -39,10 +39,11 @@ flowchart LR
     RT --> TTY["terminal / --watch"]
     RJ --> CLI["ros2 transport (execs the binary)"]
     RJ --> WEB["transport_viz_web → web/index.html"]
+    RJ --> RQT["rqt_transport_viz (rqt panel)"]
     RC --> CSV["--csv: spreadsheets, pandas"]
 ```
 
-Two packages:
+Three packages:
 
 - `fastdds_transport_viz` (C++): everything above, the `transport_viz` binary, the
   verification nodes and `transport_viz_web` (installed from `web/serve.py`).
@@ -50,6 +51,10 @@ Two packages:
   for ros2cli's argument parser and then `execv`s the binary, so output, colors, `--watch`
   terminal handling and exit codes are the binary's. `TRANSPORT_VIZ_BINARY` overrides the
   lookup (used by its tests with a fake binary).
+- `rqt_transport_viz` (Python): an rqt panel ([rqt.md](rqt.md)) that runs
+  `transport_viz --watch --json` and shows its documents. `model.py` is the only file that reads
+  them and has no Qt in it; `runner.py` is the child process, `widget.py` the panel. It is not in
+  the published image, which has no Qt.
 
 Inside the C++ package the sources are split into two libraries:
 
@@ -349,6 +354,10 @@ src/ros2transport/
                                    doctor, check, advise)
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
+src/rqt_transport_viz/
+  rqt_transport_viz/               model.py (document -> rows, no Qt), runner.py (the child),
+                                   widget.py, plugin.py, main.py
+  test/                            test_model.py without Qt, test_runner.py and test_widget.py with
 src/fastdds_transport_viz/
   include/fastdds_transport_viz/   model.hpp, decision.hpp, discovery_observer.hpp,
                                    ros_discovery_info_observer.hpp, ros_graph_resolver.hpp,
@@ -430,6 +439,8 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
 - **A new table column**: `render_table.cpp` builds header and rows as vectors of cells;
   add the cell in the topic row, the pair row and the ghost row, and mirror it in
   `web/app.js` (`COLUMNS`) if the web table should show it too.
+- **A new key of the document in the rqt panel**: read it in `rqt_transport_viz/model.py`, where
+  it may be absent or of another type, and let `text()` cut every string of it.
 - **Another verification scenario**: a launch test in `test/launch/` (helpers in
   `_common.py`) for one-host cases, or a service in `compose.yaml` plus a
   `scenario_<name>` function, its entry in `scenarios` and an `assert` branch in

@@ -471,6 +471,19 @@ services:
     shm_size: 2gb
     command: bash /ws/docker/scale_load.sh
 
+  # rqt and the Qt tests of rqt_transport_viz, without a display (#258, docs/development.md)
+  gui:
+    <<: *base
+    profiles: [gui]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: gui
+      args:
+        ROS_DISTRO: ${ROS_DISTRO:-jazzy}
+    image: fastdds_transport_viz:${ROS_DISTRO:-jazzy}-gui
+    command: bash
+
   # Nav2 with the TurtleBot3 simulation, Gazebo headless, no goals: a real system for the scale
   # verification (Jazzy only, Kilted is out of scope since 1.1.0; image target `nav2` of
   # docker/Dockerfile). The initial pose is published until AMCL takes it, so that the whole

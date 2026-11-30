@@ -38,7 +38,10 @@ source install/setup.bash
 ```
 
 `rosdep` はビルド依存 (`rclcpp`、Fast DDS のヘッダ、`nlohmann-json`)、実行時依存
-(`rmw_fastrtps_cpp`、例で使う `demo_nodes_cpp`)、テスト依存を入れます。ツールを動かす
+(`rmw_fastrtps_cpp`、例で使う `demo_nodes_cpp`)、テスト依存を入れます。[rqt パネル](rqt.ja.md) の依存は、
+rqt が未導入なら約 450 MB です。使わないなら
+`--skip-keys "python_qt_binding rqt_gui rqt_gui_py"` を付けてください。ほかはすべて
+そのまま動きます。ツールを動かす
 シェルでは毎回 `source install/setup.bash` が必要で、これが `ros2 transport` コマンドも
 登録します。
 

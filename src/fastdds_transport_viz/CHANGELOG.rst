@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* New package ``rqt_transport_viz`` (#258): an rqt panel with the pairs, their transports and their
+  problems. It is the only package that brings Qt, and it is not in the published image.
 * The card of a selected pair in the web viewer shows its decision path (#257): the questions
   of the rules in their order, the answer of the pair with the codes that tell it, and the
   predicted transport. The ``--json`` document carries the rules as ``decision_rules``
