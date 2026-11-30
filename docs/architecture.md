@@ -372,7 +372,8 @@ web/                               static viewer (index.html, app.js, model.js, 
                                    and replay; browser.test.js / live.test.js drive headless
                                    Chrome over CDP, cdp.js)
 schema/                            JSON Schema for --json output
-scripts/                           integration_test.sh (Docker scenarios), render_examples.sh +
+scripts/                           integration_test.sh (Docker scenarios),
+                                   check_integration_shards.sh (its CI shards), render_examples.sh +
                                    ansi2svg.py (colored output examples), coverage.sh (gcovr line
                                    coverage), scale_test.sh + scale_measure.py + scale_viewer.js
                                    (scale verification, #74), multicast_stamping_test.sh +
@@ -405,6 +406,7 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
   add the cell in the topic row, the pair row and the ghost row, and mirror it in
   `web/app.js` (`COLUMNS`) if the web table should show it too.
 - **Another verification scenario**: a launch test in `test/launch/` (helpers in
-  `_common.py`) for one-host cases, or a service in `compose.yaml` plus an `assert`
-  branch in `scripts/integration_test.sh` for multi-container ones; record the outcome in
+  `_common.py`) for one-host cases, or a service in `compose.yaml` plus a
+  `scenario_<name>` function, its entry in `scenarios` and an `assert` branch in
+  `scripts/integration_test.sh` for multi-container ones; record the outcome in
   the verification table of [verification-log.md](verification-log.md#verification-results).

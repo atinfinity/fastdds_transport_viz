@@ -124,14 +124,16 @@ jobs:
           if-no-files-found: ignore
 
   integration:
-    # Multi-container scenarios (scripts/integration_test.sh) on the runner VM, once per
+    # Multi-container scenarios (scripts/integration_test.sh) on the runner VM, per
     # architecture: bridged containers => UDPv4, --stats across containers (also with tc netem
     # loss => RTPS_LOST direction), host
     # network/IPC => SHM, host network without its IPC => shm-not-visible, host network with an IPC namespace per
     # node => shm-ipc-namespace-split (also with --stats and with data-sharing), LARGE_DATA => TCPv4, DEFAULTv6 => UDPv6, plus the Easy Mode pair
     # on the lyrical image. Runs for the merge commit on main (and workflow_dispatch), not
     # for pull requests, to keep PR CI short.
-    name: multi-container integration (${{ matrix.arch }}, ${{ matrix.distro }})
+    # Jazzy runs every scenario, in two halves on a runner each (#279): a shard is an argument
+    # of the script, and scripts/check_integration_shards.sh checks that they add up.
+    name: multi-container integration (${{ matrix.arch }}, ${{ matrix.distro }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     needs: changes
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -144,7 +146,7 @@ jobs:
       matrix:
         arch: [x86_64, arm64]
         distro: [jazzy]
-        scenarios: [all]
+        shard: [1of2, 2of2]
         include:
           # Easy Mode (ROS2_EASY_MODE) needs Fast DDS 3.2+: the two scenarios that the
           # jazzy image skips, on the lyrical image, plus hostnet_noipc_shm (rclcpp there
@@ -169,13 +171,13 @@ jobs:
 
       - name: Run scenarios
         run: |
-          for s in ${{ matrix.scenarios }}; do scripts/integration_test.sh "$s"; done
+          for s in ${{ matrix.scenarios || matrix.shard }}; do scripts/integration_test.sh "$s"; done
 
       - name: Upload transport_viz output
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: integration-json-${{ matrix.arch }}-${{ matrix.distro }}
+          name: integration-json-${{ matrix.arch }}-${{ matrix.distro }}${{ matrix.shard && format('-{0}', matrix.shard) }}
           path: |
             /tmp/transport_viz_*.json
             /tmp/transport_viz_*.jsonl
@@ -206,6 +208,10 @@ jobs:
           apt-get install -y --no-install-recommends git iproute2
 
       - uses: actions/checkout@v7
+
+      # Here because `integration` does not run on pull requests.
+      - name: Shards of the integration job
+        run: scripts/check_integration_shards.sh
 
       - name: Install dependencies (rosdep)
         run: |
