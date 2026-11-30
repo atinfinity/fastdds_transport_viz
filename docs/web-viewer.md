@@ -111,6 +111,41 @@ and the partner nodes of the remaining pairs, and hides the rest. An invalid reg
 shown with a red border and filters nothing. Typing in a regex field applies it after a
 100 ms pause, or at once on Enter or when the field loses focus.
 
+### Arrow width: bytes/s
+
+**width: bytes/s** in the toolbar, or `&width=bytes` in the address, draws each arrow as wide as the
+RTPS bytes/s measured on it ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255)). It is off by default, and
+disabled for a document without [statistics](statistics.md). The scale is logarithmic and the
+same for every document: 1 px for a link measured idle, 1.5 px up to 1 kB/s, 3 px at 10 kB/s,
+6 px at 1 MB/s, 9 px from 100 MB/s on; the legend shows three of them. The click on an
+arrow shows the number in the side panel.
+
+What the number is:
+
+- The bytes that the writer's process (its participant) sent to the reader's locators, as in
+  the `measured` column, divided by `observation_seconds`: a mean over the whole observation,
+  `since the watch started` in live mode, where a burst fades slowly and never disappears. In
+  a recording it is the number of the frame shown, in a comparison of the document shown.
+- Of the arrow's own transport only. When the packets between two processes went over
+  another transport, the arrow has no width of its own and the panel names the other one.
+- Not the traffic of a topic. Fast DDS counts per participant and locator, so every arrow and
+  every pair between the same two processes shares the counter, with the traffic of other
+  topics and the protocol's own (heartbeats, acknowledgements) in it. A bundle counts each
+  locator once, not once per pair; two arrows between nodes of the same two processes show
+  the same traffic twice. The widths do not add up.
+- A multicast locator is counted on the arrow of every reader in the group; the panel says so.
+- A lower bound: what was sent before the first statistics sample arrived is not in it.
+
+An arrow without a measurement keeps the plain width and is drawn faint; it is never shown as
+0. That is a writer whose process publishes no statistics, DATA_SHARING (it sends no RTPS data)
+and NONE, endpoints inside one process, removed pairs, and samples that arrived although no
+packet was counted. The panel says which. When only some pairs of a bundle were measured, the panel says how
+many were not. A document from before `measured.locators` has one sum over all transports,
+which is used only when the arrow's own transport is the only one in it.
+
+While the mode is on, a selected arrow keeps its width and gets a blue outline, the arrowheads all have one
+size, and the red, green and orange halos lie around the width.
+
 ## Problems
 
 The **Problems** tab lists the reason and warning codes of the document grouped by code, as
@@ -412,6 +447,12 @@ arrows again: filtering down is cheap, and clearing a filter on `large` costs 46
 the pause. A click only restyles the selected arrow, node or row and fills the side panel,
 without drawing anything again, so its cost hardly grows with the document; 33 ms of the select
 times is the two-frame floor of the measurement at 60 Hz.
+
+What **width: bytes/s** costs was measured on another host (Intel Core i7-9800X, headless Chromium
+158) with a made-up document of that size, 1467 arrows and 5868 pairs, so the times compare
+only with each other ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255)). Two runs
+each, without / with the mode: first render 292 and 336 / 310 and 305 ms, clearing a filter 262
+and 257 / 276 and 277 ms, select 98 and 99 / 119 and 109 ms.
 
 ## JSON schema
 

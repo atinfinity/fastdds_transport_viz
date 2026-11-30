@@ -169,6 +169,22 @@ test('filters: showing the ROS internal topics grows the graph', opts, () => bro
   assert.ok(want.edges.length > expected(sample, filter()).edges.length);
 }));
 
+test('filters: the kept arrows follow the boxes a filter moves', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const f = filter({ node: '^/listener$' });
+  const before = await page.render();
+  await typeFilter(page, 'filter-node', f.node);
+  await page.waitForRender(before, 'the node filter to render');
+  const sc = scene(sample, f);
+  const { pos } = S.layout(sc.model);
+  const want = new Map(S.sceneEdges(sc).map(e => [e.id, S.edgePath(pos.get(e.source), pos.get(e.target), e.k)]));
+  const { pos: was } = S.layout(scene(sample, filter()).model);
+  assert.ok(S.sceneEdges(sc).some(e => was.get(e.source).y !== pos.get(e.source).y), 'the filter must move a box');
+  for (const p of ['halo', 'main', 'hit']) {
+    const got = await page.evaluate(`d3.selectAll("#graph g.edge").nodes().map(g => [d3.select(g).datum().id, g.querySelector("path.${p}").getAttribute("d")])`);
+    assert.deepEqual(new Map(got), want, p);
+  }
+}));
+
 // ------------------------------------------------------------------ panels
 
 test('panel: an arrow shows its pairs, the background clears the selection', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -217,6 +233,159 @@ test('panel: a node shows its publishers, subscriptions and unmatched topics', o
   assert.match(text, new RegExp(`Subscriptions \\(${node.subs.length}\\)`));
   assert.match(text, new RegExp(`Unmatched topics \\(${node.unmatched.length}\\)`));
   assert.equal(await page.count('#graph g.node.selected'), 1);
+}));
+
+// ------------------------------------------------------------------ arrow width = bytes/s (#255)
+
+const EDGE_STYLES = `d3.selectAll("#graph g.edge").nodes().map(g => {
+  const path = c => g.querySelector("path." + c);
+  const px = p => (p ? parseFloat(getComputedStyle(p).strokeWidth) : null);
+  const d = d3.select(g).datum();
+  return { id: d.id, client: !!d.client, cls: [...g.classList], main: px(path("main")), halo: px(path("halo")), outline: px(path("outline")),
+    inline: path("main").style.strokeWidth + path("halo").style.strokeWidth, opacity: getComputedStyle(path("main")).opacity,
+    marker: path("main").getAttribute("marker-end"), d: path("main").getAttribute("d") };
+})`;
+/** The widths `doc` should give, from the unit-tested scene. */
+const widthsOf = (doc, f = filter()) => new Map(S.sceneEdges(scene(doc, f), doc).map(e => [e.id, e.traffic.bytesPerS === null ? null : S.edgeWidth(e.traffic.bytesPerS)]));
+const near = (a, b) => Math.abs(a - b) < 0.01;
+
+test('width: off by default, and off again after on, every arrow is as before', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const off = await page.evaluate(EDGE_STYLES);
+  assert.equal(await page.evaluate('document.getElementById("width-bytes").checked'), false);
+  assert.equal(await page.evaluate(hidden('legend-width')), true);
+  for (const e of off) {
+    assert.equal(e.main, 2.5, e.id);
+    assert.equal(e.inline, '');
+    assert.equal(e.outline, null);
+    assert.ok(!e.cls.includes('nomeasure'));
+    assert.match(e.marker, /#arrow-(?!fixed)/);
+  }
+  let before = await page.render();
+  await setChecked(page, '#width-bytes', true);
+  await page.waitForRender(before, 'the mode on');
+  assert.notDeepEqual(await page.evaluate(EDGE_STYLES), off, 'the mode must change something');
+  before = await page.render();
+  await setChecked(page, '#width-bytes', false);
+  await page.waitForRender(before, 'the mode off');
+  assert.deepEqual(await page.evaluate(EDGE_STYLES), off);
+  assert.equal(await page.evaluate(hidden('legend-width')), true);
+  // and the panel has no bytes/s row
+  before = await page.render();
+  await clickEdge(page, off[0].id);
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('#panel .traffic'), 0);
+  assert.equal(await page.count('#graph path.outline'), 0);
+}));
+
+test('width: ?width=bytes draws the measured widths, the legend and the arrows without a measurement', opts, () => browser.withPage(url('?src=sample/sample.json&width=bytes'), async (page) => {
+  const want = widthsOf(sample);
+  assert.ok([...want.values()].some(w => w === null) && [...want.values()].some(w => w > 1), 'the fixture must hold both');
+  const on = await page.evaluate(EDGE_STYLES);
+  assert.equal(on.length, want.size);
+  for (const e of on) {
+    const w = want.get(e.id);
+    assert.ok(near(e.main, w === null ? 2.5 : w), `${e.id}: ${e.main} px, not ${w}`);
+    assert.equal(e.cls.includes('nomeasure'), w === null, e.id);
+    assert.equal(e.opacity, w === null ? '0.45' : '1', e.id);
+    assert.match(e.marker, /#arrow-fixed-/);
+  }
+  assert.equal(await page.evaluate('document.getElementById("width-bytes").checked'), true);
+  assert.equal(await page.evaluate(hidden('legend-width')), false);
+  const legend = await page.text('#legend-width');
+  for (const t of ['10 kB/s', '1 MB/s', '100 MB/s', 'not measured', `RTPS bytes/s between the two participants, mean over ${sample.observation_seconds.toFixed(1)} s`]) assert.ok(legend.includes(t), t);
+  assert.ok(!legend.includes('since the watch started'));
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#legend-width .sw")].map(s => parseFloat(s.style.borderTopWidth))'), [3, 6, 9, 2.5]);
+}));
+
+test('width: the panel of an arrow says its bytes/s, or why there are none', opts, () => browser.withPage(url('?src=sample/sample.json&width=bytes'), async (page) => {
+  const edges = S.sceneEdges(scene(sample, filter()), sample);
+  const measured = edges.find(e => e.traffic.bytesPerS > 0), not = edges.find(e => e.transport === 'DATA_SHARING');
+  let before = await page.render();
+  await clickEdge(page, measured.id);
+  await page.waitForRender(before, 'the measured arrow');
+  assert.ok((await page.text('#panel .traffic')).startsWith(M.humanBytes(measured.traffic.bytesPerS, 'B/s')));
+  assert.match(await page.text('#panel'), /RTPS bytes\/s between the two participants, mean over 8\.0 s, shared by all arrows between these processes/);
+  before = await page.render();
+  await clickEdge(page, not.id);
+  await page.waitForRender(before, 'the data-sharing arrow');
+  assert.equal(await page.text('#panel .traffic'), 'bytes/s not measured: data-sharing sends no RTPS data');
+}));
+
+test('width: a selected arrow keeps its width and gets an outline, until the background is clicked', opts, () => browser.withPage(url('?src=sample/sample.json&width=bytes'), async (page) => {
+  const all = await page.evaluate(EDGE_STYLES);
+  for (const id of [all.find(e => e.cls.includes('nomeasure')).id, all.find(e => !e.cls.includes('nomeasure')).id]) {
+    const was = all.find(e => e.id === id);
+    let before = await page.render();
+    await clickEdge(page, id);
+    await page.waitForRender(before, 'the selection');
+    const sel = (await page.evaluate(EDGE_STYLES)).filter(e => e.outline !== null);
+    assert.deepEqual(sel.map(e => e.id), [id]);
+    assert.equal(sel[0].main, was.main);
+    assert.ok(near(sel[0].outline, was.main + (was.cls.includes('warn') ? 10 : 6)));
+    // the mode off takes the outline away, on again brings it back
+    before = await page.render();
+    await setChecked(page, '#width-bytes', false);
+    await page.waitForRender(before, 'the mode off');
+    assert.equal(await page.count('#graph path.outline'), 0);
+    assert.equal((await page.evaluate(EDGE_STYLES)).find(e => e.id === id).main, 4.5);
+    before = await page.render();
+    await setChecked(page, '#width-bytes', true);
+    await page.waitForRender(before, 'the mode on again');
+    assert.deepEqual((await page.evaluate(EDGE_STYLES)).find(e => e.id === id), sel[0]);
+    before = await page.render();
+    await page.evaluate('document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true}))');
+    await page.waitForRender(before, 'the cleared selection');
+    assert.deepEqual(await page.evaluate(EDGE_STYLES), all);
+  }
+}));
+
+test('width: a warning and a change keep a halo around the width', opts, async () => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  const before = JSON.parse(JSON.stringify(sample));
+  const edges = S.sceneEdges(scene(doc, filter()), doc).filter(e => e.traffic.bytesPerS > 0);
+  const warned = edges[0], added = edges.find(e => e.source !== warned.source || e.target !== warned.target);
+  const guids = e => new Set(e.pairs.map(p => p.pair.writer_guid + p.pair.reader_guid));
+  for (const d of [doc, before]) for (const t of d.topics) for (const p of t.pairs) if (guids(warned).has(p.writer_guid + p.reader_guid)) p.warnings = ['x'];
+  for (const t of before.topics) t.pairs = t.pairs.filter(p => !guids(added).has(p.writer_guid + p.reader_guid));
+  for (const d of [doc, before]) delete d.changes;
+  await browser.withPage(url('?src=sample/sample.json&width=bytes'), async (page) => {
+    await page.evaluate(`(async () => {
+      const dt = f => { const t = new DataTransfer(); t.items.add(new File([JSON.stringify(f)], 'x.json')); return t.files; };
+      const open = (id, f) => { const i = document.getElementById(id); i.files = dt(f); i.dispatchEvent(new Event('change')); };
+      const until = async ok => { while (!ok()) await new Promise(r => setTimeout(r, 20)); };
+      open('file', ${JSON.stringify(before)});
+      await until(() => d3.selectAll('#graph g.edge').size() < ${S.sceneEdges(scene(sample, filter())).length});
+      open('file-diff', ${JSON.stringify(doc)});
+      await until(() => document.querySelector('#graph g.edge.added'));
+      return true;
+    })()`);
+    const on = await page.evaluate(EDGE_STYLES);
+    const w = on.find(e => e.id === warned.id), a = on.find(e => e.id === added.id);
+    assert.ok(w.cls.includes('warn') && near(w.halo, w.main + 5), JSON.stringify(w));
+    assert.ok(a.cls.includes('added') && near(a.halo, a.main + 7), JSON.stringify(a));
+    assert.ok(near(a.main, widthsOf(doc).get(a.id)), 'the width is of the shown document');
+  });
+});
+
+test('width: disabled without statistics, whatever the URL says', opts, () => browser.withPage(url('?src=sample/services.json&width=bytes'), async (page) => {
+  assert.deepEqual(await page.evaluate('[document.getElementById("width-bytes").disabled, document.getElementById("width-bytes").checked, document.getElementById("width-label").title]'),
+    [true, false, 'The document has no statistics (transport_viz --stats)']);
+  assert.equal(await page.evaluate(hidden('legend-width')), true);
+  for (const e of await page.evaluate(EDGE_STYLES)) {
+    assert.equal(e.main, e.client ? 1.5 : 2.5);
+    assert.equal(e.inline, '');
+  }
+}));
+
+test('width: switched on in the table, a row click does not touch the graph behind it', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const step = async (expr, what) => { const b = await page.render(); await page.evaluate(expr); await page.waitForRender(b, what); };
+  await step('document.querySelector(".tab[data-view=table]").click()', 'the table');
+  await step('document.getElementById("width-bytes").click()', 'the mode on');
+  await step('document.querySelector("#pairs-body tr:not(.topic)").dispatchEvent(new MouseEvent("click", {bubbles: true}))', 'the row');
+  assert.equal(await page.count('#panel .pair'), 1);
+  await step('document.querySelector(".tab[data-view=graph]").click()', 'the graph');
+  const want = widthsOf(sample);
+  for (const e of await page.evaluate(EDGE_STYLES)) assert.ok(near(e.main, want.get(e.id) === null ? 2.5 : want.get(e.id)), e.id);
 }));
 
 // ------------------------------------------------------------------ table

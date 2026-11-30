@@ -34,6 +34,9 @@
   <div class="group">
     <label><input type="checkbox" id="filter-internal" checked> hide ROS internal topics</label>
   </div>
+  <div class="group">
+    <label id="width-label"><input type="checkbox" id="width-bytes"> width: bytes/s</label>
+  </div>
   <div class="group" id="table-tools" hidden>
     <button class="btn" id="collapse-all">Collapse all</button>
   </div>
@@ -44,6 +47,7 @@
     <label id="diff-key-label" hidden>key <select id="diff-key"><option value="node">node</option><option value="guid">guid</option></select></label>
   </div>
   <div class="group legend" id="legend"></div>
+  <div class="group legend" id="legend-width" hidden></div>
 </div>
 
 <div class="timeline" id="timeline" hidden>

@@ -3,6 +3,7 @@
 // root, e.g. http://localhost:8000/web/index.html, after setting SRC:
 //
 //   const SRC = '/build/jazzy/scale/large.viz.json';
+//   const QUERY = 'width=bytes';   // optional, more of the page's parameters (#255)
 //
 // The viewer is loaded RUNS times in a same-origin iframe (1400x900): first render is the time
 // from creating the iframe until its graph holds edges (page, scripts, fetch, JSON parse, model
@@ -11,7 +12,7 @@
 // debounce, #136) and one animation frame has painted; select the same from a click on the
 // first arrow, and from the click on the background that clears it. Resolves to medians and
 // the raw values.
-(async (src, runs = 5) => {
+(async (src, query = '', runs = 5) => {
   const nextFrame = (w) => new Promise((r) => w.requestAnimationFrame(() => r()));
   const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
   const firstRender = [], filters = {topic: [], node: [], clear: []}, selects = {select: [], deselect: []};
@@ -20,7 +21,7 @@
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed;left:0;top:0;width:1400px;height:900px;border:0;z-index:9999;background:#fff';
     const t0 = performance.now();
-    frame.src = `/web/index.html?src=${encodeURIComponent(src)}`;
+    frame.src = `/web/index.html?src=${encodeURIComponent(src)}${query && `&${query}`}`;
     document.body.appendChild(frame);
     for (;;) {
       await nextFrame(window);
@@ -61,7 +62,7 @@
   }
   const r = (v) => Math.round(v);
   return {
-    src, runs, edges, nodes,
+    src, query, runs, edges, nodes,
     first_render_ms: r(median(firstRender)),
     filter_topic_ms: r(median(filters.topic)),
     filter_node_ms: r(median(filters.node)),
@@ -72,4 +73,4 @@
     raw: {first_render: firstRender.map(r), topic: filters.topic.map(r), node: filters.node.map(r),
       clear: filters.clear.map(r), select: selects.select.map(r), deselect: selects.deselect.map(r)},
   };
-})(typeof SRC !== 'undefined' ? SRC : '/build/jazzy/scale/small.viz.json');
+})(typeof SRC !== 'undefined' ? SRC : '/build/jazzy/scale/small.viz.json', typeof QUERY !== 'undefined' ? QUERY : '');

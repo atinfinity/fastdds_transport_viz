@@ -17,6 +17,143 @@ const allFilter = () => ({ topic: '', node: '', transports: new Set(M.TRANSPORTS
 const noDeco = () => ({ marks: new Map(), ghosts: [] });
 const box = (x, y) => ({ x, y, w: 190, h: 46 });
 
+// ------------------------------------------------------------------ bytes/s of an arrow (#255)
+
+const loc = (kind, port, packets, bytes, address = '127.0.0.1') => ({ kind, address, port, packets, bytes });
+let pairNo = 0;
+/** A visible pair whose writer is in participant `w` and reader in `r`. */
+const vp = (w, r, measured, extra = {}) => {
+  const n = ++pairNo;
+  const pair = { writer_guid: `${w}|0.0.${n}.3`, reader_guid: `${r}|0.0.${n}.4`, transport: 'UDPv4', confidence: 'certain', warnings: [], reasons: [],
+    measured: { available: true, delivered: true, ...measured }, ...extra };
+  return { id: String(n), pair, writer: { guid: pair.writer_guid, participant_guid_prefix: w }, reader: { guid: pair.reader_guid, participant_guid_prefix: r } };
+};
+const edgeOf = (pairs, over = {}) => ({ id: 'e', transport: 'UDPv4', pairs, ...over });
+const statsDoc = (over = {}) => ({ stats: { enabled: true }, observation_seconds: 10, ...over });
+const rate = (edge, doc = statsDoc()) => S.edgeTraffic(edge, doc).bytesPerS;
+
+test('edgeTraffic: a locator counts once per writer participant, however many pairs share it', () => {
+  const l = [loc('UDPv4', 7413, 13, 1704)];
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: l }), vp('A', 'B', { locators: l })])), 170.4);
+  // another writer participant has a counter of its own, another port is another locator
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: l }), vp('C', 'B', { locators: l })])), 340.8);
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [...l, loc('UDPv4', 7415, 1, 296)] })])), 200);
+  // the address tells two locators of one port apart
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [...l, loc('UDPv4', 7413, 1, 296, '10.0.0.1')] })])), 200);
+});
+
+test('edgeTraffic: the writer participant is in the GUID when the endpoint does not name it', () => {
+  const l = [loc('UDPv4', 7413, 13, 1000)];
+  const a = vp('A', 'B', { locators: l }), c = vp('C', 'B', { locators: l });
+  a.writer = null;
+  c.writer = null;
+  assert.equal(rate(edgeOf([a, c])), 200);
+});
+
+test('edgeTraffic: the sample talks over one locator on two topics and counts it once', () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', 'sample_all.json'), 'utf8'));
+  M.normalizeDocument(doc);
+  const all = S.visibleScene(M.buildModel(doc), { ...allFilter(), hideInternal: false }, false, noDeco());
+  const e = S.sceneEdges(all, doc).find(x => x.source === '/talker' && x.target === '/listener_udp');
+  assert.ok(e.pairs.length > 1, 'the fixture must bundle several pairs');
+  assert.equal(e.traffic.bytesPerS, 1704 / doc.observation_seconds);
+});
+
+test('edgeTraffic: only the arrow\'s own transport counts', () => {
+  const both = { locators: [loc('SHM', 8169, 5, 500), loc('UDPv4', 7413, 1000, 90000000)] };
+  assert.equal(rate(edgeOf([vp('A', 'B', both)], { transport: 'SHM' })), 50);
+  assert.equal(rate(edgeOf([vp('A', 'B', both)], { transport: 'UDPv4' })), 9000000);
+  const t = S.edgeTraffic(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 5, 500)] })], { transport: 'SHM' }), statsDoc());
+  assert.equal(t.bytesPerS, null);
+  assert.equal(t.why, 'no SHM packet was counted, only UDPv4');
+});
+
+test('edgeTraffic: without locators, measured.bytes once per pair of participants', () => {
+  const m = { transports: ['UDPv4'], packets: 13, bytes: 1704 };
+  assert.equal(rate(edgeOf([vp('A', 'B', m), vp('A', 'B', m)])), 170.4);
+  assert.equal(rate(edgeOf([vp('A', 'B', m), vp('A', 'C', m)])), 340.8);
+  // a sum over two transports, or over another one, says nothing of this arrow
+  assert.equal(rate(edgeOf([vp('A', 'B', { ...m, transports: ['SHM', 'UDPv4'] })])), null);
+  assert.equal(rate(edgeOf([vp('A', 'B', { ...m, transports: ['UDPv4', 'SHM'] })])), null);
+  assert.equal(rate(edgeOf([vp('A', 'B', { ...m, transports: ['SHM'] })])), null);
+});
+
+test('edgeTraffic: null, never 0, where nothing was measured', () => {
+  const l = { locators: [loc('UDPv4', 7413, 13, 1704)] };
+  const isNull = (edge, why, doc) => {
+    const t = S.edgeTraffic(edge, doc || statsDoc());
+    assert.equal(t.bytesPerS, null);
+    assert.match(t.why, why);
+  };
+  isNull(edgeOf([vp('A', 'B', { ...l, available: false })]), /publishes no statistics/);
+  isNull(edgeOf([vp('A', 'B', undefined, { measured: undefined })]), /publishes no statistics/);
+  isNull(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: true })]), /delivered, but no UDPv4 packet/);
+  isNull(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false }, { reasons: ['intra-process'] })]), /no UDPv4 packet/);
+  isNull(edgeOf([vp('A', 'B', { locators: [], transports: [], packets: 0, bytes: 0, delivered: false })]), /no UDPv4 packet/);
+  for (const s of [0, undefined, null, NaN]) isNull(edgeOf([vp('A', 'B', l)]), /observation time/, statsDoc({ observation_seconds: s }));
+  isNull(edgeOf([vp('A', 'B', l)]), /no statistics/, statsDoc({ stats: { enabled: false } }));
+  isNull(edgeOf([vp('A', 'B', l)]), /no statistics/, statsDoc({ stats: undefined }));
+  isNull(edgeOf([vp('A', 'B', l)], { ghost: {} }), /not a link/);
+  isNull(edgeOf([vp('A', 'B', l)], { client: true }), /not a link/);
+  isNull(edgeOf([], {}), /not a link/);
+  isNull(edgeOf([vp('A', 'B', l)], { transport: 'NONE' }), /no transport/);
+  isNull(edgeOf([vp('A', 'B', { locators: [loc('SHM', 8169, 3, 300)] })], { transport: 'DATA_SHARING' }), /data-sharing/);
+  isNull(edgeOf([vp('A', 'B', { locators: [loc('DATA_SHARING', 1, 3, 300)] })], { transport: 'DATA_SHARING' }), /data-sharing/);
+});
+
+test('edgeTraffic: 0 is a known locator without a packet and without a delivery', () => {
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false })])), 0);
+  // one delivered pair on the same silent counter takes that 0 back
+  assert.equal(rate(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: false }),
+    vp('A', 'B', { locators: [loc('UDPv4', 7413, 0, 0)], delivered: true })])), null);
+});
+
+test('edgeTraffic: a partly measured bundle says how many pairs it covers', () => {
+  const t = S.edgeTraffic(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7413, 13, 1704)] }), vp('C', 'B', { available: false })]), statsDoc());
+  assert.deepEqual([t.bytesPerS, t.measured, t.pairs, t.multicast], [170.4, 1, 2, false]);
+});
+
+test('edgeTraffic: a multicast locator is counted and flagged', () => {
+  const multicast = a => S.edgeTraffic(edgeOf([vp('A', 'B', { locators: [loc('UDPv4', 7401, 1, 10, a)] })]), statsDoc()).multicast;
+  assert.deepEqual(['239.255.0.1', '224.0.0.1', 'ff02::1', '192.168.1.5', '223.0.0.1', '240.0.0.1', 'fe80::1'].map(multicast),
+    [true, true, true, false, false, false, false]);
+});
+
+test('sceneEdges: the traffic only with a document', () => {
+  const sc = S.visibleScene(model, allFilter(), false, noDeco());
+  assert.ok(S.sceneEdges(sc).every(e => !('traffic' in e)));
+  const on = S.sceneEdges(sc, sample);
+  assert.ok(on.every(e => e.traffic));
+  assert.ok(on.some(e => e.traffic.bytesPerS > 0) && on.some(e => e.traffic.bytesPerS === null), 'the fixture must hold both');
+  assert.deepEqual(on.map(e => e.id), S.sceneEdges(sc).map(e => e.id));
+});
+
+test('edgeWidth: 1 px idle, 1.5 px up to 1 kB/s, 9 px from 100 MB/s, logarithmic and monotone between', () => {
+  const near = (v, w) => assert.ok(Math.abs(S.edgeWidth(v) - w) < 1e-9, `${v}: ${S.edgeWidth(v)} != ${w}`);
+  near(0, 1);
+  near(1e-3, 1.5);
+  near(1e3, 1.5);
+  near(1e4, 3);
+  near(1e6, 6);
+  near(1e8, 9);
+  near(1e12, 9);
+  let last = -1;
+  for (let x = 0; x < 9; x += 0.1) {
+    const w = S.edgeWidth(10 ** x);
+    assert.ok(x < 3 || x > 8 ? w >= last : w > last, `not monotone at 10^${x}`);
+    last = w;
+  }
+});
+
+test('shortenCurve: the end moves back along the final direction, the rest stays', () => {
+  const c = S.edgeCurve(box(0, 0), box(400, 100), 0);
+  const s = S.shortenCurve(c, 15);
+  assert.deepEqual(s.slice(0, 3), c.slice(0, 3));
+  assert.deepEqual(s[3], { x: c[3].x - 15, y: c[3].y });
+  const short = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 5, y: 0 }];
+  assert.deepEqual(S.shortenCurve(short, 15), short);
+});
+
 test('visibleScene: no filter draws every visible pair and every node', () => {
   const scene = S.visibleScene(model, allFilter(), false, noDeco());
   assert.equal(scene.pairs.length, M.visiblePairs(model, allFilter()).length);

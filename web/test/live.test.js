@@ -288,6 +288,49 @@ test('live mode: ?history= drops the oldest frames, the one on screen too', opts
   }
 });
 
+test('live mode: the arrow widths are a mean since the watch started, of a kept frame too (#255)', opts, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-width-'));
+  const stepFile = path.join(dir, 'step');
+  const step = value => fs.writeFileSync(stepFile, String(value));
+  const first = load('sample.json'), second = load('sample.json');
+  first.observation_seconds = 2;
+  second.observation_seconds = 4;
+  const files = [first, second].map((doc, i) => { const p = path.join(dir, `${i}.json`); fs.writeFileSync(p, JSON.stringify(doc)); return p; });
+  const browser = await cdp.launch();
+  const server = await startServer(stepFile, files);
+  const page = await browser.open(`${server.base}/index.html?live=1&width=bytes`);
+  const unit = s => `RTPS bytes/s between the two participants, mean over ${s}`;
+  const UNIT = 'document.querySelector("#legend-width .unit").textContent';
+  const widths = doc => S.sceneEdges(S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] }), doc)
+    .map(e => [e.id, e.traffic.bytesPerS]).sort();
+  const WIDTHS = 'd3.selectAll("#graph g.edge").data().map(d => [d.id, d.traffic.bytesPerS]).sort()';
+  try {
+    step(0);
+    await page.waitFor(liveIs('live: updated frame-0 (#1)'), 'the first frame');
+    assert.equal(await page.evaluate(UNIT), unit('2.0 s since the watch started'));
+    step(1);
+    await page.waitFor(liveIs('live: updated frame-1 (#2)'), 'the second frame');
+    assert.equal(await page.evaluate(UNIT), unit('4.0 s since the watch started'));
+    assert.deepEqual(await page.evaluate(WIDTHS), widths(second));
+    await page.click('#tl-prev');
+    await page.waitFor('document.getElementById("meta").textContent.includes("frame-0")', 'the kept frame');
+    assert.equal(await page.evaluate(UNIT), unit('2.0 s since the watch started'));
+    assert.deepEqual(await page.evaluate(WIDTHS), widths(first));
+    // a file opened from here is no frame of the stream
+    step('stop');
+    await page.waitFor('/exited with code 0/.test(document.getElementById("live-text").textContent)', 'the end of the stream');
+    await page.click('#load-sample');
+    await page.waitFor(`${UNIT} === ${JSON.stringify(unit('8.0 s'))}`, 'the sample');
+    page.checkErrors();
+  } finally {
+    await page.close();
+    await browser.close();
+    step('stop');
+    await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('live mode: the reconnect banner and the recovery after it', opts, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-reconnect-'));
   const stepFile = path.join(dir, 'step');

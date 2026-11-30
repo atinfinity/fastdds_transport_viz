@@ -14,7 +14,7 @@
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
-  const { L, markOf, visibleScene, sceneEdges, edgeLabel, layout, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
+  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -43,6 +43,8 @@
     // whole documents ({added, removed}, null when there is nothing to compare), held in live mode
     severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
     problemMarks: null, problemsIncomparable: false,
+    live: false,    // the document is a frame of the live stream
+    width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
 
@@ -66,12 +68,23 @@
   const root = svg.append('g').attr('class', 'root');
   svg.append('defs').html(TRANSPORTS.map(t =>
     `<marker id="arrow-${t}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+       <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>
+     <marker id="arrow-fixed-${t}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>`).join(''));
+  const ARROWHEAD = 15;   // px from the end of the line to the tip of an arrow-fixed marker
   svg.call(d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform)));
 
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
   const inProblem = vp => !!state.selection && state.selection.kind === 'problem' && state.selection.ids.has(vp.id);
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''}`;
+  // the bytes/s mode (#255); client edges are no pub/sub links and stay as they are
+  const widthOn = () => state.width && hasStats(state.doc);
+  const inWidthMode = d => !!d.traffic && !d.client;   // of the edge as drawn: the graph may be behind another tab
+  const notMeasured = d => inWidthMode(d) && d.traffic.bytesPerS === null;
+  /** Line width of an arrow in the bytes/s mode, null where the stylesheet's stays. */
+  const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
+  /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
+  const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
@@ -80,8 +93,7 @@
   const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''}`);
 
   function renderGraph(scene) {
-    const edges = scene.edges || sceneEdges(scene);
-    scene.edges = edges;   // the panel finds a selected edge here instead of bundling again
+    const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
     const { pos, hostBoxes } = layout(model);
 
@@ -107,8 +119,14 @@
     // the label sits at the curve's half-length point computed from the control points:
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
     for (const e of edges) { e.curve = edgeCurve(pos.get(e.source), pos.get(e.target), e.k); e.mid = edgeMidpoint(e.curve); }
-    edgesAll.selectAll('path').attr('d', d => edgePathD(d.curve));
-    edgesAll.select('path.main').attr('stroke', d => d.client ? '#8b949e' : COLORS[d.transport]).attr('marker-end', d => `url(#arrow-${d.ghost || d.client ? 'NONE' : d.transport})`);
+    for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
+    // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
+    for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
+    edgesAll.select('path.main').attr('stroke', d => d.client ? '#8b949e' : COLORS[d.transport])
+      .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client ? 'NONE' : d.transport})`)
+      .style('stroke-width', lineWidth);
+    edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
+    outlineSelected(edgesAll);
     edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle').text(edgeLabel);
 
     const hideInternal = state.filter.hideInternal;
@@ -134,6 +152,18 @@
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
+  }
+
+  /**
+   * In the bytes/s mode a selected arrow keeps the width it was measured with: an outline
+   * below the halo of a warning or a change shows the selection instead (#255).
+   */
+  function outlineSelected(edges) {
+    edges.selectAll('path.outline')
+      .data(function (d) { return inWidthMode(d) && this.classList.contains('selected') ? [d] : []; })
+      .join(enter => enter.insert('path', ':first-child').attr('class', 'outline'))
+      .attr('d', d => d.path)
+      .style('stroke-width', d => (lineWidth(d) === null ? 2.5 : lineWidth(d)) + (d.mark === '+' || d.mark === '~' ? 12 : d.warn ? 10 : 6));
   }
 
   svg.on('click', () => select(null));
@@ -470,6 +500,15 @@
     </div>`;
   }
 
+  /** The bytes/s of an arrow, while the widths show them (#255). */
+  function trafficRow(t) {
+    if (!t) return '';
+    if (t.bytesPerS === null) return `<div class="traffic">bytes/s not measured: ${escapeHtml(t.why)}</div>`;
+    const part = t.measured < t.pairs ? ` (${t.pairs - t.measured} of ${plural(t.pairs, 'pair')} not measured)` : '';
+    return `<div class="traffic">${escapeHtml(humanBytes(t.bytesPerS, 'B/s') + part)}</div>
+      <div class="muted">${escapeHtml(widthUnit())}, shared by all arrows between these processes${t.multicast ? '; it includes a multicast locator, counted on the arrow of every reader in the group' : ''}</div>`;
+  }
+
   function renderPanel(scene) {
     const sel = state.selection;
     const model = state.model;
@@ -479,14 +518,14 @@
       if (!p || !selectable(p)) { select(null); return; }
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
-      const e = (scene.edges || bundle(scene.pairs)).find(x => x.id === sel.id);
+      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id);
       if (!e) { select(null); return; }
       if (e.client) {
         const server = model.nodes.get(e.target);
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}</div>` +
+      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -536,6 +575,19 @@
 
   // ---------------------------------------------------------------- toolbar, legend, loading
 
+  /** What the arrow widths are (#255). A live frame's observation goes on from the start of the watch. */
+  function widthUnit() {
+    const n = state.doc.observation_seconds;
+    const s = typeof n === 'number' ? `${n.toFixed(1)} s` : 'the observation';
+    return `RTPS bytes/s between the two participants, mean over ${s}${state.live ? ' since the watch started' : ''}`;
+  }
+
+  function widthLegend() {
+    const item = (w, cls, text) => `<span class="item"><span class="sw width ${cls}" style="border-top-width:${w}px"></span>${escapeHtml(text)}</span>`;
+    return item(edgeWidth(1e4), '', '10 kB/s') + item(edgeWidth(1e6), '', '1 MB/s') + item(edgeWidth(1e8), '', '100 MB/s') +
+      item(2.5, 'nomeasure', 'not measured') + `<span class="unit">${escapeHtml(widthUnit())}</span>`;
+  }
+
   function renderToolbar() {
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
@@ -548,6 +600,11 @@
       '<span class="item"><span class="sw dashed" style="border-top-color:#8b949e"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
+    const stats = hasStats(state.doc);
+    d3.select('#legend-width').attr('hidden', widthOn() ? null : true).html(widthOn() ? widthLegend() : '');
+    d3.select('#width-bytes').property('checked', widthOn()).property('disabled', !stats);
+    d3.select('#width-label').classed('disabled', !stats)
+      .attr('title', stats ? 'Draw each arrow as wide as the RTPS bytes/s measured on it' : 'The document has no statistics (transport_viz --stats)');
     const hasChanges = !!(state.changes || state.hold);
     d3.select('#changes-group').attr('hidden', hasChanges ? null : true);
     d3.select('#changes-summary').text(state.hold ? changesSummary(state.changes) : changesSummary(state.changes));
@@ -611,7 +668,7 @@
   function select(sel) {
     state.selection = sel;
     if (!state.scene) { render(); return; }
-    root.selectAll('g.edge').attr('class', edgeClass);
+    outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
     root.selectAll('g.node').attr('class', nodeClass);
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
@@ -658,6 +715,7 @@
     if (!state.changes && !state.hold) state.changesOnly = false;
     const oldModel = state.model;
     state.doc = doc;
+    state.live = !!opts.live || replay.live;
     state.model = buildModel(doc);
     if (!keepSelection) state.selection = null;   // live updates keep the selection; render() drops it if gone
     else if (opts.reselect && state.selection) state.selection = opts.reselect(state.selection, oldModel, state.model);
@@ -1059,7 +1117,7 @@
   function followEdge(scene) {
     const sel = state.selection;
     if (!sel || sel.kind !== 'edge' || !sel.follow) return;
-    scene.edges = sceneEdges(scene);
+    edgesOf(scene);
     if (scene.edges.some(e => e.id === sel.id)) return;
     const e = scene.edges.find(x => !x.ghost && !x.client && edgeNodes(x.id) === edgeNodes(sel.id));
     if (e) sel.id = e.id;
@@ -1268,6 +1326,7 @@
       .on('blur', flushFilter)
       .on('keydown', (ev) => { if (ev.key === 'Enter') flushFilter(); });
   }
+  d3.select('#width-bytes').on('change', function () { state.width = this.checked; render(); });
   d3.select('#filter-internal').on('change', function () { state.filter.hideInternal = this.checked; render(); });
   const overlay = document.getElementById('drop-overlay');
   let dragDepth = 0;
@@ -1283,8 +1342,9 @@
     else loadUrl('sample/sample.json');
   }
 
-  render();
   const params = new URLSearchParams(location.search);
+  if (params.get('width') === 'bytes') state.width = true;
+  render();
   if (params.get('key') === 'guid') state.key = 'guid';
   if (params.get('live')) connectLive(params);
   else if (params.get('src') && params.get('diff')) loadDiffUrls(params.get('src'), params.get('diff'));

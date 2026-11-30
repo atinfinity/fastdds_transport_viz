@@ -60,8 +60,9 @@
   /**
    * Bundled edges plus one dashed ghost edge per removed pair whose nodes are both still
    * there, each with `k`, its index among the parallel edges of the same node pair.
+   * With `doc`, the document of the scene, each edge also gets its `traffic` (#255).
    */
-  function sceneEdges(scene) {
+  function sceneEdges(scene, doc) {
     const edges = bundle(scene.pairs);
     for (const e of edges) {
       e.mark = e.pairs.reduce((best, vp) => { const m = markOf(vp, scene.marks); return MARK_RANK[m] > MARK_RANK[best] ? m : best; }, ' ');
@@ -87,7 +88,104 @@
       groups.get(g).push(e);
     }
     for (const list of groups.values()) list.forEach((e, i) => { e.k = i - (list.length - 1) / 2; });
+    if (doc) for (const e of edges) e.traffic = edgeTraffic(e, doc);
     return edges;
+  }
+
+  // ---------------------------------------------------------------- measured bytes/s (#255)
+
+  const prefixOf = (ep, guid) => (ep && ep.participant_guid_prefix) || String(guid || '').split('|')[0];
+  const isMulticast = a => /^(22[4-9]|23\d)\.|^ff[0-9a-f]{2}:/i.test(a || '');
+
+  /** Whether the document has statistics at all: without them no arrow was measured. */
+  function hasStats(doc) { return !!(doc && doc.stats && doc.stats.enabled); }
+
+  /**
+   * The RTPS bytes/s measured on an arrow: what the writers' participants sent to locators
+   * of the arrow's own transport towards the readers, over `observation_seconds`, so the mean
+   * over the observation of `doc`. The counters (RTPS_SENT) belong to a participant and a
+   * locator, not to a pair: every pair between the same two participants carries the same
+   * numbers, so a locator counts once per writer participant and not once per pair. Returns
+   * {bytesPerS, measured, pairs, multicast, why}: `bytesPerS` is null when nothing was
+   * measured (`why` says the reason) and 0 only for a link measured idle; `measured` is how
+   * many of the `pairs` of the arrow it covers, `multicast` whether a multicast locator is in it.
+   */
+  function edgeTraffic(edge, doc) {
+    const pairs = edge.pairs.length;
+    const none = why => ({ bytesPerS: null, measured: 0, pairs, multicast: false, why });
+    if (edge.ghost || edge.client || !pairs) return none('not a link of this document');
+    if (edge.transport === 'NONE') return none('no transport');
+    if (edge.transport === 'DATA_SHARING') return none('data-sharing sends no RTPS data');
+    if (!hasStats(doc)) return none('no statistics in the document');
+    if (!(doc.observation_seconds > 0)) return none('no observation time in the document');
+    const counters = new Map();   // writer participant and locator -> {packets, bytes, multicast, unproven}
+    const keysOf = [];            // per pair with statistics, the counters of it
+    const others = new Set();     // other transports with packets between the endpoints
+    let delivered = false;
+    for (const { pair, writer, reader } of edge.pairs) {
+      const m = pair.measured;
+      if (!m || !m.available) continue;
+      const from = prefixOf(writer, pair.writer_guid);
+      let found;
+      if (Array.isArray(m.locators)) {
+        for (const l of m.locators) if (l.kind !== edge.transport && l.packets > 0) others.add(l.kind);
+        found = m.locators.filter(l => l.kind === edge.transport && typeof l.bytes === 'number')
+          .map(l => ({ key: `${from}|${l.kind}|${l.address}|${l.port}`, packets: l.packets, bytes: l.bytes, multicast: isMulticast(l.address) }));
+      } else {
+        // a document without `locators` has only the sum over every transport, usable when
+        // the arrow's own transport is the only one in it
+        const transports = m.transports || [];
+        const own = transports.length === 1 && transports[0] === edge.transport && typeof m.bytes === 'number';
+        if (!own) for (const t of transports) if (t !== edge.transport || transports.length > 1) others.add(t);
+        found = own ? [{ key: `${from}|${prefixOf(reader, pair.reader_guid)}`, packets: m.packets, bytes: m.bytes, multicast: false }] : [];
+      }
+      // delivered without a packet counted: the counters missed it, and their 0 says nothing;
+      // between endpoints of one process there is no packet to count
+      const silent = !found.some(l => l.packets > 0);
+      if (silent && m.delivered) delivered = true;
+      const unproven = silent && (!!m.delivered || (pair.reasons || []).includes('intra-process'));
+      for (const { key, packets, bytes, multicast } of found) {
+        const c = counters.get(key) || { packets, bytes, multicast, unproven: false };
+        c.unproven = c.unproven || unproven;
+        counters.set(key, c);
+      }
+      keysOf.push(found.map(l => l.key));
+    }
+    let bytes = 0, multicast = false;
+    const counted = new Set();
+    for (const [key, c] of counters) {
+      if (c.unproven && !(c.packets > 0)) continue;
+      counted.add(key);
+      bytes += c.bytes;
+      multicast = multicast || c.multicast;
+    }
+    const measured = keysOf.filter(keys => keys.some(k => counted.has(k))).length;
+    if (!measured) {
+      return none(!keysOf.length ? 'the writer publishes no statistics' :
+        others.size ? `no ${edge.transport} packet was counted, only ${[...others].sort().join(', ')}` :
+        delivered ? `samples were delivered, but no ${edge.transport} packet was counted` :
+        `no ${edge.transport} packet was counted`);
+    }
+    return { bytesPerS: bytes / doc.observation_seconds, measured, pairs, multicast, why: '' };
+  }
+
+  // absolute, so that a width means the same in every document; the widest stays below the
+  // 14 px between parallel arrows
+  const WIDTH = { idle: 1, min: 1.5, max: 9, low: 1e3, high: 1e8 };
+
+  /** Arrow width in px for a measured rate: log scale from 1 kB/s to 100 MB/s, clamped. */
+  function edgeWidth(bytesPerS) {
+    if (!(bytesPerS > 0)) return WIDTH.idle;
+    const t = Math.log(bytesPerS / WIDTH.low) / Math.log(WIDTH.high / WIDTH.low);
+    return WIDTH.min + Math.max(0, Math.min(1, t)) * (WIDTH.max - WIDTH.min);
+  }
+
+  /** The curve ending `by` px earlier along its final direction: room for an arrowhead that a wide line must not cover. */
+  function shortenCurve(c, by) {
+    const dx = c[3].x - c[2].x, dy = c[3].y - c[2].y;
+    const len = Math.hypot(dx, dy);
+    if (!(len > by)) return c;
+    return [c[0], c[1], c[2], { x: c[3].x - dx / len * by, y: c[3].y - dy / len * by }];
   }
 
   /** Text of an edge label: topic (or count) and transport, with the change mark in front. */
@@ -190,5 +288,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, markOf, visibleGhosts, visibleScene, sceneEdges, edgeLabel, layout, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, layout, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
