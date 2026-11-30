@@ -22,6 +22,6 @@ sleep 3
 "$ROOT/build/probes/p213/probe" 6 > out/$L.probe.log 2>&1
 ( source "$ROOT/build/lyrical/install/setup.bash"
   ros2 run fastdds_transport_viz transport_viz --json --all > out/$L.json 2> out/$L.tool.err
-  ros2 run fastdds_transport_viz transport_viz --all > out/$L.table.txt 2>> out/$L.tool.err )
+  ros2 run fastdds_transport_viz transport_viz --all --view detailed > out/$L.table.txt 2>> out/$L.tool.err )
 wait
 echo "== $L done"

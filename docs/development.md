@@ -247,6 +247,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   marks and ghost rows, every `measured=` cell value, the statistics and shared-memory
   footers, the `--explain` legend, host labels), the `doctor` text report (#247) and the
   `check` text report (#249). The `advise` text is in `test_advice`.
+- `test_verdict`: gtest over the words of the simple view (#299): every error, warning and `!` code
+  has a sentence of at most 60 characters, and the sentences and the verdicts of a pair are those
+  of `web/test/fixtures/verdict/`, for the viewer to share. Its table is in `test_render`.
 - `test_watch_view`: gtest over the view of `--watch` on a terminal (key parsing, scrolling,
   the layout in windows of any size, the bytes of a repaint)
 - `test_render_json`: gtest over the JSON renderer (every documented key, the `stats` and

@@ -4,6 +4,9 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list``, ``diff`` and ``whatif`` have ``--view simple|detailed`` (#299), and their
+  default text output changed to the simple view; ``--view detailed`` or
+  ``TRANSPORT_VIZ_VIEW=detailed`` gives the table of before.
 * ``ros2 transport bag RECORDING -o BAG_DIR`` writes a recording of ``--watch --json`` into a rosbag2
   bag, as ``std_msgs/msg/String`` on ``/transport_viz/document`` (#259); it needs ``rosbag2_py``.
 * ``ros2 transport mcp`` serves ``list``, ``doctor``, ``codes`` and ``diff`` to a Model Context

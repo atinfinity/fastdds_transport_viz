@@ -20,34 +20,31 @@ selected arrow.
 - *What do I change?* The remedy of each code, and the configuration that applies it.
 
 A talker and a listener on one machine, the listener left on UDP by `FASTDDS_BUILTIN_TRANSPORTS`.
-`doctor` names the cause and the fix; restarted without that variable, the pair is on SHM:
+The table names the cause and the fix; restarted without that variable, the pair is on SHM:
 
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list -v --topic '^/chatter$'
-…
-    /talker@local -> /listener@local  UDPv4  -    -  …,reader-no-shm-locator,common-udpv4-locator
-…
-$ ros2 transport doctor --topic '^/chatter$'
-transport_viz doctor: 0 errors, 1 warning (1 pair, 1 topic)
-
-warning  reader-no-shm-locator  1 pair on 1 topic
-         /chatter
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set …
+$ ros2 transport list --topic '^/chatter$'
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     UDPv4 x1   warning
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA …
 …
 $ pkill listener
 $ ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list -v --topic '^/chatter$'
-…
-    /talker@local -> /listener@local  SHM  -    -  …,both-shm-locators
+$ ros2 transport list --topic '^/chatter$'
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     SHM x1     ok: shared memory
 …
 ```
 
-A run on Jazzy without other nodes, shortened: `…` is what was left out. `doctor` exited 1 here; run
-again at the end it has no warning and exits 0. `doctor` is newer than the image of the
-[quick start](#quick-start). Terms, one line each: [glossary](docs/glossary.md).
-[More output](docs/cli.md#what-it-prints).
+A run on Jazzy without other nodes, shortened: `…` is what was left out. This simple view is newer
+than the image of the [quick start](#quick-start); `-v` shows the details,
+[`doctor`](docs/cli.md#doctor-a-report-by-code) a report by problem. Terms, one line each:
+[glossary](docs/glossary.md). [More output](docs/cli.md#what-it-prints).
 
 ## Quick start
 

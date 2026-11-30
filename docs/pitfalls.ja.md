@@ -222,7 +222,7 @@ $P/large_array_sub > /dev/null 2>&1 &
 SUB=$!
 sleep 3
 (sleep 3; kill -STOP $SUB; sleep 4; kill -CONT $SUB) &
-ros2 transport list --timeout 6 --quiet 0
+ros2 transport list --view detailed --timeout 6 --quiet 0
 ```
 
 **ツールの表示:** 捨てられた数と、ソケットの持ち主です。`doctor` も報告し、終了コードは 1 です。
@@ -425,7 +425,7 @@ pkill -9 -f demo_nodes_cpp/talker
 ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
 ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
 sleep 4
-ros2 transport list
+ros2 transport list --view detailed
 ros2 transport doctor
 ```
 
@@ -465,7 +465,7 @@ shm.clean:
 
 ```
 fastdds shm clean
-ros2 transport list
+ros2 transport list --view detailed
 pkill -f demo_nodes_cpp
 ```
 

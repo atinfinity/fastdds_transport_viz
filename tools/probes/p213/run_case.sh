@@ -24,7 +24,7 @@ fi
 sleep 3
 env -u P213_TP ./probe $SEC > out/$L.probe.log 2>&1
 env -u P213_TP ros2 run fastdds_transport_viz transport_viz --json --all > out/$L.json 2> out/$L.tool.err
-env -u P213_TP ros2 run fastdds_transport_viz transport_viz --all > out/$L.table.txt 2>> out/$L.tool.err
+env -u P213_TP ros2 run fastdds_transport_viz transport_viz --all --view detailed > out/$L.table.txt 2>> out/$L.tool.err
 wait $N
 pkill -INT -f "demo_nodes_cpp|ros2 topic"; sleep 1; pkill -f "demo_nodes_cpp|ros2 topic"
 wait 2>/dev/null

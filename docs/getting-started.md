@@ -129,7 +129,24 @@ Start two demo nodes and look at them:
 ```
 ros2 run demo_nodes_cpp talker &
 ros2 run demo_nodes_cpp listener &
-ros2 transport list -v --explain
+ros2 transport list
+```
+
+```
+TOPIC              PUBS  SUBS  TRANSPORT  VERDICT
+/chatter           1     1     SHM x1     ok: shared memory
+/parameter_events  2     2     SHM x4     ok
+/rosout            2     0     -          no subscriber
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
+```
+
+One row per topic, with a verdict in words: the samples of `/chatter` go through shared memory.
+A topic with a problem has it below its row, with a fix
+([cli.md](cli.md#simple-and-detailed)). Then the same nodes in detail:
+
+```
+ros2 transport list -v --explain --topic '^/chatter$'
 ```
 
 ```
@@ -162,7 +179,20 @@ Make a second listener that cannot use shared memory and watch the verdict chang
 
 ```
 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &
-ros2 transport list -v                 # second pair: UDPv4, reader-no-shm-locator
+ros2 transport list --topic '^/chatter$'
+```
+
+```
+TOPIC     PUBS  SUBS  TRANSPORT         VERDICT
+/chatter  1     2     SHM x1, UDPv4 x1  warning: 1 of 2 pairs
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+      2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+      <transport_descriptor> to its XML participant profile.
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
 ```
 
 The tool needs nothing from the observed nodes for this: the verdicts come from the
@@ -202,9 +232,9 @@ ros2 transport list --watch --stats --interval 2
 ```
 
 re-observes every two seconds and marks what changed since the previous frame (`+`
-appeared, `~` changed, `-` disappeared). Keys: `q` quit, `p` pause, `v` pairs, `e`
-legend, `a` all topics, `l` locators, `f` fixes (`--advise`), arrow keys, PgUp, PgDn, Home
-and End scroll a table that is longer than the terminal, `?` help.
+appeared, `~` changed, `-` disappeared). Keys: `q` quit, `p` pause, `d` simple or
+detailed view, `v` pairs, `e` legend, `a` all topics, `l` locators, `f` fixes (`--advise`), arrow
+keys, PgUp, PgDn, Home and End scroll a table that is longer than the terminal, `?` help.
 
 ## 5. See it in the browser
 

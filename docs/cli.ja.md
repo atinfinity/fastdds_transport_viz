@@ -11,14 +11,15 @@
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--wide] [--watch [--interval S]]
+                    [--color auto|always|never] [--view simple|detailed] [--wide]
+                    [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never] [--wide]
+                    [--advise] [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
                       [--all] [-v] [--explain] [--locators] [--advise]
-                      [--color auto|always|never] [--wide]
+                      [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -42,6 +43,50 @@ ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
 アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))、`bag` は[録画の変換](#bag-a-recording-as-a-rosbag2-bag)です。
 
 ## 出力
+
+### simple 表示と detailed 表示 {#simple-and-detailed}
+
+表には 2 つの表示があります。既定は simple 表示で、トピックごとの判定を言葉で示し、その下にペアの問題と対処を示します。
+
+```
+$ ros2 transport list
+TOPIC              PUBS  SUBS  TRANSPORT         VERDICT
+/chatter           1     2     SHM x1, UDPv4 x1  warning: 1 of 2 pairs
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+      2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+      <transport_descriptor> to its XML participant profile.
+…
+/rosout            3     0     -                 no subscriber
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
+```
+
+| `VERDICT` | 意味 |
+|---|---|
+| `ok: …` | すべてのペアが通信できる。経路は `shared memory`、`zero-copy (data sharing)`、`inside one process`、`UDP`、`UDP between hosts`、`TCP`、`TCP between hosts` のいずれか。トピックのペアで経路が異なるときは `ok` だけ |
+| `ok?` | 同じだが、実測 (`--stats`) で確かめられる予測 (ペアの確信度が `likely`) |
+| `warning` | 警告のあるペアがある。`1 of 2 pairs` はその数 |
+| `no communication` | エラーのあるペアがある。そのサンプルは届かない |
+| `no subscriber`、`no publisher` | ペアのないトピック。サービスとアクションでは `no server`、`no client` |
+
+- 最も悪いペアで決まります。`!` の行は問題と理由コード (括弧内) で、エラーが先です。同じトピックで同じ問題のペアは
+  数にまとめ (`(+2 more pairs)`)、`fix:` はそのコードが最初に出たところに 1 回だけ出します。深刻度は
+  [`doctor`](#doctor-コードごとの報告) と同じです。
+- マシンの問題は表の下に出ます (`! shared memory: …`、`! host: …`、`! statistics: …`)。問題がなければ行はありません。
+  `note:` は知っておくとよいことで、問題ではありません。
+- `LATENCY` と `LOSS` は、`--stats` で測れたときだけ出ます。型、レート、マシンのカウンタ、問題のないペアは
+  detailed 表示にあります。
+- 行は端末の幅で、端末でなければ 80 桁で折り返します。端末では、行が収まるように長い `TOPIC` を切り詰めます。
+  ほかの列は切り詰めません。
+
+detailed 表示 (このページの以下の説明) は、すべてのトピックを型、レート、理由コードとともに示します。
+`--view detailed` のほか、`-v`、`--explain`、`--locators`、`--advise` でも detailed 表示になります。
+`TRANSPORT_VIZ_VIEW=detailed` は既定を変えます (`--view` が優先)。`--watch` ではキー `d` で切り替えます。`diff` と
+`whatif` にも両方の表示があります。`--json`、`--csv`、`doctor`、`check`、`advise` に表示の区別はなく、影響はありません。
+表の文字列を読むスクリプトでは、どちらの表示かを明示してください。
 
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
@@ -131,9 +176,10 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `--topic REGEX` | 名前が一致するトピックだけ表示する |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する |
-| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p v e a l f`、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
+| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f`、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
-| `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。`--watch` では行は端末の右端で切れる |
+| `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise` と同時に指定するとエラー。`--json` と `--csv` では無視される |
+| `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
 
 ## 終了コード
 
