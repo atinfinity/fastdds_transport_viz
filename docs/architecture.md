@@ -406,6 +406,7 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
   add the cell in the topic row, the pair row and the ghost row, and mirror it in
   `web/app.js` (`COLUMNS`) if the web table should show it too.
 - **Another verification scenario**: a launch test in `test/launch/` (helpers in
-  `_common.py`) for one-host cases, or a service in `compose.yaml` plus an `assert`
-  branch in `scripts/integration_test.sh` for multi-container ones; record the outcome in
+  `_common.py`) for one-host cases, or a service in `compose.yaml` plus a
+  `scenario_<name>` function, its entry in `scenarios` and an `assert` branch in
+  `scripts/integration_test.sh` for multi-container ones; record the outcome in
   the verification table of [verification-log.md](verification-log.md#verification-results).

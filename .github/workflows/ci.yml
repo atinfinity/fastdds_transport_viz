@@ -124,7 +124,7 @@ jobs:
           if-no-files-found: ignore
 
   integration:
-    # Multi-container scenarios (scripts/integration_test.sh) on the runner VM, once per
+    # Multi-container scenarios (scripts/integration_test.sh) on the runner VM, per
     # architecture: bridged containers => UDPv4, --stats across containers (also with tc netem
     # loss => RTPS_LOST direction), host
     # network/IPC => SHM, host network without its IPC => shm-not-visible, host network with an IPC namespace per

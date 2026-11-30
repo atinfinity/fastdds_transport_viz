@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Multi-container integration tests (run on the Docker host, not inside a container).
 #
-#   scripts/integration_test.sh [<scenario>|all|<k>of<n>]   default: multi_container
-#   scripts/integration_test.sh list [all|<k>of<n>]         print the names only
+#   scripts/integration_test.sh [<scenario>|all|<k>of<n>]        default: multi_container
+#   scripts/integration_test.sh list [<scenario>|all|<k>of<n>]   print the names only
 #
 # `all` runs every scenario in sequence, `1of2` the first half of that sequence.
 #
