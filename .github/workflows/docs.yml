@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A new run of a pull request (a push, a reopening, a re-run) cancels the one still going.
+# Every other run is a group of its own: a later run neither cancels it nor waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     name: changed paths
@@ -84,8 +90,20 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          echo "build: ${{ needs.build.result }}, links: ${{ needs.links.result }}"
-          for r in "${{ needs.build.result }}" "${{ needs.links.result }}"; do
-            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+      # As `CI result` in ci.yml: `changes` has to succeed, and the jobs may be skipped only
+      # where their `if` says so (a failed `changes` or a cancellation may skip them, which is
+      # no pass). Keep in step with them.
+      - env:
+          EVENT: ${{ github.event_name }}
+          CHANGES: ${{ needs.changes.result }}
+          DOCS: ${{ needs.changes.outputs.docs }}
+          BUILD: ${{ needs.build.result }}
+          LINKS: ${{ needs.links.result }}
+        run: |
+          echo "changes: $CHANGES ($EVENT, docs: $DOCS), build: $BUILD, links: $LINKS"
+          if [ "$CHANGES" != success ]; then exit 1; fi
+          skippable=no
+          if [ "$EVENT" != workflow_dispatch ] && [ "$DOCS" = false ]; then skippable=yes; fi
+          for r in "$BUILD" "$LINKS"; do
+            case "$r/$skippable" in success/*|skipped/yes) ;; *) exit 1 ;; esac
           done
