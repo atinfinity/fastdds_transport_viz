@@ -28,6 +28,11 @@ header .live.ended .dot, header .live.reconnecting .dot { background: var(--warn
 .legend { margin-left: auto; color: var(--muted); }
 .legend .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
 .legend .sw.dashed { border-top-style: dashed; }
+.legend .sw.width { border-top-color: var(--fg); }
+.legend .sw.width.nomeasure { opacity: .45; }
+#width-label.disabled { color: var(--muted); }
+#panel .traffic { margin-top: 4px; font-weight: 600; }
+#panel .traffic + .muted { margin-bottom: 6px; }
 .legend .sw.warn { border-top-color: var(--warn); }
 .legend span.item { margin-right: 10px; white-space: nowrap; }
 body { display: flex; flex-direction: column; }
@@ -76,6 +81,10 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 .edge.warn path.halo { stroke: var(--warn); stroke-width: 7; opacity: .35; }
 .edge path.hit { stroke: transparent; stroke-width: 14; }
 .edge.selected path.main { stroke-width: 4.5; }
+/* arrow width = measured bytes/s (#255) */
+.edge.nomeasure path.main { opacity: .45; }
+.edge.nomeasure.selected path.main { stroke-width: 2.5; }
+.edge path.outline { stroke: var(--accent); stroke-dasharray: none; opacity: .5; }
 .edge text { font-size: 11px; fill: var(--fg); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
 /* table */
 #pairs-table { border-collapse: collapse; width: 100%; background: var(--panel); }

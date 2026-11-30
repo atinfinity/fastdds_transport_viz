@@ -4,6 +4,12 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: **width: bytes/s** (#255, off by default, ``?width=bytes``) draws each arrow as
+  wide as the RTPS bytes/s measured between its two participants on its own transport, the
+  mean over the observation, on a fixed logarithmic scale. An arrow without a measurement is
+  faint, never 0.
+* Web viewer: the arrows follow the boxes that a filter or a new frame moves (#255). An arrow
+  kept from the last drawing lagged one drawing behind.
 * ``type-unbounded`` (info, #251): the type of an endpoint that announces data-sharing ``OFF``
   has a string or an unbounded sequence, so data-sharing is not possible for it. Taken from
   the installed type description whose hash is the announced one (Jazzy and later); nothing

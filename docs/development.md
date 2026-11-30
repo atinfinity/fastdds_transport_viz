@@ -578,7 +578,8 @@ Web viewer, by hand (automation:
 [#81](https://github.com/atinfinity/fastdds_transport_viz/issues/81)): serve the repository
 root (`python3 -m http.server 8000` on the Docker host), open
 `http://localhost:8000/web/index.html` and run `scripts/scale_viewer.js` in the page with
-`SRC` set to `/build/<distro>/scale/<label>.viz.json`. It loads the viewer five times in a
+`SRC` set to `/build/<distro>/scale/<label>.viz.json` (and, for a mode of the page, `QUERY`
+to its parameters, e.g. `width=bytes`). It loads the viewer five times in a
 1400×900 iframe and reports medians:
 - first render: from creating the iframe until the graph's SVG holds its edges (page, fetch, parse, layout);
 - filter response: from setting a filter input and dispatching `input` until the viewer has rendered (its `document.body.dataset.render` counter moves) and one `requestAnimationFrame` later; since [#136](https://github.com/atinfinity/fastdds_transport_viz/issues/136) this includes the viewer's 100 ms typing debounce, so a filter cell reads about 100 ms above the work it timed;
