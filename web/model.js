@@ -123,7 +123,7 @@
 
   const SPLIT_CODE = 'shm-ipc-namespace-split';
 
-  /** Whether a pair would have used SHM but is in two IPC namespaces, and nothing measured contradicts it. */
+  /** Whether a pair would have used SHM or data-sharing but is in two IPC namespaces, and nothing measured contradicts it. */
   function isIpcSplit(pair) {
     const w = (pair && pair.warnings) || [];
     return w.includes(SPLIT_CODE) && !w.some(c => c.startsWith(`${SPLIT_CODE}-but-`));

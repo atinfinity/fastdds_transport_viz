@@ -37,7 +37,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 |---|---|
 | 列 | ホスト (`local`、`host:<id>`、または statistics から得たホスト名) |
 | 箱 | ROS ノード。赤い `+N unmatched` は相手のいないトピック |
-| ノードを囲む細い枠 | プロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。GUID prefix から判定します。statistics があれば `pid <n>`、なければ prefix の `process <バイト>`。複数のプロセスにまたがるノードは、どの枠にも入りません |
+| ノードを囲む細い枠 | プロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。GUID prefix から判定します。statistics があれば `pid <n>`、なければ prefix の `process <バイト>`。複数のプロセスにまたがるノードはどの枠にも入らず、名前の下に `<n> processes` と出ます |
 | 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
 | 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベルはペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
@@ -45,7 +45,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (凡例はツールバー) |
 | 破線 | 確信度 `likely` |
 | 赤い縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`) |
-| `✕ IPC split` | SHM を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
+| `✕ IPC split` | SHM か data-sharing を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
 
 矢印をクリックすると側面パネルにそのペアの一覧が出ます。transport、確信度、実測トラフィック、
 理由コードとその説明・対処 (文書の `reason_code_descriptions` / `reason_code_remedies` から)、locator、QoS
@@ -120,7 +120,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 - `other IPC namespaces` は枠のない見出しです。ツールの namespace にはいないノード
   (`not-visible`) ですが、どれとどれが同じ namespace かは文書からは分かりません。
 - `IPC namespace not known` は残りのノードです (`unprobed`、例えば SHM locator がないもの)。
-  別ホストの participant は調べられないので、その列に見出しは出ません。
+  別ホストの participant は調べられません。どのノードについても分からない列に見出しは出ません。
 - プロセスは pid ではなく GUID prefix から判定します。2 つのコンテナが同じ pid を持つことが
   あるためです。他ベンダの prefix からはプロセスが分からないので、枠は付きません。ある
   participant について分かったことは、別の participant と矛盾しない限り、プロセス全体に

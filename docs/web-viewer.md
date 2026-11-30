@@ -37,7 +37,7 @@ the header brings it back after another document.
 |---|---|
 | Column | a host (`local`, `host:<id>`, or the host name from statistics) |
 | Box | a ROS node; a red `+N unmatched` marks topics without a peer |
-| Thin box around nodes | their process ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)), from their GUID prefix; `pid <n>` when statistics are available, else `process <bytes>` of the prefix. A node on several processes is in none |
+| Thin box around nodes | their process ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)), from their GUID prefix; `pid <n>` when statistics are available, else `process <bytes>` of the prefix. A node on several processes is in none and has `<n> processes` below its name |
 | Box `the tool's IPC namespace` | nodes the tool proved to share its IPC namespace, see [below](#ipc-namespaces-and-processes) |
 | Arrow | writer → reader pairs between two nodes with the same transport and confidence, bundled; the label is `<topic> · <TRANSPORT>` for a single pair (`?` after the transport when the confidence is `likely`) and `<N> topics · <TRANSPORT>` for a bundle of N pairs |
 | Pill | a Discovery Server (`SERVER` / `BACKUP` participant; the announced name, `Discovery Server` when it has none, its first locator below), in its host's column ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
@@ -45,7 +45,7 @@ the header brings it back after another document.
 | Color | UDPv4 blue · UDPv6 cyan · TCP purple · SHM green · DATA_SHARING orange · NONE grey (legend in the toolbar) |
 | Dashed | confidence `likely` |
 | Red halo | at least one warning, e.g. `measured-transport-mismatch` |
-| `✕ IPC split` | the arrow has pairs that would use SHM but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
+| `✕ IPC split` | the arrow has pairs that would use SHM or data-sharing but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
 
 Click an arrow to list its pairs in the side panel: transport, confidence, measured
 traffic, reason codes with their descriptions and remedies (taken from
@@ -129,7 +129,7 @@ only what the document proves
 - `other IPC namespaces` is a heading without a box: these nodes are not in the tool's
   namespace (`not-visible`), but the document does not say which ones are in one together.
 - `IPC namespace not known` holds the rest (`unprobed`, e.g. without SHM locators). On another
-  host nothing is probed, so its column has no headings.
+  host nothing is probed. A column where nothing is known has no headings.
 - The processes come from the GUID prefix, not from the pid, which two containers can share.
   Another vendor's prefix does not tell the process, so its nodes have no process box. What is
   known of one participant holds for its process, unless another one contradicts it.

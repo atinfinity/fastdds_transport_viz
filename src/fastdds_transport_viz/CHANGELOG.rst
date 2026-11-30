@@ -6,7 +6,8 @@ Forthcoming
 -----------
 * Web viewer: the nodes of a host column are nested in the boxes of their process, from the
   GUID prefix, and of the tool's IPC namespace (#254). Nodes that the document only says are
-  in other namespaces, or nothing about, are listed below a heading without a box. Pairs with
+  in other namespaces are listed below a heading without a box, apart from those it says
+  nothing about. Pairs with
   ``shm-ipc-namespace-split`` are named on their arrow (``✕ IPC split``) and counted where
   they cross the box of the tool's namespace.
 * Kernel counters of the host (#252): a ``host:`` line in the table and the web viewer and a
