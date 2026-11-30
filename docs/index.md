@@ -6,7 +6,7 @@ UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 ![The graph of the web viewer: five nodes on one host, arrows coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
 
 The [web viewer](web-viewer.md): an arrow per pair of nodes and transport, and the reasons for the
-selected one.
+selected arrow.
 
 ## What do you want to do?
 

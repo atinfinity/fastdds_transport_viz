@@ -10,6 +10,11 @@ Documentation site: <https://atinfinity.github.io/fastdds_transport_viz/>
 Shows **which Fast DDS transport each ROS 2 topic is communicated over** — UDPv4,
 UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 
+![The graph of the web viewer: five nodes on one host, arrows coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](docs/images/web-viewer-graph.jpg)
+
+The [web viewer](docs/web-viewer.md): an arrow per pair of nodes and transport, and the reasons for the
+selected arrow.
+
 - *Is this topic really on shared memory?* The transport of every writer → reader pair.
 - *Why not?* Reason codes for every verdict.
 - *What do I change?* The remedy of each code, and the configuration that applies it.

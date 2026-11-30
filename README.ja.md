@@ -12,6 +12,10 @@
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
 
+![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](docs/images/web-viewer-graph.jpg)
+
+[web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
+
 - *このトピックは本当に共有メモリか?* writer → reader のペアごとの transport を示します。
 - *なぜ違うのか?* すべての判定に理由コードが付きます。
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
