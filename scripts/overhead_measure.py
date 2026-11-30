@@ -282,7 +282,7 @@ class Bench:
 
     @staticmethod
     def last_frame(text):
-        """What the tool measured on the pair: a cell may not have run on its transport."""
+        """Return what the tool measured on the pair: a cell may not have run on its transport."""
         for line in reversed(text.splitlines()):
             try:
                 doc = json.loads(line)
@@ -509,7 +509,7 @@ def main():
     ap.add_argument('--settle', type=float, default=4, help='seconds before it')
     ap.add_argument('--cells', default='', help='indices of the cells (1-5), e.g. 1,2')
     ap.add_argument('--skip-net', action='store_true',
-                    help='the network namespace is not the container\'s own')
+                    help="the network namespace is not the container's own")
     ap.add_argument('--matrix-only', action='store_true')
     ap.add_argument('--date', default=datetime.date.today().isoformat())
     args = ap.parse_args()

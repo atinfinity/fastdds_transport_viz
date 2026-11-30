@@ -499,13 +499,13 @@ small difference without the mark can still be chance. All numbers with their ra
 are in [verification-log.md](verification-log.md#overhead-results).
 
 - **Statistics on the nodes** cost 13-33 % more CPU per message while nobody reads them, and 1.9 to 2.6 times the CPU of statistics off while `transport_viz --watch --stats` does: most of the cost comes only with a matched reader. At 1000 Hz that is 23-25 % of a core more for the pair, at 100 Hz 3-10 %.
-- **The latency** (p50) rose by 11-38 % with statistics on and nobody reading, where it can be told apart, and by 12-70 % with the tool.
+- **The latency** (p50) rose by 11-38 % with statistics on and nobody reading, where it can be told apart, and by 12-71 % with the tool.
 - **Delivery** did not change: every run kept its rate, and the published and received counts agreed to within one message, the one on its way when a window begins or ends.
 - **Fewer topics cost less:** with `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` and the tool, the SHM pair at 1000 Hz × 100 B takes 271 µs (Jazzy) and 264 µs (Lyrical) per message instead of 420 and 385, and the tool 7.0 % and 5.2 % of a core instead of 17.4 % and 13.4 %. `LATENCY` and `HZ` are then not available.
 - **The memory** of a node grew by 1-3 MB.
 - **The tool without `--stats`** costs the nodes no statistics: `--watch` takes 0.9 % (Jazzy) or 1.2 % (Lyrical) of a core and 33-40 MB, a one-shot 0.1 s of CPU in 1.3 s. With `--stats` it has 33-41 MB here; for larger systems see [Scale results](verification-log.md#scale-results).
 - **The web viewer** (`transport_viz_web --stats --interval 1`, one client) takes the CPU of `--watch --stats` (17.6 % and 14.5 %) plus 0.2 % for the server, and streams 33 and 24 kB/s.
-- **The network:** with statistics off and the pair at 100 Hz over SHM, the container sends 1.1-1.2 kB/s on all its interfaces: what is left is the discovery traffic. With `transport_viz --watch` it sends 3.5-3.6 kB/s, the tool's own packets included, and in the first 5 s, with its joining, 112 kB (Jazzy) or 255 kB (Lyrical) more than without it.
+- **The network:** with statistics off and the pair at 100 Hz over SHM, the container sends 1.1-1.2 kB/s on all its interfaces, presumably discovery. With `transport_viz --watch` it sends 3.5-3.6 kB/s, the tool's own packets included, and in the first 5 s, with its joining, 112 kB (Jazzy) or 255 kB (Lyrical) more than without it.
 
 How to read them:
 

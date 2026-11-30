@@ -165,7 +165,7 @@ the tool saw the pair use. No `lost_packets` in any run of C and D.
 of it took up to 1.2 cores in a window of Jazzy (UDPv4, B) and 3.5 in one of Lyrical (SHM 1000 Hz x
 100 B, C). Most windows read 0, where it is not known: the host is counted in ticks, the run in
 nanoseconds, and a negative difference reads 0. The UDPv4 cell of Jazzy was measured again
-the same day: something else took 0.75-0.84 cores in all three windows of B the first time
+the same day on 1e08dec: something else took 0.75-0.84 cores in all three windows of B the first time
 (B then: 246 (243-289) us of CPU, p50 124 (112-139) us).
 
 **Jazzy, Fast DDS 2.14.6**
