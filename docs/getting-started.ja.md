@@ -5,6 +5,7 @@
 このページでは、素の ROS 2 環境から、最初の `ros2 transport list`、statistics、web viewer
 までを通します。動作環境は Linux です。ツールは Fast DDS を観測するので、観測対象のノードは
 `rmw_fastrtps_cpp` (Jazzy、Lyrical、Rolling の既定 RMW) か `rmw_fastrtps_dynamic_cpp` (Humble、Jazzy、Lyrical。Rolling には含まれなくなりました) を使っている必要があります。
+`ros2 doctor`、`rqt_graph`、Fast DDS Monitor との違いは[他のツールとの違い](comparison.ja.md)を参照してください。
 
 | ROS 2 ディストリビューション | Fast DDS | 備考 |
 |---|---|---|
