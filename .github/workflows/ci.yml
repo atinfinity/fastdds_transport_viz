@@ -9,8 +9,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A new push to a pull request cancels its running run. Every other run is a group of its
-# own, so a run on main is never cancelled and never waits.
+# A new run of a pull request (a push, a reopening, a re-run) cancels the one still going.
+# Every other run is a group of its own: a later run neither cancels it nor waits for it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -312,14 +312,18 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      # A cancelled run skips the jobs it had not started, and skipped counts as passed below.
+      - if: cancelled()
+        run: exit 1
       - run: |
+          echo "changes: ${{ needs.changes.result }}"
           echo "build-and-test: ${{ needs.build-and-test.result }}"
           echo "integration: ${{ needs.integration.result }}"
           echo "coverage: ${{ needs.coverage.result }}"
           echo "web-unit-tests: ${{ needs.web-unit-tests.result }}"
           echo "actionlint: ${{ needs.actionlint.result }}"
           echo "release-image: ${{ needs.release-image.result }}"
-          # A failed or cancelled `changes` skips every other job, which is no pass.
+          # So does a failed `changes`, with every other job.
           [ "${{ needs.changes.result }}" = success ] || exit 1
           case "${{ needs.build-and-test.result }}" in success|skipped) ;; *) exit 1 ;; esac
           case "${{ needs.integration.result }}" in success|skipped) ;; *) exit 1 ;; esac
