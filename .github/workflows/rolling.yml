@@ -45,6 +45,7 @@ jobs:
         with:
           distro: rolling
           rmw: ${{ matrix.rmw }}
+          gui: ${{ matrix.arch == 'x86_64' }}
 
       - name: Upload test results
         if: always()

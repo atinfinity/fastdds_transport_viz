@@ -8,6 +8,7 @@
 # Everything runs the way getting-started.md tells users to: containers of the image on the
 # host network and IPC namespace. A talker and a listener run as a non-root user (uid 1000,
 # like nodes started on the host), the tool as root, the image's default user. Checks:
+#   - no rqt_transport_viz, which would bring Qt (#258)
 #   - `ros2 transport list --help` and the default command (`ros2 transport list`) exit 0
 #   - /chatter is predicted SHM (reason same-host-guid)
 #   - with statistics on the nodes (not on Humble, whose Fast DDS has no statistics module)
@@ -47,6 +48,9 @@ fail() {
 }
 
 echo "== $image (ROS 2 $distro)"
+if docker run --rm "${host[@]}" "$image" ros2 pkg prefix rqt_transport_viz >/dev/null 2>&1; then
+  fail "rqt_transport_viz is in the image"
+fi
 docker run --rm "${host[@]}" "$image" ros2 transport list --help >/dev/null || fail "ros2 transport list --help"
 
 # Not --rm: a node that dies must leave its output for fail().

@@ -5,7 +5,8 @@
 #
 # Stages: `dev` (the default, last stage) is the image every compose service uses; `nav2`
 # adds Nav2 and the TurtleBot3 simulation for the scale verification (#74,
-# scripts/scale_test.sh nav2) and is only built when asked for (compose service nav2_tb3).
+# scripts/scale_test.sh nav2) and is only built when asked for (compose service nav2_tb3);
+# `gui` adds rqt for rqt_transport_viz (#258), also only when asked for (compose service gui).
 # `release` is the ready-to-run image published on GHCR by .github/workflows/release.yml
 # (#78): the packages built into /opt/fastdds_transport_viz on ros:<distro>-ros-core, no
 # build tools and no /ws mount (`docker build --target release`).
@@ -81,6 +82,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-${ROS_DISTRO}-nav2-bringup \
         ros-${ROS_DISTRO}-nav2-minimal-tb3-sim \
     && rm -rf /var/lib/apt/lists/*
+
+# rqt for rqt_transport_viz and its tests, without a display. The fonts are for screenshots.
+FROM base AS gui
+ARG ROS_DISTRO
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        fonts-dejavu-core \
+        ros-${ROS_DISTRO}-python-qt-binding \
+        ros-${ROS_DISTRO}-rqt-gui \
+        ros-${ROS_DISTRO}-rqt-gui-py \
+    && rm -rf /var/lib/apt/lists/*
+ENV QT_QPA_PLATFORM=offscreen \
+    FTV_REQUIRE_QT=1
 
 # Build of the release image: the tagged sources, without tests, into one merged install
 # tree. rosdep also records the apt packages of the exec dependencies for the runtime stage;

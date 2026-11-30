@@ -19,8 +19,8 @@ December 2026; the `1.0.0` tag still builds and runs there.
 
 ## 1. Build it
 
-Two packages live in `src/`: `fastdds_transport_viz` (the C++ tool) and `ros2transport`
-(the `ros2 transport` command). Build them in a colcon workspace like any other ROS 2
+Three packages live in `src/`: `fastdds_transport_viz` (the C++ tool), `ros2transport`
+(the `ros2 transport` command) and `rqt_transport_viz` (the [rqt panel](rqt.md)). Build them in a colcon workspace like any other ROS 2
 package.
 
 ### Native (recommended)
@@ -39,7 +39,9 @@ source install/setup.bash
 
 `rosdep` installs the build dependencies (`rclcpp`, Fast DDS headers, `nlohmann-json`),
 the runtime ones (`rmw_fastrtps_cpp`, `demo_nodes_cpp` for the examples) and the test
-dependencies. `source install/setup.bash` is needed in every shell that runs the tool;
+dependencies. Those of the [rqt panel](rqt.md) are 500 MB or more where rqt is not installed yet:
+add `--skip-keys "python_qt_binding rqt_gui rqt_gui_py"` if you do not use it; everything else
+works without them. `source install/setup.bash` is needed in every shell that runs the tool;
 it also registers the `ros2 transport` command.
 
 ### Docker: prebuilt image (GHCR)

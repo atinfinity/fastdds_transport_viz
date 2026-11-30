@@ -1,0 +1,16 @@
+<library path="src">
+  <class name="TransportPlugin" type="rqt_transport_viz.plugin.TransportPlugin" base_class_type="rqt_gui_py::Plugin">
+    <description>
+      Which Fast DDS transport (SHM, data-sharing, UDP, TCP) each writer -> reader pair uses.
+    </description>
+    <qtgui>
+      <group>
+        <label>Introspection</label>
+        <icon type="theme">folder</icon>
+      </group>
+      <label>Fast DDS Transports</label>
+      <icon type="theme">network-workgroup</icon>
+      <statustip>Which Fast DDS transport each writer -> reader pair uses.</statustip>
+    </qtgui>
+  </class>
+</library>

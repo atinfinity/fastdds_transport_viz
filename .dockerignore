@@ -5,4 +5,6 @@
 build
 install
 log
+# a Qt panel, not in the release image (#258); the other stages see it through /ws
+src/rqt_transport_viz
 **/__pycache__

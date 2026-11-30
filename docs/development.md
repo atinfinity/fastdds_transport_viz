@@ -409,6 +409,15 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
 - `ros2transport/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
   `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
   deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
+- `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
+  `web/sample`, values of the wrong type) needs no Qt. `test_runner.py` (fake `transport_viz`: its
+  documents, its end, no child left behind) and `test_widget.py` need it; without Qt they are left
+  out with a skip that says so, with `FTV_REQUIRE_QT=1` that is a failure. `ci.yml` installs Qt in
+  two jobs only, Humble (Qt 5) and Lyrical (Qt 6), because it takes about 90 s; so does the
+  x86_64 job of `rolling.yml`
+  ([#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)). By hand, for Jazzy:
+  `docker compose --profile gui build gui`, then, after a `colcon build` of the workspace,
+  `docker compose run --rm gui colcon test --packages-select rqt_transport_viz`.
 
 Line coverage of the C++ sources is measured with `scripts/coverage.sh` (a `--coverage`
 build in `build/<distro>/coverage/`, the package's test suite, then `gcovr`; extra `gcovr`
@@ -670,7 +679,7 @@ of the whole host. `--repeats`, `--window` and `--cells` make a shorter trial. T
 
 ## Quality declaration
 
-Both packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
+Two packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
 Windows 10): [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md),
 [`ros2transport`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/ros2transport/QUALITY_DECLARATION.md), and the
 [security policy](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md)
@@ -678,7 +687,7 @@ Windows 10): [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_tra
 this repository, so keep them true: update them in the same pull request when a change
 touches what they declare - the public API or its versioning, a runtime dependency in
 `package.xml`, the supported distributions or platforms (the CI matrix), the required checks
-or the security policy.
+or the security policy. `rqt_transport_viz` declares none.
 
 ## Documentation site
 
@@ -744,18 +753,19 @@ the Fast DDS 2.14 / 3.x compatibility layer, the repository layout and extension
 
 ## Release procedure
 
-Both packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.1.0 were made this way.
+The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.1.0 were made this way.
 
 1. Check that the CHANGELOGs are complete: go through `git log vX.Y.Z..main` (the last tag)
    and add a `Forthcoming` entry for every user-visible change that lacks one, in
-   `src/fastdds_transport_viz/CHANGELOG.rst` and `src/ros2transport/CHANGELOG.rst`.
+   the `CHANGELOG.rst` of `src/fastdds_transport_viz`, `src/ros2transport` and
+   `src/rqt_transport_viz`.
 2. Choose the version by the `semver` rules of the
    [quality declaration](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md#api-stability-policy-1iv)
    (a breaking change to the declared public API is a major release), and list the breaking
    changes at the top of the new section.
-3. On a `release/X.Y.Z` branch, set the version in both `package.xml` files and in
-   `src/ros2transport/setup.py`.
-4. In both CHANGELOGs, turn `Forthcoming` into `X.Y.Z (YYYY-MM-DD)`.
+3. On a `release/X.Y.Z` branch, set the version in every `package.xml` and in
+   `src/ros2transport/setup.py` and `src/rqt_transport_viz/setup.py`.
+4. In the CHANGELOGs, turn `Forthcoming` into `X.Y.Z (YYYY-MM-DD)`.
 5. Update the [Roadmap](#roadmap) below: the Done entries, the Open list and its "As of" date,
    and, in the Quick start and below the sample of both READMEs and in the GHCR section of both
    getting-started pages, the version of the image and what it does not have yet.

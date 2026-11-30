@@ -1,0 +1,322 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+"""The panel: the controls, the tree of topics and pairs, the details, the status line."""
+from python_qt_binding.QtCore import QByteArray
+from python_qt_binding.QtCore import Qt
+from python_qt_binding.QtGui import QBrush
+from python_qt_binding.QtGui import QColor
+from python_qt_binding.QtGui import QFontDatabase
+from python_qt_binding.QtGui import QPalette
+from python_qt_binding.QtWidgets import QAbstractItemView
+from python_qt_binding.QtWidgets import QCheckBox
+from python_qt_binding.QtWidgets import QHBoxLayout
+from python_qt_binding.QtWidgets import QLabel
+from python_qt_binding.QtWidgets import QLineEdit
+from python_qt_binding.QtWidgets import QPlainTextEdit
+from python_qt_binding.QtWidgets import QPushButton
+from python_qt_binding.QtWidgets import QSpinBox
+from python_qt_binding.QtWidgets import QSplitter
+from python_qt_binding.QtWidgets import QTreeWidget
+from python_qt_binding.QtWidgets import QTreeWidgetItem
+from python_qt_binding.QtWidgets import QVBoxLayout
+from python_qt_binding.QtWidgets import QWidget
+
+from rqt_transport_viz.model import MAX_LONG
+from rqt_transport_viz.model import Model
+from rqt_transport_viz.model import text
+from rqt_transport_viz.runner import arguments
+from rqt_transport_viz.runner import Runner
+
+COLUMNS = ('Name', 'Transport', 'Confidence', 'Measured', 'Codes', 'Change')
+WIDTHS = (340, 110, 100, 100, 260)
+KEY = Qt.ItemDataRole.UserRole
+PROBLEM_COLOR = QColor(255, 200, 100, 70)       # readable on a light and a dark theme
+DEFAULT_DOMAIN = -1
+
+
+def _label(words):
+    label = QLabel(words)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
+def _is_true(value, default):
+    """Return a saved bool: a settings file may hold 'true' for True."""
+    return default if value is None else str(value).lower() in ('true', '1')
+
+
+def _int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+class TransportWidget(QWidget):
+    """
+    Show the documents of a running transport_viz.
+
+    Strings of a document are only ever plain text: cells, a plain text edit and labels of the
+    plain text format. No tooltip carries one, because a tooltip takes markup.
+    """
+
+    def __init__(self, parent=None, runner=None):
+        super().__init__(parent)
+        self.setObjectName('TransportWidget')
+        self.setWindowTitle('Fast DDS Transports')
+        self._model = Model()
+        self._runner = runner or Runner(self)
+        self._argv = None       # of the child, to tell what a restart would change
+        self._why = ''          # why there is no child
+        self._bad = 0
+        self._unexpected = False
+        self._key = None        # of the selected row
+        self._collapsed = set()
+        self._drawing = False
+
+        self.domain = QSpinBox()
+        self.domain.setRange(DEFAULT_DOMAIN, 232)
+        self.domain.setValue(DEFAULT_DOMAIN)
+        self.domain.setSpecialValueText('default')
+        self.domain.setToolTip('The DDS domain; default: ROS_DOMAIN_ID, or 0')
+        self.interval = QSpinBox()
+        self.interval.setRange(1, 60)
+        self.interval.setValue(2)
+        self.interval.setSuffix(' s')
+        self.stats = QCheckBox('Stats')
+        self.stats.setToolTip('Also measure (--stats); the nodes need FASTDDS_STATISTICS')
+        self.every = QCheckBox('All')
+        self.every.setToolTip('Also services, actions and other DDS topics (--all)')
+        self.start_button = QPushButton('Start')
+        self.stop_button = QPushButton('Stop')
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText('Filter: a regular expression on topics and nodes')
+        self.problems = QCheckBox('Problems only')
+
+        self.tree = QTreeWidget()
+        self.tree.setColumnCount(len(COLUMNS))
+        self.tree.setHeaderLabels(COLUMNS)
+        self.tree.setUniformRowHeights(True)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.tree.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for i, width in enumerate(WIDTHS):
+            self.tree.setColumnWidth(i, width)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setFont(
+            QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.splitter = QSplitter(Qt.Orientation.Vertical)
+        self.splitter.addWidget(self.tree)
+        self.splitter.addWidget(self.details)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 1)
+        self.status = _label('')
+        self.status.setWordWrap(True)
+
+        controls = QHBoxLayout()
+        for w in (_label('Domain'), self.domain, _label('Every'), self.interval, self.stats,
+                  self.every, self.start_button, self.stop_button, self.filter, self.problems):
+            controls.addWidget(w)
+        controls.setStretchFactor(self.filter, 1)
+        layout = QVBoxLayout(self)
+        layout.addLayout(controls)
+        layout.addWidget(self.splitter, 1)
+        layout.addWidget(self.status)
+
+        self._runner.documents.connect(self._documents)
+        self._runner.stopped.connect(self._stopped)
+        self.start_button.clicked.connect(lambda: self.start())
+        self.stop_button.clicked.connect(lambda: self.stop())
+        self.domain.valueChanged.connect(lambda _: self._buttons())
+        self.interval.valueChanged.connect(lambda _: self._buttons())
+        self.stats.toggled.connect(lambda _: self._buttons())
+        self.every.toggled.connect(lambda _: self._buttons())
+        self.filter.textChanged.connect(lambda _: self._draw())
+        self.problems.toggled.connect(lambda _: self._draw())
+        self.tree.currentItemChanged.connect(self._select)
+        self.tree.itemCollapsed.connect(self._collapse)
+        self.tree.itemExpanded.connect(self._expand)
+        self._buttons()
+
+    # ---- the child ----
+
+    def arguments(self):
+        """Return the arguments of transport_viz for the controls."""
+        domain = self.domain.value()
+        return arguments(
+            None if domain == DEFAULT_DOMAIN else domain, self.stats.isChecked(),
+            self.every.isChecked(), self.interval.value())
+
+    def start(self):
+        """Observe with the controls as they are, from the start."""
+        self._model = Model()
+        self._why = ''
+        self._bad = 0
+        self._unexpected = False
+        self._argv = self.arguments()
+        self._draw()
+        self._runner.start(self._argv)
+        self._buttons()
+        self._say()
+
+    def stop(self):
+        """End the observation; what it showed stays."""
+        if self._runner.running:
+            self._runner.stop()
+            self._stopped('stopped')
+
+    def shutdown(self):
+        """End the observation for good."""
+        self._runner.stop()
+
+    def closeEvent(self, event):  # noqa: N802
+        """End the observation with the window."""
+        self.shutdown()
+        super().closeEvent(event)
+
+    def _documents(self, documents, bad):
+        self._bad += bad
+        for document in documents:
+            try:
+                self._model.apply(document)
+                self._unexpected = False
+            except ValueError:
+                self._unexpected = True
+        self._draw()
+
+    def _stopped(self, why):
+        self._why = text(why, MAX_LONG)
+        self._buttons()
+        self._say()
+
+    def _buttons(self):
+        running = self._runner.running
+        changed = running and self.arguments() != self._argv
+        self.start_button.setText(
+            'Restart to apply' if changed else 'Restart' if running else 'Start')
+        self.stop_button.setEnabled(running)
+        # grey, but still to be read: what it shows is no longer updated
+        palette = self.palette()
+        if not running:
+            palette.setColor(QPalette.ColorRole.Text, palette.color(
+                QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text))
+        self.tree.setPalette(palette)
+
+    # ---- what it shows ----
+
+    def _draw(self):
+        if self._model.document is None:
+            self._drawing = True            # the selection outlives a restart
+            self.tree.clear()
+            self._drawing = False
+            self.details.setPlainText('')
+            self._say()
+            return
+        rows = self._model.rows(self.filter.text(), self.problems.isChecked())
+        vertical = self.tree.verticalScrollBar().value()
+        horizontal = self.tree.horizontalScrollBar().value()
+        items, chosen = [], None
+        for topic in rows.topics:
+            item = self._item(
+                topic.key, (topic.name, topic.transports, '', '', topic.codes, ''),
+                topic.problem)
+            chosen = item if topic.key == self._key else chosen
+            for pair in topic.pairs:
+                child = self._item(
+                    pair.key, (pair.name, pair.transport, pair.confidence, pair.measured,
+                               pair.codes, pair.change), pair.problem)
+                chosen = child if pair.key == self._key else chosen
+                item.addChild(child)
+            items.append(item)
+        if rows.hidden:
+            items.append(self._item(
+                None, (f'{rows.hidden} more rows not shown: narrow the filter',), False))
+        self._drawing = True
+        # choosing a pair would scroll to it and open the topic it is under
+        self.tree.setAutoScroll(False)
+        try:
+            self.tree.clear()
+            self.tree.addTopLevelItems(items)
+            for item in items:
+                item.setExpanded(item.data(0, KEY) not in self._collapsed)
+            if chosen is not None:
+                self.tree.setCurrentItem(chosen)
+            # expanding and choosing scroll; a frame must not
+            self.tree.verticalScrollBar().setValue(vertical)
+            self.tree.horizontalScrollBar().setValue(horizontal)
+        finally:
+            self.tree.setAutoScroll(True)
+            self._drawing = False
+        self._detail()
+        self._say(rows)
+
+    @staticmethod
+    def _item(key, cells, problem):
+        item = QTreeWidgetItem(list(cells))
+        item.setData(0, KEY, key)
+        if problem:
+            for column in range(len(COLUMNS)):
+                item.setBackground(column, QBrush(PROBLEM_COLOR))
+        return item
+
+    def _select(self, item, _):
+        if not self._drawing:
+            self._key = item.data(0, KEY) if item is not None else None
+            self._detail()
+
+    def _collapse(self, item):
+        if not self._drawing:
+            self._collapsed.add(item.data(0, KEY))
+
+    def _expand(self, item):
+        if not self._drawing:
+            self._collapsed.discard(item.data(0, KEY))
+
+    def _detail(self):
+        words = self._model.detail(self._key)
+        # the same text keeps its selection and its scroll position
+        if words != self.details.toPlainText():
+            position = self.details.verticalScrollBar().value()
+            self.details.setPlainText(words)
+            self.details.verticalScrollBar().setValue(position)
+
+    def _say(self, rows=None):
+        if rows is None and self._model.document is not None:
+            rows = self._model.rows(self.filter.text(), self.problems.isChecked())
+        parts = []
+        if self._why:
+            parts.append(self._why)
+        elif self._runner.running and self._model.document is None:
+            parts.append('waiting for the first document')
+        if self._unexpected:
+            parts.append('unexpected document')
+        if self._bad:
+            parts.append(f'{self._bad} lines not read')
+        if rows is not None:
+            parts += [rows.filter_error] if rows.filter_error else []
+            parts.append(rows.summary)
+        self.status.setText(' | '.join(parts))
+
+    # ---- settings ----
+
+    def save(self, settings):
+        """Write the controls to the settings of the instance."""
+        settings.set_value('domain', self.domain.value())
+        settings.set_value('interval', self.interval.value())
+        settings.set_value('stats', self.stats.isChecked())
+        settings.set_value('all', self.every.isChecked())
+        settings.set_value('filter', self.filter.text())
+        settings.set_value('problems', self.problems.isChecked())
+        settings.set_value('splitter', self.splitter.saveState())
+
+    def restore(self, settings):
+        """Read the controls from the settings of the instance."""
+        self.domain.setValue(_int(settings.value('domain'), DEFAULT_DOMAIN))
+        self.interval.setValue(_int(settings.value('interval'), 2))
+        self.stats.setChecked(_is_true(settings.value('stats'), False))
+        self.every.setChecked(_is_true(settings.value('all'), False))
+        self.filter.setText(str(settings.value('filter') or ''))
+        self.problems.setChecked(_is_true(settings.value('problems'), False))
+        state = settings.value('splitter')
+        if isinstance(state, (QByteArray, bytes)):
+            self.splitter.restoreState(state)

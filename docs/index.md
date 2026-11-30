@@ -37,6 +37,7 @@ selected arrow. The [glossary](glossary.md) has the terms, one line each.
 - [Measured transports (`--stats`)](statistics.md) — statistics topics, enabling them, the 10-instance pitfall
 - [Data-sharing (zero-copy)](data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
 - [Web viewer](web-viewer.md) — graph view and a topic-grouped table of `--json` output in the browser, live mode (`transport_viz_web`) and its history, recording and replay (`--record`), Prometheus `/metrics`, JSON schema
+- [rqt panel](rqt.md) — the pairs, their transports and their problems next to the other panels of rqt
 - [MCP server](mcp.md) — `ros2 transport mcp`: the pairs, the problems and their remedies for an assistant
 - [Glossary](glossary.md) — eight terms, one line each
 - [Limitations](limitations.md) — what the tool does not cover, what it was verified on
