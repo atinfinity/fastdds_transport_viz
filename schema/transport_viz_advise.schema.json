@@ -109,7 +109,8 @@
           "type": "string"
         },
         "remedy": {
-          "type": "string"
+          "type": ["string", "null"],
+          "description": "The remedy as prose; null when the action was withheld, as the remedy would be what is withheld"
         },
         "topics": {
           "$ref": "#/$defs/names"

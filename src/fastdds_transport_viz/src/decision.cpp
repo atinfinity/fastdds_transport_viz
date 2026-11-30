@@ -1809,14 +1809,14 @@ const std::map<std::string, CodeInfo> & explanations()
         "The writer's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
-        "DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its "
-        "XML participant profile.", Severity::Warning}},
+        "DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM "
+        "<transport_descriptor> to its XML participant profile.", Severity::Warning}},
     {"reader-no-shm-locator", {
         "The reader's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
-        "DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its "
-        "XML participant profile.", Severity::Warning}},
+        "DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or add a SHM "
+        "<transport_descriptor> to its XML participant profile.", Severity::Warning}},
     {"shm-locators-ignored-across-hosts", {
         "Both endpoints announce SHM locators, but they are on different hosts so the SHM "
         "locators are discarded.",
@@ -1827,8 +1827,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "data-sharing and every sample between them is lost.",
         "Put both nodes in one IPC namespace (ipc: host on both containers, or the same "
         "container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS="
-        "UDPv4 on Fast DDS >= 2.6.7 or an XML transport profile, and data_sharing OFF in its "
-        "QoS profile).", Severity::Error}},
+        "UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+, or an XML transport profile, and "
+        "data_sharing OFF in its QoS profile).", Severity::Error}},
     {"shm-port-collision", {
         "The writer's and the reader's participants announce the same SHM port number. Only one "
         "participant per IPC namespace can listen on a port, so the two use different /dev/shm.",
@@ -1880,8 +1880,8 @@ const std::map<std::string, CodeInfo> & explanations()
     {"no-common-transport", {
         "No locator kind is shared by both endpoints; user data cannot flow between them.",
         "Give both participants a transport in common: the same FASTDDS_BUILTIN_TRANSPORTS "
-        "value on both nodes (Fast DDS >= 2.6.7), or matching <transport_descriptor> entries in "
-        "both XML participant profiles.", Severity::Error}},
+        "value on both nodes (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+), or matching "
+        "<transport_descriptor> entries in both XML participant profiles.", Severity::Error}},
     {"host-id-match-but-ip-differs", {
         "The endpoints share a host id but announce no common IP address (typical for containers "
         "with separate network namespaces on one machine). SHM works only if /dev/shm is shared "

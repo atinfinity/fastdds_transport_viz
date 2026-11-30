@@ -265,11 +265,12 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   not measured or across skewed clocks, `min_pairs` without the `NONE` pairs, ANDed selectors
   and `no-match`).
 - `test_advice`: gtest over `transport_viz advise` (#248). Every artifact it can print is
-  checked by what would read it: the XML by `load_XML_profiles_file()` (and a data-sharing
-  kind Fast DDS does not know fails, so the load is a check), the shell lines by `sh`, the
-  rclcpp lines by the compiler; the rclpy lines are run by `test_cli_args`. It also covers
-  where an artifact is withheld, hostile node and topic names, and that every code with a
-  remedy either generates an action or is prose.
+  checked by what would read it: the XML by `load_XML_profiles_file()` (the same file with a
+  transport type Fast DDS does not know has to fail, so the load is a check), the shell lines
+  by `sh`, the rclcpp lines by the compiler; the rclpy lines are run by `test_cli_args`. It
+  also covers where an artifact is withheld, that what brings SHM back changes nothing when
+  it is sourced as printed, hostile node and topic names, and that every code with a remedy
+  either generates an action or is prose.
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
@@ -343,7 +344,7 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   and client: one `SERVICE` row with 1/1 members and one `ACTION` row with 3/5 under `--all`, an
   uncalled parameter service still a service, a plain topic keeping its kind, #84),
   `test_advise.py` (the profiles file and the shell lines `advise` prints, applied as printed:
-  a UDPv4-only listener gets SHM, and a bounded pair no data-sharing profile but the reason,
+  a UDPv4-only listener gets SHM, and a bounded SHM pair without data-sharing gets nothing,
   #248).
 - `test_json_schema` / `test_json_schema_live.py`: sample and live `--json` output against
   `schema/transport_viz.schema.json`. Every key `render_json.cpp` writes has to be declared

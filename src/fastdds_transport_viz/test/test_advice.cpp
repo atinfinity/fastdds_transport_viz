@@ -16,7 +16,6 @@
 #include <fstream>
 #include <set>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -223,6 +222,26 @@ TEST(AdviceCodes, NothingForAHealthyPair)
   const Advice a = s.advise();
   EXPECT_TRUE(a.actions.empty());
   EXPECT_TRUE(a.prose.empty());
+  for (const std::string code : {"datasharing-disabled-writer", "datasharing-disabled-reader"}) {
+    const std::vector<std::string> codes = {"same-host-guid", code, "both-shm-locators"};
+    const Advice plain = Scene(codes, Transport::SHM).advise();
+    EXPECT_TRUE(plain.actions.empty()) << code;
+    EXPECT_TRUE(plain.prose.empty()) << code;
+  }
+}
+
+TEST(AdviceCodes, TheRemediesNameTheReleasesThatReadTheVariable)
+{
+  // 2.10.0-2 and 2.11.0-2 are newer than 2.6.7 and do not
+  for (const std::string code : {"writer-no-shm-locator", "reader-no-shm-locator",
+      "shm-ipc-namespace-split", "no-common-transport"})
+  {
+    EXPECT_NE(
+      remedy(code)->find("Fast DDS 2.6.7+, 2.10.3+, 2.11.3+ or 2.13+"), std::string::npos) << code;
+  }
+  for (const auto & code : known_codes()) {
+    EXPECT_EQ(remedy(code).value_or("").find(">= 2.6.7"), std::string::npos) << code;
+  }
 }
 
 TEST(AdviceCodes, ACodeWithoutAnArtifactStaysProse)
@@ -275,7 +294,12 @@ TEST(AdviceXml, EveryDocumentLoadsInFastDds)
         const std::string prefix = "t" + std::to_string(static_cast<int>(target)) + "_" +
           std::to_string(n++) + "_" + std::to_string(name.size()) + "_";
         const std::string content = replaced(d, "\"advise_", "\"" + prefix);
-        EXPECT_TRUE(load_xml(replaced(content, ">advise_", ">" + prefix))) << content;
+        const std::string fresh = replaced(content, ">advise_", ">" + prefix);
+        EXPECT_TRUE(load_xml(fresh)) << fresh;
+        // the load is a check: the same file with a transport Fast DDS does not know fails
+        const std::string renamed = replaced(fresh, prefix, "bad_" + prefix);
+        const std::string bad = replaced(renamed, ">SHM<", ">ShM<");
+        EXPECT_FALSE(load_xml(bad)) << bad;
       }
     }
   }
@@ -295,6 +319,37 @@ TEST(AdviceXml, TheShmProfileIsShmAndUdpTogether)
   EXPECT_NE(xml[0].content.find("<type>SHM</type>"), std::string::npos);
   EXPECT_NE(xml[0].content.find("<type>UDPv4</type>"), std::string::npos);
   EXPECT_NE(xml[0].content.find("is_default_profile=\"true\""), std::string::npos);
+}
+
+TEST(AdviceXml, TheCaveatSaysWhatTheProfileReplaces)
+{
+  // rmw_fastrtps adds the transports of ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST and of
+  // ROS_LOCALHOST_ONLY=1 to those of the profile; only on Humble that undoes a restriction
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  for (const auto target : kTargets) {
+    const auto xml = of_kind(s.advise(target), AdviceKind::Xml);
+    ASSERT_EQ(xml.size(), 1u);
+    const bool humble = target == AdviceTarget::Humble;
+    EXPECT_EQ(
+      xml[0].caveat.find("ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect") == std::string::npos,
+      humble);
+    EXPECT_EQ(xml[0].caveat.find("ROS_LOCALHOST_ONLY=1 adds") == std::string::npos, !humble);
+  }
+}
+
+TEST(AdviceXml, ThereIsOneProfilesFileForAllNodes)
+{
+  Scene s({"reader-no-shm-locator", "stats-writer-instance-limit-suspected"}, Transport::UDPv4);
+  s.add({"writer-no-shm-locator", "reader-no-shm-locator"}, Transport::UDPv4, "/t2", "/w2", "/r2");
+  s.add({"shm-ipc-namespace-split"}, Transport::None, "/t3", "/w3", "/r3");
+  for (size_t i : {4, 5}) {
+    s.endpoint(i).host_id = {1, 15, 0, 2};
+  }
+  const Advice a = s.advise();
+  const auto xml = of_kind(a, AdviceKind::Xml);
+  ASSERT_EQ(xml.size(), 1u);
+  EXPECT_EQ(xml[0].nodes, (std::set<std::string>{"/r", "/r2", "/w2"}));
+  EXPECT_EQ(render_advice_kind(a, AdviceKind::Xml), xml[0].content);
 }
 
 TEST(AdviceXml, NamesCannotLeaveTheComment)
@@ -328,10 +383,13 @@ TEST(AdviceShell, EveryLineRunsAndNoNameIsExecuted)
         std::istringstream in(raw);
         std::set<std::string> lines;
         for (const auto & c : contents(advice)) {
-          lines.insert(c);
+          std::istringstream content(c);
+          for (std::string line; std::getline(content, line); ) {
+            lines.insert(line);
+          }
         }
         for (std::string line; std::getline(in, line); ) {
-          EXPECT_TRUE(line.empty() || line[0] == '#' || lines.count(line + "\n")) << line;
+          EXPECT_TRUE(line.empty() || line[0] == '#' || lines.count(line)) << line;
         }
       }
     }
@@ -352,7 +410,7 @@ TEST(AdviceShell, TheProfilesVariableIsSetOnlyToAFileThatIsThere)
     Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
     auto env = of_kind(s.advise(target), AdviceKind::Env);
     ASSERT_EQ(env.size(), 2u);
-    env.erase(env.begin());   // the first one unsets FASTDDS_BUILTIN_TRANSPORTS
+    env.erase(env.begin());   // the first one is about FASTDDS_BUILTIN_TRANSPORTS
     EXPECT_EQ(env[0].placeholders, std::vector<std::string>{"<FILE>"});
     const std::string show =
       "unset FASTRTPS_DEFAULT_PROFILES_FILE "
@@ -529,8 +587,49 @@ TEST(AdviceContainer, NotForAnotherVendorNorADeliveredPair)
   EXPECT_EQ(ip.advise().actions.size(), 2u);
   ip.pair().measured.delivered = true;
   EXPECT_TRUE(ip.advise().actions.empty());
+  EXPECT_NE(ip.advise().prose.at(0).withheld.find("seen to arrive"), std::string::npos);
   Scene udp({"host-id-match-but-ip-differs"}, Transport::UDPv4);
   EXPECT_TRUE(udp.advise().actions.empty());
+}
+
+TEST(AdviceContainer, NotForParticipantsThatShareDevShm)
+{
+  const std::vector<std::string> ip{"host-id-match-but-ip-differs"};
+  // live the endpoints carry the visibility, in a saved document the participants do
+  Scene live(ip, Transport::SHM);
+  Scene saved(ip, Transport::SHM);
+  for (auto * s : {&live, &saved}) {
+    s->add({"reader-no-shm-locator"}, Transport::UDPv4, "/t2", "/w2", "/r2");
+    EXPECT_EQ(of_kind(s->advise(), AdviceKind::Container).size(), 2u);
+    EXPECT_TRUE(of_kind(s->advise(), AdviceKind::Xml).empty());
+  }
+  for (size_t i : {0, 1}) {
+    live.endpoint(i).participant_shm_visibility = ShmVisibility::Visible;
+    Participant p;
+    p.guid_prefix = saved.endpoint(i).participant_guid_prefix;
+    p.host_id = saved.endpoint(i).host_id;
+    p.shm_visibility = ShmVisibility::Visible;
+    saved.snap.participants.push_back(p);
+  }
+  for (const auto * s : {&live, &saved}) {
+    const Advice a = s->advise();
+    EXPECT_TRUE(of_kind(a, AdviceKind::Container).empty());
+    EXPECT_EQ(of_kind(a, AdviceKind::Xml).size(), 1u);   // and no reason to withhold SHM
+    ASSERT_EQ(a.prose.size(), 1u);
+    EXPECT_NE(a.prose[0].withheld.find("share it already"), std::string::npos);
+  }
+  // one of them alone says nothing
+  live.endpoint(1).participant_shm_visibility = ShmVisibility::Unprobed;
+  EXPECT_EQ(of_kind(live.advise(), AdviceKind::Container).size(), 2u);
+  EXPECT_TRUE(of_kind(live.advise(), AdviceKind::Xml).empty());
+}
+
+TEST(AdviceContainer, TheUdpOptionWarnsThatAdviseWillListItsReverse)
+{
+  Scene s({"shm-ipc-namespace-split"}, Transport::None);
+  const auto actions = s.advise().actions;
+  ASSERT_EQ(actions.size(), 3u);
+  EXPECT_NE(actions[2].caveat.find("do not apply that"), std::string::npos);
 }
 
 // ---- no SHM
@@ -540,7 +639,8 @@ TEST(AdviceNoShm, TheSideWithoutShmGetsTheVariableOrTheProfile)
   Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
   const auto actions = s.advise().actions;
   ASSERT_EQ(actions.size(), 3u);
-  EXPECT_EQ(actions[0].content, "unset FASTDDS_BUILTIN_TRANSPORTS\n");
+  EXPECT_NE(
+    actions[0].content.find("\n# unset FASTDDS_BUILTIN_TRANSPORTS\n"), std::string::npos);
   EXPECT_EQ(actions[0].option, 1);
   EXPECT_EQ(actions[1].kind, AdviceKind::Xml);
   EXPECT_EQ(actions[2].kind, AdviceKind::Env);
@@ -549,6 +649,58 @@ TEST(AdviceNoShm, TheSideWithoutShmGetsTheVariableOrTheProfile)
   for (const auto & a : actions) {
     EXPECT_EQ(a.nodes, std::set<std::string>{"/r"});
     EXPECT_EQ(a.side, "reader");
+  }
+}
+
+TEST(AdviceNoShm, IsConditionalInTheArtifactItself)
+{
+  // A node without SHM has no port to probe, so after FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on one
+  // side of a split this is all that is seen: what is printed must not undo it by itself.
+  for (const auto target : kTargets) {
+    Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+    const Advice a = s.advise(target);
+    ASSERT_EQ(a.actions.size(), 3u);
+    for (const auto & action : a.actions) {
+      EXPECT_NE(action.content.find("stat -c %d /dev/shm"), std::string::npos);
+      EXPECT_NE(action.caveat.find("Conditional: only when"), std::string::npos);
+      EXPECT_NE(action.caveat.find("has to stay on it"), std::string::npos);
+    }
+    const std::string show =
+      "\nprintenv FASTDDS_BUILTIN_TRANSPORTS FASTRTPS_DEFAULT_PROFILES_FILE "
+      "FASTDDS_DEFAULT_PROFILES_FILE; true";
+    const std::string set =
+      "unset FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE\n"
+      "export FASTDDS_BUILTIN_TRANSPORTS=UDPv4\n";
+    const std::string raw = render_advice_kind(a, AdviceKind::Env);
+    EXPECT_EQ(shell(set + raw + show).second, "UDPv4\n") << raw;
+    EXPECT_EQ(shell(set + a.actions[0].content + show).second, "UDPv4\n");
+    // what the condition allows is the last line, without its comment sign
+    EXPECT_EQ(shell(set + "unset FASTDDS_BUILTIN_TRANSPORTS\n" + show).second, "");
+    const std::string xml = render_advice_kind(a, AdviceKind::Xml);
+    EXPECT_LT(xml.find("stat -c %d /dev/shm"), xml.find("-->"));
+  }
+}
+
+TEST(AdviceNoShm, WithheldOnAHostWithASplit)
+{
+  // a split proven by a port collision leaves the participants of the host unprobed, and
+  // none of its processes is in the other pair
+  for (const std::string code : {"shm-ipc-namespace-split", "host-id-match-but-ip-differs"}) {
+    Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+    s.add({code}, Transport::None, "/t2", "/w2", "/r2");
+    for (size_t i : {2, 3}) {   // processes of their own
+      s.endpoint(i).participant_guid_prefix = "01.0f.00.01.00.00.00.0" + std::to_string(i) +
+        ".00.00.00.01";
+    }
+    const Advice a = s.advise();
+    EXPECT_TRUE(of_kind(a, AdviceKind::Xml).empty()) << code;
+    for (const auto & e : of_kind(a, AdviceKind::Env)) {
+      EXPECT_EQ(e.content.find("unset"), std::string::npos) << code;
+    }
+    for (size_t i : {2, 3}) {   // on another host it says nothing about this one
+      s.endpoint(i).host_id = {1, 15, 0, 2};
+    }
+    EXPECT_EQ(of_kind(s.advise(), AdviceKind::Xml).size(), 1u) << code;
   }
 }
 
@@ -589,53 +741,6 @@ TEST(AdviceNoShm, WithheldWhereShmCouldLoseSamples)
   Scene intra({"reader-no-shm-locator", "intra-process"}, Transport::UDPv4);
   EXPECT_TRUE(intra.advise().actions.empty());
   EXPECT_TRUE(intra.advise().prose.empty());
-}
-
-// ---- data-sharing
-
-TEST(AdviceDataSharing, IsNeverPrintedAndTheReasonIsGiven)
-{
-  const auto why = [](const Scene & s) {
-      const Advice a = s.advise();
-      EXPECT_TRUE(of_kind(a, AdviceKind::Xml).empty());
-      EXPECT_TRUE(of_kind(a, AdviceKind::Env).empty());
-      return a.prose.empty() ? std::string() : a.prose[0].withheld;
-    };
-  for (const std::string code : {"datasharing-disabled-writer", "datasharing-disabled-reader"}) {
-    const Scene s({code}, Transport::SHM);
-    ASSERT_EQ(s.advise().prose.size(), 1u);
-    EXPECT_EQ(s.advise().prose[0].remedy, *remedy(code));
-    EXPECT_NE(why(s).find("not advised yet"), std::string::npos);
-  }
-  const std::vector<std::string> codes{"datasharing-disabled-writer"};
-  EXPECT_NE(why(Scene(codes, Transport::UDPv4)).find("does not use SHM"), std::string::npos);
-
-  Scene other(codes, Transport::SHM);   // off here only: unbounded, or on purpose
-  other.add({}, Transport::DataSharing, "/t2", "/w", "/r");
-  for (size_t i : {2, 3}) {
-    other.endpoint(i).qos.data_sharing = DataSharingKind::Auto;
-    other.endpoint(i).participant_guid_prefix = other.endpoint(i - 2).participant_guid_prefix;
-  }
-  EXPECT_NE(why(other).find("already uses data-sharing"), std::string::npos);
-
-  Scene unsure(codes, Transport::SHM);   // the peer announces it, off SHM: unproven
-  unsure.add({}, Transport::UDPv4, "/t2", "/w", "/x");
-  unsure.endpoint(2).participant_guid_prefix = unsure.endpoint(0).participant_guid_prefix;
-  unsure.endpoint(3).participant_guid_prefix = "01.0f.00.01.00.00.00.0c.00.00.00.01";
-  unsure.endpoint(3).qos.data_sharing = DataSharingKind::Auto;
-  EXPECT_NE(why(unsure).find("IPC namespace"), std::string::npos);
-
-  Scene full(codes, Transport::SHM);
-  full.snap.shm.warnings = {"shm-nearly-full"};
-  EXPECT_NE(why(full).find("nearly full"), std::string::npos);
-
-  Scene service(codes, Transport::SHM);
-  service.snap.topics[0].kind = TopicKind::Service;
-  EXPECT_NE(why(service).find("not a plain"), std::string::npos);
-
-  Scene vendor(codes, Transport::SHM);
-  vendor.endpoint(1).guid_bytes = {0x01, 0x10};
-  EXPECT_NE(why(vendor).find("not a Fast DDS"), std::string::npos);
 }
 
 TEST(AdviceShm, AProcessGetsOneProfilesFile)
@@ -691,7 +796,9 @@ TEST(RenderAdvice, Text)
       "    topics: /t\n"
       "    nodes:  /r (reader)\n"
       "\n"
-      "        unset FASTDDS_BUILTIN_TRANSPORTS\n"
+      "        # Only when these nodes and those they talk to on the machine share /dev/shm "
+      "(\"stat -c %d /dev/shm\" prints the same number where each of them runs):\n"
+      "        # unset FASTDDS_BUILTIN_TRANSPORTS\n"
       "\n"
       "    apply: "), std::string::npos) << text;
   EXPECT_NE(
@@ -703,6 +810,21 @@ TEST(RenderAdvice, Text)
     "transport_viz advise: 0 actions, 0 codes without one (target jazzy)\n");
 }
 
+TEST(RenderAdvice, AWithheldActionHasAReasonAndNoFix)
+{
+  Scene s({"reader-no-shm-locator", "no-common-transport"}, Transport::UDPv4);
+  s.snap.shm.warnings = {"shm-nearly-full"};
+  const std::string text = render_advice(s.advise(), false);
+  const std::string withheld = "    reader-no-shm-locator  /t\n        no action here: ";
+  EXPECT_NE(text.find(withheld), std::string::npos) << text;
+  EXPECT_NE(text.find("    no-common-transport  /t\n        fix: "), std::string::npos) << text;
+  EXPECT_EQ(text.find("fix: Enable SHM"), std::string::npos) << text;
+  const std::string json = render_advice_json(s.advise());
+  EXPECT_NE(json.find("\"remedy\": null"), std::string::npos) << json;
+  EXPECT_NE(json.find(*remedy("no-common-transport")), std::string::npos) << json;
+  EXPECT_EQ(json.find("Enable SHM"), std::string::npos) << json;
+}
+
 TEST(RenderAdvice, KindIsTheArtifactAlone)
 {
   Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
@@ -710,7 +832,7 @@ TEST(RenderAdvice, KindIsTheArtifactAlone)
   EXPECT_EQ(render_advice_kind(a, AdviceKind::Xml), of_kind(a, AdviceKind::Xml)[0].content);
   EXPECT_EQ(render_advice_kind(a, AdviceKind::Container), "");
   const std::string env = render_advice_kind(a, AdviceKind::Env);
-  EXPECT_NE(env.find("\nunset FASTDDS_BUILTIN_TRANSPORTS\n"), std::string::npos);
+  EXPECT_NE(env.find("\n# unset FASTDDS_BUILTIN_TRANSPORTS\n"), std::string::npos);
   EXPECT_NE(env.find("\n# ftv_profiles="), std::string::npos);    // the alternative
   EXPECT_EQ(env.find("\nftv_profiles="), std::string::npos);
 
@@ -730,17 +852,12 @@ TEST(RenderAdvice, CodeIsCommentedInItsOwnLanguage)
   EXPECT_NE(code.find("\nqos.reliability = ReliabilityPolicy.RELIABLE\n"), std::string::npos);
   EXPECT_NE(
     code.find("\n# qos.reliability = ReliabilityPolicy.BEST_EFFORT\n"), std::string::npos);
-}
-
-TEST(RenderAdvice, TwoProfilesFilesAreNotOne)
-{
-  const Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
-  Advice a = s.advise();
-  for (const auto & x : of_kind(s.advise(), AdviceKind::Xml)) {
-    a.actions.push_back(x);
-    a.actions.back().alternative_group = "another";
-    a.actions.back().content += "\n";
-  }
-  ASSERT_EQ(of_kind(a, AdviceKind::Xml).size(), 2u);
-  EXPECT_THROW(render_advice_kind(a, AdviceKind::Xml), std::runtime_error);
+  // the two languages of one stream are labeled, each in its own comments
+  const std::string cpp = "// ---- C++ (rclcpp)\n// qos-incompatible-reliability\n";
+  const std::string python = "# ---- Python (rclpy)\n# qos-incompatible-reliability\n";
+  EXPECT_EQ(code.compare(0, cpp.size(), cpp), 0) << code;
+  const size_t py = code.find("\n" + python);
+  EXPECT_LT(code.find("\nqos.reliable();\n"), py);
+  EXPECT_LT(py, code.find("\nqos.reliability = ReliabilityPolicy.RELIABLE\n"));
+  EXPECT_NE(code.find("\n" + cpp, py), std::string::npos);
 }

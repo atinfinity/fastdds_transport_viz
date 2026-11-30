@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <set>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -99,10 +98,9 @@ std::string render_advice(const Advice & advice, bool color)
   for (const auto & p : advice.prose) {
     os << indent << p.code;
     if (!p.topics.empty()) {os << "  " << joined(p.topics);}
-    os << "\n" << indent << indent << "fix: " << p.remedy << "\n";
-    if (!p.withheld.empty()) {
-      os << indent << indent << "no action here: " << p.withheld << "\n";
-    }
+    // the remedy of a withheld action would be the very thing withheld
+    os << "\n" << indent << indent
+       << (p.withheld.empty() ? "fix: " + p.remedy : "no action here: " + p.withheld) << "\n";
   }
   return os.str();
 }
@@ -136,7 +134,7 @@ std::string render_advice_json(const Advice & advice)
   for (const auto & p : advice.prose) {
     json entry = json::object();
     entry["code"] = p.code;
-    entry["remedy"] = p.remedy;
+    entry["remedy"] = p.withheld.empty() ? json(p.remedy) : json(nullptr);
     entry["topics"] = p.topics;
     entry["withheld"] = p.withheld.empty() ? json(nullptr) : json(p.withheld);
     prose.push_back(std::move(entry));
@@ -152,16 +150,14 @@ std::string render_advice_kind(const Advice & advice, AdviceKind kind)
   for (const auto & a : advice.actions) {
     if (a.kind != kind) {continue;}
     if (kind == AdviceKind::Xml) {
-      if (!out.empty() && out != a.content) {
-        throw std::runtime_error(
-                "two different profiles files for different nodes, and Fast DDS reads one per "
-                "process: narrow the run to one of them with --topic or --node");
-      }
-      out = a.content;
+      out = a.content;   // there is never a second one: a process reads one file
       continue;
     }
     const std::string mark = comment_mark(a);
     if (!out.empty()) {out += "\n";}
+    if (kind == AdviceKind::Code) {
+      out += mark + "---- " + (mark == "// " ? "C++ (rclcpp)" : "Python (rclpy)") + "\n";
+    }
     out += mark + joined(a.codes) + "\n";
     if (!a.nodes.empty()) {out += mark + "nodes: " + comment_safe(joined(a.nodes)) + "\n";}
     out += mark + a.apply + "\n";

@@ -4,7 +4,7 @@
 What `transport_viz advise` prints, applied as printed (#248).
 
 A listener without SHM is advised on; nodes started with the emitted file and shell lines then
-communicate over SHM. A bounded pair without data-sharing gets no configuration, and the reason.
+communicate over SHM. A bounded pair over SHM without data-sharing is fine as it is.
 """
 import json
 import os
@@ -106,19 +106,22 @@ class TestAdvise(Base):
         self.start(line, 'demo_nodes_cpp', 'listener', 'listener_xml', udpv4_only_env())
         self.wait_for_pair('/chatter', '/talker', '/listener_xml', 'SHM')
         if 'FASTDDS_BUILTIN_TRANSPORTS' in udpv4_only_env():
-            self.start(unset, 'demo_nodes_cpp', 'listener', 'listener_unset', udpv4_only_env())
+            # the nodes share /dev/shm here, so the commented line is one to apply
+            unset = unset.splitlines()[-1]
+            self.assertTrue(unset.startswith('# unset '), unset)
+            self.start(unset[2:], 'demo_nodes_cpp', 'listener', 'listener_unset', udpv4_only_env())
             self.wait_for_pair('/chatter', '/talker', '/listener_unset', 'SHM')
 
     def test_data_sharing_is_not_advised(self):
         for _ in range(5):
-            doc = json.loads(advise('--topic', '^/bounded$', '--json'))
-            found = [p for p in doc['prose'] if p['code'] == 'datasharing-disabled-writer']
-            if found:
+            _, pair = pair_of(transport_viz_json(), '/bounded', '/plain_sub')
+            if 'datasharing-disabled-writer' in pair['reasons']:
                 break
             time.sleep(1.0)
-        self.assertEqual(len(found), 1, doc)
-        self.assertIn('data-sharing is not advised yet', found[0]['withheld'])
+        self.assertIn('datasharing-disabled-writer', pair['reasons'], pair)
+        doc = json.loads(advise('--topic', '^/bounded$', '--json'))
         self.assertFalse([a for a in doc['actions'] if a['scope']['topics']], doc)
+        self.assertFalse([p for p in doc['prose'] if 'datasharing' in p['code']], doc)
 
 
 @launch_testing.post_shutdown_test()

@@ -79,8 +79,8 @@ transport (reader へのパケットが帰属できなければ `SHM?`) に変�
 JSON の `measured` オブジェクトには `data_submessages` (`DATA_COUNT` の増分。取得できなければ
 `null`) と `delivered_samples` が入ります。
 
-`ros2 transport advise` は data-sharing のプロファイルを出さず、その理由を示します
-([Advise](how-it-works.ja.md#advise-適用できる設定) 参照)。
+`ros2 transport advise` は data-sharing のプロファイルを出しません
+(理由は [Advise](how-it-works.ja.md#advise-適用できる設定) 参照)。
 
 ## 履歴のサイズ
 

@@ -69,7 +69,7 @@ struct AdviceAction
 struct AdviceProse
 {
   std::string code;
-  std::string remedy;
+  std::string remedy;      // of the code in general: not shown when withheld
   std::set<std::string> topics;
   /// Why this code, which normally gets an action, gets none here. "" when it never does.
   std::string withheld;
@@ -84,20 +84,15 @@ struct Advice
 
 /// What an action must not overlook, computed on the whole snapshot before --topic, --node
 /// and the default view hide part of it: a profile applies to a whole process, so one
-/// hidden pair can make it harmful. The keys are process_key()s.
+/// hidden pair can make it harmful.
 struct AdviceFacts
 {
-  /// In a pair that is, or may be, in two IPC namespaces: no SHM or data-sharing for these.
-  std::set<std::string> ipc_unsure;
-  /// In a same-host pair off SHM whose other side (or this one) announces data-sharing
-  /// already: turning it on here would move that pair to data-sharing, unproven.
-  std::set<std::string> data_sharing_unsure;
-  /// Announce a UDPv6 or TCP locator: a SHM + UDPv4 profile would take it away.
+  /// Hosts whose nodes are, or may be, in several IPC namespaces: a pair that is split or may
+  /// be, or a participant in another namespace than the tool's. No SHM is advised there.
+  std::set<HostId> ipc_unsure_hosts;
+  /// process_key()s that announce a UDPv6 or TCP locator: a SHM + UDPv4 profile would take it
+  /// away.
   std::set<std::string> other_transports;
-  /// Announce data-sharing on at least one endpoint already.
-  std::set<std::string> data_sharing;
-  /// Have a participant in another IPC namespace than the tool's.
-  std::set<HostId> other_namespace_hosts;
 };
 
 /// The process of an endpoint as the environment sees it: the first 8 bytes of a Fast DDS

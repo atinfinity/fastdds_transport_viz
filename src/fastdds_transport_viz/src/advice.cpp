@@ -109,9 +109,24 @@ bool announces(const Endpoint & e, std::initializer_list<LocatorKind> kinds)
     });
 }
 
-bool announces_data_sharing(const Endpoint & e)
+/// What the tool knows about the participant of `e`: live the endpoint carries it, in a saved
+/// document only the participant does.
+ShmVisibility visibility(const Snapshot & snap, const Endpoint & e)
 {
-  return e.qos.data_sharing == DataSharingKind::On || e.qos.data_sharing == DataSharingKind::Auto;
+  if (e.participant_shm_visibility != ShmVisibility::Unprobed) {
+    return e.participant_shm_visibility;
+  }
+  for (const auto & p : snap.participants) {
+    if (p.guid_prefix == e.participant_guid_prefix) {return p.shm_visibility;}
+  }
+  return ShmVisibility::Unprobed;
+}
+
+/// Both participants listen in the tool's /dev/shm: they share it.
+bool both_visible(const Snapshot & snap, const Pair & p)
+{
+  return visibility(snap, *p.writer) == ShmVisibility::Visible &&
+         visibility(snap, *p.reader) == ShmVisibility::Visible;
 }
 
 }  // namespace
@@ -142,30 +157,23 @@ AdviceFacts advice_facts(const Snapshot & snap)
     if (announces(e, {LocatorKind::UDPv6, LocatorKind::TCPv4, LocatorKind::TCPv6})) {
       f.other_transports.insert(key);
     }
-    if (announces_data_sharing(e)) {f.data_sharing.insert(key);}
     if (e.participant_shm_visibility == ShmVisibility::NotVisible) {
-      f.other_namespace_hosts.insert(e.host_id);
+      f.ipc_unsure_hosts.insert(e.host_id);
     }
   }
   for (const auto & p : snap.participants) {
     if (!p.own && p.shm_visibility == ShmVisibility::NotVisible) {
-      f.other_namespace_hosts.insert(p.host_id);
+      f.ipc_unsure_hosts.insert(p.host_id);
     }
   }
   for (const auto & t : snap.topics) {
     for (const auto & p : t.pairs) {
       const auto codes = doctor_codes(p.verdict);
-      const auto both = [&p](std::set<std::string> & keys) {
-          keys.insert(process_key(*p.writer));
-          keys.insert(process_key(*p.reader));
-        };
-      if (codes.count("shm-ipc-namespace-split") || codes.count("host-id-match-but-ip-differs")) {
-        both(f.ipc_unsure);
-      }
-      if (p.writer->host_id == p.reader->host_id && p.verdict.transport != Transport::SHM &&
-        announces_data_sharing(*p.writer) != announces_data_sharing(*p.reader))
+      if (codes.count("shm-ipc-namespace-split") ||
+        (codes.count("host-id-match-but-ip-differs") && !both_visible(snap, p)))
       {
-        both(f.data_sharing_unsure);
+        f.ipc_unsure_hosts.insert(p.writer->host_id);
+        f.ipc_unsure_hosts.insert(p.reader->host_id);
       }
     }
   }
@@ -249,6 +257,12 @@ const char kShmProfile[] =
 const char kOneFile[] =
   " Fast DDS reads one profiles file per process: merge by hand when the node has one already.";
 
+/// How to see whether two nodes can use SHM. advise cannot tell for a node without it: such a
+/// node has no SHM port to probe.
+const char kSharesShm[] =
+  "these nodes and those they talk to on the machine share /dev/shm (\"stat -c %d /dev/shm\" "
+  "prints the same number where each of them runs)";
+
 const char kNotFastDds[] = "not a Fast DDS participant";
 const char kOtherProfile[] =
   "another action already gives this node a profiles file, and Fast DDS reads one: apply that "
@@ -307,7 +321,6 @@ public:
     qos();
     containers();
     no_shm();
-    data_sharing();
     shared_memory();
     statistics();
     prose();
@@ -531,17 +544,22 @@ private:
     u.caveat =
       "Turns SHM off for every topic of that node, so its local traffic goes over UDP, and the "
       "two sides have to reach each other over UDP. It does nothing for a node whose XML "
-      "profile or ROS_AUTOMATIC_DISCOVERY_RANGE / ROS_LOCALHOST_ONLY sets the transports.";
+      "profile or ROS_AUTOMATIC_DISCOVERY_RANGE / ROS_LOCALHOST_ONLY sets the transports. "
+      "Afterwards advise sees a node without SHM and not why, and lists "
+      "bringing SHM back to it: do not apply that while the namespaces are separate.";
     if (target_ == AdviceTarget::Humble) {
-      u.caveat += " FASTDDS_BUILTIN_TRANSPORTS needs Fast DDS 2.6.7 or newer.";
+      u.caveat += " FASTDDS_BUILTIN_TRANSPORTS needs Fast DDS 2.6.7 or a newer 2.6.";
     }
     out_.actions.push_back(u);
   }
 
-  static std::string no_container_reason(const Pair & p, bool is_split)
+  std::string no_container_reason(const Pair & p, bool is_split) const
   {
     if (!is_fastdds(*p.writer) || !is_fastdds(*p.reader)) {return kNotFastDds;}
     if (is_split) {return "";}
+    if (both_visible(snap_, p)) {
+      return "both participants listen in the same /dev/shm: they share it already";
+    }
     if (p.measured.delivered) {return "samples were seen to arrive: nothing has to change";}
     if (p.verdict.transport != Transport::SHM && p.verdict.transport != Transport::DataSharing) {
       return "the pair does not use shared memory: sharing /dev/shm changes nothing for it";
@@ -564,34 +582,46 @@ private:
         }
       });
     if (s.empty()) {return;}
-    const std::string namespaces =
-      " Only when the nodes share /dev/shm (the same container, the host itself, or --ipc host): "
-      "in separate IPC namespaces Fast DDS would pick SHM and lose every sample, so a node "
-      "without SHM for that reason has to stay as it is.";
+    const std::string condition =
+      std::string(" Conditional: only when ") + kSharesShm + ". advise cannot tell, as a node "
+      "without SHM has no port to probe. In separate IPC namespaces Fast DDS would pick SHM and "
+      "lose every sample, so a node put on UDPv4 because of a split has to stay on it.";
     AdviceAction u = make_action(AdviceKind::Env, s);
     u.alternative_group = "no-shm";
     u.option = 1;
-    u.content = "unset FASTDDS_BUILTIN_TRANSPORTS\n";
+    u.content =
+      std::string("# Only when ") + kSharesShm + ":\n"
+      "# unset FASTDDS_BUILTIN_TRANSPORTS\n";
     u.apply =
-      "Run it where the nodes start (and drop the variable from the launch file, service or "
-      "container that sets it), then restart them.";
+      "When the condition holds, run the last line without its # where the nodes start (and "
+      "drop the variable from the launch file, service or container that sets it), then restart "
+      "them.";
     u.caveat =
       "Helps only when the variable turned SHM off; use the profile when an XML file or the "
-      "program did." + namespaces;
+      "program did." + condition;
     out_.actions.push_back(u);
     AdviceAction x = make_action(AdviceKind::Xml, s);
     x.alternative_group = "no-shm";
     x.option = 2;
     x.content = xml_document(
-      target_, x, "Transports of the participant: SHM and UDPv4, the builtin pair.",
+      target_, x,
+      "Transports of the participant: SHM and UDPv4, the builtin pair. Use it only when\n"
+      "     these nodes and those they talk to on the machine share /dev/shm, which\n"
+      "     \"stat -c %d /dev/shm\" shows by printing the same number where each of them runs:\n"
+      "     in separate IPC namespaces every sample is lost.",
       kShmProfile);
-    x.apply = "Save as <FILE> and start the nodes with the environment that goes with it.";
+    x.apply =
+      "When the condition holds, save as <FILE> and start the nodes with the environment that "
+      "goes with it.";
     x.placeholders = {"<FILE>"};
     x.caveat =
-      "Replaces every transport setting of the node, those of FASTDDS_BUILTIN_TRANSPORTS and "
-      "ROS_AUTOMATIC_DISCOVERY_RANGE / ROS_LOCALHOST_ONLY included.";
-    x.caveat += kOneFile + namespaces;
-    add_profile(x);
+      "Replaces the transports FASTDDS_BUILTIN_TRANSPORTS or another profile chose. ";
+    x.caveat += target_ == AdviceTarget::Humble ?
+      "ROS_LOCALHOST_ONLY=1 adds its own transports to these, so with it the node listens on "
+      "every interface where it listened on 127.0.0.1 only." :
+      "ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect.";
+    x.caveat += kOneFile + condition;
+    add_profile(x, std::string("# Only when ") + kSharesShm + ":\n");
     handled(s);
     profiled_.insert(s.processes.begin(), s.processes.end());
   }
@@ -600,9 +630,8 @@ private:
   {
     if (!is_fastdds(*p.writer) || !is_fastdds(*p.reader)) {return kNotFastDds;}
     if (nearly_full_) {return "/dev/shm is nearly full (shm-nearly-full): make room first";}
-    if (facts_.ipc_unsure.count(process_key(*p.writer)) ||
-      facts_.ipc_unsure.count(process_key(*p.reader)) ||
-      facts_.other_namespace_hosts.count(e.host_id))
+    if (facts_.ipc_unsure_hosts.count(p.writer->host_id) ||
+      facts_.ipc_unsure_hosts.count(p.reader->host_id))
     {
       return "nodes of this host are, or may be, in different IPC namespaces: with SHM they "
              "would lose every sample, without it they communicate";
@@ -615,59 +644,14 @@ private:
   }
 
   /// A profiles file and the environment that makes the nodes read it.
-  void add_profile(const AdviceAction & xml)
+  void add_profile(const AdviceAction & xml, const std::string & condition)
   {
     out_.actions.push_back(xml);
     AdviceAction e = xml;
     e.kind = AdviceKind::Env;
-    e.content = profiles_env(target_, "<FILE>");
+    e.content = condition + profiles_env(target_, "<FILE>");
     e.apply = "Run it where the nodes start, with the XML saved as <FILE>, and restart them.";
     out_.actions.push_back(e);
-  }
-
-  // ---- data-sharing
-  void data_sharing()
-  {
-    each_pair(
-      [&](const TopicSummary & t, const Pair & p, const Codes & codes) {
-        if (codes.count("intra-process")) {return;}
-        for (const std::string code : {"datasharing-disabled-writer",
-          "datasharing-disabled-reader"})
-        {
-          if (codes.count(code)) {withhold(code, t, no_data_sharing_reason(t, p));}
-        }
-      });
-  }
-
-  /// Why there is no profile: data-sharing is an optimization of a pair that has SHM, and a
-  /// publisher started with the profile aborted once for a reason that was not found (#248).
-  std::string no_data_sharing_reason(const TopicSummary & t, const Pair & p) const
-  {
-    if (!is_fastdds(*p.writer) || !is_fastdds(*p.reader)) {return kNotFastDds;}
-    if (t.kind != TopicKind::Topic) {return "not a plain ROS 2 topic";}
-    if (p.verdict.transport != Transport::SHM) {
-      return "the pair does not use SHM now: data-sharing needs the same shared memory";
-    }
-    if (nearly_full_) {
-      return "/dev/shm is nearly full (shm-nearly-full), and data-sharing histories live there";
-    }
-    for (const auto * e : {p.writer, p.reader}) {
-      const auto key = process_key(*e);
-      if (facts_.ipc_unsure.count(key) || facts_.data_sharing_unsure.count(key) ||
-        facts_.other_namespace_hosts.count(e->host_id))
-      {
-        return "a node of the pair has a peer that is, or may be, in another IPC namespace: with "
-               "data-sharing that peer would lose every sample";
-      }
-      if (e->qos.data_sharing != DataSharingKind::Off) {continue;}
-      if (facts_.data_sharing.count(key)) {
-        return "the node already uses data-sharing on another endpoint: this one is off for its "
-               "type (unbounded) or on purpose";
-      }
-    }
-    return "SHM works for the pair, and data-sharing is not advised yet: in the tests of advise "
-           "a publisher (Fast DDS 2.14.6) started with it aborted once, \"cannot publish data\", "
-           "for a reason that was not found";
   }
 
   // ---- /dev/shm of this environment
@@ -773,7 +757,7 @@ private:
       const std::string & code = kv.first;
       const auto text = remedy(code);
       if (!text) {continue;}
-      if (advice_generated_codes().count(code) || withheld_.count(code)) {
+      if (advice_generated_codes().count(code)) {
         withheld_prose(code, *text, kv.second);
       } else if (severity(code) != Severity::Info) {
         // an info code is a normal state, or asks to observe differently

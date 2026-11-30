@@ -662,9 +662,9 @@ def test_advise_usage_errors_exit_3(tmp_path):
 def test_advise_on_a_document():
     r = run('advise', '--target', 'jazzy', SAMPLE)
     assert r.returncode == 0 and r.stderr == '', r
-    assert r.stdout.startswith('transport_viz advise: 4 actions, '), r.stdout
+    assert r.stdout.startswith('transport_viz advise: 4 actions, 0 codes without one'), r.stdout
     assert ' (target jazzy)\n' in r.stdout, r.stdout
-    assert '\n        unset FASTDDS_BUILTIN_TRANSPORTS\n' in r.stdout, r.stdout
+    assert '\n        # unset FASTDDS_BUILTIN_TRANSPORTS\n' in r.stdout, r.stdout
     doc = advise_json('--target', 'jazzy', SAMPLE)
     assert set(doc) == {'advise_version', 'target', 'actions', 'prose'}
     assert sorted(a['kind'] for a in doc['actions']) == ['command', 'env', 'env', 'xml']
@@ -683,6 +683,31 @@ def test_advise_on_a_document():
     for sample in sorted(SAMPLES.glob('*.json')):
         if 'topics' in load(sample):
             advise_json(str(sample))
+
+
+def test_advise_withholds_shm_on_a_host_with_a_split(tmp_path):
+    """A split proven by a port collision: the participants are not probed, nor is the pair's."""
+    path = advise_document(tmp_path, ['shm-ipc-namespace-split', 'shm-port-collision'])
+    doc = load(pathlib.Path(path))
+    split = next(p for t in doc['topics'] for p in t['pairs']
+                 if 'shm-port-collision' in p['reasons'])
+    processes = {split[side][:23] for side in ('writer_guid', 'reader_guid')}
+    other = next(p for t in doc['topics'] for p in t['pairs']
+                 if p['transport'] == 'SHM' and not processes & {
+                     p['writer_guid'][:23], p['reader_guid'][:23]})
+    other['transport'] = 'UDPv4'
+    other['reasons'] = ['same-host-guid', 'reader-no-shm-locator']
+    for p in doc['participants']:
+        p['shm_visibility'] = 'unprobed'
+    pathlib.Path(path).write_text(json.dumps(doc))
+    for args in ([], ['--kind', 'env'], ['--kind', 'xml'],
+                 ['--node', f'^{other["reader_node"]}$']):
+        r = run('advise', '--target', 'jazzy', *args, path)
+        assert r.returncode == 0, r
+        assert 'unset FASTDDS_BUILTIN_TRANSPORTS' not in r.stdout, (args, r.stdout)
+        assert '<type>SHM</type>' not in r.stdout, (args, r.stdout)
+    withheld = [p for p in advise_json(path)['prose'] if p['code'] == 'reader-no-shm-locator']
+    assert withheld and all(p['remedy'] is None and p['withheld'] for p in withheld), withheld
 
 
 def test_advise_defaults_the_target_to_the_sourced_distribution():

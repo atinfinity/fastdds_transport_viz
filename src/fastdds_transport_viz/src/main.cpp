@@ -29,7 +29,6 @@
 #include <optional>
 #include <regex>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -254,7 +253,8 @@ void usage()
     "document of its own, advise_version 1) and:\n"
     "  --kind <kind>      xml|env|container|command|code: print only the artifacts of this\n"
     "                     kind, as they go into a file or a shell; of several alternatives\n"
-    "                     all but the first are commented out\n"
+    "                     all but the first are commented out, and so is a line that needs a\n"
+    "                     condition to hold. code mixes C++ and Python: for reading only\n"
     "  --target <distro>  humble|jazzy|kilted|lyrical|rolling: the ROS 2 distribution of the\n"
     "                     nodes (default: $ROS_DISTRO, else the one of this build)\n";
 }
@@ -1186,8 +1186,7 @@ int run_diff(const Options & o)
 
 /// The advice on `snap`, observed or loaded without any view filter: what a filter hides can
 /// still make an action harmful, so the filters apply after the facts are taken.
-/// The exit status; `out` is left empty when it is not 0.
-int advise(Snapshot & snap, const Options & o, std::string & out)
+std::string advise(Snapshot & snap, const Options & o)
 {
   namespace viz = fastdds_transport_viz;
   const viz::AdviceFacts facts = viz::advice_facts(snap);
@@ -1197,20 +1196,14 @@ int advise(Snapshot & snap, const Options & o, std::string & out)
     distro ? distro : "", FASTDDS_VERSION_MAJOR, FTV_FASTDDS_MINOR);
   const viz::Advice advice = viz::remedy_actions(snap, target, facts);
   if (!o.kind) {
-    out = o.json ? viz::render_advice_json(advice) : viz::render_advice(advice, use_color(o));
-    return 0;
+    return o.json ? viz::render_advice_json(advice) : viz::render_advice(advice, use_color(o));
   }
-  try {
-    out = viz::render_advice_kind(advice, *o.kind);
-  } catch (const std::runtime_error & e) {
-    std::cerr << "transport_viz advise: " << e.what() << "\n";
-    return 3;
-  }
+  const std::string out = viz::render_advice_kind(advice, *o.kind);
   if (out.empty()) {
     std::cerr << "transport_viz advise: no " << viz::to_string(*o.kind)
               << " action for what was observed\n";
   }
-  return 0;
+  return out;
 }
 
 int observe(int argc, char ** argv, Options & o)
@@ -1477,7 +1470,7 @@ int observe(int argc, char ** argv, Options & o)
                   << ": interrupted before the observation ended\n";
         rc = 3;
       } else if (o.command == "advise") {
-        rc = advise(snap, o, out);
+        out = advise(snap, o);
       } else if (o.command == "check") {
         const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
         out = o.json ? fastdds_transport_viz::render_check_json(report) :
@@ -1639,10 +1632,8 @@ int run_advise(int argc, char ** argv, Options & o)
     return 3;
   }
   warn_if_document_incomplete(snap, o.files[0], "advise");
-  std::string out;
-  const int rc = advise(snap, o, out);
-  std::cout << out << std::flush;
-  return written(o) ? rc : 3;
+  std::cout << advise(snap, o) << std::flush;
+  return written(o) ? 0 : 3;
 }
 
 }  // namespace
