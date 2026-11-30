@@ -263,13 +263,6 @@ jobs:
           FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
           FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
 
-  # Single check for main's branch protection: succeeds when every job above passed or
-  # was skipped (a skipped matrix job reports an unexpanded name, so the per-distro /
-  # per-arch names cannot be required directly). Rolling is continue-on-error and does
-  # not count.
-  # Every workflow (and the local composite action they use), with shellcheck on the run:
-  # scripts (preinstalled on the runner). Pinned by hand: Dependabot does not follow a
-  # binary downloaded by a script, so bump ACTIONLINT_VERSION when a release matters.
   actionlint:
     name: actionlint
     needs: changes
@@ -310,6 +303,7 @@ jobs:
   # name, so the per-distro / per-arch names cannot be required directly): `changes` has to
   # succeed, and every job it needs has to pass, or to be skipped where its `if` says so. A
   # failed `changes` skips them all, and so may a cancellation, which is no pass.
+  # Rolling is continue-on-error and does not count.
   ci-result:
     name: CI result
     needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image]

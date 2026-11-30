@@ -91,7 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # As `CI result` in ci.yml: `changes` has to succeed, and the jobs may be skipped only
-      # where their `if` says so (a failed `changes` or a cancellation skips them, which is no pass).
+      # where their `if` says so (a failed `changes` or a cancellation may skip them, which is no pass). Keep in step with them.
       - env:
           EVENT: ${{ github.event_name }}
           CHANGES: ${{ needs.changes.result }}
