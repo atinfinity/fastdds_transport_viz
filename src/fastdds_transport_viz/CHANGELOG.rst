@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Documentation: how the tool differs from Fast DDS Monitor, ``ros2 doctor``, ``rqt_graph``
+  and ``ros2 topic hz`` / ``bw``, and which to use when (#263).
 * ``transport_viz advise [DOCUMENT.json]`` (#248): prints configuration that applies the
   remedies of what it observes, or of a saved ``--json`` document: Fast DDS profiles files
   (``xml``), shell lines (``env``), container options (``container``), commands

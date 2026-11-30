@@ -4,7 +4,8 @@ This page takes you from a plain ROS 2 installation to the first `ros2 transport
 with statistics and the web viewer. Everything runs on Linux; the tool observes Fast DDS,
 so the nodes you look at must use `rmw_fastrtps_cpp` (the default RMW of Jazzy, Lyrical
 and Rolling) or `rmw_fastrtps_dynamic_cpp` (Humble, Jazzy and Lyrical; Rolling no longer
-ships it).
+ships it). How it differs from `ros2 doctor`, `rqt_graph` and Fast DDS Monitor is in
+[Compared with other tools](comparison.md).
 
 | ROS 2 distribution | Fast DDS | Notes |
 |---|---|---|

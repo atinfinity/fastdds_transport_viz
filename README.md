@@ -178,6 +178,7 @@ confirm. Details in
 ## Documentation
 
 - [Getting started](docs/getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
+- [Compared with other tools](docs/comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](docs/how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode
 - [Measured transports (`--stats`)](docs/statistics.md) — statistics topics, enabling them, the 10-instance pitfall
 - [Data-sharing (zero-copy)](docs/data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
