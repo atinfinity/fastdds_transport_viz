@@ -211,7 +211,7 @@ colcon test && colcon test-result --verbose
 ```
 
 `colcon test` runs the CTest tests one after another; `CTEST_PARALLEL_LEVEL=4 colcon test`
-runs four at a time, and CI eight, in containers started with `--shm-size=512m`
+runs four at a time, and CI six, in containers started with `--shm-size=512m`
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)). Every launch test
 gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt` passes
 `ROS_DOMAIN_ID` 10, 11, ... in the order of the file (skipping 71 and 73, which
@@ -233,7 +233,7 @@ Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fas
 is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
 `test_large_shm.py` (38 MB each) share the `RESOURCE_LOCK dev_shm`. The other launch tests
 take up to 7 MB each, which leaves room for four tests at a time in 64 MB. A higher level
-needs a larger `--shm-size` (eight tests: 38 + 7 x 7 = 87 MB), which is why CI sets one; the
+needs a larger `--shm-size` (six tests: 38 + 5 x 7 = 73 MB), which is why CI sets one; the
 lock stays for runs in the default 64 MB, and a new test that maps large segments joins it.
 
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
@@ -476,6 +476,11 @@ run again on `main`: each change is built once, in its pull request. The build-a
 (node)` job 10 minutes (queue time excluded). The `rosdep` / `colcon build` /
 `colcon test` steps live in the composite action `.github/actions/colcon-build-test`, which
 the Rolling workflow shares.
+On x86_64 the jobs let apt prefer Azure's Ubuntu mirror, with the original hosts as the
+fallback for a file the mirror does not serve or does not serve right; a mirror that does not
+answer at the start of the job is not used at all, and one that becomes slow later is waited
+for. Signatures are checked as before; arm64 and `packages.ros.org` are as the images set
+them ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)).
 
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
 on the `run:` scripts) over every workflow when a change touches `.github/workflows/**` or
