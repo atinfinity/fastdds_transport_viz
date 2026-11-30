@@ -1,6 +1,6 @@
 # よくある落とし穴
 
-> 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
 
 「ROS 2 が動かない」ように見える 7 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
 ツールの表示、対処、直ったことの確認方法を示します。ツールがどう判定しているかは
@@ -15,6 +15,8 @@
 | `--stats` で一部のペアが実測されない | [インスタンスの上限](#unmeasured-pairs-the-10-instance-limit) |
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
+
+8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。これを判定するコードはありません。
 
 QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
@@ -474,3 +476,48 @@ shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 M
 削除の前後の文書に対しては `changes: none` になります。
 
 **詳細:** [環境の共有メモリ](how-it-works.ja.md#環境の共有メモリ)
+
+## discovery が負荷になるとき {#when-discovery-is-the-load}
+
+これを示すコードはありません。`discovery:` の行 ([discovery の負荷](how-it-works.ja.md#discovery-load)) に、
+participant の数と、`--stats` ならそれらが送る metatraffic の量が出ます。それがネットワークにとって多すぎるかは、
+自分で判断してください。`participant_pairs` は `SIMPLE` の participant 数の 2 乗で増え、どの participant も
+自分のエンドポイントをほかのすべての participant に知らせます。
+
+| 対処 | 使えるディストリビューション | 設定 |
+|---|---|---|
+| participant を減らす: ノードを 1 つのプロセスにまとめる (composition)。1 プロセスのノードは 1 つの participant を共有する | すべて | `component_container` と `ros2 component load`、または launch ファイル |
+| Discovery Server: クライアントは、マルチキャストで全員とではなく、サーバーと discovery データをやり取りする | すべて | ノードに `ROS_DISCOVERY_SERVER=<ip>:<port>`。サーバーは Humble と Jazzy では `fastdds discovery -i 0 -l <ip> -p <port>`、Lyrical では `fastdds discovery -l <ip> -p <port>` |
+| Easy Mode: ホストごとの Discovery Server を Fast DDS が起動する | Fast DDS 3.2 以降 (Kilted、Lyrical、Rolling) | `ROS2_EASY_MODE=<ip>`。ホスト間のユーザーデータも TCP になる ([仕組み](how-it-works.ja.md#ノードと同じ場所で実行する)) |
+| 相手を指定する (マルチキャストが届かないネットワーク) | Jazzy 以降 | `ROS_STATIC_PEERS=<相手のホスト>;<自分のホスト>` と `config/unicast_discovery.xml` (両方が要る理由は [2 台の物理ホスト](development.md#two-physical-hosts))。マルチキャストのアナウンスは止まらない (下を参照) |
+| | Humble (この変数は無い) | `initialPeersList` と、`config/unicast_discovery.xml` のロケータのリストを書いた XML プロファイル |
+| ネットワークに discovery を流さない (すべてのノードが 1 台のホストにあるとき) | Jazzy 以降 | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
+
+ツールもノードと同じ設定で実行してください。それぞれを、1 台のマシンで demo の talker と listener で
+実行しました (`RTPS_SENT` を有効にし、同梱の `statistics.xml` は使わず)。2 つの数字は 10 秒の観測 2 回分で、1 回目は
+ノードの起動から数秒後、2 回目はその直後です。何がどこへ移るかを示す数字で、ベンチマークではありません。実行ごとに変わり、
+Lyrical の Discovery Server では 10 倍以上違いました。ツール自身も測る対象に参加しています。`ROS_STATIC_PEERS` は自分のホストのアドレスです。
+
+| ノード | metatraffic、Jazzy (2.14.6) | metatraffic、Lyrical (3.6.2) |
+|---|---|---|
+| 既定: participant 2、pairs 2 | 644、608 B/s (うちマルチキャスト 304、304) | 1.01 kB/s、418 B/s (うちマルチキャスト 313、209) |
+| 両方を 1 つのコンテナに compose: participant 1、pairs 0 | 152、152 B/s (すべてマルチキャスト) | 157、313 B/s (すべてマルチキャスト) |
+| Discovery Server: クライアント 2、サーバー 1、pairs 0 | 2.35、1.96 kB/s、マルチキャスト 0 | 490 B/s、7.76 kB/s、マルチキャスト 0 |
+| Easy Mode: クライアント 2、サーバー 1、pairs 0 | - | 246、393 B/s 以上 (サーバーは報告しない)、マルチキャスト 0 |
+| `LOCALHOST`: participant 2、pairs 2 | 633、912 B/s 以上、マルチキャスト 0、other 978 B/s、1.52 kB/s | 899、935 B/s 以上、マルチキャスト 0、other 9.13、19.8 kB/s |
+| `ROS_STATIC_PEERS` と `unicast_discovery.xml`、範囲はそのまま: participant 2、pairs 2 | 857 B/s、1.22 kB/s 以上、マルチキャストは 203、304 のまま | 977 B/s、1.27 kB/s、マルチキャストは 209、313 のまま |
+
+Humble でも Discovery Server、composition、initial peers で participant と pairs の数は同じでした。量は測れません
+(statistics モジュールが無い)。
+
+- **サーバーにするだけで metatraffic が小さくなるわけではありません。** 2 ノードでは、Jazzy ではどちらの観測でも、Lyrical では 2 回のうち 1 回で、むしろ増えました。無くなるのは
+  マルチキャストと pairs です。
+- **相手を指定してもマルチキャストは残ります。** 最後の行では、範囲が既定のままなので、相手のユニキャストの
+  ポートに加えて `239.255.0.1:7400` へのアナウンスが続いています。
+- **`LOCALHOST` には 1 台のマシンの中でのコストがあります。** ノードは、待ち受けがあってもなくても一連の
+  ループバックのポートに自分をアナウンスします。Lyrical では 7410 から 7472 までの偶数の 32 ポートでした。誰も
+  アナウンスしていないポートは **other** に入るので、先頭の数字ではなく行の合計を比べてください。(`statistics.xml` を使わない Jazzy のノードの
+  報告は最大 [10 個の locator](statistics.ja.md#instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
+
+**詳細:** [ノードと同じ場所で実行する](how-it-works.ja.md#ノードと同じ場所で実行する)、
+[2 台の物理ホスト](development.md#two-physical-hosts)

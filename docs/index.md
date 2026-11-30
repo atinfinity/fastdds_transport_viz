@@ -69,6 +69,8 @@ The same run opened in the [web viewer](web-viewer.md) (table view):
   share it at all.
 - **Kernel counters of the host.** What the kernel dropped or failed to reassemble during the
   observation, and, where it is proven, [which node's socket overflowed](how-it-works.md#kernel-counters-of-the-host).
+- **Discovery load.** The participants, processes, hosts and endpoints there are, and with
+  `--stats` [the metatraffic the nodes sent](how-it-works.md#discovery-load).
 - **Verified on** Jazzy (Fast DDS 2.14) and Lyrical / Rolling (Fast DDS 3.x), x86_64 and
   arm64, with Discovery Server, `LARGE_DATA` (TCP), `UDPv6`, `LOCALHOST` discovery range,
   large SHM samples, zero-copy data-sharing, and two physical hosts (x86_64 ↔ Jetson Orin

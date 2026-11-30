@@ -10,8 +10,6 @@
 <header>
   <div class="title">fastdds_transport_viz <span class="sub">web viewer</span></div>
   <div class="meta" id="meta">no document loaded</div>
-  <div class="meta" id="shm"></div>
-  <div class="meta" id="host"></div>
   <div class="live" id="live" hidden><span class="dot"></span><span id="live-text">live</span> <button class="btn" id="live-pause">Pause</button></div>
   <div class="actions">
     <label class="btn">Open JSON… <input type="file" id="file" accept=".json,.jsonl,application/json" hidden></label>
@@ -19,6 +17,9 @@
     <button class="btn" id="load-sample">Load sample</button>
     <span class="hint">or drop a <code>transport_viz --json</code> file or a recording anywhere</span>
   </div>
+  <div class="meta line" id="shm"></div>
+  <div class="meta line" id="host"></div>
+  <div class="meta line" id="discovery"></div>
 </header>
 
 <div class="toolbar">

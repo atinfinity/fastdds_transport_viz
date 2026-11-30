@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fastdds_transport_viz/model.hpp"
@@ -58,6 +59,10 @@ HostSample sample_host(const std::string & root = "");
 KernelCounters parse_snmp(const std::string & text);
 KernelCounters parse_snmp6(const std::string & text);
 std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text);
+
+/// The UDP ports sockets of the tool's process are bound to; unset when a file of the sample
+/// could not be read (a missing udp6 is no IPv6).
+std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports(const HostSample & s);
 
 /// What discovery knows about a participant that is not the tool's own.
 struct HostParticipant

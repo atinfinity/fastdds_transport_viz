@@ -922,8 +922,54 @@
     return { added, removed };
   }
 
-  /** The `discovery{}` of a document as one line for the footer (#86), '' for SIMPLE discovery. */
+  const count = v => (Number.isInteger(v) && v >= 0 ? v : null);
+  const plural = (n, one) => `${n === null ? 'n/a' : n} ${one}${n === 1 ? '' : 's'}`;
+
+  /** The four parts of a DiscoveryTraffic as rates over `window` seconds, '' when one is missing. */
+  function trafficText(t, window) {
+    if (!t || !(window > 0) || !Number.isFinite(window)) return '';
+    const parts = ['multicast', 'unicast', 'to_tool', 'other'].map(k => t[k] && t[k].bytes);
+    if (!parts.every(b => Number.isFinite(b) && b >= 0)) return '';
+    const rate = b => humanBytes(b / window, 'B/s');
+    const [multicast, unicast, tool, other] = parts;
+    return `${rate(multicast + unicast)} (multicast ${rate(multicast)}), to the tool ${rate(tool)}, other ${rate(other)}`;
+  }
+
+  /** The `discovery_load{}` of a document (#253) as one line, '' for a document without it. */
+  function discoveryLoadText(doc) {
+    const load = doc && doc.discovery_load;
+    if (!load || typeof load !== 'object') return '';
+    const protocols = load.protocols && typeof load.protocols === 'object' ? Object.entries(load.protocols) : [];
+    const names = protocols.map(([k, n]) => (protocols.length > 1 ? `${count(n) === null ? 'n/a' : n} ` : '') + (k || 'type not announced'));
+    let s = `discovery: ${plural(count(load.participants), 'participant')}`;
+    if (names.length) s += ` (${names.join(', ')})`;
+    if (count(load.processes) !== null && count(load.hosts) !== null) {
+      s += ` in ${load.processes} process${load.processes === 1 ? '' : 'es'} on ${plural(load.hosts, 'host')}`;
+    }
+    s += `, ${plural(count(load.participant_pairs), 'pair')}, ${plural(count(load.endpoints), 'endpoint')}`;
+    const t = load.traffic;
+    if (!t || typeof t !== 'object') {
+      return s + (doc.stats && doc.stats.enabled === true && load.participants > 0 ? ' · metatraffic not measured: no participant reports RTPS_SENT' : '');
+    }
+    const text = trafficText(t, t.window_s);
+    if (!text) return s;
+    s += ` · metatraffic ${t.lower_bound ? 'at least ' : ''}${text} over ${t.window_s.toFixed(1)} s`;
+    if (t.participants_reporting < load.participants) s += `, ${t.participants_reporting} of ${load.participants} reporting`;
+    return s;
+  }
+
+  /** What one participant sent (#253), '' when it is not known. */
+  function participantTrafficText(p, doc) {
+    const t = doc && doc.discovery_load && doc.discovery_load.traffic;
+    return t ? trafficText(p && p.discovery_traffic, t.window_s) : '';
+  }
+
+  /** The header line of discovery: how it was observed (#86, nothing for SIMPLE) and its load (#253). */
   function discoveryText(doc) {
+    return [observerText(doc), discoveryLoadText(doc)].filter(Boolean).join(' · ');
+  }
+
+  function observerText(doc) {
     const d = doc && doc.discovery;
     if (!d || !d.observer_protocol || d.observer_protocol === 'SIMPLE') return '';
     const locator = l => `${l.kind} ${l.address}:${l.port}`;
@@ -933,7 +979,7 @@
     return s;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
 });

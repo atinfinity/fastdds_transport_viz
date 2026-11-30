@@ -93,10 +93,32 @@ enum class PortLock
   Unknown,    // the lock could not be probed
 };
 
+/// RTPS packets one or more participants sent, from the RTPS_SENT counters (#253).
+struct SentTraffic
+{
+  uint64_t packets{0};       // counted during the observation
+  double bytes{0.0};
+  double bytes_total{0.0};   // the counters at their last sample: since the senders started
+};
+
+/// RTPS_SENT split by what the destination locator is (#253). Sender side only.
+struct DiscoveryTraffic
+{
+  SentTraffic multicast;   // metatraffic to a multicast locator
+  SentTraffic unicast;     // metatraffic to a unicast locator of an observed participant
+  SentTraffic to_tool;     // metatraffic to a unicast locator of the tool's own participants
+  SentTraffic other;       // everything else, or what cannot be told from it
+};
+
 /// A discovered participant with what the split verdicts know about its shared memory:
 /// the `participants` array of the JSON (#125). Endpoints name it by `participant_guid_prefix`.
 struct Participant
 {
+  struct EndpointCounts
+  {
+    size_t writers{0};
+    size_t readers{0};
+  };
   std::string guid_prefix;
   HostId host_id{};
   std::string host_name;          // from statistics PHYSICAL_DATA, may be empty
@@ -124,6 +146,11 @@ struct Participant
   // discovered, or under Easy Mode the DiscoveryServerAuto on its own host. Unset otherwise
   // (a client's server list is not on the wire).
   std::optional<std::string> discovery_server;
+  // #253. Every endpoint discovered of it, whatever the view shows; unset in a document from
+  // before the field, whose participants then get none of the three keys.
+  std::optional<EndpointCounts> endpoints;
+  std::vector<Locator> metatraffic_multicast_locators;
+  std::optional<DiscoveryTraffic> discovery_traffic;   // unset: it reported no RTPS_SENT
 };
 
 /// What a participant announced about itself, kept by the discovery observer per prefix.
@@ -134,6 +161,7 @@ struct ParticipantData
   std::string name;
   std::string vendor;
   std::vector<Locator> metatraffic_locators;
+  std::vector<Locator> metatraffic_multicast_locators;
 };
 
 struct Endpoint
@@ -686,6 +714,46 @@ struct DiscoveryStatus
   std::string easy_mode;
 };
 
+/// What discovery_load() needs besides the participants; not in the JSON (#253).
+struct DiscoveryLoadInputs
+{
+  /// participant prefix -> unicast and multicast locators of its endpoints, the tool's too
+  std::map<std::string, std::vector<Locator>> user_locators;
+  /// UDP ports the tool's process is bound to; unset when that could not be read. The
+  /// discovery participant is told by them: it never discovers itself.
+  std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports;
+};
+
+/// How much there is to discover, and the metatraffic measured (#253). The tool's own
+/// participants are in no figure but `own_participants` and `traffic.to_tool`.
+struct DiscoveryLoad
+{
+  struct Host
+  {
+    HostId host_id{};
+    size_t participants{0};
+    std::optional<size_t> processes;
+    size_t endpoints{0};
+  };
+  struct Traffic
+  {
+    double window_s{0.0};
+    DiscoveryTraffic sent;
+    size_t participants_reporting{0};   // published RTPS_SENT
+    bool lower_bound{false};
+  };
+  size_t participants{0};
+  size_t own_participants{0};
+  std::optional<size_t> hosts;       // unset: a GUID prefix does not carry the host
+  std::optional<size_t> processes;   // ... nor the process
+  std::vector<Host> per_host;        // by host_id
+  std::map<std::string, size_t> protocols;   // the PARTICIPANT_TYPE announced, "" for none
+  size_t endpoints{0};
+  size_t max_endpoints_per_participant{0};
+  uint64_t participant_pairs{0};     // n(n-1) of the n SIMPLE participants: arithmetic only
+  std::optional<Traffic> traffic;    // unset: no participant reported RTPS_SENT
+};
+
 struct Snapshot
 {
   int domain{0};
@@ -699,6 +767,8 @@ struct Snapshot
   ShmInfo shm;                  // shared memory of the environment the tool runs in
   HostCounters host;            // kernel counters of the network namespace the tool runs in
   DiscoveryStatus discovery;    // how complete the view behind this snapshot is
+  DiscoveryLoadInputs discovery_inputs;
+  std::optional<DiscoveryLoad> discovery_load;   // unset in documents from before #253
   bool has_changes{false};      // true in --watch mode: `changes` is meaningful
   Changes changes;              // relative to the previously rendered frame
 };

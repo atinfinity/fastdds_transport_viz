@@ -80,6 +80,19 @@ class TestDiscoveryServer(Base):
             self.assertEqual(p['discovery_server'], server['guid_prefix'], p)
             self.assertEqual(p['vendor'], 'eProsima', p)
             self.assertTrue(p['metatraffic_locators'], p)
+        # #253: the protocols as announced, no SIMPLE pair, no traffic without --stats
+        load = doc['discovery_load']
+        self.assertEqual(load['participants'], 3, load)
+        self.assertGreater(load['own_participants'], 0, load)
+        self.assertEqual(load['protocols'].pop('SERVER'), 1, load)
+        self.assertEqual(sum(load['protocols'].values()), 2, load)
+        self.assertLessEqual(set(load['protocols']), {'CLIENT', 'SUPER_CLIENT'}, load)
+        self.assertEqual(load['participant_pairs'], 0, load)
+        self.assertIsNone(load['traffic'], load)
+        # the legacy server prefix names neither its host nor its process
+        known = not server['guid_prefix'].startswith('44.53.')
+        self.assertEqual(load['processes'], 3 if known else None, load)
+        self.assertEqual(server['endpoints'], {'writers': 0, 'readers': 0}, server)
         # the tool's own participants are never clients of anything in the report
         for p in doc['participants']:
             if p['own']:

@@ -239,6 +239,20 @@ HostCounters host_delta(const HostSample & base, const HostSample & end)
   return h;
 }
 
+std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports(const HostSample & s)
+{
+  if (!s.udp || !s.own_inodes) {return std::nullopt;}
+  std::set<std::pair<LocatorKind, uint32_t>> out;
+  const auto add = [&](const std::vector<UdpSocket> & sockets, LocatorKind kind) {
+      for (const auto & socket : sockets) {
+        if (s.own_inodes->count(socket.inode) > 0) {out.emplace(kind, socket.port);}
+      }
+    };
+  add(*s.udp, LocatorKind::UDPv4);
+  if (s.udp6) {add(*s.udp6, LocatorKind::UDPv6);}
+  return out;
+}
+
 bool udp_ports_hidden(const Endpoint & e)
 {
   return e.same_host_locators_filtered &&

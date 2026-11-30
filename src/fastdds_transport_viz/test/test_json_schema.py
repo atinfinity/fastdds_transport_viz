@@ -130,6 +130,40 @@ def test_the_overflow_fixture_is_captured_from_the_kernel():
     validator.validate(doc)
 
 
+def test_the_discovery_load():
+    """`discovery_load` and the participant keys (#253): optional, null where not known."""
+    part = {'packets': 1, 'bytes': 2.0, 'bytes_total': 3.0}
+    parts = {k: part for k in ('multicast', 'unicast', 'to_tool', 'other')}
+    summary = {
+        'participants': 2, 'own_participants': 2, 'hosts': 1, 'processes': 2,
+        'per_host': [{'host_id': '010feb7d', 'participants': 2, 'processes': 2, 'endpoints': 60}],
+        'protocols': {'SIMPLE': 1, '': 1}, 'endpoints': 60, 'max_endpoints_per_participant': 30,
+        'participant_pairs': 0,
+        'traffic': {'window_s': 8.0, **parts, 'participants_reporting': 2, 'lower_bound': True}}
+    older = load(OVERFLOW)
+    validator = VALIDATOR(load(SCHEMA))
+    assert 'discovery_load' not in older
+    doc = {**older, 'discovery_load': summary}
+    doc['participants'] = [{
+        **doc['participants'][0], 'endpoints': {'writers': 1, 'readers': 2},
+        'metatraffic_multicast_locators': [
+            {'kind': 'UDPv4', 'address': '239.255.0.1', 'port': 7400}],
+        'discovery_traffic': parts}]
+    validator.validate(doc)
+    doc['participants'][0]['discovery_traffic'] = None
+    for key in ('hosts', 'processes', 'traffic'):
+        validator.validate({**doc, 'discovery_load': {**summary, key: None}})
+    for key in summary:
+        broken = {**doc, 'discovery_load': {k: v for k, v in summary.items() if k != key}}
+        assert list(validator.iter_errors(broken)), key
+    for key in summary['traffic']:
+        traffic = {k: v for k, v in summary['traffic'].items() if k != key}
+        broken = {**doc, 'discovery_load': {**summary, 'traffic': traffic}}
+        assert list(validator.iter_errors(broken)), key
+    for key in ('participants', 'endpoints', 'participant_pairs'):
+        assert list(validator.iter_errors({**doc, 'discovery_load': {**summary, key: None}})), key
+
+
 def _resolve(node, schema):
     """Follow a local `$ref` to the node it names."""
     for _ in range(20):

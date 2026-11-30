@@ -65,6 +65,8 @@ shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 M
   履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
 - **ホストのカーネルカウンタ。** 観測中にカーネルが捨てた、または再構成に失敗したデータグラムと、
   証明できる場合は [どのノードのソケットがあふれたか](how-it-works.ja.md#kernel-counters-of-the-host)。
+- **discovery の負荷。** participant、プロセス、ホスト、エンドポイントの数と、`--stats` なら
+  [ノードが送った metatraffic の量](how-it-works.ja.md#discovery-load)。
 - **検証済みの環境:** Jazzy (Fast DDS 2.14) と Lyrical / Rolling (Fast DDS 3.x)、x86_64 と arm64、
   Discovery Server、`LARGE_DATA` (TCP)、`UDPv6`、`LOCALHOST` の discovery range、大きな SHM
   サンプル、zero-copy data-sharing、2 台の物理ホスト (x86_64 ↔ Jetson Orin NX、Wi-Fi 経由、両方向の

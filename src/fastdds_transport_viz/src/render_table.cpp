@@ -717,6 +717,49 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
     os << "\n";
   }
 }
+
+/// The line of the discovery summary (#253).
+void render_discovery_load(
+  std::ostream & os, const DiscoveryLoad & d, bool statistics, bool color)
+{
+  const auto counted = [](uint64_t n, const char * one, const char * many) {
+      return std::to_string(n) + " " + (n == 1 ? one : many);
+    };
+  os << paint("discovery: ", BOLD, color) << counted(d.participants, "participant", "participants");
+  if (!d.protocols.empty()) {
+    os << " (";
+    bool first = true;
+    for (const auto & kv : d.protocols) {
+      if (!first) {os << ", ";}
+      first = false;
+      if (d.protocols.size() > 1) {os << kv.second << " ";}
+      os << (kv.first.empty() ? "type not announced" : kv.first);
+    }
+    os << ")";
+  }
+  if (d.processes && d.hosts) {
+    os << " in " << counted(*d.processes, "process", "processes") << " on "
+       << counted(*d.hosts, "host", "hosts");
+  }
+  os << ", " << counted(d.participant_pairs, "pair", "pairs") << ", "
+     << counted(d.endpoints, "endpoint", "endpoints");
+  if (!d.traffic && statistics && d.participants > 0) {
+    os << " | metatraffic not measured: no participant reports RTPS_SENT";
+  } else if (d.traffic && d.traffic->window_s > 0.0) {
+    const auto & t = *d.traffic;
+    const auto rate = [&t](double bytes) {return human_bytes(bytes / t.window_s, "B/s");};
+    char window[32];
+    std::snprintf(window, sizeof(window), "%.1f", t.window_s);
+    os << " | metatraffic " << (t.lower_bound ? "at least " : "")
+       << rate(t.sent.multicast.bytes + t.sent.unicast.bytes) << " (multicast "
+       << rate(t.sent.multicast.bytes) << "), to this tool " << rate(t.sent.to_tool.bytes)
+       << ", other " << rate(t.sent.other.bytes) << " over " << window << " s";
+    if (t.participants_reporting < d.participants) {
+      os << ", " << t.participants_reporting << " of " << d.participants << " reporting";
+    }
+  }
+  os << "\n";
+}
 }  // namespace
 
 std::string render_table(const Snapshot & snap, const RenderOptions & opt)
@@ -1018,6 +1061,10 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
   if (snap.host.present) {
     if (!snap.shm.available) {os << "\n";}
     render_host(os, snap.host, color);
+  }
+  if (snap.discovery_load) {
+    if (!snap.shm.available && !snap.host.present) {os << "\n";}
+    render_discovery_load(os, *snap.discovery_load, snap.stats.enabled, color);
   }
 
   if (opt.explain) {

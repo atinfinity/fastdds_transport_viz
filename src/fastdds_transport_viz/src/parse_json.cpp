@@ -436,6 +436,73 @@ HostCounters host_counters(const json & j)
   return h;
 }
 
+DiscoveryTraffic discovery_traffic(const json & j)
+{
+  DiscoveryTraffic out;
+  const auto read = [&j](const char * key) {
+      const json & t = at(j, key, "traffic");
+      SentTraffic s;
+      s.packets = count(at(t, "packets", key), "packets");
+      s.bytes = at(t, "bytes", key).get<double>();
+      s.bytes_total = at(t, "bytes_total", key).get<double>();
+      if (!(s.bytes >= 0.0) || !(s.bytes_total >= 0.0)) {
+        throw ParseError(std::string("'") + key + "' has negative bytes");
+      }
+      return s;
+    };
+  out.multicast = read("multicast");
+  out.unicast = read("unicast");
+  out.to_tool = read("to_tool");
+  out.other = read("other");
+  return out;
+}
+
+/// `discovery_load` (#253): null is not knowable or not measured, never 0.
+DiscoveryLoad discovery_load(const json & j)
+{
+  const std::string where = "discovery_load";
+  const auto number = [&where](const json & o, const char * key) {
+      return static_cast<size_t>(count(at(o, key, where), key));
+    };
+  const auto optional_number = [&number, &where](const json & o, const char * key) {
+      std::optional<size_t> out;
+      if (!at(o, key, where).is_null()) {out = number(o, key);}
+      return out;
+    };
+  DiscoveryLoad d;
+  d.participants = number(j, "participants");
+  d.own_participants = number(j, "own_participants");
+  d.hosts = optional_number(j, "hosts");
+  d.processes = optional_number(j, "processes");
+  for (const auto & h : at(j, "per_host", where)) {
+    DiscoveryLoad::Host host;
+    host.host_id = host_id(at(h, "host_id", where).get<std::string>());
+    host.participants = number(h, "participants");
+    host.processes = optional_number(h, "processes");
+    host.endpoints = number(h, "endpoints");
+    d.per_host.push_back(host);
+  }
+  const json & protocols = at(j, "protocols", where);
+  if (!protocols.is_object()) {throw ParseError("'protocols' is not an object");}
+  for (const auto & kv : protocols.items()) {
+    d.protocols[kv.key()] = static_cast<size_t>(count(kv.value(), "protocols"));
+  }
+  d.endpoints = number(j, "endpoints");
+  d.max_endpoints_per_participant = number(j, "max_endpoints_per_participant");
+  d.participant_pairs = count(at(j, "participant_pairs", where), "participant_pairs");
+  const json & traffic = at(j, "traffic", where);
+  if (!traffic.is_null()) {
+    DiscoveryLoad::Traffic t;
+    t.window_s = at(traffic, "window_s", where).get<double>();
+    if (!(t.window_s >= 0.0)) {throw ParseError("'window_s' is negative");}
+    t.sent = discovery_traffic(traffic);
+    t.participants_reporting = number(traffic, "participants_reporting");
+    t.lower_bound = at(traffic, "lower_bound", where).get<bool>();
+    d.traffic = t;
+  }
+  return d;
+}
+
 PortLock port_lock(const std::string & s)
 {
   return s == "held" ? PortLock::Held :
@@ -464,6 +531,19 @@ Participant participant(const json & j, size_t index)
   }
   if (auto it = j.find("discovery_server"); it != j.end() && it->is_string()) {
     p.discovery_server = it->get<std::string>();
+  }
+  // #253: absent in documents older than the fields
+  if (auto it = j.find("endpoints"); it != j.end() && it->is_object()) {
+    Participant::EndpointCounts counts;
+    counts.writers = static_cast<size_t>(count(at(*it, "writers", where), "writers"));
+    counts.readers = static_cast<size_t>(count(at(*it, "readers", where), "readers"));
+    p.endpoints = counts;
+  }
+  if (auto it = j.find("metatraffic_multicast_locators"); it != j.end() && it->is_array()) {
+    p.metatraffic_multicast_locators = locators(*it, where + ".metatraffic_multicast_locators");
+  }
+  if (auto it = j.find("discovery_traffic"); it != j.end() && it->is_object()) {
+    p.discovery_traffic = discovery_traffic(*it);
   }
   for (const auto & sp : j.value("shm_ports", json::array())) {
     Participant::ShmPort port;
@@ -641,6 +721,15 @@ Snapshot snapshot(const json & doc)
       snap.host = host_counters(*host_it);
     } catch (const std::exception & e) {
       throw ParseError(std::string("host: ") + e.what());
+    }
+  }
+  // #253; absent in documents of earlier versions, never compared
+  auto load_it = doc.find("discovery_load");
+  if (load_it != doc.end() && load_it->is_object()) {
+    try {
+      snap.discovery_load = discovery_load(*load_it);
+    } catch (const std::exception & e) {
+      throw ParseError(std::string("discovery_load: ") + e.what());
     }
   }
   // #125; absent in documents of earlier versions, never compared

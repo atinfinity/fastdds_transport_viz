@@ -459,3 +459,25 @@ test('discoveryText: the observer line, silent under SIMPLE discovery and for ol
   assert.equal(M.discoveryText({ discovery: { observer_protocol: 'SUPER_CLIENT', easy_mode: '127.0.0.1', discovery_servers: [] } }), 'observed as SUPER_CLIENT (Easy Mode, ROS2_EASY_MODE=127.0.0.1)');
   assert.equal(M.discoveryText({ discovery: { observer_protocol: 'CLIENT', easy_mode: '', discovery_servers: [{ kind: 'UDPv4', address: '10.0.0.1', port: 11811 }] } }), 'observed as CLIENT of UDPv4 10.0.0.1:11811');
 });
+
+test('discoveryText: the load, its traffic, and what is not known (#253)', () => {
+  const part = bytes => ({ packets: 1, bytes, bytes_total: bytes });
+  const load = {
+    participants: 3, own_participants: 2, hosts: 1, processes: 1, protocols: { SIMPLE: 3 }, participant_pairs: 6, endpoints: 60,
+    traffic: { window_s: 8, multicast: part(800), unicast: part(16000), to_tool: part(8), other: part(24000), participants_reporting: 3, lower_bound: false },
+  };
+  const text = (more, t) => M.discoveryText({ discovery_load: { ...load, ...more, ...(t ? { traffic: { ...load.traffic, ...t } } : {}) } });
+  assert.equal(text(), 'discovery: 3 participants (SIMPLE) in 1 process on 1 host, 6 pairs, 60 endpoints · metatraffic 2.10 kB/s (multicast 100 B/s), to the tool 1 B/s, other 3.00 kB/s over 8.0 s');
+  assert.ok(text({}, { lower_bound: true, participants_reporting: 2 }).endsWith('metatraffic at least 2.10 kB/s (multicast 100 B/s), to the tool 1 B/s, other 3.00 kB/s over 8.0 s, 2 of 3 reporting'));
+  assert.equal(text({ traffic: null, processes: null, protocols: { '': 1, SERVER: 2 } }), 'discovery: 3 participants (1 type not announced, 2 SERVER), 6 pairs, 60 endpoints');
+  assert.ok(M.discoveryText({ stats: { enabled: true }, discovery_load: { ...load, traffic: null } }).endsWith('metatraffic not measured: no participant reports RTPS_SENT'));
+  assert.ok(!text({}, { window_s: 0 }).includes('metatraffic'));
+  assert.ok(M.discoveryText({ discovery: { observer_protocol: 'CLIENT' }, discovery_load: load }).startsWith('observed as CLIENT · discovery: 3'));
+  for (const bad of [null, 3, 'x']) assert.equal(M.discoveryText({ discovery_load: bad }), '');
+  assert.equal(M.discoveryText({ discovery_load: {} }), 'discovery: n/a participants, n/a pairs, n/a endpoints');
+  assert.ok(!M.discoveryText({ discovery_load: { traffic: { window_s: 1, multicast: {} } } }).match(/NaN|undefined/));
+  const doc = { discovery_load: load };
+  assert.equal(M.participantTrafficText({ discovery_traffic: load.traffic }, doc), '2.10 kB/s (multicast 100 B/s), to the tool 1 B/s, other 3.00 kB/s');
+  assert.equal(M.participantTrafficText({ discovery_traffic: null }, doc), '');
+  assert.equal(M.participantTrafficText({}, {}), '');
+});

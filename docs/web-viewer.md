@@ -60,8 +60,10 @@ value ([#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)). An
 [keep the type from using data-sharing](data-sharing.md#which-types-can-use-it), when the tool knows them
 ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)).
 Click a node for its process, IPC namespace, publishers, subscriptions and unmatched topics,
-and, for a client, the discovery protocol it announced, its participant prefix and
-metatraffic locators, and its server; a server's card lists the clients attributed to it.
+and the discovery protocol it announced, its participant prefix, metatraffic locators, number
+of endpoints and, when measured, the metatraffic it sent (see
+[Discovery load](how-it-works.md#discovery-load); a document of an earlier version has these only for
+clients, without the last two), for a client also its server; a server's card lists the clients attributed to it.
 
 The first header line names the domain, the observation time and the counts, and ends with
 the statistics summary: how many samples the document holds and, when the tool lost some of
@@ -77,8 +79,9 @@ capacity of `/dev/shm`, what Fast DDS keeps there, stale files and the `shm-*` w
 The third one is the document's `host` object, the
 [kernel counters](how-it-works.md#kernel-counters-of-the-host) of the machine that made it,
 with the nodes that lost datagrams; a document without it has no such line.
-It ends with how the tool itself took part when that was not plain discovery (`observed as
-SUPER_CLIENT of UDPv4 …`, or the Easy Mode address).
+The last line is how the tool itself took part when that was not plain discovery (`observed as
+SUPER_CLIENT of UDPv4 …`, or the Easy Mode address), and the
+[discovery load](how-it-works.md#discovery-load), when the document has it.
 
 The **Table** tab has the CLI's `--verbose` shape: a header row per topic with the pair rows
 beneath it. The header carries the document's topic aggregates (`topics[]`): the writer and

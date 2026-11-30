@@ -112,6 +112,22 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
   assert.match(await page.text('#meta'), /domain 0 · .* · 4 topics, 28 pairs/);
 }));
 
+test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 700, deviceScaleFactor: 1, mobile: false });
+  assert.match(await page.text('#shm'), /shared memory/);
+  assert.equal(await page.evaluate('(() => { const e = document.getElementById("discovery"); e.textContent = ""; return getComputedStyle(e).display; })()'), 'none', 'an empty line takes no row');
+  // beside each other they squeezed one another to a column of words, and the graph off the screen
+  const boxes = await page.evaluate(`(() => {
+    for (const id of ['shm', 'host', 'discovery']) document.getElementById(id).textContent = 'a word '.repeat(22);
+    return ['meta', 'shm', 'host', 'discovery'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
+  })()`);
+  for (let i = 1; i < boxes.length; ++i) {
+    assert.ok(boxes[i].top >= boxes[i - 1].bottom, JSON.stringify(boxes));
+    assert.ok(boxes[i].width > 1200, JSON.stringify(boxes));
+  }
+  assert.ok(boxes[3].bottom < 180, JSON.stringify(boxes));
+}));
+
 test('graph: the embedded sample.js draws the same graph as sample.json', opts, () => browser.withPage(url(''), async (page) => {
   // no ?src: app.js shows window.TRANSPORT_VIZ_SAMPLE, the copy of sample.json that makes
   // file:// work. A stale copy would show up here and nowhere else.

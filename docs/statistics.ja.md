@@ -8,7 +8,7 @@ discovery のデータは「こうなる*はず*」を教えてくれます。`-
 
 | トピック | 用途 |
 |---|---|
-| `_fastdds_statistics_rtps_sent` | 各 participant が各宛先 locator に送った RTPS パケット数/バイト数。reader が広告した locator と突き合わせ、実際にパケットを運んだ locator の種類 (`measured=SHM 47pkt`) と locator そのもの (`--locators`、JSON の `measured.locators[]`) を得ます。種類が予測と食い違えば `!measured-transport-mismatch`、種類は合っていても予測が選んだ locator に何も流れていなければ `!measured-locator-mismatch` を付けます。 |
+| `_fastdds_statistics_rtps_sent` | 各 participant が各宛先 locator に送った RTPS パケット数/バイト数。reader が広告した locator と突き合わせ、実際にパケットを運んだ locator の種類 (`measured=SHM 47pkt`) と locator そのもの (`--locators`、JSON の `measured.locators[]`) を得ます。種類が予測と食い違えば `!measured-transport-mismatch`、種類は合っていても予測が選んだ locator に何も流れていなければ `!measured-locator-mismatch` を付けます。宛先で分けたものが `discovery:` の行の metatraffic です ([discovery の負荷](how-it-works.ja.md#discovery-load))。 |
 | `_fastdds_statistics_history2history_latency` | writer → reader の各ペアの write-to-notification 遅延。`LATENCY` として表示し (観測期間中の平均と最大。JSON の `measured.latency_s`、トピックの `latency_s` は最も遅いペアの値)、届いたレート `HZ` (届いたサンプル 1 つにつき 1 サンプルをペアごとに数える。JSON の `measured.delivered_per_s`、[後述](#hz-列-1-秒あたりに届いたサンプル数)) にもなり、さらに存在するだけで、サンプルがその reader に届いたことの証明になります (RTPS の痕跡を残さない zero-copy data-sharing の確認に使います)。ホスト間ではクロックのずれを含みます。 |
 | `_fastdds_statistics_physical_data` | participant ごとのホスト名、ユーザー、プロセス id。`local` / `host:<id>` の代わりに表示します。 |
 | `_fastdds_statistics_rtps_lost` | participant が取りこぼした RTPS パケット数 (シーケンス番号の欠落)。送信側 participant と、送信側が宛先にした自分の locator ごとに数えます。受信側 participant が publish するので、ペアの取りこぼしは reader の participant が writer の participant から reader の unicast locator 宛てに受け損ねたと報告した数です。`LOSS` 列の `lost` と警告 `rtps-packets-lost` になります (対象範囲は [RTPS_LOST](#rtps_lost) を参照)。 |

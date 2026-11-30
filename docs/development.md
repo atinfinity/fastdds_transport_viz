@@ -261,6 +261,10 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   ([#72](https://github.com/atinfinity/fastdds_transport_viz/issues/72), [#73](https://github.com/atinfinity/fastdds_transport_viz/issues/73)): `rmw_fastrtps_cpp` and
   `rmw_fastrtps_dynamic_cpp` are accepted silently, another middleware is rejected naming it
   and the fix, an RMW that does not load is rejected with the rmw error.
+- `test_decision` also covers `discovery_load()` (#253): what the counts leave out, and which
+  destination locator is metatraffic, the tool's or neither, with ports shared by hosts.
+  `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
+  `null`, on Humble too) check it on real nodes.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +
   added, the node key does not, several endpoints of one node, the GUID fallback; and the
   severity of every code and `doctor_report()` (grouping, order, exit status).

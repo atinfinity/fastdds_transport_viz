@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <optional>
@@ -1514,6 +1515,272 @@ size_t count_measurable_pairs(
     out += kv.second.writers * kv.second.readers - same_process;
   }
   return out;
+}
+
+namespace
+{
+
+bool is_multicast(const Locator & l)
+{
+  if (l.kind == LocatorKind::UDPv4) {
+    const int first = std::atoi(l.address.c_str());
+    return first >= 224 && first <= 239;
+  }
+  return l.kind == LocatorKind::UDPv6 &&
+         (l.address.rfind("ff", 0) == 0 || l.address.rfind("FF", 0) == 0);
+}
+
+/// eProsima's GUID prefix layout, see intra_process_pair(): "01.0f", host, process.
+bool is_eprosima_prefix(const std::string & prefix)
+{
+  return prefix.size() == 35 && prefix.rfind("01.0f.", 0) == 0;
+}
+
+/// The host of a participant for what stays on a host. A prefix that does not carry it (a
+/// Discovery Server started with -i) belongs to the tool's host when it announces loopback, or
+/// nothing but addresses of this host: one of several may be a docker0 that every host has.
+HostId sender_host(const Participant & p, const Snapshot & snap)
+{
+  if (is_eprosima_prefix(p.guid_prefix)) {return p.host_id;}
+  size_t addresses = 0;
+  size_t local = 0;
+  for (const auto & l : p.metatraffic_locators) {
+    if (is_loopback(l.address)) {return snap.local_host_id;}
+    if (l.kind == LocatorKind::SHM) {continue;}
+    ++addresses;
+    local += snap.stats.local_addresses.count(l.address);
+  }
+  return addresses > 0 && local == addresses ? snap.local_host_id : p.host_id;
+}
+
+/// The RTPS default of the discovery multicast. Fast DDS does not announce it unless
+/// avoid_builtin_multicast is off, so it is known by its value; UDPv6 has none told here.
+bool is_default_discovery_multicast(const Locator & l, int domain)
+{
+  return l.kind == LocatorKind::UDPv4 && l.address == "239.255.0.1" &&
+         l.port == 7400U + 250U * static_cast<uint32_t>(domain);
+}
+
+/// Tells what an RTPS_SENT destination is. Locators are indexed by kind and port.
+class DestinationClassifier
+{
+public:
+  enum class What {MetatrafficMulticast, MetatrafficUnicast, MetatrafficToTool, User, Unknown};
+
+  explicit DestinationClassifier(const Snapshot & snap)
+  : snap_(snap)
+  {
+    for (const auto & p : snap.participants) {
+      for (const auto & l : p.metatraffic_locators) {add(p, l, true);}
+      for (const auto & l : p.metatraffic_multicast_locators) {add(p, l, true);}
+      const auto user = snap.discovery_inputs.user_locators.find(p.guid_prefix);
+      if (user == snap.discovery_inputs.user_locators.end()) {continue;}
+      for (const auto & l : user->second) {
+        add(p, l, false);
+        if (p.own) {own_user_ports_.emplace(l.kind, l.port);}
+      }
+    }
+  }
+
+  What classify(const HostId & source_host, const Locator & dst) const
+  {
+    bool user = false;
+    bool own = false;
+    bool others = false;
+    const auto announced = announced_.find({dst.kind, dst.port});
+    if (announced != announced_.end()) {
+      for (const auto & a : announced->second) {
+        if (!can_mean(source_host, dst, a)) {continue;}
+        if (!a.metatraffic) {
+          user = true;
+        } else if (a.own) {
+          own = true;
+        } else {
+          others = true;
+        }
+      }
+    }
+    if (is_multicast(dst)) {
+      others = others || is_default_discovery_multicast(dst, snap_.domain);
+      return user ? (own || others ? What::Unknown : What::User) :
+             own || others ? What::MetatrafficMulticast : What::Unknown;
+    }
+    // The tool's discovery participant announces its locators to everybody but itself. What
+    // its process listens on and is no port of its readers is for its metatraffic.
+    const auto & ports = snap_.discovery_inputs.own_udp_ports;
+    const bool here = is_loopback(dst.address) ? source_host == snap_.local_host_id :
+      snap_.stats.local_addresses.count(dst.address) > 0;
+    if (here && ports && ports->count({dst.kind, dst.port}) > 0 &&
+      own_user_ports_.count({dst.kind, dst.port}) == 0)
+    {
+      own = true;
+    }
+    if (user) {return own || others ? What::Unknown : What::User;}
+    return others ? What::MetatrafficUnicast : own ? What::MetatrafficToTool : What::Unknown;
+  }
+
+private:
+  struct Announced
+  {
+    HostId host_id;
+    std::string address;
+    bool own;
+    bool metatraffic;
+  };
+
+  void add(const Participant & p, const Locator & l, bool metatraffic)
+  {
+    announced_[{l.kind, l.port}].push_back(
+      {sender_host(p, snap_), l.address, p.own, metatraffic});
+  }
+
+  /// Same kind and port; loopback and shared memory stay on the sender's host, whatever the
+  /// address the participant announced to the tool.
+  bool can_mean(const HostId & source_host, const Locator & dst, const Announced & a) const
+  {
+    if (dst.kind == LocatorKind::SHM || is_loopback(dst.address)) {
+      return a.host_id == source_host;
+    }
+    return a.address == dst.address ||
+           (is_loopback(a.address) && a.host_id == snap_.local_host_id &&
+           snap_.stats.local_addresses.count(dst.address) > 0);
+  }
+
+  const Snapshot & snap_;
+  std::map<std::pair<LocatorKind, uint32_t>, std::vector<Announced>> announced_;
+  std::set<std::pair<LocatorKind, uint32_t>> own_user_ports_;
+};
+
+struct ClassifiedTraffic
+{
+  std::map<std::string, DiscoveryTraffic> by_participant;
+  std::map<std::string, size_t> locators;   // reported per participant
+  bool unknown{false};                      // some packets could not be classified
+};
+
+ClassifiedTraffic classify_traffic(const Snapshot & snap)
+{
+  using What = DestinationClassifier::What;
+  ClassifiedTraffic out;
+  if (!snap.stats.enabled) {return out;}
+  const DestinationClassifier classifier(snap);
+  std::map<std::string, const Participant *> sources;
+  for (const auto & p : snap.participants) {
+    if (!p.own) {sources[p.guid_prefix] = &p;}
+  }
+  for (const auto & s : snap.stats.traffic) {
+    const auto source = sources.find(s.src_participant_prefix);
+    if (source == sources.end()) {continue;}
+    ++out.locators[s.src_participant_prefix];
+    auto & traffic = out.by_participant[s.src_participant_prefix];
+    const uint64_t packets = s.packets > s.packets_first ? s.packets - s.packets_first : 0;
+    const double bytes = std::max(0.0, s.bytes - s.bytes_first);
+    const What what = classifier.classify(
+      sender_host(*source->second, snap), s.dst);
+    if (what == What::Unknown && packets > 0) {out.unknown = true;}
+    SentTraffic & sum = what == What::MetatrafficMulticast ? traffic.multicast :
+      what == What::MetatrafficUnicast ? traffic.unicast :
+      what == What::MetatrafficToTool ? traffic.to_tool : traffic.other;
+    sum.packets += packets;
+    sum.bytes += bytes;
+    sum.bytes_total += s.bytes;
+  }
+  return out;
+}
+
+void add_traffic(SentTraffic & sum, const SentTraffic & t)
+{
+  sum.packets += t.packets;
+  sum.bytes += t.bytes;
+  sum.bytes_total += t.bytes_total;
+}
+
+}  // namespace
+
+std::map<std::string, DiscoveryTraffic> discovery_traffic(const Snapshot & snapshot)
+{
+  return classify_traffic(snapshot).by_participant;
+}
+
+DiscoveryLoad discovery_load(const Snapshot & snapshot)
+{
+  DiscoveryLoad load;
+  struct HostSum
+  {
+    size_t participants{0};
+    size_t endpoints{0};
+    std::set<std::string> processes;
+    bool known{true};   // every prefix carries the process
+  };
+  std::map<HostId, HostSum> hosts;
+  size_t simple = 0;
+  for (const auto & p : snapshot.participants) {
+    if (p.own) {
+      ++load.own_participants;
+      continue;
+    }
+    ++load.participants;
+    ++load.protocols[p.discovery_protocol];
+    if (p.discovery_protocol == "SIMPLE") {++simple;}
+    const size_t endpoints = p.endpoints ? p.endpoints->writers + p.endpoints->readers : 0;
+    load.endpoints += endpoints;
+    load.max_endpoints_per_participant = std::max(load.max_endpoints_per_participant, endpoints);
+    auto & host = hosts[p.host_id];
+    ++host.participants;
+    host.endpoints += endpoints;
+    if (is_eprosima_prefix(p.guid_prefix)) {
+      host.processes.insert(p.guid_prefix.substr(0, 23));   // 8 bytes
+    } else {
+      host.known = false;
+    }
+  }
+  load.participant_pairs = simple > 0 ? static_cast<uint64_t>(simple) * (simple - 1) : 0;
+  size_t processes = 0;
+  bool known = true;
+  for (const auto & kv : hosts) {
+    DiscoveryLoad::Host host;
+    host.host_id = kv.first;
+    host.participants = kv.second.participants;
+    host.endpoints = kv.second.endpoints;
+    if (kv.second.known) {host.processes = kv.second.processes.size();}
+    known = known && kv.second.known;
+    processes += kv.second.processes.size();
+    load.per_host.push_back(host);
+  }
+  if (known) {
+    load.hosts = hosts.size();
+    load.processes = processes;
+  }
+  const ClassifiedTraffic classified = classify_traffic(snapshot);
+  if (classified.by_participant.empty()) {return load;}
+  auto & traffic = load.traffic.emplace();
+  traffic.window_s = snapshot.observation_seconds;
+  traffic.participants_reporting = classified.by_participant.size();
+  for (const auto & kv : classified.by_participant) {
+    add_traffic(traffic.sent.multicast, kv.second.multicast);
+    add_traffic(traffic.sent.unicast, kv.second.unicast);
+    add_traffic(traffic.sent.to_tool, kv.second.to_tool);
+    add_traffic(traffic.sent.other, kv.second.other);
+  }
+  // exactly as many locators as the limit allows: more would have shown that there is none
+  const bool limited = snapshot.stats.writer_instance_limit && std::any_of(
+    classified.locators.begin(), classified.locators.end(),
+    [](const auto & kv) {return kv.second == kStatsWriterInstanceLimit;});
+  traffic.lower_bound = traffic.participants_reporting < load.participants || limited ||
+    classified.unknown || statistics_counter_samples_lost(snapshot.stats) > 0 ||
+    snapshot.stats.samples_rejected > 0;
+  return load;
+}
+
+void apply_discovery_load(Snapshot & snapshot)
+{
+  snapshot.discovery_load = discovery_load(snapshot);
+  if (!snapshot.stats.enabled) {return;}
+  const auto traffic = discovery_traffic(snapshot);
+  for (auto & p : snapshot.participants) {
+    const auto it = traffic.find(p.guid_prefix);
+    if (it != traffic.end()) {p.discovery_traffic = it->second;}
+  }
 }
 
 ReaderDestinations reader_destinations(

@@ -181,6 +181,7 @@ classDiagram
         StatsData stats
         ShmInfo shm
         DiscoveryStatus discovery (complete, stopped_on, events, endpoints)
+        DiscoveryLoad discovery_load
         Changes changes (added, removed, changed, key, before)
     }
     class Endpoint {
@@ -197,7 +198,8 @@ classDiagram
         guid_prefix, host_id, host_name, own
         shm_ports, shm_visibility
         discovery_protocol, name, vendor
-        metatraffic_locators, discovery_server
+        metatraffic_locators, metatraffic_multicast_locators
+        endpoints, discovery_traffic, discovery_server
     }
     class TopicSummary {
         display_topic, display_type

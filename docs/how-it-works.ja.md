@@ -477,7 +477,9 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
 可視性の判定の根拠は participant ごとに文書の `participants` 配列に出ます
 ([#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125))。発見した participant
 1 つにつき 1 要素で、`guid_prefix`、`host_id`、`host`、`host_name`、`own` (ツール自身のプロセスの
-participant)、`discovery_protocol`、`name`、`vendor`、`metatraffic_locators`、`discovery_server`
+participant)、`discovery_protocol`、`name`、`vendor`、`metatraffic_locators` (unicast)、
+`metatraffic_multicast_locators`、`endpoints`、`discovery_traffic`
+([discovery の負荷](#discovery-load) を参照)、`discovery_server`
 ([ノードと同じ場所で実行する](#ノードと同じ場所で実行する) の `ROS_DISCOVERY_SERVER` を参照)、
 `shm_visibility` (`visible`、`not-visible`、`unprobed`)、そして `shm_ports` に
 ツールのホスト上でアナウンスされた SHM ポートと、ツールの IPC 名前空間から調べたロックの状態
@@ -602,6 +604,47 @@ JSON では同じデータが `host` オブジェクトになります。無い�
 `check` は、ペアに付かない他のコードと同じく、この 3 つのコードを `forbid_codes` で拒否します。
 
 このページ群のうち、この行ができる前に採取した出力には、この行はありません。
+
+## discovery の負荷 {#discovery-load}
+
+その次の行は、発見の対象がどれだけあるかと、`--stats` ならそれにかかっている metatraffic です
+([#253](https://github.com/atinfinity/fastdds_transport_viz/issues/253))。JSON では
+`discovery_load` オブジェクトになります:
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 979 B/s (multicast 588 B/s), to this tool 783 B/s, other 242 B/s over 8.0 s
+```
+
+- **数えるもの** は、発見した participant、そのプロセスとホスト (どちらも GUID prefix から。独自の prefix や
+  他ベンダーのように prefix から分からないときは省き、JSON では `null`)、アナウンスされた discovery
+  プロトコル、そして全エンドポイントです (`--topic`、`--node`、`--all` の影響を受けません)。**ツール自身の participant はどの数にも
+  入りません**。その数は `own_participants` です。
+- **pairs** (`participant_pairs`) は計算値で、実測ではありません。互いに発見し合う `SIMPLE` の participant
+  n 個に対する n × (n - 1) です。Discovery Server のクライアントは入りません。
+- **metatraffic** (SPDP、EDP、liveliness、type lookup。カウンタでは区別できません) は、観測中に participant が
+  metatraffic locator に**送った**と報告した量 (`RTPS_SENT`) を観測時間で割ったものです。このため
+  [ノードで statistics を有効にする](statistics.ja.md#観測対象ノードで-statistics-を有効にする)必要があります。届いた量は測っていません。
+  マルチキャストのパケットは、受け手が何人いても 1 つと数えます。metatraffic locator とみなすのは、participant がアナウンスしたものと、
+  RTPS の既定値 `239.255.0.1` のポート 7400 + 250 × domain です (Fast DDS は既定ではこれをアナウンスしません)。マルチキャスト分はツールにも届きます。
+- **to this tool** は、ツール自身の participant 宛てにユニキャストで送られた metatraffic です。ツールが動いているから
+  発生しているものですが、例外が 1 つあります。`LOCALHOST` や static peer、initial peer では、ノードは決まった一連のポートに自分をアナウンスします。
+  ツールのポートがそこに含まれていると、その分はツールが動いていなくても送られます。ツールのプロセスが待ち受けている UDP ポートで見分けます。
+- **other** は残りすべてです。ユーザーデータ、ツールがいるためにノードが送る statistics トピック、そして区別
+  できないもの (TCP のように 1 つの locator を両方に使う場合や、どの participant もアナウンスしていない宛先:
+  static peer や initial peer のアドレス、metatraffic 用にはアナウンスされない共有メモリのポート) です。
+- **at least** (`lower_bound`) は、実際より少ない可能性があると分かっている数字に付きます。報告していない participant がある
+  (`N of M reporting`)、writer の上限である [10 個の locator](statistics.ja.md#instance-limit) をちょうど報告している participant がある、
+  statistics のサンプルを失った、判別できない宛先にパケットが送られた、のいずれかです。これが無くても、ノードが
+  最初のサンプルの到着前に送った分は含まれないことがあります。
+- **`--watch` では**、`host:` の行のような直近の数秒ではなく開始からの全体で、宛先は今いる participant で見分けます。ノードが
+  いなくなると、そのノード宛てに送られた分は **other** に移り、以後 **at least** が付くことがあります。
+- ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
+  を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
+
+理由コードも `doctor` の指摘もありません。多すぎるかどうかを分ける閾値は見つかっておらず、何も流れていないシステムでは metatraffic が通信の大半を占める
+ためです。`diff` は比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
+[よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
+このページ群のうち、この行ができる前に採取した出力にもありません。
 
 ## Watch モード
 

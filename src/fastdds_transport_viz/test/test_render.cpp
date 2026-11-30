@@ -1067,3 +1067,53 @@ TEST(RenderCheck, NoViolations)
   r.pairs = 1;
   EXPECT_EQ(render_check(r, false), "transport_viz check: no violations (1 rule, 1 pair)\n");
 }
+
+TEST(RenderTable, TheDiscoveryLoadIsOneLine)   // #253
+{
+  auto s = snapshot();
+  EXPECT_EQ(render_table(s, RenderOptions{}).find("discovery: "), std::string::npos);
+  s.discovery_load.emplace();
+  auto & load = *s.discovery_load;
+  load.participants = 5;
+  load.hosts = 1;
+  load.processes = 5;
+  load.protocols = {{"SIMPLE", 5}};
+  load.participant_pairs = 20;
+  load.endpoints = 140;
+  const std::string counts =
+    "\ndiscovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 140 endpoints";
+  EXPECT_NE(render_table(s, RenderOptions{}).find(counts + "\n"), std::string::npos);
+
+  s.stats.enabled = true;
+  EXPECT_NE(
+    render_table(s, RenderOptions{}).find(
+      counts + " | metatraffic not measured: no participant reports RTPS_SENT\n"),
+    std::string::npos);
+  load.traffic.emplace();
+  load.traffic->window_s = 8.0;
+  load.traffic->participants_reporting = 5;
+  load.traffic->sent.multicast.bytes = 7200.0;
+  load.traffic->sent.unicast.bytes = 30400.0;
+  load.traffic->sent.to_tool.bytes = 800.0;
+  load.traffic->sent.other.bytes = 24000.0;
+  EXPECT_NE(
+    render_table(s, RenderOptions{}).find(
+      counts + " | metatraffic 4.70 kB/s (multicast 900 B/s), to this tool 100 B/s, "
+      "other 3.00 kB/s over 8.0 s\n"), std::string::npos);
+  load.traffic->lower_bound = true;
+  load.traffic->participants_reporting = 3;
+  auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find("| metatraffic at least 4.70 kB/s"), std::string::npos) << out;
+  EXPECT_NE(out.find(" over 8.0 s, 3 of 5 reporting\n"), std::string::npos) << out;
+
+  s.stats.enabled = false;
+  load.traffic.reset();
+  load.processes.reset();   // a custom GUID prefix
+  load.protocols = {{"", 1}, {"CLIENT", 3}, {"SERVER", 1}};
+  load.participant_pairs = 0;
+  out = render_table(s, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      "\ndiscovery: 5 participants (1 type not announced, 3 CLIENT, 1 SERVER), 0 pairs, "
+      "140 endpoints\n"), std::string::npos) << out;
+}

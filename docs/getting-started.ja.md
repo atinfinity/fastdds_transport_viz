@@ -148,6 +148,8 @@ Reason codes:
   ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ))。
 - `host:` の行は、観測中にこのマシンのカーネルが数えたものです
   ([how-it-works.ja.md](how-it-works.ja.md#kernel-counters-of-the-host))。
+- `discovery:` の行は、発見の対象の数と、`--stats` なら metatraffic の量です
+  ([how-it-works.ja.md](how-it-works.ja.md#discovery-load))。
 
 共有メモリを使えない 2 つ目の listener を作ると、判定が変わります:
 
