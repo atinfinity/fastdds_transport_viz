@@ -20,16 +20,33 @@
 - *なぜ違うのか?* すべての判定に理由コードが付きます。
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
 
+talker と、UDP のままになっている listener が同じマシンで動いています。`doctor` が原因と対処を示し、
+環境変数を外すとトピックは SHM になります:
+
 ```
-$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
-TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         …
-/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  …
-    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  …reader-no-shm-locator…
-    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    …both-shm-locators…
+$ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
+$ ros2 transport list -v --topic '^/chatter$'
+…
+    /talker@local -> /listener@local  UDPv4  -    -  …,reader-no-shm-locator,common-udpv4-locator
+…
+$ ros2 transport doctor --topic '^/chatter$'
+transport_viz doctor: 0 errors, 1 warning (1 pair, 1 topic)
+
+warning  reader-no-shm-locator  1 pair on 1 topic
+         /chatter
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set …
+…
+$ pkill listener
+$ ros2 run demo_nodes_cpp listener &> /dev/null &
+$ ros2 transport list -v --topic '^/chatter$'
+…
+    /talker@local -> /listener@local  SHM  -    -  …,both-shm-locators
+…
 ```
 
-短縮しています: `…` は行の省略部分です。`/bounded` と、表より下の行も省略しました。
-[全体の出力](docs/cli.ja.md#出力)。
+Jazzy での実行結果を短縮したもので、`…` は省略した部分です。ここでの `doctor` の終了コードは 1、最後に
+もう一度実行すると警告はなく 0 になります。`doctor` はクイックスタートのイメージより新しい機能です (そちらを参照)。用語は
+[用語集](docs/glossary.ja.md) に 1 行ずつ。[ほかの出力](docs/cli.ja.md#出力)。
 
 ## クイックスタート
 
@@ -71,13 +88,17 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 | Lyrical | 3.6 | 予測 + `--stats` による実測 |
 | Rolling | 3.x (head) | Fast DDS の main を追従。CI では best-effort 扱いで必須チェックではない |
 
-## 制限事項
+## 自分に向いているか
+
+トピックがどの transport をなぜ使うかを見る、それを変える、CI で確かめるためのツールです。別の RMW や OS、
+負荷試験には向きません: [他のツールとの使い分け](docs/comparison.ja.md#使い分け)。
+
+### 制限事項
 
 - **Fast DDS の RMW 専用**: `rmw_fastrtps_cpp` と、Lyrical までの `rmw_fastrtps_dynamic_cpp`。
 - **Linux 専用。** Docker Desktop からホスト上のノードは観測できません。
 - **ノードと同じ場所で実行する必要があります**: 同じドメイン、環境変数、XML プロファイル、ネットワーク/IPC 名前空間。
-
-[すべての制限事項](docs/limitations.ja.md) と [他のツールとの違い](docs/comparison.ja.md)。
+- **負荷試験ではありません**: 観測は短時間です。[すべての制限事項](docs/limitations.ja.md)。
 
 ## ドキュメント
 

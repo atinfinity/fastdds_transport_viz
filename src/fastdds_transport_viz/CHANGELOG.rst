@@ -7,6 +7,8 @@ Forthcoming
 * Documentation: the README is short, with a quick start from the prebuilt image, and the front
   page of the site is a guide by purpose (#288). The synopsis, options and exit statuses are on
   a page of their own (Command line), and so are the limitations.
+  The README shows a topic that ``doctor`` brings from UDPv4 to SHM, and a glossary is
+  linked from it (#289).
 * Discovery load (#253): a ``discovery:`` line in the table and the web viewer and a
   ``discovery_load`` object in the JSON (``schema_version`` stays 1) with the participants,
   processes, hosts, protocols and endpoints and, with ``--stats``, the metatraffic the nodes

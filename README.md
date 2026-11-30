@@ -19,16 +19,33 @@ selected arrow.
 - *Why not?* Reason codes for every verdict.
 - *What do I change?* The remedy of each code, and the configuration that applies it.
 
+A talker runs, and on the same machine a listener that was left on UDP. `doctor` names the cause and
+the fix; without the variable the topic is on SHM:
+
 ```
-$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
-TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         …
-/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  …
-    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  …reader-no-shm-locator…
-    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    …both-shm-locators…
+$ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
+$ ros2 transport list -v --topic '^/chatter$'
+…
+    /talker@local -> /listener@local  UDPv4  -    -  …,reader-no-shm-locator,common-udpv4-locator
+…
+$ ros2 transport doctor --topic '^/chatter$'
+transport_viz doctor: 0 errors, 1 warning (1 pair, 1 topic)
+
+warning  reader-no-shm-locator  1 pair on 1 topic
+         /chatter
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set …
+…
+$ pkill listener
+$ ros2 run demo_nodes_cpp listener &> /dev/null &
+$ ros2 transport list -v --topic '^/chatter$'
+…
+    /talker@local -> /listener@local  SHM  -    -  …,both-shm-locators
+…
 ```
 
-Shortened: `…` marks what was left out of the lines, and `/bounded` and the lines below the
-table are left out too. The [full output](docs/cli.md#what-it-prints).
+A run on Jazzy, shortened: `…` is what was left out. `doctor` exited 1 here; run again at the end it
+has no warning and exits 0. It is newer than the image of the quick start (see there).
+Terms, one line each: [glossary](docs/glossary.md). [More output](docs/cli.md#what-it-prints).
 
 ## Quick start
 
@@ -70,13 +87,18 @@ needs a [native build](docs/getting-started.md#native-recommended) or the
 | Lyrical | 3.6 | Prediction + `--stats` measurement |
 | Rolling | 3.x (head) | Tracks Fast DDS main; best-effort in CI, not a required check |
 
-## Limitations
+## Is it for me?
+
+Yes, to see which transport your topics use and why, to change it, and to check it in CI. No, for
+another RMW, another operating system or a load test:
+[which tool to use when](docs/comparison.md#which-to-use-when).
+
+### Limitations
 
 - **Fast DDS RMWs only**: `rmw_fastrtps_cpp`, and `rmw_fastrtps_dynamic_cpp` up to Lyrical.
 - **Linux only.** Docker Desktop cannot observe nodes on the host.
 - **Run it where the nodes run**: same domain, environment variables, XML profile, network and IPC namespace.
-
-[All limitations](docs/limitations.md), and how it [compares with other tools](docs/comparison.md).
+- **Not a load test**: the observation is short. [All limitations](docs/limitations.md).
 
 ## Documentation
 

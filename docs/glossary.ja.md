@@ -1,0 +1,14 @@
+# 用語集
+
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+
+| 用語 | 意味 |
+|---|---|
+| UDP | ネットワークの transport。`UDPv4` または `UDPv6`。UDPv4 は、ホスト間と、同一ホストで片方に SHM が無い場合の既定です。 |
+| SHM | Fast DDS の共有メモリ transport。`/dev/shm` を使います。同一ホストで [両方が広告し](how-it-works.ja.md#判定ルール)、data-sharing にならないときに使われます。 |
+| data-sharing | 同一ホストでの zero-copy 配送。`DATA_SHARING` と表示します。reader が writer の履歴をマップします。ROS 2 では [既定で無効](data-sharing.ja.md) です。 |
+| ペア (pair) | トピックの writer (publisher) 1 つと reader (subscription) 1 つの組。transport と理由はペアごとに付きます。 |
+| locator | participant が受信先として広告する [アドレス](how-it-works.ja.md#ホストとアドレス)。例: `UDPv4 127.0.0.1:7411`、`SHM port 7415`。 |
+| 理由コード | 判定の根拠 1 つに付けた名前。例: `reader-no-shm-locator`。説明は [`--explain`](how-it-works.ja.md#理由コード) で出ます。 |
+| 予測 / 実測 | discovery データから求めた、Fast DDS が使うはずの transport / `--stats` の [statistics](statistics.ja.md) から得た、実際にパケットを運んだ transport。 |
+| `?` | transport の後ろに付き、判定が `certain` ではなく `likely` であることを示します。理由は [理由コード](how-it-works.ja.md#理由コード) で分かります。 |
