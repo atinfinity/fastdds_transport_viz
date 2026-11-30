@@ -37,6 +37,7 @@ jobs:
               - '**'
               - '!docs/**'
               - '!**.md'
+              - '!**/CHANGELOG.rst'
               - '!zensical.toml'
               - '!scripts/build_docs.py'
               - '!.github/workflows/docs.yml'
