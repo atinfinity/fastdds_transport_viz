@@ -351,7 +351,8 @@ see [verification-log.md](verification-log.md#verification-results)):
   spawned it had `FASTDDS_STATISTICS` set. The
   `fastdds discovery` CLI that Fast DDS runs for every participant prints on stdout; the
   tool sends that to stderr so that `--json` stays parseable. Likewise Fast DDS's own log,
-  which is on stdout by default, goes to stderr, with or without Easy Mode.
+  which is on stdout by default, goes to stderr, with or without Easy Mode (unless a
+  profiles file with a `<log>` element installs a `StdoutConsumer` of its own).
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` works unchanged (nodes announce loopback
   locators only). `OFF` limits every participant to itself, so nothing can be observed;
   the tool prints a warning in that case.

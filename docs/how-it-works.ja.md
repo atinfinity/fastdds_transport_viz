@@ -325,7 +325,8 @@ transport ごとの注意点 (いずれも launch テストかマルチコンテ
   `--stats` では、それを起動したノードに `FASTDDS_STATISTICS` が設定されていれば statistics の
   participant としても現れます。Fast DDS が participant ごとに実行する `fastdds discovery` CLI は
   stdout に出力しますが、ツールはそれを stderr に回して `--json` を壊さないようにしています。
-  既定で stdout に出る Fast DDS 自身のログも、Easy Mode に関係なく stderr に回します。
+  既定で stdout に出る Fast DDS 自身のログも、Easy Mode に関係なく stderr に回します
+  (プロファイルファイルの `<log>` 要素で `StdoutConsumer` を指定した場合を除く)。
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` はそのまま動きます (ノードはループバックの locator だけ
   を広告します)。`OFF` はすべての participant を自分自身に閉じ込めるので何も観測できません。
   その場合ツールは警告を出します。
