@@ -50,11 +50,11 @@ step with the English ones.
 - Open the PR against `main`; the [PR template](.github/PULL_REQUEST_TEMPLATE.md) will be
   applied automatically.
 - Two aggregate checks are required to pass before merging: `CI result` of
-  `.github/workflows/ci.yml` (`colcon build` and `colcon test` against Humble, Jazzy, Lyrical
-  and Rolling, a coverage build and the web viewer tests) and `Docs result` of
+  `.github/workflows/ci.yml` (`colcon build` and `colcon test` against Humble, Jazzy and
+  Lyrical, a coverage build and the web viewer tests) and `Docs result` of
   `.github/workflows/docs.yml` (a strict Zensical build of the site and an offline link check of every
-  Markdown file with lychee). Rolling runs with `continue-on-error`: a Rolling failure does
-  not block a pull request, and the weekly `.github/workflows/rolling.yml` run reports it.
+  Markdown file with lychee). Rolling is a job of its own that `CI result` does not wait for:
+  a Rolling failure does not block a pull request, and the weekly `.github/workflows/rolling.yml` run reports it.
 
 ## License
 

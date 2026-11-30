@@ -217,7 +217,7 @@ colcon test && colcon test-result --verbose
 ```
 
 `colcon test` runs the CTest tests one after another; `CTEST_PARALLEL_LEVEL=4 colcon test`
-runs four at a time, as CI does
+runs four at a time, and CI eight, in containers started with `--shm-size=512m`
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)). Every launch test
 gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt` passes
 `ROS_DOMAIN_ID` 10, 11, ... in the order of the file (skipping 71 and 73, which
@@ -238,8 +238,9 @@ or one after the other.
 Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fast DDS 3.x)
 is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
 `test_large_shm.py` (38 MB each) share the `RESOURCE_LOCK dev_shm`. The other launch tests
-take up to 7 MB each, which leaves room for four tests at a time; a higher level needs a
-larger `--shm-size`, and a new test that maps large segments joins the lock.
+take up to 7 MB each, which leaves room for four tests at a time in 64 MB. A higher level
+needs a larger `--shm-size` (eight tests: 38 + 7 x 7 = 87 MB), which is why CI sets one; the
+lock stays for runs in the default 64 MB, and a new test that maps large segments joins it.
 
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
   demangling.
@@ -495,7 +496,8 @@ runs the whole file set with both set, in the `web viewer tests (node)` job.
 `.github/workflows/ci.yml` runs `rosdep install`, `colcon build`, `colcon test` inside
 `ros:humble`, `ros:jazzy`, `ros:lyrical` and `ros:rolling` containers for every pull request that touches
 code (a change to nothing but documentation and `CHANGELOG.rst` skips the job); Rolling may break with
-upstream changes and does not block (`continue-on-error`). Jazzy and Lyrical are built and tested twice, on the
+upstream changes, so it is a job of its own (`build-and-test-rolling`, `continue-on-error`) that
+`CI result` neither counts nor waits for. Jazzy and Lyrical are built and tested twice, on the
 x86_64 runner and on GitHub's `ubuntu-24.04-arm` runner (the `ros:<distro>` images are
 multi-arch); the arm64 jobs block pull requests like the x86_64 ones. Humble on arm64 is
 not run (Fast DDS 2.6, prediction only), and Rolling on arm64 is left to the weekly
@@ -508,12 +510,12 @@ declares `rmw_fastrtps_dynamic_cpp` as a test dependency on those three distribu
 `rosdep` installs it ([#245](https://github.com/atinfinity/fastdds_transport_viz/issues/245)). These
 jobs block pull requests like the default-RMW ones. `main` is protected: pull requests merge only when the `CI result` and
 `Docs result` jobs are green; they succeed when the changed paths were determined and every
-job they need passed or was skipped for a change that does not concern it (Rolling does
-not count). A job that its `if` should have run and that was skipped is a failure, so a change
-to a job's `if` goes with one to `CI result` or `Docs result`. A new push to a pull request
-cancels its `CI` and `Docs` runs that are still going, and so does re-running an older run of
-it; a cancelled run normally leaves a red result job on its commit. Runs on `main` and manual
-runs are never cancelled by a later one
+job they need passed or was skipped for a change that does not concern it (Rolling is not
+among them and may still run when they are green). A job that its `if` should have run and that
+was skipped is a failure, so a change to a job's `if` goes with one to `CI result` or
+`Docs result`. A new push to a pull request cancels its `CI` and `Docs` runs that are still
+going, and so does re-running an older run of it; a cancelled run normally leaves a red result
+job on its commit. Runs on `main` and manual runs are never cancelled by a later one
 ([#278](https://github.com/atinfinity/fastdds_transport_viz/issues/278)).
 
 A second job, `integration`, runs every scenario of `scripts/integration_test.sh` on the
@@ -552,7 +554,7 @@ but nothing gates on the percentage, and a Coveralls outage does not fail the jo
 
 `.github/workflows/rolling.yml` runs every Monday at 03:00 UTC (and on `workflow_dispatch`)
 against `ros:rolling`, which tracks the Fast DDS head and is only a non-blocking x86_64 job
-in the pull-request matrix ([#79](https://github.com/atinfinity/fastdds_transport_viz/issues/79)):
+of a pull request ([#79](https://github.com/atinfinity/fastdds_transport_viz/issues/79)):
 `colcon build` and `colcon test` on x86_64 and arm64 (30 minutes each; `rmw_fastrtps_cpp`
 only, since Rolling no longer ships `rmw_fastrtps_dynamic_cpp`,
 [#245](https://github.com/atinfinity/fastdds_transport_viz/issues/245)) and `scripts/integration_test.sh all` on both architectures (45

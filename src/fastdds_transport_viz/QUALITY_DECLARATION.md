@@ -78,10 +78,11 @@ Not required at Level 3. The project has one maintainer, and pull requests are n
 Every pull request runs [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) and [`.github/workflows/docs.yml`](../../.github/workflows/docs.yml), whose aggregate checks `CI result` and `Docs result` are required before merging.
 `CI result` covers:
 
-- `colcon build` and `colcon test` on Humble, Jazzy, Lyrical and Rolling (x86_64), Jazzy and Lyrical on arm64, and Humble, Jazzy and Lyrical again with `rmw_fastrtps_dynamic_cpp` (Rolling no longer ships it, [ros2/rmw_fastrtps#923](https://github.com/ros2/rmw_fastrtps/pull/923)); Rolling runs with `continue-on-error` and does not block a pull request;
+- `colcon build` and `colcon test` on Humble, Jazzy and Lyrical (x86_64), Jazzy and Lyrical on arm64, and Humble, Jazzy and Lyrical again with `rmw_fastrtps_dynamic_cpp` (Rolling no longer ships it, [ros2/rmw_fastrtps#923](https://github.com/ros2/rmw_fastrtps/pull/923));
 - a coverage build (Jazzy, x86_64) reported to [Coveralls](https://coveralls.io/github/atinfinity/fastdds_transport_viz);
 - the web viewer's unit and headless-browser tests (Node).
 
+The same workflow builds and tests Rolling (x86_64) in a job that `CI result` does not include, so it does not block a pull request.
 `Docs result` covers a strict build of the documentation site (Zensical, `scripts/build_docs.py`) and an offline link check of every Markdown file (lychee).
 
 Merges to `main` also run the multi-container integration scenarios (`scripts/integration_test.sh`) on x86_64 and arm64, and [`.github/workflows/rolling.yml`](../../.github/workflows/rolling.yml) builds and tests Rolling every week on both architectures, opening an issue when it breaks; that is where a Rolling breakage is reported.

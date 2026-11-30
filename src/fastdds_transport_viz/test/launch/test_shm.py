@@ -32,7 +32,9 @@ class TestShm(Base):
         self.assertGreater(shm['total_bytes'], 0)
         self.assertEqual(shm['used_bytes'] + shm['free_bytes'], shm['total_bytes'])
         self.assertGreaterEqual(shm['fastdds_bytes'], 1)
-        # talker and listener each own one segment and hold its lock
+        # Talker and listener each own one segment and hold its lock. The counts are those of
+        # the whole /dev/shm, which tests running in parallel share (#265): lower bounds here,
+        # exact counts in test_shm_info.
         self.assertGreaterEqual(shm['segments'] - shm['stale_segments'], 2, shm)
         self.assertGreaterEqual(shm['ports'] - shm['stale_ports'], 1, shm)
         # the nodes hold their SHM ports in our /dev/shm

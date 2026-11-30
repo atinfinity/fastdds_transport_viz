@@ -275,12 +275,13 @@ class TestStats(Base):
 
     def test_watch_frames_measure_their_pairs(self):
         """
-        Every --watch --stats frame counts its measured instances (#200).
+        The --watch --stats frames count their measured instances (#200).
 
         A watch runs no settle rule, so before #200 nothing ever handed it the destinations and
-        every frame read 0 while its pairs carried hundreds of packets. The count is cumulative
-        over the run and the first frame is drawn after the 5 s counter window, so each frame
-        has to be above zero.
+        every frame read 0 while its pairs carried hundreds of packets. The first frame is drawn
+        after the 5 s counter window whether or not a destination was counted twice by then,
+        which on a loaded machine it may not be (#265): leading frames may read 0. The count
+        is cumulative over the run, so it stays above zero from the first one that does not.
         """
         # the binary itself, not `ros2 run`: SIGINT has to reach the watch loop
         binary = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib',
@@ -294,7 +295,8 @@ class TestStats(Base):
             for line in proc.stdout:     # one compact document per line (JSON Lines)
                 if line.startswith('{'):
                     frames.append(json.loads(line))
-                if len(frames) >= 3 or time.monotonic() > deadline:
+                measured = [f for f in frames if f['stats']['measured_instances'] > 0]
+                if len(measured) >= 3 or time.monotonic() > deadline:
                     break
         finally:
             proc.send_signal(signal.SIGINT)   # rclcpp's handler ends the watch loop
@@ -303,11 +305,13 @@ class TestStats(Base):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.communicate()
-        self.assertGreaterEqual(len(frames), 3, frames)
+        counts = [doc['stats']['measured_instances'] for doc in frames]
+        self.assertGreaterEqual(len([c for c in counts if c > 0]), 3, counts)
+        first = next(i for i, c in enumerate(counts) if c > 0)
+        self.assertTrue(all(c > 0 for c in counts[first:]), counts)
         for index, doc in enumerate(frames):
             stats = doc['stats']
             self.assertGreater(stats['measurable_pairs'], 0, (index, stats))
-            self.assertGreater(stats['measured_instances'], 0, (index, stats))
 
 
 @launch_testing.post_shutdown_test()
