@@ -287,6 +287,11 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   also covers where an artifact is withheld, that what brings SHM back changes nothing when
   it is sourced as printed, hostile node and topic names, and that every code with a remedy
   either generates an action or is prose.
+- `test_whatif`: gtest over `transport_viz whatif` (#250): which `--set` are accepted and how the
+  others are refused, what each key edits and what `builtin_transports=UDPv4` needs to know, that
+  a pair which does not move keeps its verdict, that no pair is added to a filtered document, and that
+  the rules give the stored transport again for every sample and fixture document, which is
+  what makes a prediction from a document sound.
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
@@ -300,7 +305,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   `--stats`, an incomplete discovery, an unwritable output), a live check and an interrupted
   one (exit 3); `transport_viz advise`'s usage errors, its documents against
   `schema/transport_viz_advise.schema.json`, `--kind` and `--target`, the rclpy lines applied
-  to a real `QoSProfile`, and an interrupted observation that prints nothing.
+  to a real `QoSProfile`, and an interrupted observation that prints nothing;
+  `transport_viz whatif`'s exit statuses, errors, header, `--json` (schema, piped to `doctor`
+  and `check`) and filters.
 - `test_stats_profiles` (pytest): the installed statistics profiles CMake generated from the
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
@@ -368,7 +375,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   uncalled parameter service still a service, a plain topic keeping its kind, #84),
   `test_advise.py` (the profiles file and the shell lines `advise` prints, applied as printed:
   a UDPv4-only listener gets SHM, and a bounded SHM pair without data-sharing gets nothing,
-  #248).
+  #248), `test_whatif.py` (what `whatif` predicts for a node with UDPv4 only, compared with the
+  node restarted that way, #250).
 - `test_json_schema` / `test_json_schema_live.py`: sample and live `--json` output against
   `schema/transport_viz.schema.json`. Every key `render_json.cpp` writes has to be declared
   there: `stats.measured_instances` was rendered and parsed back for a whole issue's worth of
@@ -388,7 +396,7 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   (#83), and SIGTERM / SIGHUP reaping the `transport_viz` child (#195).
   `test_web_live.py` (real one): `/latest.json` and the first SSE document.
 - `ros2transport/test/test_cli.py` (pytest, fake `transport_viz`): argument translation of
-  `ros2 transport list` and `diff`, parity with the binary's `--help`, `codes`, missing
+  `ros2 transport list`, `diff` and `whatif`, parity with the binary's `--help`, `codes`, missing
   binary and missing input files.
   `test_list_live.py`: `ros2 transport list --json` against real demo nodes.
 

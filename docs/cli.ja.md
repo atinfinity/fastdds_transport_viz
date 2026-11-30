@@ -15,6 +15,10 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never] [--wide]
+ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
+                      [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
+                      [--all] [-v] [--explain] [--locators] [--advise]
+                      [--color auto|always|never] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -119,7 +123,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
-| `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
+| `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
 | `--topic REGEX` | 名前が一致するトピックだけ表示する |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する |
@@ -133,13 +137,14 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 |---|---|---|---|---|
 | `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ) | 使い方の誤り | |
 | `diff` | 変化なし | 変化あり | エラー | |
+| `whatif` | 動くペアなし | 動くペアあり | エラー | |
 | `doctor` | 何も無いか info だけ | 最悪が警告 | 最悪がエラー | 使い方の誤りや実行時の失敗 |
 | `check` | すべてのルールが成り立つ | 違反あり | | 使い方・ポリシー・実行時の失敗 |
 | `advise` | 実行できた (対処の有無によらない) | | | 使い方の誤りや実行時の失敗 |
 
-バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff` では 1、ほかでは 3 で
+バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff`、`whatif` では 1、ほかでは 3 で
 終了します。次の 2 つはこのツールの終了コードではありません: `ros2` の引数解析が拒否するもの
-(知らないオプション、`--expect` や値の不足、型の違う値、選択肢に無い値) はどのコマンドでも 2、
+(知らないオプション、`--expect`、`--set` や値の不足、型の違う値、選択肢に無い値) はどのコマンドでも 2、
 バイナリの起動時に RMW を読み込めないときは 1 です。詳細は、以下でリンクする [仕組み](how-it-works.ja.md) の各節を参照してください。
 
 ## `diff`: 2 つの文書の比較
@@ -153,6 +158,16 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
 [仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
+
+## `whatif`: 設定の予測
+
+`ros2 transport whatif DOCUMENT.json --set KEY=VALUE` は、ある設定が保存済みの `--json` 文書の何を
+変えるかを予測します。観測も変更もしません。文書のエンドポイントに、そのままの状態と設定を当てた
+状態とで判定ルールを適用し、動くペアに `diff` と同じ印 (`~`) と理由コード `whatif-setting` を
+付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
+後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
+結果が決まらない設定は、理由を示して拒否します。実測は除きます。終了コードは、動くペアが無ければ 0、
+あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-設定の予測)。
 
 ## `doctor`: コードごとの報告
 

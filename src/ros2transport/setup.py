@@ -36,6 +36,7 @@ setup(
             'list = ros2transport.verb.list:ListVerb',
             'codes = ros2transport.verb.codes:CodesVerb',
             'diff = ros2transport.verb.diff:DiffVerb',
+            'whatif = ros2transport.verb.whatif:WhatIfVerb',
             'doctor = ros2transport.verb.doctor:DoctorVerb',
             'check = ros2transport.verb.check:CheckVerb',
             'advise = ros2transport.verb.advise:AdviseVerb',

@@ -1,6 +1,6 @@
 # Web viewer
 
-> 英語版が正です。この文書は 2026-09-22 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
 
 `web/index.html` は `transport_viz --json` の文書をグラフとして描画します。ホストが列、ROS ノードが
 箱 (文書が証明する範囲で、プロセスと IPC namespace の中に入れ子)、writer → reader の各ペアが transport ごとに色分けされた矢印です。静的ページ (素の HTML/JS と
@@ -205,8 +205,8 @@ viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.
   after の文書を表示します。**Open JSON…** は従来どおり文書を置き換え、比較も終わります。
 - `index.html?src=before.json&diff=after.json` は両方を取得します (`?src=` と同じく HTTP で配信
   している場合)。`&key=guid` で GUID キーになります。
-- `changes` オブジェクトを既に持つ文書、つまり `transport_viz diff --json` の出力や `--watch --json`
-  のフレームは、そのまま強調表示されます。
+- `changes` オブジェクトを既に持つ文書、つまり `transport_viz diff --json` や `transport_viz whatif --json`
+  (ある設定で動くペア) の出力、`--watch --json` のフレームは、そのまま強調表示されます。
 
 ヘッダには before の文書 (`vs 2026-09-13T09:00:00Z by node key`)、ツールバーには CLI と同じ
 `changes:` の要約、印の付いたペアとそのノードだけを残す **changes only**、そしてここで比較した場合は

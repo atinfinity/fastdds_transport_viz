@@ -52,7 +52,7 @@ source install/setup.bash
 | `ghcr.io/atinfinity/fastdds_transport_viz:humble`, `:lyrical` | Humble / Lyrical 上の最新リリース |
 | `ghcr.io/atinfinity/fastdds_transport_viz:<X.Y.Z>-<distro>` | 特定のリリース (例: `2.1.0-jazzy`) |
 
-最新リリースは 2.1.0 です。`doctor`、`check`、`advise` など、
+最新リリースは 2.1.0 です。`doctor`、`check`、`advise`、`whatif` など、
 [CHANGELOG](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming
 にあるものには、ネイティブ環境か開発用イメージでのビルドが必要です。
 
@@ -226,7 +226,7 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 
 ## 6. コマンドリファレンス
 
-すべてのコマンド (`list`、`diff`、`doctor`、`check`、`advise`、`codes`) の書式と終了コード、`list` のオプションは
+すべてのコマンド (`list`、`diff`、`whatif`、`doctor`、`check`、`advise`、`codes`) の書式と終了コード、`list` のオプションは
 [コマンドライン](cli.ja.md) にあります。
 
 ## うまくいかないときの最初の確認

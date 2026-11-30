@@ -15,7 +15,7 @@ selected arrow. The [glossary](glossary.md) has the terms, one line each.
   the first table.
 - **My topic is not on SHM.** [Which case it is](pitfalls.md), from the symptom to the fix;
   `--advise` and [`advise`](cli.md#advise-configuration-to-apply) say what
-  to change. For zero-copy: [data-sharing](data-sharing.md).
+  to change, and [`whatif`](cli.md#whatif-predict-a-setting) predicts what a setting would. For zero-copy: [data-sharing](data-sharing.md).
 - **Use it in CI.** [`check`](how-it-works.md#check-a-policy-of-expected-transports) asserts a
   policy of expected transports, [`diff`](how-it-works.md#comparing-two-snapshots) compares two
   runs; both have [exit statuses](cli.md#exit-statuses).

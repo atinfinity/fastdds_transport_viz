@@ -422,6 +422,36 @@ TEST(Decision, EveryEmittedCodeHasAnExplanation)
   EXPECT_EQ(explain("nonexistent-code"), "(no description)");
 }
 
+TEST(Summarize, RepredictDecidesThePairsAgain)   // #250
+{
+  std::vector<Endpoint> eps;
+  eps.push_back(make(true, HOST_A, {shm()}));
+  eps.push_back(make(false, HOST_A, {shm()}));
+  eps.push_back(make(false, HOST_B, {udp4("10.0.0.2")}));
+  auto topics = summarize(eps);
+  ASSERT_EQ(topics.size(), 1u);
+  ASSERT_EQ(topics[0].pairs.size(), 2u);
+  const auto before = topics[0].pairs;
+  repredict(topics);
+  ASSERT_EQ(topics[0].pairs.size(), 2u);
+  for (size_t i = 0; i < before.size(); ++i) {
+    EXPECT_EQ(topics[0].pairs[i].verdict.transport, before[i].verdict.transport);
+    EXPECT_EQ(topics[0].pairs[i].verdict.confidence, before[i].verdict.confidence);
+    EXPECT_EQ(topics[0].pairs[i].verdict.reasons, before[i].verdict.reasons);
+    EXPECT_EQ(topics[0].pairs[i].verdict.warnings, before[i].verdict.warnings);
+  }
+
+  // what an observation added is gone, and a changed endpoint counts
+  topics[0].pairs[0].verdict.reasons.push_back("measured-shm");
+  eps[2].unicast = {udp4("10.0.0.3")};
+  eps[1].qos.reliability = "RELIABLE";
+  eps[0].qos.reliability = "BEST_EFFORT";
+  repredict(topics);
+  EXPECT_EQ(topics[0].pairs[0].verdict.transport, Transport::None);
+  EXPECT_FALSE(has(topics[0].pairs[0].verdict.reasons, "measured-shm"));
+  EXPECT_TRUE(has(topics[0].pairs[0].verdict.warnings, "qos-incompatible"));
+}
+
 TEST(Summarize, PairsWritersWithReadersAndFlagsUnmatched)
 {
   std::vector<Endpoint> eps;

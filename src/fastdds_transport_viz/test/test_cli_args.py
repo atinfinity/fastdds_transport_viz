@@ -3,7 +3,7 @@
 """
 transport_viz argument handling: exits before any DDS participant is created.
 
-Also `transport_viz diff`, which never creates one: the two fixture documents under
+Also `transport_viz diff` and `whatif`, which never create one: the two fixture documents under
 web/sample/ (a profile change with every node restarted in between, see docs/how-it-works.md).
 """
 import csv
@@ -23,7 +23,7 @@ from xml.etree import ElementTree
 
 from ament_index_python.packages import get_package_prefix
 import pytest
-from test_json_schema import ADVISE_SCHEMA, load, undeclared_keys, VALIDATOR
+from test_json_schema import ADVISE_SCHEMA, load, SCHEMA, undeclared_keys, VALIDATOR
 
 BINARY = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
                       'transport_viz')
@@ -55,9 +55,10 @@ def test_help_exits_zero_with_usage():
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
                     '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--wide',
                     '--watch', '--interval', '--list-codes', '--key', '--changes-only', '--top',
-                    '--expect', '--kind', '--target'):
+                    '--expect', '--kind', '--target', '--set'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
+        assert 'transport_viz whatif <document.json> --set <setting> [options]' in r.stdout
         assert 'transport_viz doctor [<document.json>] [options]' in r.stdout
         assert 'transport_viz check --expect <policy.json> [<document.json>]' in r.stdout
         assert 'transport_viz advise [<document.json>]' in r.stdout
@@ -451,6 +452,156 @@ def test_diff_errors_exit_2(tmp_path):
     r = run('diff', BEFORE, str(other))
     assert r.returncode == 0, r
     assert 'different domains (0 and 7)' in r.stderr, r.stderr
+
+
+UDPV4 = 'builtin_transports=UDPv4'
+
+
+def test_whatif_marks_the_pairs_that_move_and_exits_1():   # #250
+    r = run('whatif', SAMPLE, '--set', UDPV4 + '@node=^/listener$', '-v', '--explain')
+    assert r.returncode == 1, r
+    assert r.stderr == '', r.stderr
+    lines = r.stdout.splitlines()
+    assert lines[0] == (f'what-if on {SAMPLE} (observed 2026-09-22T04:01:17Z, domain 0): '
+                        'predicted, not observed')
+    assert lines[1] == f'  {UDPV4}@node=^/listener$: 4 endpoints of 1 participant'
+    assert lines[2] == 'measurements of the document are left out'
+    moved = [ln for ln in lines if ln.startswith('~') and '/talker@' in ln and 'UDPv4?' in ln
+             and '-> /listener@' in ln]
+    assert len(moved) >= 1 and all('whatif-setting' in ln for ln in moved), r.stdout
+    # the pair the setting does not touch is as without it
+    other = [ln for ln in lines if '/talker@' in ln and '-> /listener_udp@' in ln]
+    assert other and not any(ln.startswith('~') or 'whatif-setting' in ln for ln in other), other
+    assert '\nchanges: ~' in r.stdout
+    assert '\n  whatif-setting\n' in r.stdout
+
+
+def test_whatif_without_an_effect_exits_0():
+    r = run('whatif', SAMPLE, '--set', 'reliability=RELIABLE')
+    assert r.returncode == 0, r
+    assert 'whatif-setting' not in r.stdout, r.stdout
+    assert '\nchanges: ' in r.stdout, r.stdout
+    # a setting out of sight of the view filters is applied, and moves nothing that is shown
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--topic', '^/bounded$')
+    assert r.returncode == 0, r
+    assert '/chatter' not in r.stdout, r.stdout
+
+
+def test_whatif_settings_apply_in_order():
+    both = ['--set', 'reliability=BEST_EFFORT@topic=^/chatter$@role=writer', '--set',
+            'reliability=RELIABLE@topic=^/chatter$']
+    assert run('whatif', SAMPLE, *both[:2]).returncode == 1
+    assert run('whatif', SAMPLE, *both).returncode == 0
+    r = run('whatif', SAMPLE, *both[2:], *both[:2])
+    assert r.returncode == 1 and 'qos-incompatible-reliability' in r.stdout, r
+
+
+def test_whatif_changes_only_drops_the_other_topics():
+    args = ['whatif', SAMPLE, '--set', UDPV4, '--changes-only']
+    r = run(*args)
+    assert r.returncode == 1 and '/chatter' in r.stdout and '/bounded' not in r.stdout, r
+    r = run(*args, '--json')
+    assert r.returncode == 1, r
+    assert {t['topic'] for t in json.loads(r.stdout)['topics']} == {
+        '/chatter', '/parameter_events'}
+
+
+def test_whatif_json_is_a_document_for_the_other_commands(tmp_path):
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--json')
+    assert r.returncode == 1, r
+    assert r.stderr.startswith('what-if on '), r.stderr
+    doc = json.loads(r.stdout)
+    VALIDATOR(load(SCHEMA)).validate(doc)
+    assert not undeclared_keys(doc, load(SCHEMA), load(SCHEMA), '')
+    assert doc['schema_version'] == 1 and doc['stats']['enabled'] is False
+    assert doc['changes']['key'] == 'guid'
+    assert doc['changes']['before'] == {
+        'observed_at': load(pathlib.Path(SAMPLE))['observed_at'], 'domain': 0}
+    assert not doc['changes']['added_pairs'] and not doc['changes']['removed_pairs']
+    moved = {(c['writer_guid'], c['reader_guid']) for c in doc['changes']['changed_pairs']}
+    assert moved
+    for topic in doc['topics']:
+        for p in topic['pairs']:
+            hit = (p['writer_guid'], p['reader_guid']) in moved
+            assert ('whatif-setting' in p['reasons']) == hit, p
+            assert not hit or (p['transport'], p['confidence']) == ('UDPv4', 'likely'), p
+            assert p['measured']['available'] is False, p
+    assert 'whatif-setting' in doc['reason_code_descriptions']
+
+    text = r.stdout
+    for args, want in ((['doctor', '-'], (0, 1, 2)), (['advise', '-'], (0,)),
+                       (['whatif', '-', '--set', 'reliability=RELIABLE'], (0,)),
+                       (['diff', SAMPLE, '-'], (1,))):
+        r = subprocess.run([BINARY, *args], input=text, capture_output=True, text=True,
+                           timeout=30)
+        assert r.returncode in want, (args, r)
+    policy = tmp_path / 'policy.json'
+    policy.write_text(json.dumps({'expect_version': 1, 'rules': [
+        {'topic': '^/chatter$', 'transport': ['UDPv4']}]}))
+    r = subprocess.run([BINARY, 'check', '--expect', str(policy), '-'], input=text,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r
+    r = run('check', '--expect', str(policy), SAMPLE)
+    assert r.returncode == 1, r
+
+
+def test_whatif_reads_stdin_and_json_lines():
+    doc = load(pathlib.Path(SAMPLE))
+    lines = json.dumps(load(pathlib.Path(AFTER))) + '\n' + json.dumps(doc) + '\n'
+    r = subprocess.run([BINARY, 'whatif', '-', '--set', UDPV4], input=lines,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1, r
+    assert '2 documents (JSON Lines), predicting from the last one' in r.stderr, r.stderr
+    assert r.stdout.startswith('what-if on stdin (observed ' + doc['observed_at']), r.stdout
+
+
+def test_whatif_warns_when_this_version_decides_otherwise(tmp_path):
+    doc = load(pathlib.Path(SAMPLE))
+    pair = next(p for t in doc['topics'] if t['topic'] == '/chatter' for p in t['pairs']
+                if p['transport'] == 'SHM')
+    pair['transport'] = 'UDPv4'
+    path = tmp_path / 'other.json'
+    path.write_text(json.dumps(doc))
+    r = run('whatif', str(path), '--set', 'reliability=RELIABLE')
+    assert r.returncode == 0, r      # the comparison is between two predictions
+    assert 'warning: this version predicts 1 pair of' in r.stderr, r.stderr
+    assert 'first: /chatter ' in r.stderr and 'stored UDPv4, now SHM' in r.stderr, r.stderr
+
+
+def test_whatif_errors_exit_2(tmp_path):
+    for args, message in (
+            ([], 'whatif needs one document'),
+            ([SAMPLE, SAMPLE, '--set', UDPV4], 'whatif needs one document'),
+            ([SAMPLE], 'whatif needs at least one --set KEY=VALUE'),
+            ([SAMPLE, '--set'], '--set requires a value'),
+            ([SAMPLE, '--set', 'x'], '--set x: expected KEY=VALUE[@topic=REGEX]'),
+            ([SAMPLE, '--set', 'foo=1'], '--set foo=1: unknown key (reliability, durability, '
+                                         'datasharing, builtin_transports)'),
+            ([SAMPLE, '--set', 'durability=FOO'], '--set durability=FOO: expected VOLATILE, '),
+            ([SAMPLE, '--set', 'ipc=shared'], '--set ipc=shared: not simulated: '),
+            ([SAMPLE, '--set', 'datasharing=on'], '--set datasharing=on: not simulated: '),
+            ([SAMPLE, '--set', 'builtin_transports=SHM'], 'not simulated: '),
+            ([SAMPLE, '--set', 'datasharing=off@topic=['], "invalid regex '['"),
+            ([SAMPLE, '--set', UDPV4 + '@topic=x'], 'a transport is set per participant'),
+            ([SAMPLE, '--set', 'datasharing=off@node=^/nobody$'], 'selects no endpoint'),
+            ([str(SAMPLES / 'easy_mode.json'), '--set', UDPV4], 'cannot tell what it would'),
+            ([str(tmp_path / 'missing.json'), '--set', UDPV4], 'cannot read'),
+            ([SAMPLE, '--set', UDPV4, '--stats'], '--stats does not apply to whatif'),
+            ([SAMPLE, '--set', UDPV4, '--key', 'guid'], "applies to 'transport_viz diff' only"),
+            ([SAMPLE, '--set', UDPV4, '--top', '1'], '--top')):
+        r = run('whatif', *args)
+        assert r.returncode == 2 and message in r.stderr, (args, r)
+        assert 'what-if on' not in r.stdout, (args, r)
+    for flag in (['--domain', '1'], ['--timeout', '1'], ['--quiet', '1'], ['--watch'],
+                 ['--interval', '1'], ['--csv']):
+        r = run('whatif', SAMPLE, '--set', UDPV4, *flag)
+        assert r.returncode == 2 and 'does not apply to whatif' in r.stderr, (flag, r)
+    # --set belongs to whatif
+    for args, status in (([], 2), (['diff', BEFORE, AFTER], 2), (['doctor', SAMPLE], 3),
+                         (['check', '--expect', PASS, SAMPLE], 3), (['advise', SAMPLE], 3)):
+        r = run(*args, '--set', UDPV4)
+        assert r.returncode == status, (args, r)
+        assert "--set applies to 'transport_viz whatif' only" in r.stderr, (args, r)
 
 
 def test_doctor_usage_errors_exit_3():

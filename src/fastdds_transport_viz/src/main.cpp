@@ -60,6 +60,7 @@
 #include "fastdds_transport_viz/stats_observer.hpp"
 #include "fastdds_transport_viz/type_bounds.hpp"
 #include "fastdds_transport_viz/watch_view.hpp"
+#include "fastdds_transport_viz/whatif.hpp"
 
 namespace
 {
@@ -126,8 +127,9 @@ struct Options
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
-  std::string command;              // "" (observe), "diff", "doctor", "check" or "advise"
-  // diff: the two documents, doctor, check and advise: one or none ('-' = stdin)
+  // "" (observe), "diff", "whatif", "doctor", "check" or "advise"
+  std::string command;
+  // diff: the two documents, whatif: one, doctor, check and advise: one or none ('-' = stdin)
   std::vector<std::string> files;
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
@@ -137,7 +139,14 @@ struct Options
   fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
   std::optional<fastdds_transport_viz::AdviceKind> kind;       // advise: only this kind, raw
   std::optional<fastdds_transport_viz::AdviceTarget> target;   // advise: the distro of the nodes
+  std::vector<fastdds_transport_viz::Setting> settings;        // whatif
 };
+
+/// diff and whatif: saved documents only, shown as a table with the changes marked.
+bool changes_command(const Options & o)
+{
+  return o.command == "diff" || o.command == "whatif";
+}
 
 /// doctor and check: the exit status is a verdict, so a failure is 3 rather than 1 or 2;
 /// advise: the same failures, the same status. All three take a document, and nothing partial
@@ -152,6 +161,7 @@ void usage()
   std::cout <<
     "Usage: transport_viz [options]\n"
     "       transport_viz diff <before.json> <after.json> [options]\n"
+    "       transport_viz whatif <document.json> --set <setting> [options]\n"
     "       transport_viz doctor [<document.json>] [options]\n"
     "       transport_viz check --expect <policy.json> [<document.json>] [options]\n"
     "       transport_viz advise [<document.json>] [options]\n"
@@ -227,6 +237,20 @@ void usage()
     "  --changes-only     only the topics with an added, changed or removed pair (with\n"
     "                     --json, `topics` is pruned the same way)\n"
     "\n"
+    "whatif predicts what a setting would change in a saved --json document, without observing\n"
+    "or changing anything: the decision rules run on the endpoints of the document as they\n"
+    "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
+    "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
+    "--color, --wide, --topic, --node, --all, -v, --explain, --locators, --advise,\n"
+    "--changes-only and:\n"
+    "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
+    "                     repeated (the last one wins); the selectors say which endpoints get\n"
+    "                     it, all of the document by default. Settings:\n"
+    "                     reliability=RELIABLE|BEST_EFFORT\n"
+    "                     durability=VOLATILE|TRANSIENT_LOCAL|TRANSIENT|PERSISTENT\n"
+    "                     datasharing=off\n"
+    "                     builtin_transports=UDPv4 (per participant, so only @node=)\n"
+    "\n"
     "doctor observes like the default command, or reads a saved --json document when one is\n"
     "given ('-' reads stdin; nothing is observed then), and prints a short report instead of\n"
     "the table: every reason / warning code in use, grouped by code with its pair and topic\n"
@@ -296,18 +320,18 @@ bool parse(int argc, char ** argv, Options & o)
   int first = 1;
   if (argc > 1 && argv[1][0] != '-') {
     o.command = argv[1];
-    if (o.command != "diff" && !verdict_command(o)) {
+    if (!changes_command(o) && !verdict_command(o)) {
       std::cerr << "unknown command: " << o.command << "\n";
       usage();
       return false;
     }
     first = 2;
   }
-  std::set<std::string> seen;   // flags given, for the ones diff does not take
+  std::set<std::string> seen;   // flags given, for the ones a command does not take
   for (int i = first; i < argc; ++i) {
     std::string a = argv[i];
     if (a.size() > 1 && a[0] == '-') {seen.insert(a);}
-    if ((o.command == "diff" || verdict_command(o)) && (a == "-" || a[0] != '-')) {
+    if ((changes_command(o) || verdict_command(o)) && (a == "-" || a[0] != '-')) {
       o.files.push_back(a);
       continue;
     }
@@ -367,6 +391,15 @@ bool parse(int argc, char ** argv, Options & o)
       }
     } else if (a == "--changes-only") {
       o.changes_only = true;
+    } else if (a == "--set") {
+      const std::string text = need(i, "--set");
+      if (o.command != "whatif") {continue;}   // refused below, whatever it says
+      try {
+        o.settings.push_back(fastdds_transport_viz::parse_setting(text));
+      } catch (const fastdds_transport_viz::WhatIfError & e) {
+        std::cerr << "transport_viz whatif: " << e.what() << "\n";
+        return false;
+      }
     } else if (a == "--top") {
       const std::string n = need(i, "--top");
       if (n.empty() || n.find_first_not_of("0123456789") != std::string::npos ||
@@ -431,25 +464,48 @@ bool parse(int argc, char ** argv, Options & o)
       std::cerr << "diff: only one of the two documents can come from stdin\n";
       return false;
     }
+  } else if (seen.count("--key")) {
+    std::cerr << "--key applies to 'transport_viz diff' only\n";
+    return false;
+  }
+  if (o.command == "whatif") {
+    if (o.files.size() != 1) {
+      std::cerr << "whatif needs one document: transport_viz whatif <document.json> --set "
+        "KEY=VALUE\n";
+      return false;
+    }
+    if (o.settings.empty()) {
+      std::cerr << "whatif needs at least one --set KEY=VALUE\n";
+      return false;
+    }
+  } else if (seen.count("--set")) {
+    std::cerr << "--set applies to 'transport_viz whatif' only\n";
+    return false;
+  }
+  if (changes_command(o)) {
     for (const char * flag :
       {"--domain", "--timeout", "--quiet", "--interval", "--watch", "--list-codes"})
     {
       if (seen.count(flag)) {
-        std::cerr << flag << " does not apply to diff: the documents were already observed\n";
+        std::cerr << flag << " does not apply to " << o.command << ": "
+                  << (o.command == "diff" ? "the documents were" : "the document was")
+                  << " already observed\n";
         return false;
       }
     }
     if (o.csv) {
-      std::cerr << "--csv does not apply to diff: a CSV row has no place for the changes\n";
+      std::cerr << "--csv does not apply to " << o.command
+                << ": a CSV row has no place for the changes\n";
       return false;
     }
-  } else {
-    for (const char * flag : {"--key", "--changes-only"}) {
-      if (seen.count(flag)) {
-        std::cerr << flag << " applies to 'transport_viz diff' only\n";
-        return false;
-      }
+    if (o.command == "whatif" && seen.count("--stats")) {
+      std::cerr << "--stats does not apply to whatif: a prediction has no measurements\n";
+      return false;
     }
+  } else if (seen.count("--changes-only")) {
+    std::cerr << "--changes-only applies to 'transport_viz diff' and 'transport_viz whatif' "
+      "only\n";
+    return false;
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
@@ -1266,6 +1322,68 @@ int run_diff(const Options & o)
   return differ ? 1 : 0;
 }
 
+/// `transport_viz whatif <document> --set ...` (#250): no participant, no RMW; exit 0 when no
+/// pair moves, 1 when one does, 2 on an error.
+int run_whatif(const Options & o)
+{
+  namespace viz = fastdds_transport_viz;
+  RenderOptions ropt;
+  ropt.verbose = o.verbose;
+  ropt.explain = o.explain;
+  ropt.locators = o.locators;
+  ropt.advise = o.advise;
+  ropt.color = use_color(o);
+  ropt.fit_width = o.wide ? 0 : terminal_columns();
+
+  const std::string & path = o.files[0];
+  const std::string name = path == "-" ? "stdin" : path;
+  Snapshot snap;
+  if (!load_document(path, "whatif", "predicting from", snap)) {return 2;}
+  viz::restore_decision_inputs(snap);
+  apply_view_filters(snap, o);
+  std::string first;
+  const size_t mismatches = viz::replay_mismatches(snap, first);
+  std::vector<viz::SettingEffect> effects;
+  try {
+    effects = viz::what_if(snap, o.settings);
+  } catch (const viz::WhatIfError & e) {
+    std::cerr << "transport_viz whatif: " << e.what() << "\n";
+    return 2;
+  }
+  warn_if_document_incomplete(snap, path, "prediction");
+  if (mismatches > 0) {
+    std::cerr << "warning: this version predicts " << mismatches << " pair"
+              << (mismatches == 1 ? "" : "s") << " of " << name
+              << " differently even without the setting (first: " << first
+              << "); the comparison is with its own prediction\n";
+  }
+
+  const auto count = [](size_t n, const char * what) {
+      return std::to_string(n) + " " + what + (n == 1 ? "" : "s");
+    };
+  std::ostream & header = o.json ? std::cerr : std::cout;
+  header << "what-if on " << name << " (observed " << snap.observed_at << ", domain "
+         << snap.domain << "): predicted, not observed\n";
+  for (const auto & e : effects) {
+    header << "  " << e.text << ": " << count(e.endpoints, "endpoint") << " of "
+           << count(e.participants, "participant") << "\n";
+  }
+  header << "measurements of the document are left out\n";
+
+  WatchDecorations deco = viz::decorations_for(snap.changes, snap, ropt);
+  const bool moves = !snap.changes.empty();
+  if (o.changes_only) {
+    viz::keep_changed_topics(snap, deco);
+  }
+  if (o.json) {
+    std::cout << viz::render_json(snap, ropt) << std::flush;
+  } else {
+    ropt.watch = &deco;
+    std::cout << "\n" << viz::render_table(snap, ropt) << std::flush;
+  }
+  return moves ? 1 : 0;
+}
+
 /// The advice on `snap`, observed or loaded without any view filter: what a filter hides can
 /// still make an action harmful, so the filters apply after the facts are taken.
 std::string advise(Snapshot & snap, const Options & o)
@@ -1806,6 +1924,9 @@ int main(int argc, char ** argv)
   }
   if (o.command == "diff") {
     return run_diff(o);
+  }
+  if (o.command == "whatif") {
+    return run_whatif(o);
   }
   if (!verdict_command(o)) {
     return observe(argc, argv, o);

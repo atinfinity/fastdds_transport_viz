@@ -69,7 +69,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 Pass on with `-e` what the nodes set ([details](docs/getting-started.md#docker-prebuilt-image-ghcr)).
 The image is the newest release, 2.1.0: what the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst)
-lists under Forthcoming (`doctor`, `check`, `advise`, the kernel counters, the discovery load and more)
+lists under Forthcoming (`doctor`, `check`, `advise`, `whatif`, the kernel counters, the discovery load and more)
 needs a [native build](docs/getting-started.md#native-recommended) or the
 [development image](docs/getting-started.md#docker-development-image).
 
@@ -77,7 +77,7 @@ needs a [native build](docs/getting-started.md#native-recommended) or the
 
 - **[Prediction](docs/how-it-works.md#decision-rules)** per pair from discovery data alone; the observed nodes need no change.
 - **[Measurement](docs/statistics.md)** with `--stats`: the transport that carried packets, latency, rate, loss.
-- **[Remedies](docs/cli.md#advise-configuration-to-apply)**: `--explain`, `--advise`, a `doctor` report, `advise` for the configuration itself.
+- **[Remedies](docs/cli.md#advise-configuration-to-apply)**: `--explain`, `--advise`, a `doctor` report, `advise` for the configuration itself, [`whatif`](docs/cli.md#whatif-predict-a-setting) to predict a setting.
 - **[For CI](docs/cli.md#check-a-policy-of-expected-transports)**: `check` against a policy, `diff` of two runs, `--json` with a schema, `--csv`.
 - **[Live](docs/web-viewer.md)**: `--watch` in the terminal, a web viewer with recordings, Prometheus `/metrics`.
 - **The environment**: [shared memory](docs/how-it-works.md#shared-memory-of-the-environment), [kernel counters](docs/how-it-works.md#kernel-counters-of-the-host), [discovery load](docs/how-it-works.md#discovery-load).

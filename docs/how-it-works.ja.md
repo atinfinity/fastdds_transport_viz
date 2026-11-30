@@ -170,6 +170,9 @@ publish していないこと、`none` はその `RTPS_SENT` が reader の loca
 `--json` は `reason_code_remedies` (`reason_code_descriptions` と同じキー、対処なしは `null`) に、
 web viewer は説明の下に表示します。説明文自体には対処を含めないので、それぞれ 1 回だけ現れます。
 
+`whatif-setting` は [`whatif`](#what-if-設定の予測) の出力にだけ現れます。観測していない設定に対する
+予測の判定であることを示します。
+
 ### native buffer のコンパニオントピック
 
 Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]` フィールドを持つ型
@@ -599,7 +602,7 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   コンテナ、macOS)、またはカウンタが減りました。
 
 JSON では同じデータが `host` オブジェクトになります。無い文書 (以前のバージョン) は何も述べていません。
-ネットワークインターフェース名は含みません。文書を読むコマンド (`diff`、ファイルを渡した
+ネットワークインターフェース名は含みません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
 `check`、`doctor`、`advise`) はその `host` オブジェクトを使い、実行しているマシンのカウンタは使いません。
 `check` は、ペアに付かない他のコードと同じく、この 3 つのコードを `forbid_codes` で拒否します。
 
@@ -734,6 +737,83 @@ ros2 transport diff before.json after.json
 `--changes-only` は表と同じように `topics` を刈り込みます。文書はスキーマに適合するので、
 `jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#2-つの文書の比較) はそれを強調表示します
 (viewer 自身で 2 つの文書を比較することもできます)。
+
+## What-if: 設定の予測
+
+表が示すのはノードの現在の状態です。`transport_viz whatif` (`ros2 transport whatif`) は、何も再起動しないうちに、
+ある設定に対して判定ルールが出す結果を示します。保存した `--json` 文書を 1 つ読み、DDS participant は
+作りません:
+
+```
+$ ros2 transport list --json > talker.json
+$ ros2 transport whatif talker.json --set 'builtin_transports=UDPv4@node=^/talker$' \
+      --topic '^/(chatter|bounded)$' -v
+what-if on talker.json (observed 2026-09-22T04:01:17Z, domain 0): predicted, not observed
+  builtin_transports=UDPv4@node=^/talker$: 4 endpoints of 1 participant
+measurements of the document are left out
+
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT            LATENCY  HZ  LOSS  REASON
+   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING? x1     -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -    -  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+~  /chatter  std_msgs/msg/String  1     2     UDPv4 x1, UDPv4? x1  -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)  UDPv4   -    -  writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
+~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)      UDPv4?  -    -  writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+
+changes: ~1 changed
+```
+
+(この文書はリポジトリの `web/sample/sample.json` で、名前だけ `list --json` のものに
+しています。`shared memory:` の行は省きました。) 最初の数行は、どの文書についての予測か、各設定をいくつのエンドポイントに
+当てたかを示します。
+
+**設定。** `--set` はキーと値、その後に `@` で始まるセレクタです:
+
+| 設定 | 選ばれた各エンドポイントの何を変えるか |
+|---|---|
+| `reliability=RELIABLE\|BEST_EFFORT` | QoS の reliability |
+| `durability=VOLATILE\|TRANSIENT_LOCAL\|TRANSIENT\|PERSISTENT` | QoS の durability |
+| `datasharing=off` | data-sharing を無効にする |
+| `builtin_transports=UDPv4` | participant 全体の SHM locator が無くなり、UDPv4 locator は広告のまま残る (`FASTDDS_BUILTIN_TRANSPORTS=UDPv4` と同じ) |
+
+`@topic=REGEX` と `@node=REGEX` の一致の仕方は `--topic`、`--node` と同じです (名前の分からないノードには一致しません)。
+`@role=writer` か `@role=reader` は片側だけを選びます。セレクタが無ければ文書のすべてのエンドポイントが対象です。
+transport は participant 単位の設定なので、`builtin_transports` には `@node=` だけを付けられ、選ばれた
+participant のすべてのノードが対象になります。2 つの設定が重なるところでは後のものが勝ちます。何も選ばない設定はエラーです。
+
+**拒否する設定。** 予測するのは、文書から結果が決まるものだけです。`datasharing=auto` と `on`、ほかの
+`builtin_transports` の値、`ipc=`、`discovery_range=`、`move=` は理由を示して拒否します。どれも誰も広告していないこと
+(型と履歴が data-sharing を許すか、今は無い transport の locator、誰が誰を発見するか) が必要だからです。
+`builtin_transports=UDPv4` は、UDPv4 locator を広告しないエンドポイント (Humble では Fast DDS 2.6 が同一ホストの
+ものを [隠します](#fast-dds-26-ros-2-humble)) や、UDPv6 か TCP の locator を広告するエンドポイントを持つ participant に
+対しても拒否します。
+
+**比較。** 両側とも同じエンドポイントに対する予測で、設定なしと設定ありです。実測は、当時有効でなかった設定について
+何も語らないので、両側からも出力からも除きます。`--stats` で確認できていたペアも、ルールだけでは
+確実と言えなければ `likely` (`?`) に戻ります。動くペア (transport、選ばれた locator、警告のいずれかが変わる) は
+`likely` で、`whatif-setting` が付きます。ほかのペアは設定なしの予測のままです。判定するのは文書にあるペアだけで、
+追加も削除もしません。サービスとすべてのペアを対象にするには、`--all` を付け、フィルタなしで文書を
+保存します。設定が無くてもこのバージョンの判定が文書と違うペアがあれば (別のバージョンの文書)、
+その数を stderr に警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
+
+**出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`-v`、`--explain`、`--locators`、
+`--advise`、`--changes-only`、`--color`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
+表示して数えるペアで、設定を当てるエンドポイントではありません。`--json` では、予測した判定を持つ文書に `diff` の `changes` オブジェクト (`key` は `guid`) を加えて
+出し、最初の数行は stderr に出ます。スキーマに適合し、
+[web viewer](web-viewer.ja.md#2-つの文書の比較) は強調表示し、`check` と `doctor` で読めます。設定そのものは文書に
+含まれません。予測したシステムにポリシーを照らすには:
+
+```
+ros2 transport whatif talker.json --set datasharing=off --json |
+    ros2 transport check --expect policy.json -
+```
+
+**終了コード**: 動くペアが無ければ 0、あれば 1、使い方の誤り、読めないファイル、別の `schema_version` の文書、
+不正な文書、拒否される設定で 2。文書は `-` (標準入力) にでき、`--watch --json` が書いた JSON Lines ファイルは
+最後の文書が使われます。
+
+**分からないこと。** 何も再起動しないので、ポート、GUID、locator は文書のもので、Fast DDS は同じ種類の別の locator を
+選ぶかもしれません。ノードが広告するものは設定のすべてではないので、設定を適用してから `diff` で
+比べて確かめてください。
 
 ## Doctor: コードごとの報告
 

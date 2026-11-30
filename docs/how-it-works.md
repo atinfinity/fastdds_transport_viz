@@ -187,6 +187,9 @@ them as `reason_code_remedies` (same keys as `reason_code_descriptions`, `null` 
 the web viewer shows them under the descriptions. Descriptions themselves no longer
 contain remedies, so each is said once.
 
+`whatif-setting` is only in the output of [`whatif`](#what-if-predicting-a-setting): the verdict is
+a prediction for a setting that was not observed.
+
 ### Native-buffer companion topics
 
 On Lyrical and later, `rmw_fastrtps_cpp` gives every writer and reader of a type with an
@@ -648,7 +651,7 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   be read (a container without `/proc`, macOS), or a counter went backwards.
 
 In JSON the same data is the `host` object; a document without it says nothing (an earlier
-version). It names no network interface. Commands that read a document (`diff`, and `check`,
+version). It names no network interface. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
 they run on. `check` refuses the three codes in `forbid_codes`, like every code that is on no
 pair.
@@ -806,6 +809,88 @@ and `before` (`observed_at` and `domain` of the before document). `--changes-onl
 `topics` the same way as the table. The document validates against the schema, so
 `jq .changes` extracts the bare comparison and the [web viewer](web-viewer.md#comparing-two-documents)
 highlights it (it can also compare two documents itself).
+
+## What-if: predicting a setting
+
+The table says what the nodes do now. `transport_viz whatif` (`ros2 transport whatif`) says what
+the decision rules give for a setting before anything is restarted. It reads one saved `--json`
+document and creates no DDS participant:
+
+```
+$ ros2 transport list --json > talker.json
+$ ros2 transport whatif talker.json --set 'builtin_transports=UDPv4@node=^/talker$' \
+      --topic '^/(chatter|bounded)$' -v
+what-if on talker.json (observed 2026-09-22T04:01:17Z, domain 0): predicted, not observed
+  builtin_transports=UDPv4@node=^/talker$: 4 endpoints of 1 participant
+measurements of the document are left out
+
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT            LATENCY  HZ  LOSS  REASON
+   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING? x1     -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -    -  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+~  /chatter  std_msgs/msg/String  1     2     UDPv4 x1, UDPv4? x1  -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)  UDPv4   -    -  writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
+~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)      UDPv4?  -    -  writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+
+changes: ~1 changed
+```
+
+(The document there is `web/sample/sample.json` of the repository, under the name `list --json`
+was given; the `shared memory:` lines are left out.) The first lines say on which document it is and how many endpoints
+each setting was applied to.
+
+**Settings.** A `--set` is a key and a value, and after `@` the selectors:
+
+| Setting | What it edits in each endpoint selected |
+|---|---|
+| `reliability=RELIABLE\|BEST_EFFORT` | the reliability of its QoS |
+| `durability=VOLATILE\|TRANSIENT_LOCAL\|TRANSIENT\|PERSISTENT` | the durability of its QoS |
+| `datasharing=off` | data-sharing is off |
+| `builtin_transports=UDPv4` | the SHM locators of its whole participant are gone, the UDPv4 locators stay as announced; what `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` does |
+
+`@topic=REGEX` and `@node=REGEX` match as `--topic` and `--node` do (a node whose name is unknown never
+matches), `@role=writer` or `@role=reader` takes one side; without a selector every endpoint of the document
+gets the setting. A transport is set per participant, so `builtin_transports` takes `@node=` only, and
+all nodes of a participant that is selected get it. Where two settings overlap, the last one wins. A
+setting that selects nothing is an error.
+
+**Refused settings.** Only what the document determines is predicted. `datasharing=auto` and `on`, the other
+`builtin_transports` values, `ipc=`, `discovery_range=` and `move=` are refused with the reason: each needs
+something nobody announced (whether the type and the history allow data-sharing, the locators
+of a transport that is not there, who would discover whom). `builtin_transports=UDPv4` is also refused
+for a participant with an endpoint that announces no UDPv4 locator (on Humble, Fast DDS 2.6
+[hides it](#fast-dds-26-ros-2-humble) on one host) or one of UDPv6 or TCP.
+
+**The comparison.** Both sides are predictions of the same endpoints: without the setting and with
+it. Measurements say nothing of a setting that was not in effect, so they are left out of both and of the
+output, and a pair that `--stats` had confirmed is `likely` (`?`) again if the rules alone
+cannot be certain of it. A pair that moves
+(transport, selected locator or warnings) is `likely` and carries `whatif-setting`; the others
+are as predicted without the setting. Only the pairs of the document are decided, none is added
+or removed: save it with `--all` and without filters to cover services and every pair. When
+this version decides a pair differently from the document even without the setting (a document
+of another version), a warning on stderr says how many. The lines below the table (`shared memory:`, `host:`,
+`discovery:`) and their warnings stay as observed.
+
+**Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `-v`, `--explain`,
+`--locators`, `--advise`, `--changes-only`, `--color`, `--wide`. `--topic`, `--node` and `--all`
+choose the pairs shown and counted, not the endpoints that get a setting. With `--json` the output is the document with the
+predicted verdicts and the `changes` object of `diff` (`key` is `guid`), and the first lines go to
+stderr. It validates against the schema, the [web viewer](web-viewer.md#comparing-two-documents)
+highlights it, and `check` and `doctor` read it. It does not name the settings. This asserts a policy of the
+predicted system:
+
+```
+ros2 transport whatif talker.json --set datasharing=off --json |
+    ros2 transport check --expect policy.json -
+```
+
+**Exit status**: 0 when no pair moves, 1 when one does, 2 on a usage error, an unreadable file, a
+document of another `schema_version` or an invalid one, or a setting that is refused. The
+document may be `-` (stdin); of a JSON Lines file written by `--watch --json` the last document counts.
+
+**What it cannot say.** Nothing is restarted: ports, GUIDs and locators are those of the document, and
+Fast DDS may pick another locator of the same kind. What the nodes announce is not all of their
+configuration, so confirm by applying the setting and comparing with `diff`.
 
 ## Doctor: a report by code
 
