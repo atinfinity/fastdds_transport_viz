@@ -37,8 +37,8 @@
 #                                               # nav2_tb3 (profile `scale`, not in CI)
 #
 # Run transport_viz from inside the same network/IPC scope as the nodes you
-# want to observe (see README). scripts/integration_test.sh drives these
-# services and asserts the expected transports.
+# want to observe (see docs/how-it-works.md). scripts/integration_test.sh
+# drives these services and asserts the expected transports.
 
 x-base: &base
   build:

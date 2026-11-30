@@ -98,7 +98,7 @@ Not required at Level 3. The features are documented in the [README](../../READM
 
 ### Public API Documentation [3.ii]
 
-Not required at Level 3. The command line is documented by `transport_viz --help` and the README, the JSON document by its [JSON Schema](../../schema/), and `transport_viz_web`, `/metrics` and the web viewer in [`docs/web-viewer.md`](../../docs/web-viewer.md).
+Not required at Level 3. The command line is documented by `transport_viz --help` and [`docs/cli.md`](../../docs/cli.md), the JSON document by its [JSON Schema](../../schema/), and `transport_viz_web`, `/metrics` and the web viewer in [`docs/web-viewer.md`](../../docs/web-viewer.md).
 
 ### License [3.iii]
 

@@ -1,0 +1,178 @@
+# Command line
+
+The `ros2 transport` command: its synopsis, what it prints, the options of `list` and the
+exit statuses. `--help` prints the options too. The first steps are in
+[Getting started](getting-started.md), the reason codes and the decision behind them in
+[How it works](how-it-works.md).
+
+## Synopsis
+
+```
+ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
+                    [--color auto|always|never] [--watch [--interval S]]
+ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
+                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
+                    [--advise] [--color auto|always|never]
+ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
+                      [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
+                      [--top N]
+ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
+                     [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
+                     [--color auto|always|never]
+ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
+                      [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
+                      [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
+                      [--stats] [--color auto|always|never]
+ros2 transport codes
+```
+
+`ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
+`transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
+`ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
+(and `transport_viz diff` for `ros2 transport diff`).
+
+## What it prints
+
+```
+$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   108 µs       0     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+    /bounded_pub@ba8b86aa803d(688) -> /bounded_sub@ba8b86aa803d(690)  DATA_SHARING  108 µs (max 155 µs)  10.0  0  measured=SHM (unmeasured, delivered)  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
+/chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  217 µs       0     same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic,both-shm-locators,measured-shm-traffic
+    /talker@ba8b86aa803d(691) -> /listener_udp@ba8b86aa803d(689)  UDPv4  185 µs (max 239 µs)  1.0  0  measured=UDPv4 9pkt 1.19 kB  same-host-guid,datasharing-disabled-writer,reader-no-shm-locator,common-udpv4-locator,measured-udpv4-traffic
+    /talker@ba8b86aa803d(691) -> /listener@ba8b86aa803d(692)      SHM    217 µs (max 254 µs)  1.0  0  measured=SHM 10pkt 1.31 kB   same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+
+statistics: 448 samples from 5 participant(s)
+
+shared memory: /dev/shm 37.4 MB used of 16.7 GB (16.6 GB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
+```
+
+The same capture on a terminal (`--color auto`, default when stdout is a terminal):
+
+![colored table](images/example-table.svg)
+
+The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table view):
+
+![table view](images/web-viewer-table.jpg)
+
+- The **prediction** comes from Fast DDS discovery data (announced locators and QoS) and
+  needs nothing from the observed nodes.
+- With `--stats`, the **measurement** comes from the Fast DDS statistics module and shows
+  the transport that actually carried packets.
+- Every verdict carries reason codes; `--explain` describes them.
+
+### Features
+
+- **Transport per pair, from discovery alone.** Every writer → reader pair gets a
+  predicted transport (`UDPv4`, `UDPv6`, `TCPv4`/`TCPv6`, `SHM`, `DATA_SHARING`) with
+  machine-readable reason codes; the observed nodes need no change. Pairs whose QoS do
+  not match (reliability, durability, deadline, liveliness, ownership, partition) are
+  shown as `NONE` with the policy that breaks them.
+- **Measurement with `--stats`.** The Fast DDS statistics module supplies the packets and
+  bytes that actually flowed per locator, the write-to-notification
+  latency (`LATENCY`), the delivered samples per second of each pair (`HZ`), lost and
+  resent packets (`LOSS`), host names and process ids, and
+  the proof of zero-copy data-sharing; a measurement that contradicts the
+  prediction is flagged.
+- **Several front-ends.** A table with colors, `--watch` (live terminal view that marks
+  what changed), `--json` with a published schema, the `ros2 transport` command, and a
+  web viewer (graph and table, live updates through `transport_viz_web` with a timeline of
+  the frames received so far, and recordings made with `transport_viz_web --record`
+  replayed on the same timeline). `transport_viz_web` also serves the latest document as
+  Prometheus metrics on `/metrics`.
+- **Focus.** `--topic` / `--node` regex filters, `--explain` for the codes in use,
+  `--advise` for what to change to get past them, `ros2 transport codes` for all of them.
+- **Shared memory of the environment.** Capacity of `/dev/shm`, the Fast DDS segments,
+  ports and data-sharing histories in it, stale leftovers, and whether the observed nodes
+  share it at all.
+- **Kernel counters of the host.** What the kernel dropped or failed to reassemble during the
+  observation, and, where it is proven, [which node's socket overflowed](how-it-works.md#kernel-counters-of-the-host).
+- **Discovery load.** The participants, processes, hosts and endpoints there are, and with
+  `--stats` [the metatraffic the nodes sent](how-it-works.md#discovery-load).
+
+## Options
+
+The options of `list` that change what it shows. `--domain`, the time limits and the options of
+the other commands are in `ros2 transport <command> --help`.
+
+| Option | Effect |
+|---|---|
+| `-v` | expand writer → reader pairs under each topic |
+| `--explain` | append a legend for the reason codes used |
+| `--locators` | add a line under each pair with the locator the tool selected and the locators that actually carried packets (implies `-v`; ignored with `--json`, which always carries them) |
+| `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
+| `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
+| `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
+| `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
+| `--topic REGEX` | only topics whose name matches |
+| `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
+| `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
+| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p v e a l f` (with `--json`: JSON Lines with a `changes` object) |
+| `--color` | ANSI colors for transports and warnings (`auto` = only on a terminal) |
+
+## Exit statuses
+
+| Command | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only) | usage error | |
+| `diff` | without changes | with changes | error | |
+| `doctor` | nothing or info only | the worst is a warning | the worst is an error | usage or runtime failure |
+| `check` | every rule holds | a violation | | usage, policy or runtime failure |
+| `advise` | it ran, with actions or without | | | usage or runtime failure |
+
+When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes` and
+`diff` and 3 for the others. Two statuses are not of this tool: what the argument parser
+of `ros2` refuses (an unknown option, a missing `--expect` or value, a value of the wrong type or not
+among the choices) exits 2 for every command, and an RMW that cannot be loaded when the binary
+starts exits 1. The details are in
+the sections of [How it works](how-it-works.md) linked below.
+
+## `diff`: compare two documents
+
+`ros2 transport diff BEFORE.json AFTER.json` compares two saved `--json` documents (change
+a profile or an environment variable, run again, see what moved) without observing
+anything: the after snapshot is printed with the pairs that were added (`+`), changed (`~`)
+or removed (`-`) marked as in `--watch`, or with `--json` as the after document plus a
+`changes` object. Pairs are matched by node names (`--key node`, the default, so a restart
+of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
+`--changes-only` keeps only the topics that moved. The exit status is 0 without changes, 1
+with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
+way and highlights the result. Details in
+[How it works](how-it-works.md#comparing-two-snapshots).
+
+## `doctor`: a report by code
+
+`ros2 transport doctor` observes like `list` and prints a short report instead of the
+table: each reason or warning code in use, grouped by code, with its pair and topic counts
+and its remedy, errors (the pair cannot communicate) first, then warnings, then one line
+counting the info codes. `--top N` (default 10) limits the error and warning entries shown;
+`--json` prints a document of its own (`doctor_version: 1`) with every problem. With a saved
+`--json` document it reports on that and observes nothing. The exit
+status is 0 with nothing or info only, 1 when the worst is a warning, 2 when it is an error,
+3 on a usage or runtime failure. The **Problems** tab of the
+[web viewer](web-viewer.md#problems) lists the same codes with the same severities.
+Details in
+[How it works](how-it-works.md#doctor-a-report-by-code).
+
+## `check`: a policy of expected transports
+
+`ros2 transport check --expect POLICY.json` checks a policy file against what it observes,
+or against a saved `--json` document given after it (nothing is observed then), and prints
+one line per violation. Each rule selects pairs by `topic` and / or `node` regex and asserts
+the allowed `transport`s, `forbid_codes`, `max_latency_us`, `max_loss` (both need
+`--stats`) on every pair it selects, or `min_pairs`, how many of them have a transport (a
+`NONE` pair is not counted); a rule that selects no pair fails. The
+exit status is 0 when every rule holds, 1 on a violation, 3 on a usage, policy or runtime
+failure, so a CI job or a launch test can assert the transports of a system. Details in
+[How it works](how-it-works.md#check-a-policy-of-expected-transports).
+
+## `advise`: configuration to apply
+
+`ros2 transport advise` turns the remedies into configuration to apply: the XML profile, the
+environment line, the container option, the command or the QoS line for what it observes
+(or for a saved `--json` document), each with the nodes it is for and a note on what else
+it changes. `--kind xml` prints that file alone, to redirect. It changes nothing itself,
+prints nothing for a normal state, and marks what is right only under a condition you have to
+confirm. Details in
+[How it works](how-it-works.md#advise-configuration-to-apply).

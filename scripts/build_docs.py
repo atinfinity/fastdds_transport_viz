@@ -84,6 +84,16 @@ def serve(port):
     http.server.ThreadingHTTPServer(('127.0.0.1', port), handler).serve_forever()
 
 
+def check_introduction():
+    """The README and the front page share one paragraph: the first one of the page."""
+    for readme, index in (('README.md', 'index.md'), ('README.ja.md', 'index.ja.md')):
+        paragraphs = (DOCS / index).read_text(encoding='utf-8').split('\n\n')
+        introduction = next(p for p in paragraphs if not p.startswith(('#', '>')))
+        if introduction not in (ROOT / readme).read_text(encoding='utf-8').split('\n\n'):
+            sys.exit(f'build_docs: the introduction of docs/{index} is not in {readme}:\n'
+                     f'{introduction}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--serve', action='store_true', help='serve site/ after the build')
@@ -94,6 +104,7 @@ def main():
         toml = tomllib.load(f)
     project, titles = toml['project'], toml['i18n']['ja']['nav']
 
+    check_introduction()
     zensical(ROOT / 'zensical.toml')
     with tempfile.TemporaryDirectory() as tmp:
         config = stage_ja(Path(tmp), project, titles)

@@ -52,6 +52,10 @@ Every release from 2.1.0 on is published as a ready-to-run image, for x86_64 and
 | `ghcr.io/atinfinity/fastdds_transport_viz:humble`, `:lyrical` | the newest release on Humble / Lyrical |
 | `ghcr.io/atinfinity/fastdds_transport_viz:<X.Y.Z>-<distro>` | one release, e.g. `2.1.0-jazzy` |
 
+The newest release is 2.1.0: `doctor`, `check`, `advise` and the other entries under Forthcoming in
+the [CHANGELOG](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/CHANGELOG.rst)
+need a build, native or in the development image.
+
 The image is `ros:<distro>-ros-core` with both packages installed (and `demo_nodes_cpp`
 for the examples); it runs `ros2 transport list` unless given another command. To observe
 the nodes on the Docker host, run it on the host's network and IPC namespace, with the
@@ -222,25 +226,8 @@ The same `--bind 0.0.0.0` lets a laptop look at a robot.
 
 ## 6. Command reference
 
-```
-ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--watch [--interval S]]
-ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never]
-ros2 transport codes
-```
-
-`ros2 transport` execs the `transport_viz` binary of `fastdds_transport_viz`; the binary
-can be run directly as `ros2 run fastdds_transport_viz transport_viz` with the same options
-plus `--list-codes`. Exit codes: 0 on success, 2 on a usage error, and 1 when the RMW is
-neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it) or, from
-`ros2 transport`, when the binary cannot be found or started.
-
-`ros2 transport diff` compares two saved `--json` documents without observing anything
-([how-it-works.md](how-it-works.md#comparing-two-snapshots)). Its exit codes follow
-`diff(1)`: 0 without changes, 1 when something changed, 2 on an error.
+Every command (`list`, `diff`, `doctor`, `check`, `advise`, `codes`) with its synopsis, options
+and exit status is in [Command line](cli.md).
 
 ## First checks when something is off
 

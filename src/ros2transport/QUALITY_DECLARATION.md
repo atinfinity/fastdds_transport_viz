@@ -47,7 +47,7 @@ All changes go through pull requests against `main`, whose required checks build
 
 ### Feature Documentation [3.i]
 
-Not required at Level 3. `ros2 transport` is documented in the [README](../../README.md) and the [documentation site](https://atinfinity.github.io/fastdds_transport_viz/), and by `ros2 transport <verb> --help`.
+Not required at Level 3. `ros2 transport` is documented in [`docs/cli.md`](../../docs/cli.md) and the [documentation site](https://atinfinity.github.io/fastdds_transport_viz/), and by `ros2 transport <verb> --help`.
 
 ### Public API Documentation [3.ii]
 

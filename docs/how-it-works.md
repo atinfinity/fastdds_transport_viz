@@ -874,9 +874,9 @@ was still in progress is reported on with a warning on stderr that pairs may be 
 **Exit status**: 0 with no code or only info codes, 1 when the worst is a warning, 2 when it
 is an error, 3 on a usage error or a runtime failure (another RMW, an exception, a document
 that cannot be read, an interrupted run, output that cannot be written). Two cases
-keep their own status: `ros2 transport doctor` with an option `ros2` itself does not know
-exits 2 (argparse), and an RMW that cannot be loaded at all exits 1 from rcl before the tool
-runs.
+keep their own status: `ros2 transport doctor` with an option or a value that the argument
+parser of `ros2` refuses exits 2, and an RMW that cannot be loaded when the binary starts exits
+1 from rcl before the tool runs.
 
 **JSON.** `doctor --json` prints a document of its own, not the `--json` snapshot:
 
@@ -994,8 +994,8 @@ false in the JSON. The verdict stays that of the pairs that were seen.
 error, an unreadable document or a runtime failure (another RMW, an exception, an output
 that cannot be written). An observation interrupted by SIGINT or SIGTERM has no verdict and
 exits 3 as well, and so do a domain outside 0 to 232 and a second `--expect`. As with
-doctor, an option `ros2` itself does not know exits 2 (argparse), and an RMW that cannot be
-loaded at all exits 1 from rcl before the tool runs.
+doctor, what the argument parser of `ros2` refuses (a missing `--expect` too) exits 2, and
+an RMW that cannot be loaded when the binary starts exits 1 from rcl before the tool runs.
 
 **JSON.** `check --json` prints a document of its own:
 
@@ -1188,8 +1188,8 @@ thing: it adds the remedies as prose to the table.
 **Exit status**: 0 when it ran, with actions or without (`doctor` is the one with a verdict),
 3 on a usage error, an unreadable document or a runtime failure. An observation interrupted
 by SIGINT or SIGTERM prints nothing and exits 3: what it has not seen yet could make an action
-harmful. As with doctor, an option `ros2` itself does not know exits 2, and an RMW that cannot
-be loaded at all exits 1. A discovery still in progress is a warning on stderr.
+harmful. As with doctor, what the argument parser of `ros2` refuses exits 2, and an RMW that cannot
+be loaded when the binary starts exits 1. A discovery still in progress is a warning on stderr.
 
 **JSON.** `advise --json` prints a document of its own
 ([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):

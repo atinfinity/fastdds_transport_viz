@@ -28,4 +28,4 @@ and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and 1.8.5 (Lyrical).
 
 It runs on Linux and observes Fast DDS only, takes a snapshot (or one per interval with
 `--watch`), and its transports are predictions from a model until `--stats` measures them. It
-is not a benchmark. See [Limitations](index.md#limitations).
+is not a benchmark. See [Limitations](limitations.md).

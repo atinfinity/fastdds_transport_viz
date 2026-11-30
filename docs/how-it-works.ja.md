@@ -1,6 +1,6 @@
 # 仕組み
 
-> 英語版が正です。この文書は 2026-09-22 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
 
 このツールは Fast DDS 2.6 (ROS 2 Humble)、2.14 (Jazzy)、3.x (Lyrical、Rolling) に対してビルドできます。
 API の差分は `include/fastdds_transport_viz/fastdds_compat.hpp` に閉じ込めてあり、以下の判定ルールは
@@ -799,9 +799,9 @@ discovery が途中だった文書については、ペアが欠けている可�
 報告します。
 
 **終了コード**: コードが無いか info だけで 0、最悪が警告で 1、エラーで 2、使い方の誤りや
-実行時の失敗 (別の RMW、例外、読めない文書、中断、書き出せない出力) で 3 です。2 つの場合は独自の値になります: `ros2` 自身が
-知らないオプションを付けた `ros2 transport doctor` は 2 (argparse)、そもそも読み込めない RMW は
-ツールが動く前に rcl が 1 で終了します。
+実行時の失敗 (別の RMW、例外、読めない文書、中断、書き出せない出力) で 3 です。2 つの場合は独自の値になります:
+`ros2` の引数解析が拒否するオプションや値を付けた `ros2 transport doctor` は 2、
+バイナリの起動時に読み込めない RMW はツールが動く前に rcl が 1 で終了します。
 
 **JSON。** `doctor --json` は `--json` のスナップショットではなく、独自の文書を出します:
 
@@ -916,8 +916,8 @@ rule 4 (node ^/controller_server$): no-match expected at least one pair, got no 
 **終了コード**: すべてのルールが成り立てば 0、違反があれば 1、使い方の誤り、ポリシーの誤り、
 読めない文書、実行時の失敗 (別の RMW、例外、書き込めない出力) で 3 です。SIGINT や SIGTERM で
 中断された観測には判定が無く、これも 3 です。0 から 232 の範囲外のドメインと 2 つ目の
-`--expect` も 3 です。doctor と同じく、`ros2` 自身が知らない
-オプションを付けた `ros2 transport check` は 2 (argparse) で終了し、読み込めない RMW では
+`--expect` も 3 です。doctor と同じく、`ros2` の引数解析が拒否するもの
+(`--expect` の不足も) は 2 で終了し、バイナリの起動時に読み込めない RMW では
 ツールが動く前に rcl が 1 で終了します。
 
 **JSON。** `check --json` は独自の文書を出します:
@@ -1109,8 +1109,8 @@ advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--nod
 
 **終了コード**: 項目の有無によらず実行できれば 0 (判定を返すのは `doctor` です)、使い方の誤り、
 読めない文書、実行時の失敗で 3。SIGINT や SIGTERM で中断された観測は何も出さずに 3 で終わります。
-まだ見ていないものによっては、項目が有害になりうるためです。doctor と同じく、`ros2` 自身が知らない
-オプションは 2、まったくロードできない RMW は 1 です。discovery が途中の場合は stderr に警告が出ます。
+まだ見ていないものによっては、項目が有害になりうるためです。doctor と同じく、`ros2` の引数解析が
+拒否するものは 2、バイナリの起動時にロードできない RMW は 1 です。discovery が途中の場合は stderr に警告が出ます。
 
 **JSON。** `advise --json` は独自の文書を出します
 ([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):

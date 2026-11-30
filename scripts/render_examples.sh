@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the colored output examples used in README and docs (run on the Docker host):
+# Regenerates the colored output examples used in the docs (run on the Docker host):
 #   docs/images/example-table.ansi / .svg   ros2 transport list -v --stats --color always
 #   docs/images/example-watch.ansi / .svg   one frame of --watch with +, ~ and - marks
 #
