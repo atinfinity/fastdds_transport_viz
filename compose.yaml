@@ -98,7 +98,7 @@ x-datasharing-env: &datasharing_env
   FASTRTPS_DEFAULT_PROFILES_FILE: /ws/src/fastdds_transport_viz/config/datasharing_auto.xml
   RMW_FASTRTPS_USE_QOS_FROM_XML: "1"
 
-# The same without the SHM transport (Fast DDS 2.11+): data-sharing does not need it.
+# The same without the SHM transport (Fast DDS 2.6.7+): data-sharing does not need it.
 x-datasharing-udp-env: &datasharing_udp_env
   ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
   RMW_IMPLEMENTATION: ${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}

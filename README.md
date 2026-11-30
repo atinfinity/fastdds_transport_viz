@@ -110,6 +110,10 @@ ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
+ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
+                      [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
+                      [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
+                      [--stats] [--color auto|always|never]
 ros2 transport codes
 ```
 
@@ -162,6 +166,13 @@ the allowed `transport`s, `forbid_codes`, `max_latency_us`, `max_loss` (both nee
 exit status is 0 when every rule holds, 1 on a violation, 3 on a usage, policy or runtime
 failure, so a CI job or a launch test can assert the transports of a system. Details in
 [docs/how-it-works.md](docs/how-it-works.md#check-a-policy-of-expected-transports).
+
+`ros2 transport advise` turns the remedies into configuration to apply: the XML profile, the
+environment line, the container option, the command or the QoS line for what it observes
+(or for a saved `--json` document), each with the nodes it is for and a note on what else
+it changes. `--kind xml` prints that file alone, to redirect. It changes nothing itself,
+and it prints nothing for a normal state or where the change could lose samples. Details in
+[docs/how-it-works.md](docs/how-it-works.md#advise-configuration-to-apply).
 
 ## Documentation
 

@@ -29,6 +29,7 @@
 #include <optional>
 #include <regex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -41,6 +42,7 @@
 #include "rmw/error_handling.h"
 #include "rmw/rmw.h"
 
+#include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/fastdds_compat.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
@@ -120,19 +122,29 @@ struct Options
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
-  std::string command;              // "" (observe), "diff", "doctor" or "check"
-  std::vector<std::string> files;   // diff: the two documents, check: one or none ('-' = stdin)
+  std::string command;              // "" (observe), "diff", "doctor", "check" or "advise"
+  // diff: the two documents, check and advise: one or none ('-' = stdin)
+  std::vector<std::string> files;
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
   size_t top{10};                   // doctor: error and warning entries shown
   std::string expect_file;          // check: the policy
   fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
+  std::optional<fastdds_transport_viz::AdviceKind> kind;       // advise: only this kind, raw
+  std::optional<fastdds_transport_viz::AdviceTarget> target;   // advise: the distro of the nodes
 };
 
-/// doctor and check: the exit status is a verdict, so a failure is 3 rather than 1 or 2.
+/// doctor and check: the exit status is a verdict, so a failure is 3 rather than 1 or 2;
+/// advise: the same failures, the same status.
 bool verdict_command(const Options & o)
 {
-  return o.command == "doctor" || o.command == "check";
+  return o.command == "doctor" || o.command == "check" || o.command == "advise";
+}
+
+/// check and advise: take a document, and nothing partial or unwritten counts as a result.
+bool document_command(const Options & o)
+{
+  return o.command == "check" || o.command == "advise";
 }
 
 void usage()
@@ -142,6 +154,7 @@ void usage()
     "       transport_viz diff <before.json> <after.json> [options]\n"
     "       transport_viz doctor [options]\n"
     "       transport_viz check --expect <policy.json> [<document.json>] [options]\n"
+    "       transport_viz advise [<document.json>] [options]\n"
     "\n"
     "Show which Fast DDS transport each ROS 2 topic is communicated over and why.\n"
     "Run it in the same environment (env vars, XML profile, network/IPC namespace)\n"
@@ -229,7 +242,21 @@ void usage()
     "usage, policy or runtime failure (an interrupted run too). Takes --domain, --timeout,\n"
     "--quiet, --stats (the four only when observing), --topic, --node, --all, --color,\n"
     "--json (a document of its own, check_version 1) and:\n"
-    "  --expect <file>    the policy file (required)\n";
+    "  --expect <file>    the policy file (required)\n"
+    "\n"
+    "advise turns the remedies of the codes it observes (as doctor does), or of a saved\n"
+    "--json document when one is given ('-' reads stdin), into configuration to apply: XML\n"
+    "profiles, environment variables, container options, commands and QoS code, each with the\n"
+    "topics and nodes it is for and what else it changes. It changes nothing itself; read the\n"
+    "note of an action before applying it. Exit status: 0 when it ran, whatever it found, 3 a\n"
+    "usage or runtime failure (an interrupted run too). Takes --domain, --timeout, --quiet,\n"
+    "--stats (the four only when observing), --topic, --node, --all, --color, --json (a\n"
+    "document of its own, advise_version 1) and:\n"
+    "  --kind <kind>      xml|env|container|command|code: print only the artifacts of this\n"
+    "                     kind, as they go into a file or a shell; of several alternatives\n"
+    "                     all but the first are commented out\n"
+    "  --target <distro>  humble|jazzy|kilted|lyrical|rolling: the ROS 2 distribution of the\n"
+    "                     nodes (default: $ROS_DISTRO, else the one of this build)\n";
 }
 
 /// A DDS domain id, 0 to 232 (the highest one the RTPS port mapping has ports for).
@@ -239,7 +266,7 @@ bool valid_domain(const std::string & s)
          std::stoi(s) <= 232;
 }
 
-/// check: the verdict counts only when it was written; false (after a message) otherwise.
+/// check and advise: the result counts only when it was written; false (after a message) otherwise.
 bool written(const Options & o)
 {
   if (std::cout) {return true;}
@@ -259,7 +286,7 @@ bool parse(int argc, char ** argv, Options & o)
   int first = 1;
   if (argc > 1 && argv[1][0] != '-') {
     o.command = argv[1];
-    if (o.command != "diff" && o.command != "doctor" && o.command != "check") {
+    if (o.command != "diff" && !verdict_command(o)) {
       std::cerr << "unknown command: " << o.command << "\n";
       usage();
       return false;
@@ -270,13 +297,13 @@ bool parse(int argc, char ** argv, Options & o)
   for (int i = first; i < argc; ++i) {
     std::string a = argv[i];
     if (a.size() > 1 && a[0] == '-') {seen.insert(a);}
-    if ((o.command == "diff" || o.command == "check") && (a == "-" || a[0] != '-')) {
+    if ((o.command == "diff" || document_command(o)) && (a == "-" || a[0] != '-')) {
       o.files.push_back(a);
       continue;
     }
     if (a == "--domain") {
       const std::string n = need(i, "--domain");
-      if (o.command == "check" && !valid_domain(n)) {
+      if (document_command(o) && !valid_domain(n)) {
         std::cerr << "--domain expects an integer from 0 to 232\n";
         return false;
       }
@@ -337,6 +364,20 @@ bool parse(int argc, char ** argv, Options & o)
         return false;
       }
       o.top = static_cast<size_t>(std::stoul(n));
+    } else if (a == "--kind") {
+      const std::string k = need(i, "--kind");
+      o.kind = fastdds_transport_viz::advice_kind_from_string(k);
+      if (!o.kind) {
+        std::cerr << "--kind expects xml, env, container, command or code\n";
+        return false;
+      }
+    } else if (a == "--target") {
+      const std::string t = need(i, "--target");
+      o.target = fastdds_transport_viz::advice_target_from_string(t);
+      if (!o.target) {
+        std::cerr << "--target expects humble, jazzy, kilted, lyrical or rolling\n";
+        return false;
+      }
     } else if (a == "--expect") {
       if (!o.expect_file.empty()) {
         std::cerr << "--expect given more than once: check takes one policy\n";
@@ -429,18 +470,43 @@ bool parse(int argc, char ** argv, Options & o)
         "<policy.json> [<document.json>]\n";
       return false;
     }
-    if (!o.files.empty()) {
-      for (const char * flag : {"--domain", "--timeout", "--quiet", "--stats"}) {
-        if (seen.count(flag)) {
-          std::cerr << flag << " does not apply to check on a document: it was already "
-            "observed\n";
-          return false;
-        }
-      }
-    }
   } else if (seen.count("--expect")) {
     std::cerr << "--expect applies to 'transport_viz check' only\n";
     return false;
+  }
+  if (o.command == "advise") {
+    for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes"})
+    {
+      if (seen.count(flag)) {
+        std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
+        return false;
+      }
+    }
+    if (o.json && o.kind) {
+      std::cerr << "--json and --kind are exclusive: pick one output format\n";
+      return false;
+    }
+    if (o.files.size() > 1) {
+      std::cerr << "advise takes at most one document: transport_viz advise [<document.json>]\n";
+      return false;
+    }
+  } else {
+    for (const char * flag : {"--kind", "--target"}) {
+      if (seen.count(flag)) {
+        std::cerr << flag << " applies to 'transport_viz advise' only\n";
+        return false;
+      }
+    }
+  }
+  if (document_command(o) && !o.files.empty()) {
+    for (const char * flag : {"--domain", "--timeout", "--quiet", "--stats"}) {
+      if (seen.count(flag)) {
+        std::cerr << flag << " does not apply to " << o.command
+                  << " on a document: it was already observed\n";
+        return false;
+      }
+    }
   }
   return true;
 }
@@ -1118,6 +1184,35 @@ int run_diff(const Options & o)
   return differ ? 1 : 0;
 }
 
+/// The advice on `snap`, observed or loaded without any view filter: what a filter hides can
+/// still make an action harmful, so the filters apply after the facts are taken.
+/// The exit status; `out` is left empty when it is not 0.
+int advise(Snapshot & snap, const Options & o, std::string & out)
+{
+  namespace viz = fastdds_transport_viz;
+  const viz::AdviceFacts facts = viz::advice_facts(snap);
+  apply_view_filters(snap, o);
+  const char * distro = std::getenv("ROS_DISTRO");
+  const viz::AdviceTarget target = o.target ? *o.target : viz::default_advice_target(
+    distro ? distro : "", FASTDDS_VERSION_MAJOR, FTV_FASTDDS_MINOR);
+  const viz::Advice advice = viz::remedy_actions(snap, target, facts);
+  if (!o.kind) {
+    out = o.json ? viz::render_advice_json(advice) : viz::render_advice(advice, use_color(o));
+    return 0;
+  }
+  try {
+    out = viz::render_advice_kind(advice, *o.kind);
+  } catch (const std::runtime_error & e) {
+    std::cerr << "transport_viz advise: " << e.what() << "\n";
+    return 3;
+  }
+  if (out.empty()) {
+    std::cerr << "transport_viz advise: no " << viz::to_string(*o.kind)
+              << " action for what was observed\n";
+  }
+  return 0;
+}
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -1171,8 +1266,8 @@ int observe(int argc, char ** argv, Options & o)
   if (domain < 0) {
     const char * env = std::getenv("ROS_DOMAIN_ID");
     domain = env ? std::atoi(env) : 0;
-    if (o.command == "check" && env && *env != '\0' && !valid_domain(env)) {
-      std::cerr << "transport_viz check: ROS_DOMAIN_ID=" << env
+    if (document_command(o) && env && *env != '\0' && !valid_domain(env)) {
+      std::cerr << "transport_viz " << o.command << ": ROS_DOMAIN_ID=" << env
                 << " is not an integer from 0 to 232\n";
       return 3;
     }
@@ -1360,8 +1455,14 @@ int observe(int argc, char ** argv, Options & o)
     if (!o.watch) {
       double elapsed =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+      Options view = o;
+      if (o.command == "advise") {   // needs the whole picture first, see advise()
+        view.all = true;
+        view.topic_regex.clear();
+        view.node_regex.clear();
+      }
       Snapshot snap = collect(
-        observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
+        observer, resolver, names.get(), stats.get(), view, domain, elapsed, stopped_on,
         settled_at_s);
       const auto t = prof.now();
       std::string out;
@@ -1370,10 +1471,13 @@ int observe(int argc, char ** argv, Options & o)
         out = o.json ? fastdds_transport_viz::render_doctor_json(report) :
           fastdds_transport_viz::render_doctor(report, o.top, ropt.color);
         rc = report.exit_code();
-      } else if (o.command == "check" && !rclcpp::ok()) {
+      } else if (document_command(o) && !rclcpp::ok()) {
         // a partial view is no verdict, whatever the rules say about it
-        std::cerr << "transport_viz check: interrupted before the observation ended\n";
+        std::cerr << "transport_viz " << o.command
+                  << ": interrupted before the observation ended\n";
         rc = 3;
+      } else if (o.command == "advise") {
+        rc = advise(snap, o, out);
       } else if (o.command == "check") {
         const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
         out = o.json ? fastdds_transport_viz::render_check_json(report) :
@@ -1386,7 +1490,7 @@ int observe(int argc, char ** argv, Options & o)
       }
       prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});
       std::cout << out << std::flush;
-      if (o.command == "check" && !written(o)) {rc = 3;}
+      if (document_command(o) && !written(o)) {rc = 3;}
       warn_if_incomplete(snap, o);   // after the table: the last line stays in sight
       warn_if_statistics_lost(snap);
     } else {
@@ -1524,6 +1628,23 @@ int run_check(int argc, char ** argv, Options & o)
   return written(o) ? report.exit_code() : 3;
 }
 
+/// `transport_viz advise [<document>]`: with a document nothing is observed, as in check.
+int run_advise(int argc, char ** argv, Options & o)
+{
+  if (o.files.empty()) {
+    return observe(argc, argv, o);
+  }
+  Snapshot snap;
+  if (!load_document(o.files[0], "advise", "advising on", snap)) {
+    return 3;
+  }
+  warn_if_document_incomplete(snap, o.files[0], "advise");
+  std::string out;
+  const int rc = advise(snap, o, out);
+  std::cout << out << std::flush;
+  return written(o) ? rc : 3;
+}
+
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -1538,9 +1659,11 @@ int main(int argc, char ** argv)
   if (!verdict_command(o)) {
     return observe(argc, argv, o);
   }
-  // the exit status of doctor and check is their verdict, so a failure has to say itself apart
+  // the exit status of doctor and check is their verdict, so a failure has to say itself apart;
+  // advise follows them
   try {
-    return o.command == "check" ? run_check(argc, argv, o) : observe(argc, argv, o);
+    return o.command == "check" ? run_check(argc, argv, o) :
+           o.command == "advise" ? run_advise(argc, argv, o) : observe(argc, argv, o);
   } catch (const std::exception & e) {
     std::cerr << "transport_viz " << o.command << ": " << e.what() << "\n";
     return 3;

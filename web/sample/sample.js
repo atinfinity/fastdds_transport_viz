@@ -237,7 +237,7 @@ window.TRANSPORT_VIZ_SAMPLE = {
   "both-shm-locators": null,
   "common-udpv4-locator": null,
   "datasharing-confirmed-no-data-submessages": null,
-  "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>ON</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+  "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
   "datasharing-domain-ids-match": null,
   "datasharing-qos-enabled-both": null,
   "intra-process": null,
@@ -245,10 +245,10 @@ window.TRANSPORT_VIZ_SAMPLE = {
   "measured-udpv4-traffic": null,
   "no-matching-reader": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
   "no-traffic-observed": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
-  "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.",
+  "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its XML participant profile.",
   "same-host-guid": null,
   "shm-stale-files": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
-  "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile."
+  "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its XML participant profile."
  },
  "schema_version": 1,
  "shm": {

@@ -33,6 +33,7 @@ find_package(nlohmann_json REQUIRED)
 
 # --- core library: DDS/ROS independent (model, decision, names) ---------------
 add_library(${PROJECT_NAME}_core
+  src/advice.cpp
   src/model.cpp
   src/decision.cpp
   src/ros_names.cpp
@@ -75,6 +76,7 @@ add_library(${PROJECT_NAME}_lib
   src/stats_observer.cpp
   src/render_table.cpp
   src/render_json.cpp
+  src/render_advice.cpp
   src/render_csv.cpp
   src/parse_json.cpp
   src/expect.cpp)
@@ -166,6 +168,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
   ament_add_gtest(test_expect test/test_expect.cpp)
   target_link_libraries(test_expect ${PROJECT_NAME}_lib)
+  ament_add_gtest(test_advice test/test_advice.cpp)
+  target_link_libraries(test_advice ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_csv test/test_render_csv.cpp)
   target_link_libraries(test_render_csv ${PROJECT_NAME}_lib)
   # real Fast DDS participants (no ROS nodes): conversions, error paths of the observers
@@ -237,6 +241,7 @@ if(BUILD_TESTING)
   ftv_add_launch_test(test/launch/test_diff.py TIMEOUT 120)
   ftv_add_launch_test(test/launch/test_discovery_completeness.py TIMEOUT 120)
   ftv_add_launch_test(test/launch/test_service_action.py TIMEOUT 180)
+  ftv_add_launch_test(test/launch/test_advise.py TIMEOUT 180)
   # All domains share /dev/shm, 64 MB in a container by default; when it is full, Fast DDS
   # goes on without its SHM transport. Peaks on Lyrical: Easy Mode 46-56 MB, the three below
   # 38 MB each, any other launch test 7 MB at most (#265).

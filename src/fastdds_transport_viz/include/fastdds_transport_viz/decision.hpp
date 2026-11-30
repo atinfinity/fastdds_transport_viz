@@ -337,6 +337,12 @@ Severity severity(const std::string & code);
 /// "info" / "warning" / "error".
 std::string to_string(Severity severity);
 
+/// The codes of one pair as doctor and advise count them: one problem, one code (#247).
+std::set<std::string> doctor_codes(const Verdict & v);
+
+/// FASTDDS_STATISTICS="..." with every statistics topic the tool reads.
+std::string statistics_environment();
+
 /// One code of a doctor report: how many pairs carry it and on which topics.
 struct DoctorProblem
 {

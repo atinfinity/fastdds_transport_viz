@@ -1,0 +1,763 @@
+// Copyright 2026 atinfinity
+// SPDX-License-Identifier: Apache-2.0
+//
+// `transport_viz advise` (#248). Every artifact it can print is checked here by what would
+// read it: the XML by Fast DDS, the shell lines by sh, the C++ lines by the compiler (the
+// Python ones are run by test_cli_args.py).
+
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "fastdds_transport_viz/fastdds_compat.hpp"
+
+#include <fastdds/dds/domain/DomainParticipantFactory.hpp>
+#include <fastdds/dds/publisher/qos/DataWriterQos.hpp>
+#include <fastdds/dds/subscriber/qos/DataReaderQos.hpp>
+
+#include "rclcpp/qos.hpp"
+
+#include "fastdds_transport_viz/advice.hpp"
+#include "fastdds_transport_viz/decision.hpp"
+#include "fastdds_transport_viz/fastdds_util.hpp"
+#include "fastdds_transport_viz/render.hpp"
+
+using namespace fastdds_transport_viz;  // NOLINT
+
+namespace
+{
+const std::vector<AdviceTarget> kTargets{AdviceTarget::Humble, AdviceTarget::Jazzy,
+  AdviceTarget::Kilted, AdviceTarget::Lyrical, AdviceTarget::Rolling};
+
+/// A snapshot of one pair: /w of process 1 -> /r of process 2 on /t, over `transport`.
+struct Scene
+{
+  Snapshot snap;
+  Scene(const std::vector<std::string> & codes, Transport transport)
+  {
+    snap.endpoints.reserve(8);
+    add(codes, transport, "/t", "/w", "/r");
+  }
+  Endpoint & endpoint(size_t i) {return snap.endpoints[i];}
+  Pair & pair(size_t i = 0) {return snap.topics[i].pairs[0];}
+  void add(
+    const std::vector<std::string> & codes, Transport transport, const std::string & name,
+    const std::string & writer, const std::string & reader)
+  {
+    TopicSummary t;
+    t.dds_topic = "rt" + name;
+    t.display_topic = name;
+    t.is_ros_topic = true;
+    t.kind = TopicKind::Topic;
+    snap.topics.push_back(t);
+    Pair p;
+    p.writer = add_endpoint(true, writer);
+    p.reader = add_endpoint(false, reader);
+    p.verdict.transport = transport;
+    p.verdict.reasons = codes;
+    snap.topics.back().pairs.push_back(p);
+  }
+  const Endpoint * add_endpoint(bool writer, const std::string & node)
+  {
+    Endpoint e;
+    e.is_writer = writer;
+    e.guid_bytes = {0x01, 0x0f};
+    e.host_id = {1, 15, 0, 1};
+    e.node_name = node;
+    e.participant_guid_prefix = "01.0f.00.01.00.00.00." + std::string(writer ? "0a" : "0b") +
+      ".00.00.00.0" + std::to_string(snap.endpoints.size());
+    e.qos.reliability = "RELIABLE";
+    e.qos.durability = "VOLATILE";
+    e.qos.data_sharing = DataSharingKind::Off;
+    snap.endpoints.push_back(e);
+    return &snap.endpoints.back();
+  }
+  Advice advise(AdviceTarget target = AdviceTarget::Jazzy) const
+  {
+    return remedy_actions(snap, target, advice_facts(snap));
+  }
+};
+
+std::vector<AdviceAction> of_kind(const Advice & advice, AdviceKind kind)
+{
+  std::vector<AdviceAction> out;
+  for (const auto & a : advice.actions) {
+    if (a.kind == kind) {out.push_back(a);}
+  }
+  return out;
+}
+
+std::vector<std::string> contents(const Advice & advice)
+{
+  std::vector<std::string> out;
+  for (const auto & a : advice.actions) {
+    out.push_back(a.content);
+  }
+  return out;
+}
+
+/// What an `sh` running `script` prints, and its exit status.
+std::pair<int, std::string> shell(const std::string & script)
+{
+  char path[] = "/tmp/ftv_advice_XXXXXX";
+  const int fd = ::mkstemp(path);
+  (void)!::write(fd, script.data(), script.size());
+  ::close(fd);
+  FILE * pipe = ::popen((std::string("sh ") + path + " 2>/dev/null").c_str(), "r");
+  std::string out;
+  std::array<char, 256> buf;
+  while (size_t n = ::fread(buf.data(), 1, buf.size(), pipe)) {
+    out.append(buf.data(), n);
+  }
+  const int status = ::pclose(pipe);
+  ::unlink(path);
+  return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, out};
+}
+
+std::string replaced(std::string text, const std::string & from, const std::string & to)
+{
+  for (size_t i = text.find(from); i != std::string::npos; i = text.find(from, i + to.size())) {
+    text.replace(i, from.size(), to);
+  }
+  return text;
+}
+
+bool load_xml(const std::string & content)
+{
+  char path[] = "/tmp/ftv_advice_XXXXXX.xml";
+  const int fd = ::mkstemps(path, 4);
+  (void)!::write(fd, content.data(), content.size());
+  ::close(fd);
+  auto * factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
+  const bool ok = retcode_ok(factory->load_XML_profiles_file(path));
+  ::unlink(path);
+  return ok;
+}
+
+const char kEvil[] = "/a-->--\n<x/>$(touch /tmp/ftv_evil)`id`\\";
+
+/// Every distinct scene an action comes from, with names that try to escape the artifact.
+std::vector<Advice> every_advice(AdviceTarget target, const std::string & name)
+{
+  std::vector<Advice> out;
+  const auto with = [&](const std::vector<std::string> & codes, Transport transport) {
+      Scene s({"same-host-guid"}, Transport::SHM);
+      s.snap.topics.clear();
+      s.snap.endpoints.clear();
+      s.add(codes, transport, name, name, name);
+      return s;
+    };
+  out.push_back(with({"reader-no-shm-locator"}, Transport::UDPv4).advise(target));
+  out.push_back(with({"datasharing-disabled-writer"}, Transport::SHM).advise(target));
+  out.push_back(with({"shm-ipc-namespace-split"}, Transport::None).advise(target));
+  out.push_back(with({"host-id-match-but-ip-differs"}, Transport::SHM).advise(target));
+  out.push_back(with({"stats-not-enabled-on-writer"}, Transport::SHM).advise(target));
+  out.push_back(with({"stats-writer-instance-limit-suspected"}, Transport::SHM).advise(target));
+  Scene r = with({"qos-incompatible-reliability"}, Transport::None);
+  r.endpoint(0).qos.reliability = "BEST_EFFORT";
+  out.push_back(r.advise(target));
+  Scene d = with({"qos-incompatible-durability"}, Transport::None);
+  d.endpoint(1).qos.durability = "TRANSIENT_LOCAL";
+  out.push_back(d.advise(target));
+  Scene full = with({}, Transport::SHM);
+  full.snap.shm.warnings = {"shm-nearly-full", "shm-stale-files"};
+  out.push_back(full.advise(target));
+  return out;
+}
+}  // namespace
+
+// ---- the code lists
+
+TEST(AdviceCodes, EveryCodeWithARemedyIsGeneratedOrProse)
+{
+  for (const auto & code : known_codes()) {
+    const bool generated = advice_generated_codes().count(code) > 0;
+    const bool prose = advice_prose_codes().count(code) > 0;
+    EXPECT_EQ(generated || prose, remedy(code).has_value()) << code;
+    EXPECT_FALSE(generated && prose) << code;
+  }
+  const auto known = known_codes();
+  const std::set<std::string> all(known.begin(), known.end());
+  for (const auto * codes : {&advice_generated_codes(), &advice_prose_codes()}) {
+    for (const auto & c : *codes) {
+      EXPECT_TRUE(all.count(c)) << c;
+    }
+  }
+}
+
+TEST(AdviceCodes, EveryGeneratedCodeHasAnActionForSomeTarget)
+{
+  std::set<std::string> seen;
+  for (const auto & advice : every_advice(AdviceTarget::Jazzy, "/t")) {
+    for (const auto & a : advice.actions) {
+      seen.insert(a.codes.begin(), a.codes.end());
+      EXPECT_FALSE(a.caveat.empty());
+      EXPECT_FALSE(a.apply.empty());
+      EXPECT_FALSE(a.content.empty());
+      EXPECT_EQ(a.content.back(), '\n');
+      EXPECT_EQ(a.alternative_group.empty(), a.option == 0);
+    }
+  }
+  Scene s({"writer-no-shm-locator", "datasharing-disabled-reader"}, Transport::UDPv4);
+  const Advice no_shm = s.advise();
+  Scene ds({"datasharing-disabled-reader"}, Transport::SHM);
+  const Advice reader = ds.advise();
+  for (const auto * advice : {&no_shm, &reader}) {
+    for (const auto & a : advice->actions) {
+      seen.insert(a.codes.begin(), a.codes.end());
+    }
+  }
+  EXPECT_EQ(seen, advice_generated_codes());
+}
+
+TEST(AdviceCodes, NothingForAHealthyPair)
+{
+  Scene s({"same-host-guid", "both-shm-locators", "shm-not-visible"}, Transport::SHM);
+  const Advice a = s.advise();
+  EXPECT_TRUE(a.actions.empty());
+  EXPECT_TRUE(a.prose.empty());
+}
+
+TEST(AdviceCodes, ACodeWithoutAnArtifactStaysProse)
+{
+  Scene s({"no-common-transport"}, Transport::None);
+  const Advice a = s.advise();
+  EXPECT_TRUE(a.actions.empty());
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_EQ(a.prose[0].code, "no-common-transport");
+  EXPECT_EQ(a.prose[0].remedy, *remedy("no-common-transport"));
+  EXPECT_EQ(a.prose[0].topics, std::set<std::string>{"/t"});
+  EXPECT_EQ(a.prose[0].withheld, "");
+}
+
+TEST(AdviceCodes, TargetsAndKindsRoundTrip)
+{
+  for (const auto t : kTargets) {
+    EXPECT_EQ(*advice_target_from_string(to_string(t)), t);
+  }
+  EXPECT_FALSE(advice_target_from_string("foxy"));
+  for (const auto k : {AdviceKind::Xml, AdviceKind::Env, AdviceKind::Container,
+      AdviceKind::Command, AdviceKind::Code})
+  {
+    EXPECT_EQ(*advice_kind_from_string(to_string(k)), k);
+  }
+  EXPECT_FALSE(advice_kind_from_string("XML"));
+  EXPECT_EQ(default_advice_target("kilted", 2, 6), AdviceTarget::Kilted);
+  EXPECT_EQ(default_advice_target("", 2, 6), AdviceTarget::Humble);
+  EXPECT_EQ(default_advice_target("", 2, 14), AdviceTarget::Jazzy);
+  EXPECT_EQ(default_advice_target("", 3, 2), AdviceTarget::Kilted);
+  EXPECT_EQ(default_advice_target("foxy", 3, 6), AdviceTarget::Lyrical);
+}
+
+// ---- the artifacts, read by what reads them
+
+TEST(AdviceXml, EveryDocumentLoadsInFastDds)
+{
+  for (const std::string & name : {std::string("/t"), std::string(kEvil)}) {
+    for (const auto target : kTargets) {
+      std::set<std::string> documents;
+      for (const auto & advice : every_advice(target, name)) {
+        for (const auto & a : of_kind(advice, AdviceKind::Xml)) {
+          documents.insert(a.content);
+        }
+      }
+      EXPECT_EQ(documents.size(), 2u);
+      int n = 0;
+      for (const auto & d : documents) {
+        // one process keeps every profile it loaded, and a name may be loaded once
+        const std::string prefix = "t" + std::to_string(static_cast<int>(target)) + "_" +
+          std::to_string(n++) + "_" + std::to_string(name.size()) + "_";
+        const std::string content = replaced(d, "\"advise_", "\"" + prefix);
+        EXPECT_TRUE(load_xml(replaced(content, ">advise_", ">" + prefix))) << content;
+      }
+    }
+  }
+}
+
+TEST(AdviceXml, TheShmProfileIsShmAndUdpTogether)
+{
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  const auto xml = of_kind(s.advise(), AdviceKind::Xml);
+  ASSERT_EQ(xml.size(), 1u);
+  ASSERT_TRUE(load_xml(xml[0].content));
+  eprosima::fastdds::dds::DomainParticipantQos qos;
+  auto * factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("advise_participant", qos)));
+  EXPECT_FALSE(qos.transport().use_builtin_transports);
+  EXPECT_EQ(qos.transport().user_transports.size(), 2u);
+  EXPECT_NE(xml[0].content.find("<type>SHM</type>"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("<type>UDPv4</type>"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("is_default_profile=\"true\""), std::string::npos);
+}
+
+TEST(AdviceXml, TheDataSharingProfileIsNeverOn)
+{
+  for (const auto target : kTargets) {
+    Scene s({"datasharing-disabled-writer", "datasharing-disabled-reader"}, Transport::SHM);
+    const auto xml = of_kind(s.advise(target), AdviceKind::Xml);
+    ASSERT_EQ(xml.size(), 1u);
+    EXPECT_EQ(xml[0].content.find("<kind>ON</kind>"), std::string::npos);
+    size_t automatic = 0;
+    for (size_t i = xml[0].content.find("<kind>AUTOMATIC</kind>"); i != std::string::npos;
+      i = xml[0].content.find("<kind>AUTOMATIC</kind>", i + 1))
+    {
+      ++automatic;
+    }
+    EXPECT_EQ(automatic, 2u);
+    EXPECT_EQ(xml[0].content.find("<transport"), std::string::npos);
+    // Fast DDS does read the kind: the same file with one it does not know is refused
+    EXPECT_FALSE(
+      load_xml(
+        replaced(
+          replaced(xml[0].content, "advise_", "bogus_" + to_string(target)), "AUTOMATIC",
+          "BOGUS")));
+  }
+}
+
+TEST(AdviceXml, NamesCannotLeaveTheComment)
+{
+  EXPECT_EQ(comment_safe("a-->b"), "a- ->b");
+  EXPECT_EQ(comment_safe("--"), "- - ");
+  EXPECT_EQ(comment_safe("x\n\x1b\\\xc3\xa9"), "x?????");
+  for (const auto & advice : every_advice(AdviceTarget::Jazzy, kEvil)) {
+    for (const auto & a : of_kind(advice, AdviceKind::Xml)) {
+      const size_t open = a.content.find("<!--");
+      const size_t close = a.content.find("-->");
+      ASSERT_NE(close, std::string::npos);
+      EXPECT_EQ(a.content.find("--", open + 4), close);
+      EXPECT_EQ(a.content.find("\n<dds", close), close + 3);
+    }
+  }
+}
+
+TEST(AdviceShell, EveryLineRunsAndNoNameIsExecuted)
+{
+  ::unlink("/tmp/ftv_evil");
+  for (const auto target : kTargets) {
+    for (const auto & advice : every_advice(target, kEvil)) {
+      for (const auto kind : {AdviceKind::Env, AdviceKind::Container, AdviceKind::Command}) {
+        const std::string raw = render_advice_kind(advice, kind);
+        if (kind == AdviceKind::Env) {
+          const auto r = shell(raw + "\necho end");
+          EXPECT_EQ(r.second, "end\n") << raw;
+        }
+        // every line but the artifact itself is a comment
+        std::istringstream in(raw);
+        std::set<std::string> lines;
+        for (const auto & c : contents(advice)) {
+          lines.insert(c);
+        }
+        for (std::string line; std::getline(in, line); ) {
+          EXPECT_TRUE(line.empty() || line[0] == '#' || lines.count(line + "\n")) << line;
+        }
+      }
+    }
+  }
+  EXPECT_NE(::access("/tmp/ftv_evil", F_OK), 0);
+}
+
+TEST(AdviceShell, TheProfilesVariableIsSetOnlyToAFileThatIsThere)
+{
+  char path[] = "/tmp/ftv advice_XXXXXX.xml";   // a space on purpose
+  const int fd = ::mkstemps(path, 4);
+  ::close(fd);
+  const std::string name = std::string(path).substr(5);
+  for (const auto target : kTargets) {
+    const bool old = target == AdviceTarget::Humble || target == AdviceTarget::Jazzy;
+    const std::string var =
+      old ? "FASTRTPS_DEFAULT_PROFILES_FILE" : "FASTDDS_DEFAULT_PROFILES_FILE";
+    Scene s({"datasharing-disabled-writer"}, Transport::SHM);
+    const auto env = of_kind(s.advise(target), AdviceKind::Env);
+    ASSERT_EQ(env.size(), 1u);
+    EXPECT_EQ(env[0].placeholders, std::vector<std::string>{"<FILE>"});
+    const std::string show =
+      "unset RMW_FASTRTPS_USE_QOS_FROM_XML FASTRTPS_DEFAULT_PROFILES_FILE "
+      "FASTDDS_DEFAULT_PROFILES_FILE; cd /tmp\n%s\n"
+      "printenv FASTRTPS_DEFAULT_PROFILES_FILE; printenv FASTDDS_DEFAULT_PROFILES_FILE; "
+      "printenv RMW_FASTRTPS_USE_QOS_FROM_XML; true";
+    // by a relative name: it has to become absolute
+    EXPECT_EQ(
+      shell(replaced(show, "%s", replaced(env[0].content, "<FILE>", name))).second,
+      std::string(path) + "\n1\n") << var;
+    EXPECT_NE(env[0].content.find(var), std::string::npos);
+    EXPECT_EQ(shell(replaced(show, "%s", env[0].content)).second, "");
+    const auto missing = replaced(env[0].content, "<FILE>", "/nonexistent.xml");
+    EXPECT_EQ(shell(replaced(show, "%s", missing)).second, "");
+  }
+  ::unlink(path);
+}
+
+TEST(AdviceShell, TheStatisticsVariableIsWhatTheToolReads)
+{
+  Scene s({"stats-not-enabled-on-writer"}, Transport::SHM);
+  const auto env = of_kind(s.advise(), AdviceKind::Env);
+  ASSERT_EQ(env.size(), 1u);
+  const auto r = shell(env[0].content + "printenv FASTDDS_STATISTICS");
+  EXPECT_EQ(
+    r.second,
+    "RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;"
+    "DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;"
+    "NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC\n");
+}
+
+TEST(AdviceShell, TheInstanceLimitFileIsTheInstalledOne)
+{
+  Scene s({"stats-writer-instance-limit-suspected"}, Transport::SHM);
+  const auto env = of_kind(s.advise(), AdviceKind::Env);
+  ASSERT_EQ(env.size(), 1u);
+  // test_cli_args.py runs the line as it is, with the package sourced
+  EXPECT_NE(
+    env[0].content.find(
+      "$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/"
+      "statistics.xml"), std::string::npos);
+  EXPECT_EQ(env[0].content.find("RMW_FASTRTPS_USE_QOS_FROM_XML"), std::string::npos);
+  EXPECT_TRUE(env[0].placeholders.empty());
+}
+
+// The statement a snippet prints is the statement that runs here.
+#define RUN_AND_CHECK(content, statement) \
+  do { \
+    statement \
+    EXPECT_NE((content).find("\n" #statement "\n"), std::string::npos) << (content); \
+  } while (false)
+
+TEST(AdviceCode, CppSnippetsCompileAndDoWhatTheySay)
+{
+  Scene s({"qos-incompatible-reliability"}, Transport::None);
+  s.endpoint(0).qos.reliability = "BEST_EFFORT";
+  auto code = of_kind(s.advise(), AdviceKind::Code);
+  ASSERT_EQ(code.size(), 4u);   // rclcpp and rclpy for either side
+  EXPECT_EQ(code[0].side, "writer");
+  EXPECT_EQ(code[0].nodes, std::set<std::string>{"/w"});
+  EXPECT_EQ(code[0].option, 1);
+  EXPECT_EQ(code[1].option, 1);
+  EXPECT_EQ(code[2].side, "reader");
+  EXPECT_EQ(code[2].nodes, std::set<std::string>{"/r"});
+  EXPECT_EQ(code[2].option, 2);
+  EXPECT_EQ(code[0].alternative_group, code[3].alternative_group);
+  {
+    auto qos = rclcpp::QoS(5);
+    qos.best_effort();
+    RUN_AND_CHECK(code[0].content, qos.reliable(););
+    EXPECT_EQ(qos.reliability(), rclcpp::ReliabilityPolicy::Reliable);
+    RUN_AND_CHECK(code[2].content, qos.best_effort(););
+    EXPECT_EQ(qos.reliability(), rclcpp::ReliabilityPolicy::BestEffort);
+  }
+  Scene d({"qos-incompatible-durability"}, Transport::None);
+  d.endpoint(1).qos.durability = "TRANSIENT_LOCAL";
+  code = of_kind(d.advise(), AdviceKind::Code);
+  ASSERT_EQ(code.size(), 4u);
+  auto qos = rclcpp::QoS(5);
+  RUN_AND_CHECK(code[0].content, qos.transient_local(););
+  EXPECT_EQ(qos.durability(), rclcpp::DurabilityPolicy::TransientLocal);
+  RUN_AND_CHECK(code[2].content, qos.durability_volatile(););
+  EXPECT_EQ(qos.durability(), rclcpp::DurabilityPolicy::Volatile);
+}
+
+TEST(AdviceCode, DurabilityThatRos2CannotOffer)
+{
+  Scene s({"qos-incompatible-durability"}, Transport::None);
+  s.endpoint(0).qos.durability = "TRANSIENT_LOCAL";
+  s.endpoint(1).qos.durability = "TRANSIENT";
+  auto code = of_kind(s.advise(), AdviceKind::Code);
+  ASSERT_EQ(code.size(), 2u);   // only the reader can change
+  EXPECT_EQ(code[0].side, "reader");
+  EXPECT_EQ(code[0].option, 1);
+  EXPECT_NE(code[0].content.find("qos.transient_local();"), std::string::npos);
+
+  s.endpoint(0).qos.durability = "TRANSIENT";
+  s.endpoint(1).qos.durability = "PERSISTENT";
+  const Advice none = s.advise();
+  EXPECT_TRUE(none.actions.empty());
+  ASSERT_EQ(none.prose.size(), 1u);
+  EXPECT_NE(none.prose[0].withheld, "");
+}
+
+TEST(AdviceCode, OneTopicWithSeveralWritersGetsTheWeakestOffer)
+{
+  Scene s({"qos-incompatible-durability"}, Transport::None);
+  s.endpoint(0).qos.durability = "TRANSIENT_LOCAL";
+  s.endpoint(1).qos.durability = "TRANSIENT";
+  Pair p = s.pair();
+  p.writer = s.add_endpoint(true, "/w2");   // VOLATILE
+  s.snap.topics[0].pairs.push_back(p);
+  const auto code = of_kind(s.advise(), AdviceKind::Code);
+  ASSERT_EQ(code.size(), 2u);
+  EXPECT_NE(code[0].content.find("qos.durability_volatile();"), std::string::npos);
+}
+
+TEST(AdviceCode, NotForAServiceAndNamesTheOtherPolicy)
+{
+  Scene s({"qos-incompatible-reliability", "qos-incompatible-deadline"}, Transport::None);
+  for (const auto & a : s.advise().actions) {
+    EXPECT_NE(a.caveat.find("Another policy"), std::string::npos);
+  }
+  s.snap.topics[0].kind = TopicKind::Service;
+  const Advice a = s.advise();
+  EXPECT_TRUE(a.actions.empty());
+  ASSERT_EQ(a.prose.size(), 2u);   // deadline is prose, reliability is withheld
+  EXPECT_NE(a.prose[1].withheld, "");
+}
+
+TEST(AdviceCode, ADeliveryProofLeavesNothingToFix)
+{
+  Scene s({"qos-incompatible-reliability", "qos-incompatible-but-delivered"}, Transport::SHM);
+  EXPECT_TRUE(s.advise().actions.empty());
+}
+
+// ---- containers
+
+TEST(AdviceContainer, TheSplitGetsTheAlternativesOfOneGroup)
+{
+  Scene s({"shm-ipc-namespace-split"}, Transport::None);
+  const auto actions = s.advise().actions;
+  ASSERT_EQ(actions.size(), 3u);
+  EXPECT_EQ(actions[0].content, "--ipc host\n");
+  EXPECT_EQ(actions[1].content, "ipc: host\n");
+  EXPECT_EQ(actions[2].content, "export FASTDDS_BUILTIN_TRANSPORTS=UDPv4\n");
+  EXPECT_EQ(actions[2].side, "either");
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(actions[i].alternative_group, "ipc-namespace");
+    EXPECT_EQ(actions[i].option, i + 1);
+    EXPECT_EQ(actions[i].nodes, (std::set<std::string>{"/r", "/w"}));
+  }
+  EXPECT_EQ(actions[2].caveat.find("2.6.7"), std::string::npos);
+  EXPECT_NE(
+    s.advise(AdviceTarget::Humble).actions[2].caveat.find("2.6.7"), std::string::npos);
+}
+
+TEST(AdviceContainer, UdpIsNoWayOutOfADataSharingSplit)
+{
+  Scene s({"shm-ipc-namespace-split", "datasharing-qos-enabled-both"}, Transport::None);
+  EXPECT_EQ(s.advise().actions.size(), 2u);
+  Scene v6({"shm-ipc-namespace-split"}, Transport::None);
+  v6.endpoint(1).unicast.push_back(Locator{LocatorKind::UDPv6, "fe80::1", 7411});
+  EXPECT_EQ(v6.advise().actions.size(), 2u);
+}
+
+TEST(AdviceContainer, NotForAnotherVendorNorADeliveredPair)
+{
+  Scene vendor({"shm-ipc-namespace-split"}, Transport::None);
+  vendor.endpoint(1).guid_bytes = {0x01, 0x10};
+  EXPECT_TRUE(vendor.advise().actions.empty());
+  EXPECT_EQ(vendor.advise().prose.size(), 1u);
+  Scene ip({"host-id-match-but-ip-differs"}, Transport::SHM);
+  EXPECT_EQ(ip.advise().actions.size(), 2u);
+  ip.pair().measured.delivered = true;
+  EXPECT_TRUE(ip.advise().actions.empty());
+  Scene udp({"host-id-match-but-ip-differs"}, Transport::UDPv4);
+  EXPECT_TRUE(udp.advise().actions.empty());
+}
+
+// ---- no SHM
+
+TEST(AdviceNoShm, TheSideWithoutShmGetsTheVariableOrTheProfile)
+{
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  const auto actions = s.advise().actions;
+  ASSERT_EQ(actions.size(), 3u);
+  EXPECT_EQ(actions[0].content, "unset FASTDDS_BUILTIN_TRANSPORTS\n");
+  EXPECT_EQ(actions[0].option, 1);
+  EXPECT_EQ(actions[1].kind, AdviceKind::Xml);
+  EXPECT_EQ(actions[2].kind, AdviceKind::Env);
+  EXPECT_EQ(actions[1].option, 2);
+  EXPECT_EQ(actions[2].option, 2);
+  for (const auto & a : actions) {
+    EXPECT_EQ(a.nodes, std::set<std::string>{"/r"});
+    EXPECT_EQ(a.side, "reader");
+  }
+}
+
+TEST(AdviceNoShm, WithheldWhereShmCouldLoseSamples)
+{
+  // another pair of the same process is split, and --topic may hide it
+  Scene split({"reader-no-shm-locator"}, Transport::UDPv4);
+  split.add({"shm-ipc-namespace-split"}, Transport::None, "/t2", "/w", "/x");
+  split.endpoint(2).participant_guid_prefix = split.endpoint(0).participant_guid_prefix;
+  const AdviceFacts facts = advice_facts(split.snap);
+  split.snap.topics.pop_back();
+  Advice a = remedy_actions(split.snap, AdviceTarget::Jazzy, facts);
+  EXPECT_TRUE(a.actions.empty());
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_NE(a.prose[0].withheld.find("IPC namespaces"), std::string::npos);
+
+  Scene hidden({"reader-no-shm-locator"}, Transport::UDPv4);
+  Participant p;
+  p.host_id = hidden.endpoint(1).host_id;
+  p.shm_visibility = ShmVisibility::NotVisible;
+  hidden.snap.participants.push_back(p);
+  EXPECT_TRUE(hidden.advise().actions.empty());
+  hidden.snap.participants[0].own = true;   // the tool's own ports say nothing
+  EXPECT_FALSE(hidden.advise().actions.empty());
+
+  Scene full({"reader-no-shm-locator"}, Transport::UDPv4);
+  full.snap.shm.warnings = {"shm-nearly-full"};
+  EXPECT_TRUE(of_kind(full.advise(), AdviceKind::Xml).empty());
+
+  Scene tcp({"reader-no-shm-locator"}, Transport::UDPv4);
+  tcp.endpoint(1).unicast.push_back(Locator{LocatorKind::TCPv4, "10.0.0.1", 7411});
+  EXPECT_TRUE(tcp.advise().actions.empty());
+
+  Scene vendor({"reader-no-shm-locator"}, Transport::UDPv4);
+  vendor.endpoint(1).guid_bytes = {0x01, 0x10};
+  EXPECT_TRUE(vendor.advise().actions.empty());
+
+  Scene intra({"reader-no-shm-locator", "intra-process"}, Transport::UDPv4);
+  EXPECT_TRUE(intra.advise().actions.empty());
+  EXPECT_TRUE(intra.advise().prose.empty());
+}
+
+// ---- data-sharing
+
+TEST(AdviceDataSharing, WithheldWhereItCouldLoseSamplesOrHelpsNothing)
+{
+  const std::vector<std::string> codes{"datasharing-disabled-writer"};
+  EXPECT_EQ(Scene(codes, Transport::SHM).advise().actions.size(), 2u);
+  EXPECT_TRUE(Scene(codes, Transport::UDPv4).advise().actions.empty());
+
+  Scene other(codes, Transport::SHM);   // off here only: unbounded, or on purpose
+  other.add({}, Transport::DataSharing, "/t2", "/w", "/r");
+  for (size_t i : {2, 3}) {
+    other.endpoint(i).qos.data_sharing = DataSharingKind::Auto;
+    other.endpoint(i).participant_guid_prefix = other.endpoint(i - 2).participant_guid_prefix;
+  }
+  EXPECT_TRUE(other.advise().actions.empty());
+
+  Scene unsure(codes, Transport::SHM);   // the peer announces it, off SHM: unproven
+  unsure.add({}, Transport::UDPv4, "/t2", "/w", "/x");
+  unsure.endpoint(2).participant_guid_prefix = unsure.endpoint(0).participant_guid_prefix;
+  unsure.endpoint(3).participant_guid_prefix = "01.0f.00.01.00.00.00.0c.00.00.00.01";
+  unsure.endpoint(3).qos.data_sharing = DataSharingKind::Auto;
+  EXPECT_TRUE(unsure.advise().actions.empty());
+
+  Scene full(codes, Transport::SHM);
+  full.snap.shm.warnings = {"shm-nearly-full"};
+  EXPECT_TRUE(of_kind(full.advise(), AdviceKind::Xml).empty());
+
+  Scene service(codes, Transport::SHM);
+  service.snap.topics[0].kind = TopicKind::Service;
+  EXPECT_TRUE(service.advise().actions.empty());
+
+  Scene vendor(codes, Transport::SHM);
+  vendor.endpoint(1).guid_bytes = {0x01, 0x10};
+  EXPECT_TRUE(vendor.advise().actions.empty());
+}
+
+TEST(AdviceDataSharing, AProcessGetsOneProfilesFile)
+{
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  s.add({"datasharing-disabled-writer"}, Transport::SHM, "/t2", "/r", "/x");
+  s.endpoint(2).participant_guid_prefix = s.endpoint(1).participant_guid_prefix;
+  const Advice a = s.advise();
+  EXPECT_EQ(of_kind(a, AdviceKind::Xml).size(), 1u);
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_NE(a.prose[0].withheld.find("profiles file"), std::string::npos);
+}
+
+// ---- /dev/shm, statistics
+
+TEST(AdviceShm, CleanNeverForces)
+{
+  Scene s({}, Transport::SHM);
+  s.snap.shm.warnings = {"shm-stale-files"};
+  ASSERT_EQ(s.advise().actions.size(), 1u);
+  EXPECT_EQ(s.advise().actions[0].content, "fastdds shm clean\n");
+  s.snap.shm.warnings = {"shm-nearly-full"};
+  const auto actions = s.advise().actions;
+  ASSERT_EQ(actions.size(), 3u);
+  EXPECT_EQ(actions[0].content, "fastdds shm clean\n");
+  EXPECT_EQ(actions[1].content, "--shm-size=<SIZE>\n");
+  EXPECT_EQ(actions[2].content, "shm_size: <SIZE>\n");
+  EXPECT_EQ(actions[1].placeholders, std::vector<std::string>{"<SIZE>"});
+}
+
+TEST(AdviceStats, HumbleHasNoStatisticsModule)
+{
+  for (const std::string code :
+    {"stats-not-enabled-on-writer", "stats-writer-instance-limit-suspected"})
+  {
+    Scene s({code}, Transport::SHM);
+    const Advice a = s.advise(AdviceTarget::Humble);
+    EXPECT_TRUE(a.actions.empty());
+    EXPECT_EQ(a.prose.size(), 1u);
+  }
+}
+
+// ---- rendering
+
+TEST(RenderAdvice, Text)
+{
+  Scene s({"reader-no-shm-locator", "no-common-transport"}, Transport::UDPv4);
+  const std::string text = render_advice(s.advise(), false);
+  EXPECT_EQ(
+    text.substr(0, text.find('\n')),
+    "transport_viz advise: 3 actions, 1 code without one (target jazzy)");
+  EXPECT_NE(
+    text.find(
+      "\n[1] env  reader-no-shm-locator  (alternative 1 of 2)\n"
+      "    topics: /t\n"
+      "    nodes:  /r (reader)\n"
+      "\n"
+      "        unset FASTDDS_BUILTIN_TRANSPORTS\n"
+      "\n"
+      "    apply: "), std::string::npos) << text;
+  EXPECT_NE(
+    text.find("\nno action:\n    no-common-transport  /t\n        fix: "), std::string::npos);
+  EXPECT_EQ(text.find('\033'), std::string::npos);
+  EXPECT_NE(render_advice(s.advise(), true).find('\033'), std::string::npos);
+  EXPECT_EQ(
+    render_advice(Advice{}, false),
+    "transport_viz advise: 0 actions, 0 codes without one (target jazzy)\n");
+}
+
+TEST(RenderAdvice, KindIsTheArtifactAlone)
+{
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  const Advice a = s.advise();
+  EXPECT_EQ(render_advice_kind(a, AdviceKind::Xml), of_kind(a, AdviceKind::Xml)[0].content);
+  EXPECT_EQ(render_advice_kind(a, AdviceKind::Container), "");
+  const std::string env = render_advice_kind(a, AdviceKind::Env);
+  EXPECT_NE(env.find("\nunset FASTDDS_BUILTIN_TRANSPORTS\n"), std::string::npos);
+  EXPECT_NE(env.find("\n# ftv_profiles="), std::string::npos);    // the alternative
+  EXPECT_EQ(env.find("\nftv_profiles="), std::string::npos);
+
+  // the preferred option is a container's: nothing takes SHM away from a sourced shell
+  Scene split({"shm-ipc-namespace-split"}, Transport::None);
+  const std::string udp = render_advice_kind(split.advise(), AdviceKind::Env);
+  EXPECT_NE(udp.find("\n# export FASTDDS_BUILTIN_TRANSPORTS=UDPv4\n"), std::string::npos);
+  EXPECT_EQ(shell(udp + "\nprintenv FASTDDS_BUILTIN_TRANSPORTS; true").second, "");
+}
+
+TEST(RenderAdvice, CodeIsCommentedInItsOwnLanguage)
+{
+  Scene s({"qos-incompatible-reliability"}, Transport::None);
+  const std::string code = render_advice_kind(s.advise(), AdviceKind::Code);
+  EXPECT_NE(code.find("\nqos.reliable();\n"), std::string::npos);
+  EXPECT_NE(code.find("\n// qos.best_effort();\n"), std::string::npos);
+  EXPECT_NE(code.find("\nqos.reliability = ReliabilityPolicy.RELIABLE\n"), std::string::npos);
+  EXPECT_NE(
+    code.find("\n# qos.reliability = ReliabilityPolicy.BEST_EFFORT\n"), std::string::npos);
+}
+
+TEST(RenderAdvice, TwoProfilesFilesAreNotOne)
+{
+  Scene s({"reader-no-shm-locator"}, Transport::UDPv4);
+  s.add({"datasharing-disabled-writer"}, Transport::SHM, "/t2", "/x", "/y");
+  s.endpoint(2).participant_guid_prefix = "01.0f.00.01.00.00.00.0c.00.00.00.01";
+  s.endpoint(3).participant_guid_prefix = "01.0f.00.01.00.00.00.0d.00.00.00.01";
+  const Advice a = s.advise();
+  ASSERT_EQ(of_kind(a, AdviceKind::Xml).size(), 2u);
+  EXPECT_THROW(render_advice_kind(a, AdviceKind::Xml), std::runtime_error);
+}

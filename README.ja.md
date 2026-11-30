@@ -106,6 +106,10 @@ ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
+ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
+                      [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
+                      [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
+                      [--stats] [--color auto|always|never]
 ros2 transport codes
 ```
 
@@ -156,6 +160,13 @@ ros2 transport codes
 ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
 テストからシステムのトランスポートを確かめられます。詳細は
 [docs/how-it-works.ja.md](docs/how-it-works.ja.md#check-期待するトランスポートのポリシー)。
+
+`ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または保存済みの `--json`
+文書) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
+ノードと、ほかに何が変わるかの注意とともに示します。`--kind xml` はそのファイルだけを出すので、
+リダイレクトできます。ツール自身は何も変更せず、正常な状態や、変更するとサンプルを失いかねない
+場合には何も出しません。詳細は
+[docs/how-it-works.ja.md](docs/how-it-works.ja.md#advise-適用できる設定)。
 
 ## ドキュメント
 

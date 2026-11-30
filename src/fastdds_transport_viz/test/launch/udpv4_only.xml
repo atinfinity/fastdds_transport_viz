@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!-- Test profile: a participant with UDPv4 as its only transport (no SHM), for Fast DDS
-     versions without FASTDDS_BUILTIN_TRANSPORTS (2.6, ROS 2 Humble). -->
+     versions without FASTDDS_BUILTIN_TRANSPORTS (below 2.6.7, early ROS 2 Humble). -->
 <dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
   <profiles>
     <transport_descriptors>

@@ -371,7 +371,7 @@ Three things differ on Humble's Fast DDS 2.6:
   (a UDP-only participant), no common locator kind is visible; the tool then predicts
   `UDPv4?` with the reason `same-host-locators-hidden`, because both sides keep the
   builtin UDPv4 transport, and Fast DDS does fall back to it.
-- `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.12+) and `ROS_AUTOMATIC_DISCOVERY_RANGE` /
+- `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+) and `ROS_AUTOMATIC_DISCOVERY_RANGE` /
   `ROS_STATIC_PEERS` (ROS 2 Iron+) do not exist there; transports are configured through
   an XML profile (`test/launch/udpv4_only.xml` is an example of a UDPv4-only participant).
 
@@ -690,13 +690,14 @@ error    qos-incompatible-reliability  1 pair on 1 topic
          fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
 warning  reader-no-shm-locator         6 pairs on 2 topics
          /chatter, /parameter_events
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  writer-no-shm-locator         2 pairs on 1 topic
          /parameter_events
-         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its XML participant profile.
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its XML participant profile.
 warning  shm-stale-files               environment
          fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
 info     6 codes on 11 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
 measurement not enabled (run with --stats)
 ```
 
@@ -934,3 +935,142 @@ class TestCheckExit(unittest.TestCase):
 The delay gives discovery a head start; `--timeout` bounds the observation. A latency or
 loss rule also needs `--stats` (and a longer `--timeout`) on the check and
 `FASTDDS_STATISTICS` on the nodes ([statistics](statistics.md)).
+
+## Advise: configuration to apply
+
+`transport_viz advise` (`ros2 transport advise`) observes like `doctor`, or reads a saved
+`--json` document given after the options (`-` reads stdin), and prints for the reason codes
+in use what to put where:
+
+```
+$ ros2 transport advise --target jazzy --topic '^/chatter$' --node '^/listener_udp$' web/sample/sample.json
+transport_viz advise: 4 actions, 1 code without one (target jazzy)
+
+[1] env  reader-no-shm-locator  (alternative 1 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        unset FASTDDS_BUILTIN_TRANSPORTS
+
+    apply: Run it where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
+    note:  Helps only when the variable turned SHM off; use the profile when an XML file or the program did. Only when the nodes share /dev/shm ...
+
+[2] xml  reader-no-shm-locator  (alternative 2 of 2)
+    ...
+[3] env  reader-no-shm-locator  (alternative 2 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        ftv_profiles="$(realpath -e -- "<FILE>")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
+    ...
+[4] command  shm-stale-files
+
+        fastdds shm clean
+    ...
+no action:
+    datasharing-disabled-writer  /chatter
+        fix: Enable data-sharing on the writer: ...
+        no action here: the pair does not use SHM now: data-sharing needs the same shared memory
+```
+
+| Kind | What it is | For |
+|---|---|---|
+| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile), `datasharing-disabled-*` (data-sharing `AUTOMATIC` in the default writer and reader profiles) |
+| `env` | shell lines to run where the node starts | the line that loads the file above, `unset FASTDDS_BUILTIN_TRANSPORTS`, `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` for a split IPC namespace, `FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`), the shipped `statistics.xml` (`stats-writer-instance-limit-suspected`) |
+| `container` | an option of `docker run`, or a key of a compose service | `shm-ipc-namespace-split`, `host-id-match-but-ip-differs` (`ipc: host`), `shm-nearly-full` (`shm_size`) |
+| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`) |
+| `code` | the rclcpp and the rclpy line that changes a QoS policy | `qos-incompatible-reliability`, `qos-incompatible-durability` |
+
+An error or warning code with a remedy but without an artifact is listed under `no action`
+with that remedy. So is a code whose artifact is withheld, with the reason.
+
+**What is not printed.** advise is meant to be safe to apply, and stays silent otherwise:
+
+- nothing for a code that is a normal state (`different-host`, ...), for a pair whose samples
+  were seen to arrive, or for a participant of another DDS vendor;
+- no SHM and no data-sharing for a node while it, its peer or another node of its host is,
+  or may be, in another IPC namespace: Fast DDS would select shared memory there and lose
+  every sample. Nor while `/dev/shm` is nearly full;
+- no SHM profile for a node that uses UDPv6 or TCP, whose transports were chosen, and no
+  second profiles file for a node that another action gives one: Fast DDS reads one per process;
+- data-sharing only as `AUTOMATIC`, never `ON`, with which a node of an unbounded type fails
+  to start, and only for pairs on SHM now. Discovery does not say whether a type is bounded, so
+  the profile is offered for unbounded types too; it changes nothing for those;
+- no durability the writer cannot offer in ROS 2, and no QoS line for a service or an action.
+
+These facts are taken from everything observed, before `--topic`, `--node` and `--all`
+narrow the output: a run that shows one pair knows about the others. A saved document holds
+only what its own run was asked for, so save it without filters and with `--all`.
+Every action has a note on what else it changes; read it before applying. `fastdds shm
+clean` is never printed with `--force`.
+
+**Alternatives.** Actions marked `alternative 1 of 2` solve the same problem: apply one option,
+1 being preferred, with all its actions (option 2 above is the file and the line that loads it;
+an option of kind `code` is one change in two languages).
+
+`--target` is the ROS 2 distribution of the observed nodes, not of the tool: the profiles
+variable is `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy and
+`FASTDDS_DEFAULT_PROFILES_FILE` from Kilted on, and Humble's binaries have no statistics
+module. It defaults to `ROS_DISTRO`, else to the distribution the tool was built for.
+
+`--kind KIND` prints the artifacts of one kind alone, with stdout ready to redirect or
+paste. Options after the preferred one are commented out, and the topics and nodes are
+comments:
+
+```
+$ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml > shm.xml
+```
+
+With no action of that kind stdout is empty and stderr says so. Two nodes that need different
+profiles files are an error (exit 3) rather than one file that is wrong for one of them:
+narrow the run with `--topic` or `--node`. There is no merging with a profiles file the nodes
+already have: copy the elements into it by hand.
+
+advise takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
+`--color`, `--json`, `--kind` and `--target`; `--json` and `--kind` exclude each other, and the
+first four are refused with a document. It refuses `--watch`, `--interval`, `--csv`, `-v`,
+`--explain`, `--locators`, `--advise` and `--list-codes`. The `--advise` of `list` is another
+thing: it adds the remedies as prose to the table.
+
+**Exit status**: 0 when it ran, with actions or without (`doctor` is the one with a verdict),
+3 on a usage error, an unreadable document or a runtime failure. An observation interrupted
+by SIGINT or SIGTERM prints nothing and exits 3: what it has not seen yet could make an action
+harmful. As with doctor, an option `ros2` itself does not know exits 2, and an RMW that cannot
+be loaded at all exits 1. A discovery still in progress is a warning on stderr.
+
+**JSON.** `advise --json` prints a document of its own
+([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):
+
+```json
+{
+  "actions": [
+    {
+      "alternative_group": "no-shm",
+      "apply": "Run it where the nodes start (and drop the variable ...), then restart them.",
+      "caveat": "Helps only when the variable turned SHM off; ...",
+      "codes": ["reader-no-shm-locator"],
+      "content": "unset FASTDDS_BUILTIN_TRANSPORTS\n",
+      "kind": "env",
+      "option": 1,
+      "placeholders": [],
+      "scope": {"nodes": ["/listener_udp"], "side": "reader", "topics": ["/chatter"]}
+    },
+    ...
+  ],
+  "advise_version": 1,
+  "prose": [
+    {
+      "code": "datasharing-disabled-writer",
+      "remedy": "Enable data-sharing on the writer: ...",
+      "topics": ["/chatter"],
+      "withheld": "the pair does not use SHM now: data-sharing needs the same shared memory"
+    }
+  ],
+  "target": "jazzy"
+}
+```
+
+`scope.side` is `writer`, `reader`, `both`, `either` (one side of each pair is enough) or null
+for an action on the environment. `alternative_group` and `option` are null for an action that
+stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
+`withheld` is null for a code that never has an artifact.

@@ -1100,6 +1100,9 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
     if (report.info_pairs > 0) {os << " on " << plural(report.info_pairs, "pair", "pairs");}
     os << " (see list -v --explain)\n";
   }
+  if (errors + warnings > 0) {
+    os << "for configuration to apply: transport_viz advise\n";
+  }
   if (!report.stats) {
     os << "measurement not enabled (run with --stats)\n";
   }

@@ -4,6 +4,21 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz advise [DOCUMENT.json]`` (#248): prints configuration that applies the
+  remedies of what it observes, or of a saved ``--json`` document: Fast DDS profiles files
+  (``xml``), shell lines (``env``), container options (``container``), commands
+  (``command``) and QoS lines for rclcpp and rclpy (``code``), each with the topics and nodes
+  it is for, how to apply it and what else it changes; alternatives are marked. ``--kind``
+  prints one kind alone, ``--target`` selects the ROS 2 distribution of the nodes (default
+  ``ROS_DISTRO``) and ``--json`` prints a document of its own (``advise_version: 1``,
+  ``schema/transport_viz_advise.schema.json``). It withholds SHM and data-sharing where a
+  peer is, or may be, in another IPC namespace or ``/dev/shm`` is nearly full, and prints
+  nothing for a normal state. Exit status 0, or 3 on a usage or runtime failure. ``doctor``
+  points to it; the ``--json`` snapshot schema is unchanged.
+* The remedies of ``datasharing-disabled-writer`` / ``-reader`` say ``AUTOMATIC`` instead of
+  ``ON``, with which a node of an unbounded type fails to start, and those of
+  ``*-no-shm-locator`` say that ``FASTDDS_BUILTIN_TRANSPORTS`` needs Fast DDS 2.6.7 or newer,
+  not 2.11: Humble's binaries have it (#248).
 * CI runs the package's CTest tests four at a time (``CTEST_PARALLEL_LEVEL=4``, #265). Each
   launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
   ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.

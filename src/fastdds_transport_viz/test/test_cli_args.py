@@ -14,9 +14,11 @@ import pathlib
 import signal
 import subprocess
 import time
+from xml.etree import ElementTree
 
 from ament_index_python.packages import get_package_prefix
 import pytest
+from test_json_schema import ADVISE_SCHEMA, load, undeclared_keys, VALIDATOR
 
 BINARY = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
                       'transport_viz')
@@ -44,11 +46,12 @@ def test_help_exits_zero_with_usage():
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
                     '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--watch',
                     '--interval', '--list-codes', '--key', '--changes-only', '--top',
-                    '--expect'):
+                    '--expect', '--kind', '--target'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
         assert 'transport_viz doctor [options]' in r.stdout
         assert 'transport_viz check --expect <policy.json> [<document.json>]' in r.stdout
+        assert 'transport_viz advise [<document.json>]' in r.stdout
 
 
 def test_list_codes_prints_every_code_with_a_description():
@@ -587,7 +590,213 @@ def test_check_warns_about_a_document_with_incomplete_discovery(tmp_path):
 def test_a_directory_as_the_document_is_named(tmp_path):
     for args, status in ((['diff', str(tmp_path), AFTER], 2),
                          (['diff', BEFORE, str(tmp_path)], 2),
-                         (['check', '--expect', PASS, str(tmp_path)], 3)):
+                         (['check', '--expect', PASS, str(tmp_path)], 3),
+                         (['advise', str(tmp_path)], 3)):
         r = run(*args)
         assert r.returncode == status, r
         assert r.stdout == '' and f'transport_viz {args[0]}: {tmp_path}: ' in r.stderr, r
+
+
+def advise_document(tmp_path, reasons, topic='/chatter', reader_node='/listener', **qos):
+    """Copy SAMPLE with other reasons (and QoS, by side) on one pair of it."""
+    with open(SAMPLE) as f:
+        doc = json.load(f)
+    t = next(t for t in doc['topics'] if t['topic'] == topic)
+    pair = next(p for p in t['pairs'] if p['reader_node'] == reader_node)
+    pair['reasons'] = reasons
+    for e in t['writers'] + t['readers']:
+        if e['guid'] == pair['writer_guid']:
+            e['qos'].update(qos.get('writer', {}))
+        if e['guid'] == pair['reader_guid']:
+            e['qos'].update(qos.get('reader', {}))
+    path = tmp_path / 'document.json'
+    path.write_text(json.dumps(doc))
+    return str(path)
+
+
+def advise_json(*args):
+    r = run('advise', '--json', *args)
+    assert r.returncode == 0, r
+    doc = json.loads(r.stdout)
+    schema = load(ADVISE_SCHEMA)
+    VALIDATOR(schema).validate(doc)
+    assert undeclared_keys(doc, schema, schema, 'advise') == []
+    return doc
+
+
+def test_advise_usage_errors_exit_3(tmp_path):
+    for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['-v'], ['--verbose'],
+                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
+        r = run('advise', *flag, SAMPLE)
+        assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)
+    for flag in (['--domain', '1'], ['--timeout', '1'], ['--quiet', '1'], ['--stats']):
+        r = run('advise', *flag, SAMPLE)
+        assert r.returncode == 3, (flag, r)
+        assert 'does not apply to advise on a document' in r.stderr, (flag, r)
+    for flag in (['--top', '3'], ['--key', 'guid'], ['--changes-only'], ['--bogus'],
+                 ['--expect', PASS], ['--kind'], ['--target'], ['--topic', '(']):
+        r = run('advise', SAMPLE, *flag)
+        assert r.returncode == 3, (flag, r)
+    r = run('advise', '--kind', 'yaml', SAMPLE)
+    assert r.returncode == 3 and '--kind expects xml, env, container, command or code' in r.stderr
+    r = run('advise', '--target', 'foxy', SAMPLE)
+    assert r.returncode == 3 and '--target expects humble' in r.stderr, r
+    r = run('advise', '--json', '--kind', 'xml', SAMPLE)
+    assert r.returncode == 3 and 'exclusive' in r.stderr, r
+    r = run('advise', SAMPLE, SAMPLE)
+    assert r.returncode == 3 and 'at most one document' in r.stderr, r
+    r = run('advise', str(tmp_path / 'missing.json'))
+    assert r.returncode == 3 and 'transport_viz advise: cannot read' in r.stderr, r
+    for domain in ('233', '-1', '1x', ''):
+        r = run('advise', '--domain', domain)
+        assert r.returncode == 3 and '--domain expects' in r.stderr, (domain, r)
+    # --kind and --target belong to advise
+    for command, status in (([], 2), (['doctor'], 3), (['check', '--expect', PASS], 3),
+                            (['diff', BEFORE, AFTER], 2)):
+        for flag in (['--kind', 'xml'], ['--target', 'jazzy']):
+            r = run(*command, *flag)
+            assert r.returncode == status, (command, flag, r)
+            assert "applies to 'transport_viz advise' only" in r.stderr, (command, flag, r)
+
+
+def test_advise_on_a_document():
+    r = run('advise', '--target', 'jazzy', SAMPLE)
+    assert r.returncode == 0 and r.stderr == '', r
+    assert r.stdout.startswith('transport_viz advise: 6 actions, '), r.stdout
+    assert ' (target jazzy)\n' in r.stdout, r.stdout
+    assert '\n        unset FASTDDS_BUILTIN_TRANSPORTS\n' in r.stdout, r.stdout
+    doc = advise_json('--target', 'jazzy', SAMPLE)
+    assert set(doc) == {'advise_version', 'target', 'actions', 'prose'}
+    assert sorted(a['kind'] for a in doc['actions']) == ['command'] + ['env'] * 3 + ['xml'] * 2
+    assert doc['target'] == 'jazzy'
+    # the other distributions read another variable
+    assert 'FASTRTPS_DEFAULT_PROFILES_FILE' in json.dumps(doc)
+    later = json.dumps(advise_json('--target', 'lyrical', SAMPLE))
+    assert 'FASTDDS_DEFAULT_PROFILES_FILE' in later
+    assert 'FASTRTPS_DEFAULT_PROFILES_FILE=' not in later
+    # the view filters: what is hidden gets no action
+    doc = advise_json('--topic', '^/nothing$', SAMPLE)
+    assert [a['kind'] for a in doc['actions']] == ['command'], doc
+    split = advise_json(str(SAMPLES / 'shm_split.json'))
+    assert [a['content'] for a in split['actions']] == [
+        '--ipc host\n', 'ipc: host\n', 'export FASTDDS_BUILTIN_TRANSPORTS=UDPv4\n']
+    for sample in sorted(SAMPLES.glob('*.json')):
+        if 'topics' in load(sample):
+            advise_json(str(sample))
+
+
+def test_advise_defaults_the_target_to_the_sourced_distribution():
+    for distro in ('humble', 'jazzy', 'kilted', 'lyrical', 'rolling'):
+        r = subprocess.run([BINARY, 'advise', '--json', SAMPLE], capture_output=True, text=True,
+                           timeout=30, env={**os.environ, 'ROS_DISTRO': distro})
+        assert r.returncode == 0 and json.loads(r.stdout)['target'] == distro, r
+
+
+def test_advise_kind_is_raw():
+    # two profiles files are not one: no file rather than one that is wrong for some node
+    r = run('advise', '--kind', 'xml', SAMPLE)
+    assert r.returncode == 3 and r.stdout == '', r
+    assert 'narrow the run to one of them with --topic or --node' in r.stderr, r
+    r = run('advise', '--kind', 'xml', '--node', '^/listener_udp$', '--topic', '^/chatter$',
+            SAMPLE)
+    assert r.returncode == 0 and r.stderr == '', r
+    assert ElementTree.fromstring(r.stdout).tag.endswith('dds'), r.stdout
+    r = run('advise', '--kind', 'container', SAMPLE)
+    assert r.returncode == 0 and r.stdout == '', r
+    assert r.stderr == 'transport_viz advise: no container action for what was observed\n', r
+    for sample in sorted(SAMPLES.glob('*.json')):
+        if 'topics' not in load(sample):
+            continue
+        for kind in ('env', 'command'):
+            r = run('advise', '--kind', kind, str(sample))
+            assert r.returncode == 0, r
+            shell = subprocess.run(['bash', '-n'], input=r.stdout, capture_output=True, text=True,
+                                   timeout=30)
+            assert shell.returncode == 0 and shell.stderr == '', (sample, shell)
+
+
+def test_advise_reads_stdin_and_paints_when_asked():
+    with open(SAMPLE) as f:
+        text = f.read()
+    r = subprocess.run([BINARY, 'advise', '--color', 'always', '-'], input=text,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and '\033[1menv\033[0m' in r.stdout, r
+
+
+def test_advise_rclpy_snippets_do_what_they_say(tmp_path):
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    for code, attribute, values, qos_of in (
+            ('qos-incompatible-reliability', 'reliability',
+             [ReliabilityPolicy.RELIABLE, ReliabilityPolicy.BEST_EFFORT],
+             {'writer': {'reliability': 'BEST_EFFORT'}, 'reader': {'reliability': 'RELIABLE'}}),
+            ('qos-incompatible-durability', 'durability',
+             [DurabilityPolicy.TRANSIENT_LOCAL, DurabilityPolicy.VOLATILE],
+             {'writer': {'durability': 'VOLATILE'},
+              'reader': {'durability': 'TRANSIENT_LOCAL'}})):
+        doc = advise_json('--topic', '^/chatter$', '--node', '^/listener$',
+                          advise_document(tmp_path, [code], **qos_of))
+        snippets = [a for a in doc['actions']
+                    if a['kind'] == 'code' and not a['content'].startswith('//')]
+        assert [a['option'] for a in snippets] == [1, 2], doc
+        for action, value in zip(snippets, values):
+            qos = QoSProfile(depth=3)
+            exec(action['content'], {'qos': qos})
+            assert getattr(qos, attribute) == value, action
+
+
+def test_advise_statistics_profile_is_there(tmp_path):
+    document = advise_document(tmp_path, ['stats-writer-instance-limit-suspected'])
+    # for Humble itself there is no statistics action, but its package has the file
+    target = 'jazzy' if os.environ['ROS_DISTRO'] == 'humble' else os.environ['ROS_DISTRO']
+    doc = advise_json('--target', target, '--topic', '^/chatter$', '--node', '^/listener$',
+                      document)
+    [line] = [a['content'] for a in doc['actions'] if a['kind'] == 'env' and
+              'stats-writer-instance-limit-suspected' in a['codes']]
+    env = {k: v for k, v in os.environ.items() if 'DEFAULT_PROFILES_FILE' not in k}
+    r = subprocess.run(['bash', '-c', line + 'printenv FASTRTPS_DEFAULT_PROFILES_FILE || '
+                        'printenv FASTDDS_DEFAULT_PROFILES_FILE'],
+                       capture_output=True, text=True, timeout=60, env=env)
+    assert r.returncode == 0, r
+    ElementTree.parse(r.stdout.strip())
+
+
+def test_advise_live_has_nothing_to_say_about_a_node_nobody_runs():
+    doc = advise_json('--timeout', '0.5', '--quiet', '0', '--node', '^/nobody$')
+    assert not [a for a in doc['actions'] if a['scope']['nodes']], doc
+
+
+@pytest.mark.parametrize('signum', [signal.SIGINT, signal.SIGTERM])
+def test_advise_interrupted_prints_nothing(signum):
+    # what was not seen yet could make an action harmful
+    proc = subprocess.Popen([BINARY, 'advise', '--timeout', '20', '--quiet', '0'],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    deadline = time.monotonic() + 15
+    caught = 0
+    while not caught >> (signum - 1) & 1 and time.monotonic() < deadline:
+        time.sleep(0.1)
+        status = pathlib.Path(f'/proc/{proc.pid}/status').read_text()
+        caught = int(status.split('SigCgt:')[1].split()[0], 16)
+    time.sleep(1)
+    proc.send_signal(signum)
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 3 and out == '', (proc.returncode, out, err)
+    assert 'transport_viz advise: interrupted' in err, err
+
+
+def test_advise_that_cannot_write_its_output_exits_3():
+    for args in ([SAMPLE], ['--json', SAMPLE], ['--kind', 'env', SAMPLE]):
+        with open('/dev/full', 'w') as full:
+            r = subprocess.run([BINARY, 'advise', *args], stdout=full, stderr=subprocess.PIPE,
+                               text=True, timeout=30)
+        assert r.returncode == 3 and 'cannot write the output' in r.stderr, (args, r)
+
+
+def test_advise_warns_about_a_document_with_incomplete_discovery(tmp_path):
+    with open(SAMPLE) as f:
+        doc = json.load(f)
+    doc['discovery']['complete'] = False
+    doc['discovery']['announced_not_discovered'] = 2
+    saved = tmp_path / 'saved.json'
+    saved.write_text(json.dumps(doc))
+    r = run('advise', str(saved))
+    assert r.returncode == 0 and 'warning: discovery was still in progress' in r.stderr, r

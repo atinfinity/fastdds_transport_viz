@@ -10,10 +10,12 @@ import subprocess
 
 import pytest
 
+from ros2transport.api import add_advise_arguments
 from ros2transport.api import add_check_arguments
 from ros2transport.api import add_diff_arguments
 from ros2transport.api import add_doctor_arguments
 from ros2transport.api import add_list_arguments
+from ros2transport.api import advise_argv
 from ros2transport.api import BINARY_ENV
 from ros2transport.api import check_argv
 from ros2transport.api import diff_argv
@@ -21,6 +23,7 @@ from ros2transport.api import doctor_argv
 from ros2transport.api import find_binary
 from ros2transport.api import list_argv
 from ros2transport.api import rmw_error
+from ros2transport.verb.advise import AdviseVerb
 from ros2transport.verb.check import CheckVerb
 from ros2transport.verb.diff import DiffVerb
 from ros2transport.verb.doctor import DoctorVerb
@@ -59,6 +62,12 @@ def parse_check(argv):
     return parser.parse_args(argv)
 
 
+def parse_advise(argv):
+    parser = argparse.ArgumentParser()
+    add_advise_arguments(parser)
+    return parser.parse_args(argv)
+
+
 def parse_doctor(argv):
     parser = argparse.ArgumentParser()
     add_doctor_arguments(parser)
@@ -94,6 +103,7 @@ def test_find_binary_override(fake_binary, monkeypatch):
 DIFF_ONLY = {'--key', '--changes-only'}
 DOCTOR_ONLY = {'--top'}
 CHECK_ONLY = {'--expect'}
+ADVISE_ONLY = {'--kind', '--target'}
 
 
 def binary_help_options():
@@ -114,7 +124,7 @@ def mirrored_options(add_arguments):
 def test_options_match_binary_help():
     """Every option of `transport_viz --help` is mirrored by `list` (except diff's own)."""
     assert binary_help_options() - {'--list-codes', '--help'} - DIFF_ONLY - DOCTOR_ONLY - \
-        CHECK_ONLY == \
+        CHECK_ONLY - ADVISE_ONLY == \
         mirrored_options(add_list_arguments)
 
 
@@ -132,6 +142,45 @@ def test_check_options_match_binary_help():
     assert CHECK_ONLY <= binary_help_options()
     expected = mirrored_options(add_doctor_arguments) - DOCTOR_ONLY | CHECK_ONLY
     assert mirrored_options(add_check_arguments) == expected
+
+
+def test_advise_options_match_binary_help():
+    """`advise` mirrors `doctor` without --top, plus its own."""
+    assert ADVISE_ONLY <= binary_help_options()
+    expected = mirrored_options(add_doctor_arguments) - DOCTOR_ONLY | ADVISE_ONLY
+    assert mirrored_options(add_advise_arguments) == expected
+
+
+def test_advise_argv():
+    assert advise_argv(parse_advise([])) == ['advise']
+    args = parse_advise(['--kind', 'xml', '--target', 'humble', '--stats', '--timeout', '5',
+                         '--topic', '^/a'])
+    assert advise_argv(args) == [
+        'advise', '--timeout', '5', '--topic', '^/a', '--stats', '--kind', 'xml',
+        '--target', 'humble']
+    assert advise_argv(parse_advise(['doc.json', '--json'])) == ['advise', '--json', 'doc.json']
+    assert advise_argv(parse_advise(['-'])) == ['advise', '-']
+    for rejected in (['--watch'], ['--csv'], ['-v'], ['a.json', 'b.json'],
+                     ['--kind', 'yaml'], ['--target', 'foxy']):
+        with pytest.raises(SystemExit):
+            parse_advise(rejected)
+
+
+def test_ros2_transport_advise_forwards_arguments(fake_binary):
+    proc = run_ros2(['advise', 'doc.json', '--kind', 'env'],
+                    {**os.environ, BINARY_ENV: fake_binary})
+    assert proc.returncode == 3, proc
+    assert json.loads(proc.stdout) == ['advise', '--kind', 'env', 'doc.json']
+
+
+def test_advise_failures_exit_3(monkeypatch, capsys):
+    monkeypatch.setenv('RMW_IMPLEMENTATION', 'rmw_cyclonedds_cpp')
+    assert AdviseVerb().main(args=parse_advise([])) == 3
+    assert 'needs rmw_fastrtps_cpp' in capsys.readouterr().err
+    # a saved document is read without DDS, whatever the RMW: the binary is reached
+    monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
+    assert AdviseVerb().main(args=parse_advise(['doc.json'])) == 3
+    assert 'cannot run' in capsys.readouterr().err
 
 
 def test_check_argv():
@@ -278,7 +327,7 @@ def test_ros2_transport_without_verb_prints_help():
     proc = run_ros2([], {})
     assert proc.returncode == 0, proc.stderr
     assert 'list' in proc.stdout and 'codes' in proc.stdout and 'diff' in proc.stdout
-    assert 'doctor' in proc.stdout and 'check' in proc.stdout
+    assert 'doctor' in proc.stdout and 'check' in proc.stdout and 'advise' in proc.stdout
 
 
 def test_rmw_error_only_for_another_middleware(monkeypatch):

@@ -1809,13 +1809,13 @@ const std::map<std::string, CodeInfo> & explanations()
         "The writer's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
-        "DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its "
+        "DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its "
         "XML participant profile.", Severity::Warning}},
     {"reader-no-shm-locator", {
         "The reader's participant announces no SHM locator: SHM transport is not instantiated on "
         "its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
         "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to "
-        "DEFAULT / LARGE_DATA (Fast DDS >= 2.11), or add a SHM <transport_descriptor> to its "
+        "DEFAULT / LARGE_DATA (Fast DDS >= 2.6.7), or add a SHM <transport_descriptor> to its "
         "XML participant profile.", Severity::Warning}},
     {"shm-locators-ignored-across-hosts", {
         "Both endpoints announce SHM locators, but they are on different hosts so the SHM "
@@ -1827,7 +1827,7 @@ const std::map<std::string, CodeInfo> & explanations()
         "data-sharing and every sample between them is lost.",
         "Put both nodes in one IPC namespace (ipc: host on both containers, or the same "
         "container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS="
-        "UDPv4 on Fast DDS >= 2.11 or an XML transport profile, and data_sharing OFF in its "
+        "UDPv4 on Fast DDS >= 2.6.7 or an XML transport profile, and data_sharing OFF in its "
         "QoS profile).", Severity::Error}},
     {"shm-port-collision", {
         "The writer's and the reader's participants announce the same SHM port number. Only one "
@@ -1880,7 +1880,7 @@ const std::map<std::string, CodeInfo> & explanations()
     {"no-common-transport", {
         "No locator kind is shared by both endpoints; user data cannot flow between them.",
         "Give both participants a transport in common: the same FASTDDS_BUILTIN_TRANSPORTS "
-        "value on both nodes (Fast DDS >= 2.11), or matching <transport_descriptor> entries in "
+        "value on both nodes (Fast DDS >= 2.6.7), or matching <transport_descriptor> entries in "
         "both XML participant profiles.", Severity::Error}},
     {"host-id-match-but-ip-differs", {
         "The endpoints share a host id but announce no common IP address (typical for containers "
@@ -1900,14 +1900,14 @@ const std::map<std::string, CodeInfo> & explanations()
     {"datasharing-disabled-writer", {
         "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "
         "because the type is unbounded / the history memory policy is not preallocated).",
-        "Enable data-sharing on the writer: <data_sharing><kind>ON</kind> in its data_writer XML "
-        "profile, a bounded (fixed-size) message type and a PREALLOCATED or "
+        "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its "
+        "data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or "
         "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.", Severity::Info}},
     {"datasharing-disabled-reader", {
         "The reader announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "
         "because the type is unbounded / the history memory policy is not preallocated).",
-        "Enable data-sharing on the reader: <data_sharing><kind>ON</kind> in its data_reader XML "
-        "profile, a bounded (fixed-size) message type and a PREALLOCATED or "
+        "Enable data-sharing on the reader: <data_sharing><kind>AUTOMATIC</kind> in its "
+        "data_reader XML profile, a bounded (fixed-size) message type and a PREALLOCATED or "
         "PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.", Severity::Info}},
     {"datasharing-qos-unknown", {
         "The data-sharing QoS of at least one endpoint could not be read from discovery data.",
@@ -2297,9 +2297,6 @@ int DoctorReport::exit_code() const
   return !w ? 0 : *w == Severity::Error ? 2 : *w == Severity::Warning ? 1 : 0;
 }
 
-namespace
-{
-/// The codes of one pair as doctor counts them: one problem, one code (#247).
 std::set<std::string> doctor_codes(const Verdict & v)
 {
   std::set<std::string> codes(v.reasons.begin(), v.reasons.end());
@@ -2347,7 +2344,11 @@ std::set<std::string> doctor_codes(const Verdict & v)
   }
   return codes;
 }
-}  // namespace
+
+std::string statistics_environment()
+{
+  return kStatsEnv;
+}
 
 DoctorReport doctor_report(const Snapshot & snap, bool stats)
 {
