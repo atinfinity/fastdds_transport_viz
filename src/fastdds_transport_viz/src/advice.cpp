@@ -790,7 +790,8 @@ private:
         withheld_prose(code, *text, kv.second);
       } else if (severity(code) != Severity::Info) {
         // an info code is a normal state, or asks to observe differently
-        out_.prose.push_back(AdviceProse{code, *text, kv.second, ""});
+        out_.prose.push_back(
+          AdviceProse{code, *text, kv.second, "", overflow_detail(code, snap_.host)});
       }
     }
   }

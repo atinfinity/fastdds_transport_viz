@@ -2436,6 +2436,7 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
     problem.severity = severity(kv.first);
     problem.pairs = kv.second.pairs;
     problem.topics.assign(kv.second.topics.begin(), kv.second.topics.end());
+    problem.overflow = overflow_detail(kv.first, snap.host);
     report.problems.push_back(std::move(problem));
   }
   auto key = [](const DoctorProblem & p) {

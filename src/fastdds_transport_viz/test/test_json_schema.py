@@ -107,10 +107,13 @@ def test_datasharing_fixture_uses_every_segment_visibility_value():
             assert e['qos']['data_sharing'] == 'OFF', e['guid']
 
 
+OVERFLOW = REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'host_overflow.json'
+
+
 def test_the_overflow_fixture_is_captured_from_the_kernel():
     """fixtures/host_overflow.json (#252): what the schema says of `host`, and unknowns."""
     schema = load(SCHEMA)
-    doc = load(REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'host_overflow.json')
+    doc = load(OVERFLOW)
     host = doc['host']
     assert host['overflows'] and host['warnings'] == ['udp-receive-buffer-overflow']
     validator = VALIDATOR(schema)

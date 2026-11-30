@@ -74,5 +74,7 @@ class TestHostOverflow(Base):
 
         code, out, err = self.observe_stopped(['doctor', '--json'], pid)
         report = json.loads(out)
-        self.assertIn('udp-receive-buffer-overflow', [p['code'] for p in report['problems']])
+        problem = {p['code']: p for p in report['problems']}['udp-receive-buffer-overflow']
+        self.assertIn('/large_array_sub', [n for o in problem['overflows'] for n in o['nodes']])
+        self.assertGreater(problem['window_s'], 0)
         self.assertGreaterEqual(code, 1)

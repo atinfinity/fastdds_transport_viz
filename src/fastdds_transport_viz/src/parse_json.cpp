@@ -373,6 +373,15 @@ ShmInfo shm(const json & j)
 }
 
 /// `host` (#252): null or absent is unknown, never 0.
+/// A whole number from 0 to `max`; anything else is an error (json would convert -1).
+uint64_t count(const json & j, const char * what, uint64_t max = UINT64_MAX)
+{
+  if (!j.is_number_unsigned() || j.get<uint64_t>() > max) {
+    throw ParseError("'" + std::string(what) + "' is not a count");
+  }
+  return j.get<uint64_t>();
+}
+
 HostCounters host_counters(const json & j)
 {
   const auto number = [&j](const char * section, const char * key) {
@@ -380,12 +389,13 @@ HostCounters host_counters(const json & j)
       const auto s = j.find(section);
       if (s == j.end() || !s->is_object()) {return out;}
       const auto it = s->find(key);
-      if (it != s->end() && !it->is_null()) {out = it->get<uint64_t>();}
+      if (it != s->end() && !it->is_null()) {out = count(*it, key);}
       return out;
     };
   HostCounters h;
   h.present = true;
   h.window_s = at(j, "window_s", "host").get<double>();
+  if (!(h.window_s >= 0.0)) {throw ParseError("'window_s' is negative");}
   h.rmem_max = number("sysctl", "rmem_max");
   h.rmem_default = number("sysctl", "rmem_default");
   h.wmem_max = number("sysctl", "wmem_max");
@@ -401,19 +411,27 @@ HostCounters host_counters(const json & j)
     i->reasm_fails = number(section, "reasm_fails");
     i->frag_creates = number(section, "frag_creates");
   }
-  const json overflows = j.value("overflows", json::array());
+  // a finding about a node: nothing of it is made up
+  const json & overflows = at(j, "overflows", "host");
+  if (!overflows.is_array()) {throw ParseError("'overflows' is not an array");}
   for (const auto & o : overflows) {
     HostCounters::Overflow entry;
-    entry.guid_prefix = o.value("guid_prefix", "");
-    entry.nodes = o.value("nodes", std::vector<std::string>{});
-    entry.kind = o.value("kind", "") == "UDPv6" ? LocatorKind::UDPv6 : LocatorKind::UDPv4;
-    entry.port = o.value("port", 0U);
-    entry.drops = o.value("drops", 0ULL);
+    entry.guid_prefix = at(o, "guid_prefix", "overflows").get<std::string>();
+    entry.nodes = at(o, "nodes", "overflows").get<std::vector<std::string>>();
+    const auto kind = at(o, "kind", "overflows").get<std::string>();
+    if (kind != "UDPv4" && kind != "UDPv6") {throw ParseError("'kind' is not a UDP kind");}
+    entry.kind = kind == "UDPv6" ? LocatorKind::UDPv6 : LocatorKind::UDPv4;
+    entry.port = static_cast<uint32_t>(count(at(o, "port", "overflows"), "port", 65535));
+    entry.drops = count(at(o, "drops", "overflows"), "drops");
+    if (entry.port == 0 || entry.drops == 0) {
+      throw ParseError("'port' or 'drops' of an overflow is 0");
+    }
     h.overflows.push_back(std::move(entry));
   }
-  h.participants_checked = j.value("participants_checked", 0ULL);
-  h.participants_unchecked = j.value("participants_unchecked", 0ULL);
-  h.other_host_participants = j.value("other_host_participants", 0ULL);
+  const auto participants = [&j](const char * key) {return count(at(j, key, "host"), key);};
+  h.participants_checked = participants("participants_checked");
+  h.participants_unchecked = participants("participants_unchecked");
+  h.other_host_participants = participants("other_host_participants");
   h.warnings = at(j, "warnings", "host").get<std::vector<std::string>>();
   return h;
 }

@@ -17,6 +17,7 @@
 #include <fstream>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fastdds_transport_viz/decision.hpp"
@@ -245,6 +246,40 @@ TEST_F(FakeProc, WhatCannotBeReadIsUnknown)
   EXPECT_EQ(h.warnings, std::vector<std::string>{"host-counters-unreadable"});
 }
 
+TEST_F(FakeProc, AReadErrorIsUnknown)
+{
+  const auto full = sample_host(root);
+  // a directory opens, then every read of it fails
+  for (const char * f : {"/proc/net/udp", "/proc/net/udp6", "/proc/net/snmp", "/proc/net/snmp6",
+      "/proc/sys/net/core/rmem_max"})
+  {
+    remove(f);
+    ASSERT_EQ(::mkdir((root + f).c_str(), 0700), 0);
+    dirs.push_back(root + f);
+  }
+  const auto s = sample_host(root);
+  EXPECT_FALSE(s.udp);
+  EXPECT_FALSE(s.udp6);
+  EXPECT_TRUE(s.before.empty());
+  EXPECT_FALSE(s.rmem_max);
+  EXPECT_EQ(
+    attribute(full, s, {}).warnings, std::vector<std::string>{"host-counters-unreadable"});
+}
+
+TEST_F(FakeProc, AFileLongerThanOneReadIsWhole)
+{
+  std::string table = kUdp;
+  for (int i = 0; i < 200; ++i) {
+    table += " 1: 00000000:1CF8 00000000:0000 07 0:0 0:0 0 0 0 " + std::to_string(1000 + i) +
+      " 2 0 0\n";
+  }
+  write("/proc/net/udp", table);
+  const auto s = sample_host(root);
+  ASSERT_TRUE(s.udp);
+  ASSERT_EQ(s.udp->size(), 202u);
+  EXPECT_EQ(s.udp->back().inode, 1199u);
+}
+
 TEST(HostParsers, DamagedTablesAreUnknown)
 {
   EXPECT_FALSE(parse_udp_sockets(""));
@@ -279,6 +314,25 @@ TEST(HostDelta, ABackwardsCounterIsUnknown)
   EXPECT_FALSE(sndbuf.udp.sndbuf_errors);
   EXPECT_EQ(sndbuf.udp.rcvbuf_errors, 0u);
   EXPECT_TRUE(has(sndbuf.warnings, "host-counters-unreadable"));
+}
+
+TEST(HostDelta, ABackwardsIPv6CounterIsShownAsUnknown)
+{
+  Snapshot snap;
+  auto base = sample(0, 0, 10, 10);
+  const auto end = sample(5, 0, 10, 10);
+  snap.host = attribute(base, end);
+  // no Udp6SndbufErrors at all: no IPv6, nothing to say
+  auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(out.find("drops 0 (IPv6 0), send-buffer errors 0, "), std::string::npos) << out;
+
+  base.before["Udp6RcvbufErrors"] = 3;
+  snap.host = attribute(base, end);
+  EXPECT_EQ(snap.host.warnings, std::vector<std::string>{"host-counters-unreadable"});
+  out = render_table(snap, RenderOptions{});
+  EXPECT_NE(out.find("UDP receive-buffer drops 0 (IPv6 n/a), "), std::string::npos) << out;
+  // the same of the saved document
+  EXPECT_EQ(render_table(parse_json(render_json(snap, RenderOptions{})), RenderOptions{}), out);
 }
 
 TEST(HostDelta, TheCounterWindowEnclosesTheSockets)
@@ -522,6 +576,36 @@ TEST(HostRender, JsonRoundTrip)
   EXPECT_EQ(parsed.host.overflows[0].drops, 100u);
   EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
 
+  // what is no count is an error, not another number
+  const auto broken = [&text](const std::string & from, const std::string & to) {
+      std::string bad = text;
+      const auto at = bad.find(from);
+      EXPECT_NE(at, std::string::npos) << from;
+      return bad.replace(at, from.size(), to);
+    };
+  const std::pair<const char *, const char *> cases[] = {
+    {"\"drops\": 100", "\"drops\": -1"}, {"\"drops\": 100", "\"drops\": 1.5"},
+    {"\"drops\": 100", "\"drops\": 0"}, {"\"drops\": 100", "\"drops\": true"},
+    {"\"drops\": 100", "\"dropped\": 100"},
+    {"\"port\": 7411", "\"port\": -1"}, {"\"port\": 7411", "\"port\": 65536"},
+    {"\"port\": 7411", "\"port\": 0"}, {"\"port\": 7411", "\"ports\": 7411"},
+    {"\"kind\": \"UDPv4\"", "\"kind\": \"SHM\""},
+    {"\"kind\": \"UDPv4\"", "\"sort\": \"UDPv4\""},
+    {"\"guid_prefix\": \"P1\"", "\"prefix\": \"P1\""},
+    {"\"overflows\": [", "\"overflows\": {}, \"x\": ["},
+    {"\"rcvbuf_errors\": 100", "\"rcvbuf_errors\": -1"},
+    {"\"rmem_max\": 212992", "\"rmem_max\": -1"},
+    {"\"reasm_fails\": 3", "\"reasm_fails\": -3"},
+    {"\"participants_checked\": 1", "\"participants_checked\": -1"},
+    {"\"participants_checked\": 1", "\"participants_seen\": 1"},
+    {"\"participants_unchecked\": 0", "\"participants_unchecked\": -1"},
+    {"\"other_host_participants\": 1", "\"other_host_participants\": -1"},
+    {"\"window_s\": 5.0", "\"window_s\": -5.0"},
+  };
+  for (const auto & c : cases) {
+    EXPECT_THROW(parse_json(broken(c.first, c.second)), ParseError) << c.first << c.second;
+  }
+
   // a document from before #252, or one without the object, says nothing
   const auto old = render_json(Snapshot{}, RenderOptions{});
   EXPECT_EQ(old.find("\"host\":"), std::string::npos);
@@ -539,4 +623,43 @@ TEST(HostDoctor, OnlyTheAttributedOverflowChangesTheExitCode)
   r = doctor_report(snap, false);
   EXPECT_EQ(r.problems.size(), 3u);
   EXPECT_EQ(r.exit_code(), 1);
+}
+
+TEST(HostDoctor, NamesTheNodeThePortTheCountAndTheWindow)
+{
+  auto snap = overflow_snapshot();
+  snap.shm.warnings = {"shm-stale-files"};
+  auto two = snap.host.overflows[0];
+  two.nodes = {"/a", "/b"};
+  two.kind = LocatorKind::UDPv6;
+  two.port = 7413;
+  two.drops = 3;
+  snap.host.overflows.push_back(two);
+  const auto saved = parse_json(render_json(snap, RenderOptions{}));
+  for (const Snapshot & s : std::vector<Snapshot>{snap, saved}) {
+    const auto report = doctor_report(s, false);
+    const auto text = render_doctor(report, 10, false);
+    EXPECT_NE(
+      text.find(
+        "udp-receive-buffer-overflow  environment\n"
+        "         /slow lost at least 100 datagram(s) on UDPv4 port 7411 (over 5.0 s)\n"
+        "         /a, /b lost at least 3 datagram(s) on UDPv6 port 7413 (over 5.0 s)\n"
+        "         fix: "), std::string::npos) << text;
+    for (const auto & p : report.problems) {
+      EXPECT_EQ(p.overflow.has_value(), p.code == "udp-receive-buffer-overflow") << p.code;
+    }
+  }
+  EXPECT_EQ(
+    render_doctor_json(doctor_report(saved, false)),
+    render_doctor_json(doctor_report(snap, false)));
+
+  snap.host.overflows.resize(1);
+  snap.host.overflows[0].nodes.clear();
+  EXPECT_NE(
+    render_doctor(doctor_report(snap, false), 10, false).find(
+      "\n         participant P1 lost at least 100 datagram(s) on UDPv4 port 7411 (over 5.0 s)\n"),
+    std::string::npos);
+  // a name off the wire need not be UTF-8
+  snap.host.overflows[0].nodes = {"/\xff"};
+  EXPECT_NO_THROW(render_doctor_json(doctor_report(snap, false)));
 }

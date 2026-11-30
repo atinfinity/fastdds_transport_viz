@@ -251,9 +251,14 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0),
   !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
 ```
 
-The same transport on a subscriber that is not stopped can overflow too: two runs without
-`kill -STOP`, one before and one after, named it with 1 and 3 datagrams, which is a warning as
-well. The first line counts every socket of the namespace, over a slightly longer time than
+`doctor` names the same: a run on the same commands says `/large_array_sub lost at least 973
+datagram(s) on UDPv4 port 7413 (over 6.0 s)` under the code.
+
+A few drops are usual under this load, also when nothing is stopped: without `kill -STOP` 11 of
+16 runs named the subscriber, with 1 to 24 datagrams, and the namespace drops as often in a
+window in which the tool does not run
+([verification log](verification-log.md#verification-results)). That is a warning as well: the
+datagrams are lost. Read the number. The first line counts every socket of the namespace, over a slightly longer time than
 the second, so the two can differ (1059 and 1044 here).
 
 **Remedy.** The fix text of the code: raise the socket's buffer (`<receiveBufferSize>` of the
@@ -261,8 +266,9 @@ UDP transport descriptor), and on the host `net.core.rmem_max` to at least as mu
 only absorbs bursts; a process that is too slow on average needs shorter callbacks or less
 data.
 
-**After the fix.** Not tried for this page. The warning is to go away while the
-line still says that the sockets were checked (`3 of 3 participant(s)`).
+**After the fix.** Not tried for this page. The number is to fall while the line still says
+that the sockets were checked (`3 of 3 participant(s)`); under a load like this one a few
+datagrams, and with them the warning, can remain.
 
 **Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
 

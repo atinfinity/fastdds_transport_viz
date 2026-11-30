@@ -482,6 +482,27 @@ def test_doctor_interrupted_is_no_verdict(signum):
     assert 'interrupted' in err, err
 
 
+def test_doctor_and_advise_name_who_lost_datagrams():
+    document = POLICIES.parent / 'host_overflow.json'
+    host = load(document)['host']
+    o = host['overflows'][0]
+    line = (f"{', '.join(o['nodes'])} lost at least {o['drops']} datagram(s) on {o['kind']} "
+            f"port {o['port']} (over {host['window_s']:.1f} s)\n")
+    r = run('doctor', str(document))
+    assert r.returncode == 1 and ' ' * 9 + line in r.stdout, r
+    report = json.loads(run('doctor', '--json', str(document)).stdout)
+    problem = {p['code']: p for p in report['problems']}['udp-receive-buffer-overflow']
+    assert problem['overflows'] == host['overflows']
+    assert problem['window_s'] == host['window_s']
+    assert all('overflows' not in p for p in report['problems'] if p is not problem), report
+    r = run('advise', str(document))
+    assert r.returncode == 0 and ' ' * 8 + line in r.stdout, r
+    doc = advise_json(str(document))
+    prose = {p['code']: p for p in doc['prose']}['udp-receive-buffer-overflow']
+    assert prose['overflows'] == host['overflows']
+    assert prose['window_s'] == host['window_s']
+
+
 def test_every_sample_has_a_doctor_golden():
     names = [p.name for p in DOCTOR_GOLDENS]
     assert names == sorted(p.name for p in SAMPLES.glob('*.json')), names

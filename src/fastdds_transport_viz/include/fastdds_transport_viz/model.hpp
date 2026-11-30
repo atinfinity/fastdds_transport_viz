@@ -553,6 +553,24 @@ struct HostCounters
   bool unreadable{false};             // internal: some counter is unset that should not be
 };
 
+/// The sockets behind a udp-receive-buffer-overflow and the time they were watched, for what
+/// reports the code away from the host line (doctor, advise).
+struct OverflowDetail
+{
+  std::vector<HostCounters::Overflow> overflows;
+  double window_s{0.0};
+};
+
+/// "/node lost at least 3 datagram(s) on UDPv4 port 7411": the one wording of every text.
+std::string overflow_text(const HostCounters::Overflow & overflow);
+
+/// overflow_text() with the window: "... port 7411 (over 6.0 s)".
+std::string overflow_text(const HostCounters::Overflow & overflow, double window_s);
+
+/// The detail when `code` is udp-receive-buffer-overflow; nullopt for any other code.
+std::optional<OverflowDetail> overflow_detail(
+  const std::string & code, const HostCounters & host);
+
 // ---- frame-to-frame changes (--watch) ------------------------------------------
 
 struct PairKey

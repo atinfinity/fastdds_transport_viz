@@ -289,7 +289,7 @@ test('hostText: counters, unknown ones, and who lost datagrams (#252)', () => {
   host.other_host_participants = 2;
   host.warnings.push('ip-reassembly-failed', 'host-counters-unreadable', '<i>');
   const unknown = M.hostText(host);
-  assert.ok(unknown.includes('receive-buffer drops n/a, send'), unknown);
+  assert.ok(unknown.includes('receive-buffer drops n/a (IPv6 n/a), send'), unknown);
   assert.ok(unknown.includes('rmem_max n/a'), unknown);
   assert.ok(unknown.includes('; 2 on another host id'), unknown);
   assert.ok(unknown.includes(`participant ${o.guid_prefix} lost`), unknown);
@@ -298,7 +298,27 @@ test('hostText: counters, unknown ones, and who lost datagrams (#252)', () => {
   assert.ok(unknown.includes('&lt;i&gt;') && !unknown.includes('<i>'), unknown);
   o.nodes = ['<u>'];
   assert.ok(M.hostText(host).includes('&lt;u&gt; lost'));
-  assert.ok(M.hostText({}).includes('over n/a s · UDP receive-buffer drops n/a,'));
+});
+
+test('hostText, shmText, environmentCodes: a document that is none of ours (#252)', () => {
+  assert.equal(M.hostText({}), 'host: the tool&#39;s network namespace over n/a s · UDP receive-buffer drops n/a, send-buffer errors n/a, failed IP reassemblies n/a · net.core.rmem_max n/a · sockets of n/a of n/a participant(s) checked');
+  const said = o => M.hostText({ warnings: ['udp-receive-buffer-overflow'], overflows: o }).split('</span>')[1];
+  for (const o of [{}, [null], 'x', null, [], [3]]) assert.equal(said(o), '', JSON.stringify(o));
+  assert.equal(said([{}]), ': participant n/a lost at least n/a datagram(s) on n/a port n/a');
+  assert.equal(said([{ nodes: 'x', guid_prefix: 'P' }]), ': participant P lost at least n/a datagram(s) on n/a port n/a');
+  assert.equal(said([null, { nodes: [null, '/a'], kind: 'UDPv4', port: 1, drops: 2 }]), ': /a lost at least 2 datagram(s) on UDPv4 port 1');
+  assert.ok(!M.hostText({ warnings: 'host-counters-unreadable' }).includes('!'));
+  assert.ok(!M.hostText({ udp: { rcvbuf_errors: NaN }, window_s: Infinity }).match(/NaN|Infinity/));
+  assert.ok(!M.shmText({ available: true, used_bytes: 1, total_bytes: 2, fastdds_bytes: 0, warnings: 'shm-stale-files' }).includes('!'));
+  assert.equal(M.statsText({ enabled: true, samples: 1, warnings: 'x' }), 'statistics: 1 samples');
+  assert.deepEqual(M.problemsOf({ topics: [], host: { warnings: 'ab' }, shm: { warnings: {} }, stats: null }, []).problems, []);
+});
+
+test('hostText: an IPv6 counter that went backwards is n/a, absent IPv6 is not mentioned (#252)', () => {
+  const host = { udp: { rcvbuf_errors: 0, sndbuf_errors: 0 }, udp6: { rcvbuf_errors: null, sndbuf_errors: 0 }, warnings: [] };
+  assert.ok(M.hostText(host).includes('drops 0, send-buffer errors 0 (IPv6 0)'), M.hostText(host));
+  host.warnings = ['host-counters-unreadable'];
+  assert.ok(M.hostText(host).includes('drops 0 (IPv6 n/a), send-buffer errors 0 (IPv6 0)'), M.hostText(host));
 });
 
 test('problems: the overflow is a problem of the environment, as doctor has it (#252)', () => {

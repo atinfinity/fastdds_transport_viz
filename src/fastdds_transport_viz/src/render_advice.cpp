@@ -12,6 +12,8 @@
 #include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/render.hpp"
 
+#include "overflow_json.hpp"
+
 namespace fastdds_transport_viz
 {
 
@@ -99,6 +101,11 @@ std::string render_advice(const Advice & advice, bool color)
     os << indent << p.code;
     if (!p.topics.empty()) {os << "  " << joined(p.topics);}
     os << "\n";
+    if (p.overflow) {
+      for (const auto & o : p.overflow->overflows) {
+        os << indent << indent << overflow_text(o, p.overflow->window_s) << "\n";
+      }
+    }
     if (!p.remedy.empty()) {os << indent << indent << "fix: " << p.remedy << "\n";}
     if (!p.withheld.empty()) {os << indent << indent << "no action here: " << p.withheld << "\n";}
   }
@@ -137,6 +144,10 @@ std::string render_advice_json(const Advice & advice)
     entry["remedy"] = p.remedy.empty() ? json(nullptr) : json(p.remedy);
     entry["topics"] = p.topics;
     entry["withheld"] = p.withheld.empty() ? json(nullptr) : json(p.withheld);
+    if (p.overflow) {
+      entry["overflows"] = overflows_json(p.overflow->overflows);
+      entry["window_s"] = p.overflow->window_s;
+    }
     prose.push_back(std::move(entry));
   }
   root["prose"] = std::move(prose);

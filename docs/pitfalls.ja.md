@@ -232,15 +232,21 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0),
   !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
 ```
 
-止めていない subscriber でも、同じ transport であふれることがあります。`kill -STOP` をしない前後 2 回の実行では、
-1 と 3 データグラムで名指しされました (これも warning です)。1 行目は名前空間の全ソケットを、2 行目よりわずかに長い時間で数えるので、
+`doctor` も同じものを名指しします。同じコマンドでの実行では、コードの下に
+`/large_array_sub lost at least 973 datagram(s) on UDPv4 port 7413 (over 6.0 s)` と出ました。
+
+この負荷では、何も止めなくても少数の破棄は普通に起きます。`kill -STOP` をしない 16 回の実行のうち 11 回で、subscriber が
+1 から 24 データグラムで名指しされ、ツールを動かしていない期間にも名前空間は同じように破棄します
+([検証ログ](verification-log.md#verification-results)、英語)。データグラムは失われているので、これも warning です。数を見てください。
+1 行目は名前空間の全ソケットを、2 行目よりわずかに長い時間で数えるので、
 違うことがあります (ここでは 1059 と 1044)。
 
 **対処:** コードの対処のとおりです。ソケットのバッファ (UDP の transport descriptor の `<receiveBufferSize>`) を大きくし、ホストの
 `net.core.rmem_max` も同じ以上にします。バッファが吸収するのはまとまりだけです。平均して遅すぎるプロセスには、短いコールバックか
 少ないデータが必要です。どちらもこのページのためには試していません。
 
-**直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、警告が消えるはずです。
+**直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、数が減るはずです。
+このような負荷では、少数のデータグラムと警告が残ることがあります。
 
 **詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
 

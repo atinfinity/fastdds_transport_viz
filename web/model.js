@@ -401,6 +401,9 @@
       (rem[c] ? `<span class="fix">fix: ${escapeHtml(rem[c])}</span>` : '') + '</span>').join('');
   }
 
+  /** `value` when it is an array, else an empty one: a document need not be one of ours. */
+  function list(value) { return Array.isArray(value) ? value : []; }
+
   /** Shared memory of the environment transport_viz ran in (the `shm` object), as HTML. */
   function shmText(shm, descriptions, remedies) {
     if (!shm || !shm.available) return '';
@@ -408,7 +411,7 @@
     const desc = descriptions || {};
     const rem = remedies || {};
     const tip = w => (desc[w] || '') + (rem[w] ? ` Fix: ${rem[w]}` : '');
-    const warnings = (shm.warnings || []).map(w => `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>`).join(' ');
+    const warnings = list(shm.warnings).map(w => `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>`).join(' ');
     return `shared memory: ${escapeHtml(shm.path)} ${humanBytes(shm.used_bytes, 'B')} used of ${humanBytes(shm.total_bytes, 'B')}` +
       ` · Fast DDS ${humanBytes(shm.fastdds_bytes, 'B')} in ${shm.segments} segment(s), ${shm.ports} port(s), ${shm.datasharing_histories} data-sharing histor${shm.datasharing_histories === 1 ? 'y' : 'ies'}` +
       (shm.datasharing_notifications ? `, ${shm.datasharing_notifications} data-sharing notification(s)` : '') +
@@ -423,24 +426,27 @@
    */
   function hostText(host, descriptions, remedies) {
     if (!host || typeof host !== 'object') return '';
-    const number = n => (typeof n === 'number' ? String(n) : 'n/a');
+    const number = n => (Number.isFinite(n) ? String(n) : 'n/a');
     const value = (section, key) => number(host[section] && host[section][key]);
+    // without IPv6 its counters are not mentioned, unless the document says some are unknown
+    const someUnknown = list(host.warnings).includes('host-counters-unreadable');
     const counts = (section, key) => {
       const v6 = value(`${section}6`, key);
-      return value(section, key) + (v6 === 'n/a' ? '' : ` (IPv6 ${v6})`);
+      return value(section, key) + (v6 === 'n/a' && !someUnknown ? '' : ` (IPv6 ${v6})`);
     };
     const desc = descriptions || {};
     const rem = remedies || {};
     const tip = w => (desc[w] || '') + (rem[w] ? ` Fix: ${rem[w]}` : '');
-    const lost = (host.overflows || []).map(o => {
-      const nodes = (o.nodes || []).length ? o.nodes.join(', ') : `participant ${o.guid_prefix}`;
-      return `${nodes} lost at least ${number(o.drops)} datagram(s) on ${o.kind} port ${number(o.port)}`;
+    const text = s => (typeof s === 'string' && s ? s : 'n/a');
+    const lost = list(host.overflows).filter(o => o && typeof o === 'object').map(o => {
+      const nodes = list(o.nodes).filter(n => typeof n === 'string' && n).join(', ') || `participant ${text(o.guid_prefix)}`;
+      return `${nodes} lost at least ${number(o.drops)} datagram(s) on ${text(o.kind)} port ${number(o.port)}`;
     }).join('; ');
     const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0' };
-    const warnings = (host.warnings || []).map(w =>
+    const warnings = list(host.warnings).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
     const others = host.other_host_participants;
-    return escapeHtml(`host: the tool's network namespace over ${typeof host.window_s === 'number' ? host.window_s.toFixed(1) : 'n/a'} s` +
+    return escapeHtml(`host: the tool's network namespace over ${Number.isFinite(host.window_s) ? host.window_s.toFixed(1) : 'n/a'} s` +
       ` · UDP receive-buffer drops ${counts('udp', 'rcvbuf_errors')}, send-buffer errors ${counts('udp', 'sndbuf_errors')}` +
       `, failed IP reassemblies ${counts('ip', 'reasm_fails')} · net.core.rmem_max ${value('sysctl', 'rmem_max')}` +
       ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
@@ -520,7 +526,7 @@
     const lostLatency = stats.samples_lost_latency || 0;
     const lostCounters = Math.max((stats.samples_lost || 0) - lostLatency, 0);
     const lost = lostCounters + (stats.samples_rejected || 0);
-    const warnings = (stats.warnings || []).map(
+    const warnings = list(stats.warnings).map(
       w => ` <span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>`).join('');
     return escapeHtml(`statistics: ${stats.samples} samples` + (lost ? `, ${lost} lost` : '') +
       (lostLatency ? `, ${lostLatency} latency lost` : '')) + warnings;
@@ -743,7 +749,7 @@
 
   /** Codes of the environment the tool ran in: no pair and no topic of theirs. */
   function environmentCodes(doc) {
-    return [...((doc.shm && doc.shm.warnings) || []), ...((doc.host && doc.host.warnings) || []), ...((doc.stats && doc.stats.warnings) || [])];
+    return [doc.shm, doc.host, doc.stats].flatMap(section => list(section && section.warnings));
   }
 
   /**

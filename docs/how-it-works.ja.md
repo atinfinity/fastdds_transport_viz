@@ -567,7 +567,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   受信バッファでの破棄 (`RcvbufErrors`)、送信バッファのエラー (`SndbufErrors`)、IP の再構成の失敗
   (`ReasmFails`)。これらは **ツールが動いているネットワーク名前空間の、全プログラムの** カウンタで、
   ホストについての事実であり、DDS についての指摘ではありません。`n/a` は不明 (読めない、または
-  カウンタが減った) で、0 ではありません。`net.core.rmem_max` は要求された受信バッファの上限です。
+  カウンタが減った) で、0 ではありません。IPv6 が無ければそのカウンタは省き、
+  `host-counters-unreadable` があるときは、不明なものもすべて書きます。`net.core.rmem_max` は要求された受信バッファの上限です。
   ソケットの実際のバッファサイズはツールにはわかりません。
 - **期間** は、1 回だけの実行 (`list`、`doctor`、`check`、`advise`、`--observe`) では観測全体、
   `--watch` (JSON Lines も同じなので、記録と web viewer のライブ配信も) では直近 10 秒か少し長い時間
@@ -736,7 +737,8 @@ measurement not enabled (run with --stats)
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
 (相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリやカーネルカウンタについての
-文書全体の警告: `shm-stale-files`、`shm-nearly-full`、`udp-receive-buffer-overflow`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+文書全体の警告: `shm-stale-files`、`shm-nearly-full`、`udp-receive-buffer-overflow`)。最後のコードには、ソケットごとにノード、データグラム数、ポート、期間の行が付きます
+(`/large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411 (over 6.0 s)`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
 件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
 `--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
 伝えます。
@@ -785,7 +787,9 @@ discovery が途中だった文書については、ペアが欠けている可�
 
 `worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
 すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
-無いコードの `remedy` は null です。
+無いコードの `remedy` は null です。`udp-receive-buffer-overflow` の項目だけは、`overflows`
+(スナップショットの `host` オブジェクトと同じ `guid_prefix`、`nodes`、`kind`、`port`、`drops` のリスト) と
+`window_s` も持ちます。
 
 ## Check: 期待するトランスポートのポリシー
 
@@ -1100,4 +1104,5 @@ advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--nod
 `scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
 null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
 中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
-対処そのものを控えたときの `remedy` は null です。
+対処そのものを控えたときの `remedy` は null です。`prose` の `udp-receive-buffer-overflow` は、
+`doctor --json` と同じ `overflows` と `window_s` も持ち、テキストにも同じ行が出ます。

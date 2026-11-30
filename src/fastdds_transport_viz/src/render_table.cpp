@@ -681,9 +681,13 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   const auto number = [](const std::optional<uint64_t> & n) {
       return n ? std::to_string(*n) : std::string("n/a");
     };
-  const auto counts = [&number](
+  // Without IPv6 its counters are absent and not mentioned. Once some counter is said to be
+  // unknown it may be one of them (one that went backwards, say): then they are not left out.
+  const bool some_unknown = std::find(
+    h.warnings.begin(), h.warnings.end(), "host-counters-unreadable") != h.warnings.end();
+  const auto counts = [&number, some_unknown](
     const std::optional<uint64_t> & v4, const std::optional<uint64_t> & v6) {
-      return number(v4) + (v6 ? " (IPv6 " + number(v6) + ")" : "");
+      return number(v4) + (v6 || some_unknown ? " (IPv6 " + number(v6) + ")" : "");
     };
   char window[32];
   std::snprintf(window, sizeof(window), "%.1f", h.window_s);
@@ -703,14 +707,7 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
     os << "  " << paint("!" + w, RED, color);
     if (w == "udp-receive-buffer-overflow") {
       for (size_t i = 0; i < h.overflows.size(); ++i) {
-        const auto & o = h.overflows[i];
-        os << (i ? "; " : ": ");
-        if (o.nodes.empty()) {os << "participant " << o.guid_prefix;}
-        for (size_t n = 0; n < o.nodes.size(); ++n) {
-          os << (n ? ", " : "") << o.nodes[n];
-        }
-        os << " lost at least " << o.drops << " datagram(s) on " << to_string(o.kind)
-           << " port " << o.port;
+        os << (i ? "; " : ": ") << overflow_text(h.overflows[i]);
       }
     } else if (w == "ip-reassembly-failed") {
       os << ": may not be DDS traffic";
@@ -1143,6 +1140,11 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
       }
       if (p->topics.size() > listed) {os << ", +" << (p->topics.size() - listed) << " more";}
       os << "\n";
+    }
+    if (p->overflow) {
+      for (const auto & o : p->overflow->overflows) {
+        os << indent << overflow_text(o, p->overflow->window_s) << "\n";
+      }
     }
     if (auto r = remedy(p->code)) {
       os << indent << "fix: " << *r << "\n";

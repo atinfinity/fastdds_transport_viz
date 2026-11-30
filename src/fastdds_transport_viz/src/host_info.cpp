@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -21,7 +22,13 @@ std::optional<std::string> read_file(const std::string & path)
 {
   std::ifstream in(path);
   if (!in) {return std::nullopt;}
-  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  // read(), not an istreambuf_iterator: a read error sets badbit here instead of throwing
+  std::string text;
+  char part[4096];
+  do {
+    in.read(part, sizeof(part));
+    text.append(part, static_cast<size_t>(in.gcount()));
+  } while (in);
   if (in.bad()) {return std::nullopt;}
   return text;
 }
@@ -314,6 +321,31 @@ void set_host_warnings(HostCounters & host)
     host.warnings.push_back("ip-reassembly-failed");
   }
   if (host.unreadable) {host.warnings.push_back("host-counters-unreadable");}
+}
+
+std::optional<OverflowDetail> overflow_detail(
+  const std::string & code, const HostCounters & host)
+{
+  if (code != "udp-receive-buffer-overflow") {return std::nullopt;}
+  return OverflowDetail{host.overflows, host.window_s};
+}
+
+std::string overflow_text(const HostCounters::Overflow & overflow)
+{
+  std::string who;
+  for (const auto & node : overflow.nodes) {
+    who += (who.empty() ? "" : ", ") + node;
+  }
+  if (who.empty()) {who = "participant " + overflow.guid_prefix;}
+  return who + " lost at least " + std::to_string(overflow.drops) + " datagram(s) on " +
+         to_string(overflow.kind) + " port " + std::to_string(overflow.port);
+}
+
+std::string overflow_text(const HostCounters::Overflow & overflow, double window_s)
+{
+  char window[64];
+  std::snprintf(window, sizeof(window), " (over %.1f s)", window_s);
+  return overflow_text(overflow) + window;
 }
 
 void HostWindow::start(HostSample sample)

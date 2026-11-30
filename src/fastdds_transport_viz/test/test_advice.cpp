@@ -779,7 +779,23 @@ TEST(AdviceHost, OnlyTheOverflowIsProse)
   Scene s({}, Transport::SHM);
   s.snap.host.warnings = {
     "udp-receive-buffer-overflow", "ip-reassembly-failed", "host-counters-unreadable"};
-  const auto advice = s.advise();
+  s.snap.shm.warnings = {"shm-stale-files"};
+  s.snap.host.window_s = 6.5;
+  s.snap.host.overflows.push_back({"P1", {"/slow"}, LocatorKind::UDPv4, 7411, 12});
+  auto advice = s.advise();
+  EXPECT_NE(
+    render_advice(advice, false).find(
+      "    udp-receive-buffer-overflow\n"
+      "        /slow lost at least 12 datagram(s) on UDPv4 port 7411 (over 6.5 s)\n"
+      "        fix: "), std::string::npos) << render_advice(advice, false);
+  const auto text = render_advice_json(advice);
+  for (const char * part : {"\"window_s\": 6.5", "\"/slow\"", "\"port\": 7411",
+      "\"drops\": 12", "\"kind\": \"UDPv4\"", "\"guid_prefix\": \"P1\""})
+  {
+    EXPECT_NE(text.find(part), std::string::npos) << part << text;
+  }
+  s.snap.shm.warnings.clear();
+  advice = s.advise();
   EXPECT_TRUE(advice.actions.empty());
   ASSERT_EQ(advice.prose.size(), 1u);
   EXPECT_EQ(advice.prose[0].code, "udp-receive-buffer-overflow");

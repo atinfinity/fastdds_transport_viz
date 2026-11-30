@@ -610,6 +610,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   (`SndbufErrors`) and failed IP reassemblies (`ReasmFails`). These are the counters of the
   **network namespace the tool runs in, of every program in it**: a fact about the host, no
   finding about DDS. `n/a` is unknown (unreadable, or the counter went backwards), never 0.
+  Without IPv6 its counters are left out; with `host-counters-unreadable` every unknown one
+  is written.
   `net.core.rmem_max` is the cap of a requested receive buffer; the tool does not know the
   size a socket has.
 - **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
@@ -798,7 +800,9 @@ The entries are sorted by severity, then by pair count. A code is counted once p
 that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
 without pairs counts topics (`no-matching-*` on a topic with no partner) or says
 `environment` (a document-level warning about the shared memory or the kernel counters of
-this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`). `--top N` (default 10) shows at most N error and warning entries and counts the
+this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`). The last one also has a line per socket with its nodes, the
+datagrams, the port and the window (`/large_array_sub lost at least 977 datagram(s) on UDPv4
+port 7411 (over 6.0 s)`). `--top N` (default 10) shows at most N error and warning entries and counts the
 rest; the info codes are one line, with the number of pairs carrying one of them. Without
 `--stats` a last line says the run measured nothing, since some warnings only come from
 measurement.
@@ -849,7 +853,9 @@ runs.
 
 `worst` is `error`, `warning`, `info` or `none`. `problems` lists every code in use, info
 included and whatever `--top` says, in the order of the text report; `remedy` is null for a
-code without one.
+code without one. The problem `udp-receive-buffer-overflow`, and no other, also has
+`overflows` (a list of `guid_prefix`, `nodes`, `kind`, `port` and `drops`, as in the `host`
+object of the snapshot) and `window_s`.
 
 ## Check: a policy of expected transports
 
@@ -1169,4 +1175,5 @@ be loaded at all exits 1. A discovery still in progress is a warning on stderr.
 for an action on the environment. `alternative_group` and `option` are null for an action that
 stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
 `withheld` is null for a code that never has an artifact, and `remedy` is null where the
-remedy itself is what is withheld.
+remedy itself is what is withheld. The entry of `udp-receive-buffer-overflow` in `prose` also
+has `overflows` and `window_s`, as in `doctor --json`, and its text the same lines.

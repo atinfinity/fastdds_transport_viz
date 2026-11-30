@@ -11,6 +11,8 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/render.hpp"
 
+#include "overflow_json.hpp"
+
 namespace fastdds_transport_viz
 {
 
@@ -128,16 +130,7 @@ json host_json(const HostCounters & h)
     section["frag_creates"] = number(i->frag_creates);
     out[i == &h.ip ? "ip" : "ip6"] = std::move(section);
   }
-  out["overflows"] = json::array();
-  for (const auto & o : h.overflows) {
-    json entry;
-    entry["guid_prefix"] = o.guid_prefix;
-    entry["nodes"] = o.nodes;
-    entry["kind"] = to_string(o.kind);
-    entry["port"] = o.port;
-    entry["drops"] = o.drops;
-    out["overflows"].push_back(std::move(entry));
-  }
+  out["overflows"] = overflows_json(h.overflows);
   out["participants_checked"] = h.participants_checked;
   out["participants_unchecked"] = h.participants_unchecked;
   out["other_host_participants"] = h.other_host_participants;
@@ -519,10 +512,15 @@ std::string render_doctor_json(const DoctorReport & report)
     problem["remedy"] = r ? json(*r) : json(nullptr);
     problem["pairs"] = p.pairs;
     problem["topics"] = p.topics;
+    if (p.overflow) {
+      problem["overflows"] = overflows_json(p.overflow->overflows);
+      problem["window_s"] = p.overflow->window_s;
+    }
     problems.push_back(std::move(problem));
   }
   root["problems"] = std::move(problems);
-  return root.dump(2) + "\n";
+  // a name off the wire need not be UTF-8
+  return root.dump(2, ' ', false, json::error_handler_t::replace) + "\n";
 }
 
 std::string render_check_json(const CheckReport & report)
