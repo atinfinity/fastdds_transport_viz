@@ -57,11 +57,10 @@ const EDGE_IDS = 'd3.selectAll("#graph g.edge").data().map(d => d.id).sort()';
 const SELECTED = 'd3.selectAll("#graph g.edge.selected").data().map(d => d.id)';
 
 /** Start serve.py with the fake producer; resolves to {base, stop()}. */
-async function startServer(stepFile) {
+async function startServer(stepFile, files = [path.join(SAMPLE, 'diff_before.json'), path.join(SAMPLE, 'diff.json')]) {
   const proc = spawn('python3', [path.join(WEB, 'serve.py'), '--port', '0',
     '--transport-viz', path.join(__dirname, 'fake_transport_viz.js'),
-    path.join(SAMPLE, 'diff_before.json'), path.join(SAMPLE, 'diff.json'),
-    '--step-file', stepFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ...files, '--step-file', stepFile], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   proc.stderr.setEncoding('utf8');
   proc.stderr.on('data', chunk => { stderr += chunk; });
@@ -94,9 +93,10 @@ async function startServer(stepFile) {
  * link or a laptop lid interrupts it.
  */
 async function startProxy(port) {
+  let target = port;
   const sockets = new Set();
   const server = net.createServer(client => {
-    const upstream = net.connect(port, '127.0.0.1');
+    const upstream = net.connect(target, '127.0.0.1');
     const pair = { client, upstream };
     sockets.add(pair);
     client.pipe(upstream);
@@ -112,6 +112,7 @@ async function startProxy(port) {
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     cut,
+    retarget: to => { target = to; cut(); },   // another server behind the same address
     // close() alone hangs while the page's keep-alive socket is open
     stop: () => new Promise(done => { cut(); server.close(() => done()); }),
   };
@@ -337,4 +338,105 @@ test('live mode: the reconnect banner and the recovery after it', opts, async (t
     await server.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('live mode: a problem that appears or goes away is marked for three frames (#256)', opts, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-problems-'));
+  const stepFile = path.join(dir, 'step');
+  const step = value => fs.writeFileSync(stepFile, String(value));
+  const code = 'shm-ipc-namespace-split';
+  const split = load('shm_split.json');
+  const healed = structuredClone(split);
+  for (const tp of healed.topics) for (const p of tp.pairs) p.problem_codes = p.problem_codes.filter(c => c !== code);
+  // the split appears in the second frame and is gone from the fifth on
+  const files = [healed, split, split, split, split, healed].map((doc, i) => {
+    const file = path.join(dir, `frame${i}.json`);
+    fs.writeFileSync(file, JSON.stringify(doc));
+    return file;
+  });
+  const browser = await cdp.launch();
+  const server = await startServer(stepFile, files);
+  const page = await browser.open(`${server.base}/index.html?live=1`);
+  const row = `[...document.querySelectorAll('#problems-body tr')].find(tr => tr.dataset.code === ${JSON.stringify(code)})`;
+  const mark = `(() => { const tr = ${row}; return tr ? tr.querySelector('.c-mark').textContent : null; })()`;
+  const frame = async (i) => {
+    step(i);
+    await page.waitFor(`document.getElementById("meta").textContent.includes("frame-${i}")`, `frame ${i} on screen`);
+    return page.evaluate(mark);
+  };
+  try {
+    await frame(0);
+    await page.evaluate(`(document.querySelector('.tab[data-view="problems"]').click(), true)`);
+    assert.equal(await page.evaluate(mark), null, 'the first frame marks nothing');
+    assert.equal(await frame(1), '+');
+    await page.evaluate(`(${row}.click(), true)`);
+    assert.equal(await page.evaluate(`document.querySelector('#panel h2').textContent`), code);
+    assert.equal(await frame(2), '+');
+    assert.equal(await frame(3), '+');
+    assert.equal(await page.evaluate(`document.querySelector('#panel h2').textContent`), code, 'the selection is kept');
+    assert.equal(await frame(4), '', 'held for three frames');
+    assert.equal(await frame(5), '-');
+    assert.equal(await page.evaluate('document.querySelector("#panel h2")'), null, 'a problem that went away selects nothing');
+    assert.equal(await frame(6), '-');
+    assert.equal(await frame(7), '-');
+    assert.equal(await frame(8), null);
+    page.checkErrors();
+  } finally {
+    await page.close();
+    await browser.close();
+    await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('live mode: a restarted server is not compared with the stream before it (#256)', opts, async (t) => {
+  const code = 'shm-ipc-namespace-split';
+  const split = load('shm_split.json');
+  const bare = structuredClone(split);   // what a watch prints before it discovered anything
+  bare.topics = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-restart-'));
+  const write = (name, value) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+    return file;
+  };
+  const files = [write('split.json', split), write('bare.json', bare)];
+  const row = `[...document.querySelectorAll('#problems-body tr')].find(tr => tr.dataset.code === ${JSON.stringify(code)})`;
+  const mark = `(() => { const tr = ${row}; return tr ? tr.querySelector('.c-mark').textContent : null; })()`;
+  for (const paused of [false, true]) {
+    await t.test(paused ? 'while paused' : 'while following', async () => {
+      const steps = [path.join(dir, `old-${paused}`), path.join(dir, `new-${paused}`)];
+      const browser = await cdp.launch();
+      const before = await startServer(steps[0], [files[0]]);
+      const after = await startServer(steps[1], [files[1]]);
+      const proxy = await startProxy(Number(new URL(before.base).port));
+      const page = await browser.open(`${proxy.base}/index.html?live=1`);
+      try {
+        for (let i = 0; i < 3; ++i) {   // one at a time: a new connection gets the latest frame only
+          fs.writeFileSync(steps[0], String(i));
+          await page.waitFor(`/live: updated frame-${i} \\(#${i + 1}\\)/.test(${LIVE_TEXT})`, 'the old stream');
+        }
+        await page.evaluate(`(document.querySelector('.tab[data-view="problems"]').click(), true)`);
+        assert.equal(await page.evaluate(mark), '');
+        if (paused) await page.evaluate(`(document.getElementById('live-pause').click(), true)`);
+        fs.writeFileSync(steps[1], '0');
+        proxy.retarget(Number(new URL(after.base).port));
+        if (paused) {
+          await page.waitFor(`${LIVE_TEXT}.includes("of 4 (newest frame-0)")`, 'the new stream', 15000);
+          await page.evaluate(`(document.getElementById('live-pause').click(), true)`);
+        }
+        await page.waitFor(`document.getElementById("meta").textContent.includes("frame-0") && /updated frame-0 \\(#4\\)/.test(${LIVE_TEXT})`,
+          'the new stream on screen', 15000);
+        assert.equal(await page.evaluate(mark), null, 'no - row for what the old stream showed');
+        page.checkErrors();
+      } finally {
+        await page.close();
+        await browser.close();
+        await proxy.stop();
+        await before.stop();
+        await after.stop();
+      }
+    });
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });

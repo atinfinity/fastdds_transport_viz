@@ -63,6 +63,18 @@
         ]
       }
     },
+    "reason_code_severities": {
+      "description": "How `transport_viz doctor` rates each code of reason_code_descriptions (same keys, #256); absent in documents of an earlier version.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "info",
+          "warning",
+          "error"
+        ]
+      }
+    },
     "stats": {
       "$ref": "#/$defs/stats"
     },
@@ -551,6 +563,13 @@
           }
         },
         "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code"
+          }
+        },
+        "problem_codes": {
+          "description": "The codes `transport_viz doctor` counts for this pair (#256): its reasons and warnings sorted, each once, without those a more telling code of the pair stands for; absent in documents of an earlier version.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/code"

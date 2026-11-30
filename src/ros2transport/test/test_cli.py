@@ -213,8 +213,12 @@ def test_doctor_argv():
     assert doctor_argv(args) == [
         'doctor', '--domain', '2', '--timeout', '5', '--quiet', '0.5', '--topic', '^/s',
         '--node', 'n', '--all', '--json', '--stats', '--color', 'never', '--top', '3']
+    # the document goes last
+    assert doctor_argv(parse_doctor(['doc.json', '--top', '3'])) == [
+        'doctor', '--top', '3', 'doc.json']
+    assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
     for rejected in (['-v'], ['--explain'], ['--locators'], ['--advise'], ['--csv'],
-                     ['--watch'], ['--interval', '1'], ['--top', 'x']):
+                     ['--watch'], ['--interval', '1'], ['--top', 'x'], ['a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_doctor(rejected)
 
@@ -285,12 +289,18 @@ def test_ros2_transport_doctor_forwards_arguments(fake_binary):
     proc = run_ros2(['doctor', '--top', '5', '--stats'], {BINARY_ENV: fake_binary})
     assert proc.returncode == 3, proc.stderr           # the fake's exit code passes through
     assert json.loads(proc.stdout) == ['doctor', '--stats', '--top', '5']
+    proc = run_ros2(['doctor', 'doc.json', '--json'], {BINARY_ENV: fake_binary})
+    assert json.loads(proc.stdout) == ['doctor', '--json', 'doc.json']
 
 
 def test_doctor_failures_exit_3(monkeypatch, capsys):
     monkeypatch.setenv('RMW_IMPLEMENTATION', 'rmw_cyclonedds_cpp')
     assert DoctorVerb().main(args=parse_doctor([])) == 3
     assert capsys.readouterr().err.startswith('ros2 transport: RMW is rmw_cyclonedds_cpp;')
+    # a saved document is read without DDS, whatever the RMW: the binary is reached
+    monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
+    assert DoctorVerb().main(args=parse_doctor(['doc.json'])) == 3
+    assert 'cannot run' in capsys.readouterr().err
     monkeypatch.delenv('RMW_IMPLEMENTATION')
     monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
     assert DoctorVerb().main(args=parse_doctor([])) == 3

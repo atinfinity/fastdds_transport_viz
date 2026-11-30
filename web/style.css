@@ -89,6 +89,30 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 #pairs-table tr.topic td.topic-name { white-space: nowrap; }
 #pairs-table tr.topic .chevron { display: inline-block; width: 1.1em; color: var(--muted); }
 #pairs-table td.indent { padding-left: 1.8em; }
+/* problems (#256): the codes of the document grouped by code, as doctor lists them */
+#problems-note, #problems-empty { margin: 8px; }
+#problems-table { border-collapse: collapse; width: 100%; background: var(--panel); }
+#problems-table th, #problems-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+#problems-table th { position: sticky; top: 0; background: #f6f8fa; white-space: nowrap; }
+#problems-table td.c-code { min-width: 260px; max-width: 420px; }
+#problems-table td.c-code b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+#problems-table td.c-pairs, #problems-table td.c-topics { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#problems-table tr.selectable { cursor: pointer; }
+#problems-table tr.selectable:hover td { background: #f6f8fa; }
+#problems-table tr.selected td { background: #ddf4ff; }
+#problems-table tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#problems-table tr.added td:first-child { border-left: 3px solid var(--c-shm); }
+#problems-table tr.removed td { color: var(--muted); font-style: italic; }
+#problems-table tr.removed td:first-child { border-left: 3px solid var(--line); }
+.level { font-weight: 600; white-space: nowrap; }
+.level.error { color: var(--warn); }
+.level.warning { color: #9a6700; }
+.level.info, .level.unrated { color: var(--muted); }
+.mark-count { font-weight: 600; }
+.mark-count.added { color: var(--c-shm); }
+.mark-count.changed { color: #9a6700; }
+#panel .problem-pair { display: block; width: 100%; margin-bottom: 6px; padding: 6px 8px; text-align: left; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; font: inherit; overflow-wrap: anywhere; }
+#panel .problem-pair:hover { background: #f6f8fa; }
 /* changes (transport_viz diff / --watch): + added, ~ changed, - removed */
 .toolbar .changes .summary { color: var(--muted); }
 .mark { display: inline-block; width: 1em; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }

@@ -246,7 +246,9 @@ classDiagram
   description (`explain()`) and a remedy or an explicit none (`remedy()`) in one table in
   `decision.cpp`, which `--explain` / `--advise`, `--list-codes`, `ros2 transport codes`,
   the JSON `reason_code_descriptions` / `reason_code_remedies` objects and the web viewer
-  all use. `StatsData` keeps the raw statistics (per-locator traffic samples with first
+  all use. What counts as a problem is in `decision.cpp` too (`severity()`, `doctor_codes()`):
+  the JSON carries it as `reason_code_severities` and per-pair `problem_codes`, which are all
+  the viewer's Problems tab counts (#256). `StatsData` keeps the raw statistics (per-locator traffic samples with first
   and last cumulative values, delivery proofs, DATA_COUNT per writer,
   host info per participant) and what never arrived (`samples_lost`, of which
   `samples_lost_latency` is the best-effort `HISTORY_LATENCY` part that raises no warning,

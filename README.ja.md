@@ -101,8 +101,9 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never]
-ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                      [--all] [--stats] [--json] [--color auto|always|never] [--top N]
+ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
+                      [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
+                      [--top N]
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
@@ -147,8 +148,10 @@ ros2 transport codes
 理由コード・警告コードをコードごとにまとめ、ペア数とトピック数、対処を添えます。並びはエラー
 (そのペアは通信できない) が先、次に警告で、info のコードは数えて 1 行にします。`--top N`
 (既定 10) は表示するエラーと警告の件数の上限です。`--json` はすべての問題を持つ独自の文書
-(`doctor_version: 1`) を出します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
-エラーで 2、使い方の誤りや実行時の失敗で 3 です。詳細は
+(`doctor_version: 1`) を出します。保存した `--json` の文書を渡すと、観測せずにその文書について
+報告します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
+エラーで 2、使い方の誤りや実行時の失敗で 3 です。[web viewer](docs/web-viewer.ja.md#problems-タブ) の
+**Problems** タブは同じコードを同じ重大度で一覧します。詳細は
 [docs/how-it-works.ja.md](docs/how-it-works.ja.md#doctor-コードごとの報告)。
 
 `ros2 transport check --expect POLICY.json` はポリシーファイルを観測結果に、またはその後に

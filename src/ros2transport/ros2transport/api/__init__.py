@@ -209,7 +209,8 @@ def diff_argv(args):
     return argv
 
 
-# `doctor` observes like `list` and prints a report instead of the table (#247)
+# `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
+# table (#247, #256)
 _DOCTOR_REJECTED = ('-v', '--verbose', '--explain', '--locators', '--advise', '--csv',
                     '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
@@ -221,6 +222,10 @@ _DOCTOR_OPTIONS = tuple(
 
 def add_doctor_arguments(parser):
     """Mirror the options of ``transport_viz doctor`` (see its ``--help``)."""
+    parser.add_argument(
+        'document', metavar='DOCUMENT', nargs='?',
+        help="a --json document of transport_viz to report on instead of observing ('-' reads "
+             'stdin; a JSON Lines file of --watch --json counts by its last document)')
     add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
     parser.add_argument(
         '--json', action='store_true',
@@ -241,6 +246,8 @@ def doctor_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
+    if args.document is not None:
+        argv.append(args.document)
     return argv
 
 

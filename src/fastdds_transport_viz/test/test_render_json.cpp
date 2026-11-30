@@ -294,6 +294,38 @@ TEST(RenderJson, DocumentKeys)
   EXPECT_TRUE(doc["reason_code_remedies"]["measured-shm-traffic"].is_null());
 }
 
+TEST(RenderJson, SeveritiesAndProblemCodesAreThoseOfDoctor)
+{
+  auto s = snapshot();
+  auto & pair = s.topics[0].pairs[0];
+  // #256: every code of the document rated, by severity() and with the descriptions' keys
+  auto doc = json::parse(render_json(s, RenderOptions{}));
+  const auto & severities = doc["reason_code_severities"];
+  ASSERT_EQ(severities.size(), doc["reason_code_descriptions"].size());
+  for (const auto & kv : severities.items()) {
+    EXPECT_TRUE(doc["reason_code_descriptions"].contains(kv.key())) << kv.key();
+    EXPECT_EQ(kv.value(), to_string(severity(kv.key()))) << kv.key();
+  }
+  EXPECT_EQ(severities["shm-stale-files"], "warning");
+  EXPECT_EQ(severities["measured-shm-traffic"], "info");
+  // a delivered pair: the proof stands for the errors it contradicts, which `reasons` keeps
+  pair.verdict.reasons = {"qos-incompatible-reliability", "qos-incompatible"};
+  pair.verdict.warnings = {"qos-incompatible-but-delivered"};
+  doc = json::parse(render_json(s, RenderOptions{}));
+  const auto & delivered = doc["topics"][0]["pairs"][0];
+  EXPECT_EQ(delivered["problem_codes"], json::array({"qos-incompatible-but-delivered"}));
+  EXPECT_EQ(
+    delivered["reasons"], json::array({"qos-incompatible-reliability", "qos-incompatible"}));
+  EXPECT_EQ(doc["reason_code_severities"]["qos-incompatible"], "error");
+  // without it: one cause, the code that names it; a code in both lists counts once; sorted
+  pair.verdict.reasons = {"same-host-guid", "qos-incompatible", "qos-incompatible-reliability"};
+  pair.verdict.warnings = {"same-host-guid"};
+  doc = json::parse(render_json(s, RenderOptions{}));
+  EXPECT_EQ(
+    doc["topics"][0]["pairs"][0]["problem_codes"],
+    json::array({"qos-incompatible-reliability", "same-host-guid"}));
+}
+
 TEST(RenderJson, ShmUnavailableOmitsSizes)
 {
   auto s = snapshot();

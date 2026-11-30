@@ -250,6 +250,23 @@ window.TRANSPORT_VIZ_SAMPLE = {
   "shm-stale-files": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
   "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile."
  },
+ "reason_code_severities": {
+  "both-shm-locators": "info",
+  "common-udpv4-locator": "info",
+  "datasharing-confirmed-no-data-submessages": "info",
+  "datasharing-disabled-writer": "info",
+  "datasharing-domain-ids-match": "info",
+  "datasharing-qos-enabled-both": "info",
+  "intra-process": "info",
+  "measured-shm-traffic": "info",
+  "measured-udpv4-traffic": "info",
+  "no-matching-reader": "info",
+  "no-traffic-observed": "info",
+  "reader-no-shm-locator": "warning",
+  "same-host-guid": "info",
+  "shm-stale-files": "warning",
+  "writer-no-shm-locator": "warning"
+ },
  "schema_version": 1,
  "shm": {
   "available": true,
@@ -1733,6 +1750,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "datasharing-confirmed-no-data-submessages",
+      "datasharing-domain-ids-match",
+      "datasharing-qos-enabled-both",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.14.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -1905,6 +1928,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.14.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -1970,6 +2000,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.14.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",
@@ -2159,6 +2195,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
       "throughput_bytes_per_s": null,
       "transports": []
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "intra-process",
+      "no-traffic-observed",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -2219,6 +2262,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c7.00.27.5b.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_pub",
@@ -2277,6 +2326,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -2336,6 +2392,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/talker",
@@ -2394,6 +2456,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",
@@ -2452,6 +2520,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -2500,6 +2574,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
       "throughput_bytes_per_s": null,
       "transports": []
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "intra-process",
+      "no-traffic-observed",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c7.00.27.5b.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_pub",
@@ -2560,6 +2641,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -2619,6 +2707,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/talker",
@@ -2677,6 +2771,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",
@@ -2735,6 +2835,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "same-host-guid",
+      "writer-no-shm-locator"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -2794,6 +2901,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "same-host-guid",
+      "writer-no-shm-locator"
+     ],
      "reader_guid": "01.0f.40.ec.c7.00.27.5b.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_pub",
@@ -2843,6 +2957,15 @@ window.TRANSPORT_VIZ_SAMPLE = {
       "throughput_bytes_per_s": null,
       "transports": []
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "intra-process",
+      "no-traffic-observed",
+      "reader-no-shm-locator",
+      "same-host-guid",
+      "writer-no-shm-locator"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -2905,6 +3028,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "same-host-guid",
+      "writer-no-shm-locator"
+     ],
      "reader_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/talker",
@@ -2964,6 +3094,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "same-host-guid",
+      "writer-no-shm-locator"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",
@@ -3023,6 +3160,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -3081,6 +3224,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c7.00.27.5b.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_pub",
@@ -3139,6 +3288,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -3188,6 +3344,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
       "throughput_bytes_per_s": null,
       "transports": []
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "intra-process",
+      "no-traffic-observed",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/talker",
@@ -3248,6 +3411,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",
@@ -3306,6 +3475,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c6.00.4b.a1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_sub",
@@ -3364,6 +3539,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c7.00.27.5b.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/bounded_pub",
@@ -3422,6 +3603,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "UDPv4"
       ]
      },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener_udp",
@@ -3481,6 +3669,12 @@ window.TRANSPORT_VIZ_SAMPLE = {
        "SHM"
       ]
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "measured-shm-traffic",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/talker",
@@ -3529,6 +3723,13 @@ window.TRANSPORT_VIZ_SAMPLE = {
       "throughput_bytes_per_s": null,
       "transports": []
      },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "intra-process",
+      "no-traffic-observed",
+      "same-host-guid"
+     ],
      "reader_guid": "01.0f.40.ec.ca.00.f8.d0.00.00.00.00|00.00.11.04",
      "reader_host": "6dfc8fe8f981",
      "reader_node": "/listener",

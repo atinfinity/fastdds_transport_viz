@@ -124,7 +124,7 @@ struct Options
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
   std::string command;              // "" (observe), "diff", "doctor", "check" or "advise"
-  // diff: the two documents, check and advise: one or none ('-' = stdin)
+  // diff: the two documents, doctor, check and advise: one or none ('-' = stdin)
   std::vector<std::string> files;
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
@@ -136,16 +136,11 @@ struct Options
 };
 
 /// doctor and check: the exit status is a verdict, so a failure is 3 rather than 1 or 2;
-/// advise: the same failures, the same status.
+/// advise: the same failures, the same status. All three take a document, and nothing partial
+/// or unwritten counts as a result.
 bool verdict_command(const Options & o)
 {
   return o.command == "doctor" || o.command == "check" || o.command == "advise";
-}
-
-/// check and advise: take a document, and nothing partial or unwritten counts as a result.
-bool document_command(const Options & o)
-{
-  return o.command == "check" || o.command == "advise";
 }
 
 void usage()
@@ -153,7 +148,7 @@ void usage()
   std::cout <<
     "Usage: transport_viz [options]\n"
     "       transport_viz diff <before.json> <after.json> [options]\n"
-    "       transport_viz doctor [options]\n"
+    "       transport_viz doctor [<document.json>] [options]\n"
     "       transport_viz check --expect <policy.json> [<document.json>] [options]\n"
     "       transport_viz advise [<document.json>] [options]\n"
     "\n"
@@ -222,14 +217,16 @@ void usage()
     "  --changes-only     only the topics with an added, changed or removed pair (with\n"
     "                     --json, `topics` is pruned the same way)\n"
     "\n"
-    "doctor observes like the default command and prints a short report instead of the\n"
-    "table: every reason / warning code in use, grouped by code with its pair and topic\n"
+    "doctor observes like the default command, or reads a saved --json document when one is\n"
+    "given ('-' reads stdin; nothing is observed then), and prints a short report instead of\n"
+    "the table: every reason / warning code in use, grouped by code with its pair and topic\n"
     "counts and its remedy, errors (the pair cannot communicate) first, then warnings (it\n"
     "communicates worse than it could, or the environment needs attention), then a count\n"
     "of the info codes. Exit status: 0 nothing or info only, 1 the worst is a warning, 2 an\n"
-    "error, 3 a usage or runtime failure. Takes --domain, --timeout, --quiet, --stats,\n"
-    "--topic, --node, --all, --color, --json (a document of its own, doctor_version 1,\n"
-    "with every problem whatever --top says) and:\n"
+    "error, 3 a usage or runtime failure (an interrupted run too). Takes --domain,\n"
+    "--timeout, --quiet, --stats (the four only when observing), --topic, --node, --all,\n"
+    "--color, --json (a document of its own, doctor_version 1, with every problem whatever\n"
+    "--top says) and:\n"
     "  --top <n>          show at most this many error and warning codes, the rest counted\n"
     "                     (default: 10)\n"
     "\n"
@@ -268,7 +265,8 @@ bool valid_domain(const std::string & s)
          std::stoi(s) <= 232;
 }
 
-/// check and advise: the result counts only when it was written; false (after a message) otherwise.
+/// doctor, check and advise: the result counts only when it was written; false (after a
+/// message) otherwise.
 bool written(const Options & o)
 {
   if (std::cout) {return true;}
@@ -299,13 +297,13 @@ bool parse(int argc, char ** argv, Options & o)
   for (int i = first; i < argc; ++i) {
     std::string a = argv[i];
     if (a.size() > 1 && a[0] == '-') {seen.insert(a);}
-    if ((o.command == "diff" || document_command(o)) && (a == "-" || a[0] != '-')) {
+    if ((o.command == "diff" || verdict_command(o)) && (a == "-" || a[0] != '-')) {
       o.files.push_back(a);
       continue;
     }
     if (a == "--domain") {
       const std::string n = need(i, "--domain");
-      if (document_command(o) && !valid_domain(n)) {
+      if (verdict_command(o) && !valid_domain(n)) {
         std::cerr << "--domain expects an integer from 0 to 232\n";
         return false;
       }
@@ -450,6 +448,10 @@ bool parse(int argc, char ** argv, Options & o)
         return false;
       }
     }
+    if (o.files.size() > 1) {
+      std::cerr << "doctor takes at most one document: transport_viz doctor [<document.json>]\n";
+      return false;
+    }
   } else if (seen.count("--top")) {
     std::cerr << "--top applies to 'transport_viz doctor' only\n";
     return false;
@@ -501,7 +503,7 @@ bool parse(int argc, char ** argv, Options & o)
       }
     }
   }
-  if (document_command(o) && !o.files.empty()) {
+  if (verdict_command(o) && !o.files.empty()) {
     for (const char * flag : {"--domain", "--timeout", "--quiet", "--stats"}) {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to " << o.command
@@ -1274,7 +1276,7 @@ int observe(int argc, char ** argv, Options & o)
   if (domain < 0) {
     const char * env = std::getenv("ROS_DOMAIN_ID");
     domain = env ? std::atoi(env) : 0;
-    if (document_command(o) && env && *env != '\0' && !valid_domain(env)) {
+    if (verdict_command(o) && env && *env != '\0' && !valid_domain(env)) {
       std::cerr << "transport_viz " << o.command << ": ROS_DOMAIN_ID=" << env
                 << " is not an integer from 0 to 232\n";
       return 3;
@@ -1474,16 +1476,16 @@ int observe(int argc, char ** argv, Options & o)
         settled_at_s);
       const auto t = prof.now();
       std::string out;
-      if (o.command == "doctor") {
+      if (verdict_command(o) && !rclcpp::ok()) {
+        // a partial view is no verdict, whatever the rules or the report say about it
+        std::cerr << "transport_viz " << o.command
+                  << ": interrupted before the observation ended\n";
+        rc = 3;
+      } else if (o.command == "doctor") {
         const auto report = fastdds_transport_viz::doctor_report(snap, o.stats);
         out = o.json ? fastdds_transport_viz::render_doctor_json(report) :
           fastdds_transport_viz::render_doctor(report, o.top, ropt.color);
         rc = report.exit_code();
-      } else if (document_command(o) && !rclcpp::ok()) {
-        // a partial view is no verdict, whatever the rules say about it
-        std::cerr << "transport_viz " << o.command
-                  << ": interrupted before the observation ended\n";
-        rc = 3;
       } else if (o.command == "advise") {
         out = advise(snap, o);
       } else if (o.command == "check") {
@@ -1498,7 +1500,7 @@ int observe(int argc, char ** argv, Options & o)
       }
       prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});
       std::cout << out << std::flush;
-      if (document_command(o) && !written(o)) {rc = 3;}
+      if (verdict_command(o) && !written(o)) {rc = 3;}
       warn_if_incomplete(snap, o);   // after the table: the last line stays in sight
       warn_if_statistics_lost(snap);
     } else {
@@ -1636,6 +1638,27 @@ int run_check(int argc, char ** argv, Options & o)
   return written(o) ? report.exit_code() : 3;
 }
 
+/// `transport_viz doctor [<document>]`: with a document nothing is observed, as in check.
+int run_doctor(int argc, char ** argv, Options & o)
+{
+  if (o.files.empty()) {
+    return observe(argc, argv, o);
+  }
+  Snapshot snap;
+  if (!load_document(o.files[0], "doctor", "reporting on", snap)) {
+    return 3;
+  }
+  warn_if_document_incomplete(snap, o.files[0], "report");
+  apply_view_filters(snap, o);
+  const auto report = fastdds_transport_viz::doctor_report(snap, snap.stats.enabled);
+  if (o.json) {
+    std::cout << fastdds_transport_viz::render_doctor_json(report) << std::flush;
+  } else {
+    std::cout << fastdds_transport_viz::render_doctor(report, o.top, use_color(o)) << std::flush;
+  }
+  return written(o) ? report.exit_code() : 3;
+}
+
 /// `transport_viz advise [<document>]`: with a document nothing is observed, as in check.
 int run_advise(int argc, char ** argv, Options & o)
 {
@@ -1669,7 +1692,7 @@ int main(int argc, char ** argv)
   // advise follows them
   try {
     return o.command == "check" ? run_check(argc, argv, o) :
-           o.command == "advise" ? run_advise(argc, argv, o) : observe(argc, argv, o);
+           o.command == "advise" ? run_advise(argc, argv, o) : run_doctor(argc, argv, o);
   } catch (const std::exception & e) {
     std::cerr << "transport_viz " << o.command << ": " << e.what() << "\n";
     return 3;

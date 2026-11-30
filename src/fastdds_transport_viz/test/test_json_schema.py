@@ -64,6 +64,21 @@ def test_split_sample_has_the_lost_shm_pair():
     assert 'ipc: host' in doc['reason_code_remedies']['shm-ipc-namespace-split']
 
 
+def test_samples_carry_the_severities_doctor_uses():
+    # #256: the Problems tab of the web viewer reads them from the document
+    for name in ('sample.json', 'sample_all.json', 'shm_split.json', 'diff.json'):
+        doc = load(REPO / 'web' / 'sample' / name)
+        severities = doc['reason_code_severities']
+        assert set(severities) == set(doc['reason_code_descriptions']), name
+        pairs = [p for t in doc['topics'] for p in t['pairs']]
+        assert pairs, name
+        for p in pairs:
+            codes = p['problem_codes']
+            assert codes == sorted(set(codes)), (name, codes)
+            assert set(codes) <= {*p['reasons'], *p['warnings']}, (name, p)
+            assert set(codes) <= set(severities), (name, codes)
+
+
 def test_participants_fixture_uses_every_lock_and_visibility_value():
     """fixtures/participants.json (#125): every enum value of the schema at least once."""
     schema = load(SCHEMA)

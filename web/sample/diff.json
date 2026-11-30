@@ -89,6 +89,12 @@
     "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
     "same-host-guid": null
   },
+  "reason_code_severities": {
+    "both-shm-locators": "info",
+    "datasharing-disabled-writer": "info",
+    "reader-no-shm-locator": "warning",
+    "same-host-guid": "info"
+  },
   "schema_version": 1,
   "shm": {
     "available": true,
@@ -173,6 +179,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "datasharing-disabled-writer",
+            "reader-no-shm-locator",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.0c.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "/listener",
@@ -213,6 +224,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.0d.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "/listener2",
@@ -394,6 +410,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.0f.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "/base",
@@ -434,6 +455,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.0f.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "/base",
@@ -620,6 +646,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.11.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "/sink2",
@@ -764,6 +795,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "0a.0b.0c.0d.0a.00.00.00.00.00.00.00|00.00.02.04",
           "reader_host": "local",
           "reader_node": "",

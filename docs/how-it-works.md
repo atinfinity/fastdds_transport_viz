@@ -716,7 +716,9 @@ Every code has a severity:
   off for an unbounded type) or a limit of the observation (`no-matching-reader`,
   `stats-not-enabled-on-writer`, `shm-not-visible`), even when it has a remedy.
 
-`--list-codes` and `--json` do not carry the severity; `doctor --json` does.
+`doctor --json` carries the severity of each code, and the `--json` snapshot that of every
+code it mentions as `reason_code_severities` (same keys as `reason_code_descriptions`).
+`--list-codes` does not carry it.
 
 One problem is counted once per pair. A `*-but-delivered` warning replaces the error it
 contradicts on that pair (`qos-incompatible-but-delivered` the `qos-incompatible*` codes,
@@ -724,7 +726,9 @@ contradicts on that pair (`qos-incompatible-but-delivered` the `qos-incompatible
 the split), so a pair that does deliver is a warning, not an error. The general
 `qos-incompatible` is left out next to the policy that does not match
 (`qos-incompatible-reliability`, ...), and `type-information-mismatch` next to
-`type-hash-mismatch`, which says the same of the same two definitions in ROS 2 terms.
+`type-hash-mismatch`, which says the same of the same two definitions in ROS 2 terms. The
+codes that remain are the pair's `problem_codes` in the `--json` snapshot; the **Problems**
+tab of the [web viewer](web-viewer.md#problems) counts those.
 
 The entries are sorted by severity, then by pair count. A code is counted once per pair
 that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
@@ -737,11 +741,19 @@ measurement.
 
 doctor takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
 `--color`, `--json` and `--top`. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise` and `--list-codes`, and reads no saved document: run
-`diff`, or `list -v --explain` on the same system, for the details.
+`--explain`, `--locators`, `--advise` and `--list-codes`: run `list -v --explain` on the same
+system for the details.
+
+**A saved document.** `transport_viz doctor document.json` reports on a saved `--json`
+document (`-` reads stdin; of several in JSON Lines, the last one) and observes nothing, so
+it needs no Fast DDS RMW. The filters, `--all`, `--color`, `--json` and `--top` apply;
+`--domain`, `--timeout`, `--quiet` and `--stats` are refused. The severities are those of the
+binary that reads the document, not those the document carries. A document whose discovery
+was still in progress is reported on with a warning on stderr that pairs may be missing.
 
 **Exit status**: 0 with no code or only info codes, 1 when the worst is a warning, 2 when it
-is an error, 3 on a usage error or a runtime failure (another RMW, an exception). Two cases
+is an error, 3 on a usage error or a runtime failure (another RMW, an exception, a document
+that cannot be read, an interrupted run, output that cannot be written). Two cases
 keep their own status: `ros2 transport doctor` with an option `ros2` itself does not know
 exits 2 (argparse), and an RMW that cannot be loaded at all exits 1 from rcl before the tool
 runs.

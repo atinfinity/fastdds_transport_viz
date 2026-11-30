@@ -1,0 +1,67 @@
+{
+  "doctor_version": 1,
+  "pairs": 6,
+  "problems": [
+    {
+      "code": "both-shm-locators",
+      "description": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+      "pairs": 4,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "raw_topic"
+      ]
+    },
+    {
+      "code": "datasharing-disabled-writer",
+      "description": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+      "pairs": 4,
+      "remedy": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "raw_topic"
+      ]
+    },
+    {
+      "code": "same-host-guid",
+      "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+      "pairs": 4,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/cmd_vel",
+        "raw_topic"
+      ]
+    },
+    {
+      "code": "common-udpv4-locator",
+      "description": "The reader announces a UDPv4 locator and the writer speaks UDPv4.",
+      "pairs": 2,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/old_topic"
+      ]
+    },
+    {
+      "code": "different-host",
+      "description": "GUID prefixes differ in the first 4 bytes, so Fast DDS treats the endpoints as being on different hosts; shared memory is not an option.",
+      "pairs": 2,
+      "remedy": "For SHM between containers on one machine, run them in the host's network and IPC namespaces (--network host --ipc host); between machines only network transports apply.",
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/old_topic"
+      ]
+    }
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "info"
+}

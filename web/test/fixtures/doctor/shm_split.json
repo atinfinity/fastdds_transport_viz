@@ -1,0 +1,82 @@
+{
+  "doctor_version": 1,
+  "pairs": 5,
+  "problems": [
+    {
+      "code": "shm-ipc-namespace-split",
+      "description": "The writer and the reader have the same host id, but their shared-memory ports or data-sharing segments are in different IPC namespaces: Fast DDS still selects SHM or data-sharing and every sample between them is lost.",
+      "pairs": 3,
+      "remedy": "Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).",
+      "severity": "error",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "both-shm-locators",
+      "description": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+      "pairs": 5,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "datasharing-disabled-writer",
+      "description": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+      "pairs": 5,
+      "remedy": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "same-host-guid",
+      "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+      "pairs": 5,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "shm-port-collision",
+      "description": "The writer's and the reader's participants announce the same SHM port number. Only one participant per IPC namespace can listen on a port, so the two use different /dev/shm.",
+      "pairs": 3,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "no-matching-reader",
+      "description": "No subscription was discovered for this topic.",
+      "pairs": 0,
+      "remedy": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
+      "severity": "info",
+      "topics": [
+        "/rosout"
+      ]
+    },
+    {
+      "code": "shm-not-visible",
+      "description": "Observed nodes announce SHM locators that are not open in this process's shared-memory directory (nobody holds the port's lock, the port number collides with the tool's own, or the node has another host id): they run in another IPC namespace or on another host, so the shared-memory figures describe this environment, not theirs, and SHM cannot be used between them and here. Nodes with the same host id in different IPC namespaces still pick SHM between themselves and lose every message; their pairs get shm-ipc-namespace-split when the nodes announce the same SHM port number or the tool shares the IPC namespace of one of them, and cannot be checked from here otherwise.",
+      "pairs": 0,
+      "remedy": "Run the tool where the nodes run (same host and IPC namespace: the same container, or --ipc=host on both) if the shared-memory line should describe their /dev/shm.",
+      "severity": "info",
+      "topics": []
+    }
+  ],
+  "stats": false,
+  "topics": 3,
+  "worst": "error"
+}

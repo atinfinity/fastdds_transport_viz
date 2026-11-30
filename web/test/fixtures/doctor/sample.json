@@ -1,0 +1,165 @@
+{
+  "doctor_version": 1,
+  "pairs": 28,
+  "problems": [
+    {
+      "code": "reader-no-shm-locator",
+      "description": "The reader's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+      "pairs": 6,
+      "remedy": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+      "severity": "warning",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "writer-no-shm-locator",
+      "description": "The writer's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+      "pairs": 5,
+      "remedy": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+      "severity": "warning",
+      "topics": [
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "shm-stale-files",
+      "description": "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
+      "pairs": 0,
+      "remedy": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
+      "severity": "warning",
+      "topics": []
+    },
+    {
+      "code": "same-host-guid",
+      "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+      "pairs": 28,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/bounded",
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "datasharing-disabled-writer",
+      "description": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+      "pairs": 27,
+      "remedy": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "both-shm-locators",
+      "description": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+      "pairs": 17,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "measured-shm-traffic",
+      "description": "Statistics show RTPS packets from the writer's participant to the reader's SHM locator.",
+      "pairs": 13,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "common-udpv4-locator",
+      "description": "The reader announces a UDPv4 locator and the writer speaks UDPv4.",
+      "pairs": 10,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "measured-udpv4-traffic",
+      "description": "Statistics show RTPS packets from the writer's participant to the reader's UDPv4 locator.",
+      "pairs": 9,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter",
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "intra-process",
+      "description": "Writer and reader live in one process (the first 8 bytes of their GUID prefixes are equal), so Fast DDS hands every sample over inside the process and sends no packet at all. That path beats data-sharing too: the writer still fills its shared-memory history, but it never notifies the reader through the segment. The statistics follow: HISTORY_LATENCY and PUBLICATION_THROUGHPUT are published, RTPS_SENT and DATA_COUNT are not, which is why such a pair shows a delivery proof and no measured packet. The transport column keeps what the locators would carry if the two ended up in different processes.",
+      "pairs": 5,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "no-traffic-observed",
+      "description": "The writer's participant publishes statistics but sent no packets to any locator of the reader during the observation window. On a large system it can also mean that the tool did not receive the samples that would have shown the traffic: the document-level stats-samples-lost warning and stats.samples_lost say whether any were lost (the counters are shared by all statistics readers, so the loss cannot be attributed to this pair).",
+      "pairs": 5,
+      "remedy": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
+      "severity": "info",
+      "topics": [
+        "/parameter_events"
+      ]
+    },
+    {
+      "code": "datasharing-confirmed-no-data-submessages",
+      "description": "HISTORY_LATENCY statistics prove samples reached the reader while the writer's DATA_COUNT did not grow: no DATA submessage left through a transport, so zero-copy data-sharing delivery is confirmed (needs DATA_COUNT_TOPIC on the observed nodes).",
+      "pairs": 1,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/bounded"
+      ]
+    },
+    {
+      "code": "datasharing-domain-ids-match",
+      "description": "The data-sharing domain ids announced by writer and reader intersect, which is required for zero-copy delivery to be matched.",
+      "pairs": 1,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/bounded"
+      ]
+    },
+    {
+      "code": "datasharing-qos-enabled-both",
+      "description": "Both endpoints announce data-sharing ON or AUTO. Fast DDS resolves AUTO before discovery, so this means both sides consider themselves data-sharing capable.",
+      "pairs": 1,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/bounded"
+      ]
+    },
+    {
+      "code": "no-matching-reader",
+      "description": "No subscription was discovered for this topic.",
+      "pairs": 0,
+      "remedy": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
+      "severity": "info",
+      "topics": [
+        "/rosout"
+      ]
+    }
+  ],
+  "stats": true,
+  "topics": 4,
+  "worst": "warning"
+}

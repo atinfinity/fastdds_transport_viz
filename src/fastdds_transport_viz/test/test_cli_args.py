@@ -29,6 +29,10 @@ AFTER = str(SAMPLES / 'diff_after.json')
 BUFFER_COMPANION = str(pathlib.Path(__file__).resolve().parent / 'fixtures' /
                        'buffer_companion.json')
 SAMPLE = str(SAMPLES / 'sample.json')
+SHM_SPLIT = str(SAMPLES / 'shm_split.json')
+# what `doctor --all --json` prints for each web/sample/*.json: web/test/model.test.js holds
+# the viewer's Problems tab to the same files (#256)
+DOCTOR_GOLDENS = sorted((SAMPLES.parent / 'test' / 'fixtures' / 'doctor').glob('*.json'))
 POLICIES = pathlib.Path(__file__).resolve().parent / 'fixtures' / 'expect'
 PASS = str(POLICIES / 'sample_pass.json')
 FAIL = str(POLICIES / 'sample_fail.json')
@@ -49,7 +53,7 @@ def test_help_exits_zero_with_usage():
                     '--expect', '--kind', '--target'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
-        assert 'transport_viz doctor [options]' in r.stdout
+        assert 'transport_viz doctor [<document.json>] [options]' in r.stdout
         assert 'transport_viz check --expect <policy.json> [<document.json>]' in r.stdout
         assert 'transport_viz advise [<document.json>]' in r.stdout
 
@@ -395,6 +399,100 @@ def test_doctor_usage_errors_exit_3():
     assert r.returncode == 2 and "applies to 'transport_viz doctor' only" in r.stderr, r
     r = run('diff', '--top', '3', BEFORE, AFTER)
     assert r.returncode == 2, r
+    # with a document nothing is observed (#256)
+    r = run('doctor', SAMPLE, SAMPLE)
+    assert r.returncode == 3 and 'doctor takes at most one document' in r.stderr, r
+    for flag in (['--domain', '1'], ['--timeout', '1'], ['--quiet', '1'], ['--stats']):
+        r = run('doctor', *flag, SAMPLE)
+        assert r.returncode == 3, (flag, r)
+        assert 'does not apply to doctor on a document' in r.stderr, (flag, r)
+    r = run('doctor', '--topic', '(', SAMPLE)
+    assert r.returncode == 3 and 'invalid regex' in r.stderr, r
+    for domain in ('233', '-1', 'x'):
+        r = run('doctor', '--domain', domain)
+        assert r.returncode == 3 and '--domain expects' in r.stderr, (domain, r)
+
+
+def test_doctor_on_a_document_exits_by_its_worst_problem(tmp_path):
+    for document, status, worst in ((str(SAMPLES / 'easy_mode.json'), 0, 'info'),
+                                    (SAMPLE, 1, 'warning'), (SHM_SPLIT, 2, 'error')):
+        r = run('doctor', '--json', document)
+        assert r.returncode == status, (document, r)
+        report = json.loads(r.stdout)
+        assert report['doctor_version'] == 1 and report['worst'] == worst, (document, report)
+        assert run('doctor', document).returncode == status, document
+    # stats is whether the document was observed with them
+    assert json.loads(run('doctor', '--json', SAMPLE).stdout)['stats'] is True
+    assert report['stats'] is False
+    # the view filters and --top apply as to what is observed
+    r = run('doctor', '--topic', '^/nothing$', '--json', SHM_SPLIT)
+    assert json.loads(r.stdout)['pairs'] == 0, r
+    r = run('doctor', '--top', '0', SHM_SPLIT)
+    assert r.returncode == 2 and 'fix:' not in r.stdout, r
+    with open(SHM_SPLIT) as f:
+        text = f.read()
+    r = subprocess.run([BINARY, 'doctor', '--color', 'always', '-'], input=text,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 2 and 'shm-ipc-namespace-split' in r.stdout, r
+    assert '\033[31m' in r.stdout, r.stdout
+    # a document that cannot be read is no verdict
+    for document in (tmp_path / 'missing.json', tmp_path / 'bad.json'):
+        (tmp_path / 'bad.json').write_text('{"schema_version": 1')
+        r = run('doctor', str(document))
+        assert r.returncode == 3 and r.stdout == '', r
+        assert 'transport_viz doctor: ' in r.stderr, r
+
+
+def test_doctor_on_a_document_warns_about_incomplete_discovery(tmp_path):
+    with open(SAMPLE) as f:
+        doc = json.load(f)
+    assert run('doctor', SAMPLE).stderr == ''
+    doc['discovery']['complete'] = False
+    saved = tmp_path / 'saved.json'
+    saved.write_text(json.dumps(doc))
+    r = run('doctor', str(saved))
+    assert r.returncode == 1, r     # the verdict is that of what was seen
+    assert 'warning: discovery was still in progress' in r.stderr, r
+    assert 'pairs may be missing from the report' in r.stderr, r
+
+
+def test_doctor_that_cannot_write_its_output_exits_3():
+    for args in ([SAMPLE], ['--json', SAMPLE], ['--timeout', '0.5', '--quiet', '0']):
+        with open('/dev/full', 'w') as full:
+            r = subprocess.run([BINARY, 'doctor', *args], stdout=full, stderr=subprocess.PIPE,
+                               text=True, timeout=30)
+        assert r.returncode == 3 and 'cannot write the output' in r.stderr, (args, r)
+
+
+@pytest.mark.parametrize('signum', [signal.SIGINT, signal.SIGTERM])
+def test_doctor_interrupted_is_no_verdict(signum):
+    proc = subprocess.Popen([BINARY, 'doctor', '--timeout', '20', '--quiet', '0'],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    # once its handlers are in place, as for check below
+    deadline = time.monotonic() + 15
+    caught = 0
+    while not caught >> (signum - 1) & 1 and time.monotonic() < deadline:
+        time.sleep(0.1)
+        status = pathlib.Path(f'/proc/{proc.pid}/status').read_text()
+        caught = int(status.split('SigCgt:')[1].split()[0], 16)
+    time.sleep(1)
+    proc.send_signal(signum)
+    out, err = proc.communicate(timeout=30)
+    assert proc.returncode == 3 and out == '', (proc.returncode, out, err)
+    assert 'interrupted' in err, err
+
+
+def test_every_sample_has_a_doctor_golden():
+    names = [p.name for p in DOCTOR_GOLDENS]
+    assert names == sorted(p.name for p in SAMPLES.glob('*.json')), names
+
+
+@pytest.mark.parametrize('golden', DOCTOR_GOLDENS, ids=lambda p: p.stem)
+def test_doctor_json_matches_the_shipped_reports(golden):
+    r = run('doctor', '--all', '--json', str(SAMPLES / golden.name))
+    report = json.loads(golden.read_text())
+    assert r.returncode == {'error': 2, 'warning': 1}.get(report['worst'], 0), r
+    assert json.loads(r.stdout) == report
 
 
 def test_doctor_json_is_a_document_of_its_own():
@@ -605,6 +703,7 @@ def test_a_directory_as_the_document_is_named(tmp_path):
     for args, status in ((['diff', str(tmp_path), AFTER], 2),
                          (['diff', BEFORE, str(tmp_path)], 2),
                          (['check', '--expect', PASS, str(tmp_path)], 3),
+                         (['doctor', str(tmp_path)], 3),
                          (['advise', str(tmp_path)], 3)):
         r = run(*args)
         assert r.returncode == status, r

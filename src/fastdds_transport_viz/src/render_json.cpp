@@ -172,6 +172,9 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
           {"confidence", to_string(p.verdict.confidence)},
           {"reasons", p.verdict.reasons},
           {"warnings", p.verdict.warnings},
+          // what doctor counts for this pair (#256): reasons and warnings, each once, without
+          // the ones a more telling code of the same pair stands for
+          {"problem_codes", doctor_codes(p.verdict)},
           {"measured", {
               {"available", p.measured.available},
               {"transports", [&]() {
@@ -280,13 +283,16 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   }
   json descriptions = json::object();
   json remedies = json::object();   // same keys; null where there is nothing to change
+  json severities = json::object();   // same keys, as doctor rates them (#256)
   for (const auto & c : codes) {
     descriptions[c] = explain(c);
     auto r = remedy(c);
     remedies[c] = r ? json(*r) : json(nullptr);
+    severities[c] = to_string(severity(c));
   }
   root["reason_code_descriptions"] = descriptions;
   root["reason_code_remedies"] = remedies;
+  root["reason_code_severities"] = severities;
 
   if (snap.has_changes) {
     auto key_json = [](const PairKey & k) {

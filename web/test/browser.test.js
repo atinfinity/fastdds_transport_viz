@@ -320,6 +320,161 @@ test('diff: a document that carries its own changes shows them without a before'
 
 // ------------------------------------------------------------------ loading
 
+// ------------------------------------------------------------------ problems (#256)
+
+const openTab = (page, view) => page.evaluate(`(document.querySelector('.tab[data-view="${view}"]').click(), true)`);
+const PROBLEMS = `[...document.querySelectorAll('#problems-body tr')].map(tr => [tr.querySelector('.c-severity').textContent, tr.querySelector('.c-code b').textContent, parseInt(tr.querySelector('.c-pairs').textContent, 10), parseInt(tr.querySelector('.c-topics').textContent, 10)])`;
+const doctorDoc = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'doctor', name), 'utf8'));
+const doctorRows = name => doctorDoc(name).problems
+  .map(p => [p.severity, p.code, p.pairs, p.topics.length]);
+const problemRow = code => `[...document.querySelectorAll('#problems-body tr')].find(tr => tr.dataset.code === ${JSON.stringify(code)})`;
+const SELECTED_PAIRS = `d3.selectAll('#pairs-body tr.selected').data().map(d => d.id).sort()`;
+const dropDocument = (page, doc) => page.evaluate(`(() => {
+  const dt = new DataTransfer();
+  dt.items.add(new File([${JSON.stringify(JSON.stringify(doc))}], 'dropped.json', {type: 'application/json'}));
+  document.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+  return true;
+})()`);
+
+test('problems: the rows of doctor --all, severities behind their checkboxes', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const golden = doctorRows('shm_split.json');
+  const serious = golden.filter(r => r[0] !== 'info');
+  assert.ok(serious.length > 0 && serious.length < golden.length);
+  await setChecked(page, '#filter-internal', false);
+  assert.equal(await page.text('#problems-tab'), `Problems (${serious.length})`);
+  assert.equal(await page.evaluate(hidden('problems-tools')), true);
+  await openTab(page, 'problems');
+  assert.deepEqual(await page.evaluate(PROBLEMS), serious, 'info is off');
+  await setChecked(page, '#problems-tools [data-level=info]', true);
+  assert.deepEqual(await page.evaluate(PROBLEMS), golden);
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#problems-body .c-remedy')].map(td => td.textContent)`),
+    doctorDoc('shm_split.json').problems.map(p => p.remedy || ''), 'a code without a remedy has none');
+  assert.match(await page.text('#problems-note'), /^5 of 5 pairs in view\. The counts are those of transport_viz doctor --all/);
+  // a filter changes the counts, and the note no longer claims doctor's
+  await setChecked(page, '#filter-internal', true);
+  assert.match(await page.text('#problems-note'), /^1 of 5 pairs in view\. The counts cover the view;/);
+  await setChecked(page, '#problems-tools [data-level=error]', false);
+  await setChecked(page, '#problems-tools [data-level=info]', false);
+  assert.equal(await page.count('#problems-body tr'), 0);
+  assert.match(await page.text('#problems-empty'), /codes not shown/);
+  assert.equal(await page.text('#problems-tab'), 'Problems (1)', 'the count is of the view, not of the checkboxes');
+}));
+
+test('problems: a row selects its pairs in the graph and the table, and lists them', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const doc = load('shm_split.json');
+  const code = 'shm-ipc-namespace-split';
+  const ids = M.buildModel(doc).pairs.filter(vp => vp.pair.problem_codes.includes(code)).map(vp => vp.id).sort();
+  await setChecked(page, '#filter-internal', false);
+  await openTab(page, 'problems');
+  await page.evaluate(`(${problemRow(code)}.click(), true)`);
+  assert.equal(await page.evaluate(`${problemRow(code)}.getAttribute('aria-selected')`), 'true');
+  assert.equal(await page.text('#panel h2'), code);
+  assert.ok((await page.text('#panel')).includes(doc.reason_code_remedies[code]));
+  assert.equal(await page.count('#panel .problem-pair'), ids.length);
+  await openTab(page, 'table');
+  assert.deepEqual(await page.evaluate(SELECTED_PAIRS), ids);
+  await openTab(page, 'graph');
+  const edges = S.sceneEdges(scene(doc, filter({ hideInternal: false }))).filter(e => e.pairs.some(vp => ids.includes(vp.id))).map(e => e.id).sort();
+  assert.deepEqual(await page.evaluate(`d3.selectAll('#graph g.edge.selected').data().map(d => d.id).sort()`), edges);
+  // the filters narrow the selection with the view
+  await setChecked(page, '#filter-internal', true);
+  assert.equal(await page.count('#panel .problem-pair'), 1);
+  await page.evaluate(`(document.querySelector('#panel .problem-pair').click(), true)`);
+  assert.equal(await page.text('#panel h2'), 'Pair');
+  await openTab(page, 'problems');
+  assert.equal(await page.count('#problems-body tr.selected'), 0);
+}));
+
+test('problems: the keyboard moves between the rows and selects; the environment selects nothing', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  await openTab(page, 'problems');
+  await setChecked(page, '#problems-tools [data-level=info]', true);
+  const key = k => page.evaluate(`(document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: ${JSON.stringify(k)}, bubbles: true, cancelable: true})), document.activeElement.dataset.code)`);
+  const codes = (await page.evaluate(PROBLEMS)).map(r => r[1]);
+  await page.evaluate(`(document.querySelector('#problems-body tr').focus(), true)`);
+  assert.equal(await key('ArrowUp'), codes[0]);
+  assert.equal(await key('ArrowDown'), codes[1]);
+  await key(' ');
+  assert.equal(await page.text('#panel h2'), codes[1]);
+  await key('ArrowUp');
+  await key('Enter');
+  assert.equal(await page.text('#panel h2'), codes[0]);
+  const env = 'shm-not-visible';
+  assert.equal(await page.evaluate(`${problemRow(env)}.getAttribute('aria-disabled')`), 'true');
+  await page.evaluate(`(${problemRow(env)}.click(), true)`);
+  assert.equal(await page.text('#panel h2'), codes[0], 'the selection stays');
+}));
+
+test('problems: a document without severities says so and counts nothing as a severity', opts, () => browser.withPage(url('?src=sample/services.json'), async (page) => {
+  assert.equal(await page.text('#problems-tab'), 'Problems');
+  await openTab(page, 'problems');
+  assert.match(await page.text('#problems-note'), /written before severities/);
+  const rows = await page.evaluate(PROBLEMS);
+  assert.ok(rows.length > 0 && rows.every(r => r[0] === 'warning' || r[0] === 'reason'), JSON.stringify(rows));
+  assert.equal(await page.count('#problems-tools [data-level=error]'), 0);
+}));
+
+test('problems: the comparison marks codes that appeared and went away; a diff file counts its changed pairs', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const before = load('shm_split.json');
+  const after = structuredClone(before);
+  const gone = 'shm-ipc-namespace-split';
+  for (const t of after.topics) for (const p of t.pairs) p.problem_codes = p.problem_codes.map(c => (c === gone ? 'rmw-vendor-mix' : c));
+  after.reason_code_severities['rmw-vendor-mix'] = 'warning';
+  await page.evaluate(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([${JSON.stringify(JSON.stringify(after))}], 'after.json'));
+    const input = document.getElementById('file-diff');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;
+  })()`);
+  await openTab(page, 'problems');
+  await page.waitFor(`document.querySelector('#problems-body tr.removed') !== null`, 'the row of the code that went away');
+  assert.equal(await page.evaluate(`${problemRow(gone)}.querySelector('.c-mark').textContent`), '-');
+  assert.equal(await page.evaluate(`${problemRow('rmw-vendor-mix')}.querySelector('.c-mark').textContent`), '+');
+  await page.evaluate(`(${problemRow(gone)}.click(), true)`);
+  assert.equal(await page.count('#problems-body tr.selected'), 0);
+
+  // diff.json: its `changes` name the pairs, no before document is at hand
+  const diff = load('diff.json');
+  const r = M.problemsOf(diff, M.buildModel(diff).pairs, null);
+  const added = new Set(diff.changes.added_pairs.map(M.keyId));
+  const changed = new Set(diff.changes.changed_pairs.map(M.keyId));
+  const count = (p, set) => M.buildModel(diff).pairs.filter(vp => p.ids.has(vp.id) && set.has(M.keyId(M.pairKey(vp.topic, vp.pair)))).length;
+  await dropDocument(page, diff);
+  await setChecked(page, '#problems-tools [data-level=info]', true);
+  await setChecked(page, '#filter-internal', false);
+  const cells = await page.evaluate(`Object.fromEntries([...document.querySelectorAll('#problems-body tr')].map(tr => [tr.dataset.code, tr.querySelector('.c-pairs').textContent]))`);
+  let seen = 0;
+  for (const p of r.problems) {
+    const a = count(p, added);
+    const c = count(p, changed);
+    seen += a + c;
+    assert.equal(cells[p.code], `${p.pairs}${a ? ` +${a}` : ''}${c ? ` ~${c}` : ''}`, p.code);
+  }
+  assert.ok(seen > 0, 'the sample has changed pairs');
+  assert.equal(await page.count('#problems-body tr.removed'), 0);
+}));
+
+test('problems: the strings of a document are text', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const evil = '<img src=x onerror="window.pwned=1">';
+  const doc = load('shm_split.json');
+  doc.reason_code_severities[evil] = evil;
+  doc.reason_code_descriptions[evil] = evil;
+  doc.reason_code_remedies[evil] = evil;
+  for (const t of doc.topics) {
+    t.topic += evil;
+    for (const p of t.pairs) { p.problem_codes.push(evil); p.writer_host = evil; }
+  }
+  doc.shm.warnings.push('"><script>window.pwned=1</script>');
+  await openTab(page, 'problems');
+  await dropDocument(page, doc);
+  await page.waitFor(`!!${problemRow(evil)}`, 'the row of the hostile code');
+  await page.evaluate(`(${problemRow(evil)}.click(), true)`);
+  assert.equal(await page.text('#panel h2'), evil);
+  assert.equal(await page.count('#problems-view img, #problems-view script, #panel img, #problems-tools img'), 0);
+  assert.equal(await page.evaluate('window.pwned === undefined'), true);
+}));
+
 test('drop: dropping a file shows the overlay and loads the document', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   assert.equal(await page.evaluate(`(() => {
     document.dispatchEvent(new DragEvent('dragenter', {bubbles: true}));

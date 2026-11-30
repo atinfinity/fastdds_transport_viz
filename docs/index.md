@@ -100,8 +100,9 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
                     [--advise] [--color auto|always|never]
-ros2 transport doctor [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                      [--all] [--stats] [--json] [--color auto|always|never] [--top N]
+ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
+                      [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
+                      [--top N]
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
@@ -147,9 +148,12 @@ way and highlights the result. Details in
 table: each reason or warning code in use, grouped by code, with its pair and topic counts
 and its remedy, errors (the pair cannot communicate) first, then warnings, then one line
 counting the info codes. `--top N` (default 10) limits the error and warning entries shown;
-`--json` prints a document of its own (`doctor_version: 1`) with every problem. The exit
+`--json` prints a document of its own (`doctor_version: 1`) with every problem. With a saved
+`--json` document it reports on that and observes nothing. The exit
 status is 0 with nothing or info only, 1 when the worst is a warning, 2 when it is an error,
-3 on a usage or runtime failure. Details in
+3 on a usage or runtime failure. The **Problems** tab of the
+[web viewer](web-viewer.md#problems) lists the same codes with the same severities.
+Details in
 [How it works](how-it-works.md#doctor-a-report-by-code).
 
 `ros2 transport check --expect POLICY.json` checks a policy file against what it observes,

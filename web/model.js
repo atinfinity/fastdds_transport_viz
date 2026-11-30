@@ -681,6 +681,131 @@
     }
   }
 
+  // ---------------------------------------------------------------- problems (#256)
+  //
+  // The codes of a document grouped by code, as `transport_viz doctor --all <document>` counts
+  // them. Which code counts for a pair (`problem_codes`) and how bad it is
+  // (`reason_code_severities`) are read from the document, which the binary wrote from the
+  // table doctor uses: no code and no rule about codes is known here.
+
+  const SEVERITY_RANK = new Map([['error', 3], ['warning', 2], ['info', 1]]);
+  const KIND_RANK = new Map([['warning', 2], ['reason', 1]]);   // of a document without severities
+  const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+
+  /** Whether the document says what doctor counts (#256); false for one written before that. */
+  function hasSeverities(doc) {
+    const sev = doc && doc.reason_code_severities;
+    return !!sev && typeof sev === 'object' && doc.topics.every(t => t.pairs.every(p => Array.isArray(p.problem_codes)));
+  }
+
+  /** The severity the document gives a code; `info` for one it does not list, as doctor does. */
+  function severityOf(doc, code) { return own(doc.reason_code_severities, code) || 'info'; }
+
+  /** Codes of the environment the tool ran in: no pair and no topic of theirs. */
+  function environmentCodes(doc) {
+    return [...((doc.shm && doc.shm.warnings) || []), ...((doc.stats && doc.stats.warnings) || [])];
+  }
+
+  /**
+   * The problems of `doc` over `pairs` (entries of buildModel().pairs), in doctor's order:
+   * severity, pairs, topics, code. The reasons of topics without pairs follow `filter`'s
+   * topic and hideInternal only; without a filter every topic counts.
+   *
+   * {legacy, problems: [{code, severity, kind, pairs, topics, environment, ids}], pairs,
+   * totalPairs, complete}: `ids` are the pairs' model ids, `complete` is whether nothing of
+   * the document is out of view, so that the counts are those of `doctor --all` on it.
+   * A `legacy` document has no severities: its raw reasons and warnings are grouped, `kind`
+   * ('warning' | 'reason') says where a code was found and `severity` is null.
+   */
+  function problemsOf(doc, pairs, filter) {
+    const legacy = !hasSeverities(doc);
+    const acc = new Map();
+    const entry = (code, kind) => {
+      let e = acc.get(code);
+      if (!e) acc.set(code, e = { code, severity: legacy ? null : severityOf(doc, code), kind: legacy ? kind : null, pairs: 0, topicSet: new Set(), environment: false, ids: new Set() });
+      else if (legacy && KIND_RANK.get(kind) > KIND_RANK.get(e.kind)) e.kind = kind;
+      return e;
+    };
+    for (const vp of pairs) {
+      const p = vp.pair;
+      // a code counts once per pair, also one among both its reasons and its warnings
+      const codes = new Map((legacy ? p.reasons || [] : p.problem_codes).map(c => [String(c), 'reason']));
+      if (legacy) for (const c of p.warnings || []) codes.set(String(c), 'warning');
+      for (const [c, kind] of codes) {
+        const e = entry(c, kind);
+        e.pairs++;
+        e.ids.add(vp.id);
+        e.topicSet.add(vp.topic.topic);
+      }
+    }
+    const re = filter ? filterRegex(filter.topic) : null;
+    let totalPairs = 0;
+    let complete = true;
+    for (const t of doc.topics) {
+      totalPairs += t.pairs.length;
+      const codes = t.unmatched_reasons || [];
+      if (!codes.length) continue;
+      if (filter && ((filter.hideInternal && isInternalTopic(t)) || (re && !re.test(t.topic)))) { complete = false; continue; }
+      for (const c of codes) entry(String(c), 'reason').topicSet.add(t.topic);
+    }
+    for (const c of environmentCodes(doc)) entry(String(c), 'warning').environment = true;
+    // a severity this viewer does not know comes first: it is never dropped
+    const rank = e => (legacy ? KIND_RANK.get(e.kind) : SEVERITY_RANK.get(e.severity) || 4);
+    const problems = [...acc.values()].map(({ topicSet, ...e }) => ({ ...e, topics: [...topicSet].sort(byteOrder) }))
+      .sort((a, b) => rank(b) - rank(a) || b.pairs - a.pairs || b.topics.length - a.topics.length || byteOrder(a.code, b.code));
+    return { legacy, problems, pairs: pairs.length, totalPairs, complete: complete && pairs.length === totalPairs };
+  }
+
+  /** Every code problemsOf() would list for the whole document, with its severity or kind: Map(code -> {severity, kind}). */
+  function problemCodes(doc) {
+    const legacy = !hasSeverities(doc);
+    const out = new Map();
+    const add = (codes, kind) => {
+      for (const x of codes || []) {
+        const c = String(x);
+        const e = out.get(c);
+        if (!e) out.set(c, { severity: legacy ? null : severityOf(doc, c), kind: legacy ? kind : null });
+        else if (legacy && KIND_RANK.get(kind) > KIND_RANK.get(e.kind)) e.kind = kind;
+      }
+    };
+    for (const t of doc.topics) {
+      for (const p of t.pairs) {
+        if (legacy) { add(p.reasons, 'reason'); add(p.warnings, 'warning'); } else add(p.problem_codes);
+      }
+      add(t.unmatched_reasons, 'reason');
+    }
+    add(environmentCodes(doc), 'warning');
+    return out;
+  }
+
+  /**
+   * Which codes `after` has and `before` had not (`added`, a Set) and the reverse (`removed`,
+   * Map(code -> {severity, kind}) as `before` gave it), over the whole documents. null when
+   * only one of them has severities: what they list as problems is not comparable.
+   */
+  function diffProblems(before, after) {
+    if (hasSeverities(before) !== hasSeverities(after)) return null;
+    const was = problemCodes(before);
+    const is = problemCodes(after);
+    return { added: new Set([...is.keys()].filter(c => !was.has(c))), removed: new Map([...was].filter(([c]) => !is.has(c))) };
+  }
+
+  /** Live mode: diffProblems' marks stay `hold` frames, as holdChanges' do. `added` and `removed` are Maps here. */
+  function holdProblems(prev, before, after, hold = 3) {
+    const added = new Map();
+    const removed = new Map();
+    const now = before ? diffProblems(before, after) : null;
+    if (prev && !(before && !now)) {
+      for (const [c, m] of prev.added) if (m.ttl > 1) added.set(c, { ...m, ttl: m.ttl - 1 });
+      for (const [c, m] of prev.removed) if (m.ttl > 1) removed.set(c, { ...m, ttl: m.ttl - 1 });
+    }
+    if (now) {
+      for (const c of now.added) { added.set(c, { ttl: hold }); removed.delete(c); }
+      for (const [c, m] of now.removed) { removed.set(c, { ...m, ttl: hold }); added.delete(c); }
+    }
+    return { added, removed };
+  }
+
   /** The `discovery{}` of a document as one line for the footer (#86), '' for SIMPLE discovery. */
   function discoveryText(doc) {
     const d = doc && doc.discovery;
@@ -693,5 +818,6 @@
   }
 
   return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, participantShmText, datasharingText, typeHashText, statsText,
-    pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes };
+    pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
+    SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems };
 });

@@ -105,6 +105,15 @@
     "shm-not-visible": "Run the tool where the nodes run (same host and IPC namespace: the same container, or --ipc=host on both) if the shared-memory line should describe their /dev/shm.",
     "shm-port-collision": null
   },
+  "reason_code_severities": {
+    "both-shm-locators": "info",
+    "datasharing-disabled-writer": "info",
+    "no-matching-reader": "info",
+    "same-host-guid": "info",
+    "shm-ipc-namespace-split": "error",
+    "shm-not-visible": "info",
+    "shm-port-collision": "info"
+  },
   "schema_version": 1,
   "shm": {
     "available": true,
@@ -185,6 +194,13 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid",
+            "shm-ipc-namespace-split",
+            "shm-port-collision"
+          ],
           "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.14.04",
           "reader_host": "local",
           "reader_node": "/listener",
@@ -321,6 +337,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.11.04",
           "reader_host": "local",
           "reader_node": "/talker",
@@ -356,6 +377,13 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid",
+            "shm-ipc-namespace-split",
+            "shm-port-collision"
+          ],
           "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.11.04",
           "reader_host": "local",
           "reader_node": "/listener",
@@ -394,6 +422,13 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid",
+            "shm-ipc-namespace-split",
+            "shm-port-collision"
+          ],
           "reader_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.11.04",
           "reader_host": "local",
           "reader_node": "/talker",
@@ -437,6 +472,11 @@
             "throughput_bytes_per_s": null,
             "transports": []
           },
+          "problem_codes": [
+            "both-shm-locators",
+            "datasharing-disabled-writer",
+            "same-host-guid"
+          ],
           "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.11.04",
           "reader_host": "local",
           "reader_node": "/listener",
