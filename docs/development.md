@@ -343,8 +343,8 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
   and client: one `SERVICE` row with 1/1 members and one `ACTION` row with 3/5 under `--all`, an
   uncalled parameter service still a service, a plain topic keeping its kind, #84),
   `test_advise.py` (the profiles file and the shell lines `advise` prints, applied as printed:
-  a UDPv4-only listener gets SHM, a bounded pair data-sharing, the unbounded one next to it
-  stays on SHM, #248).
+  a UDPv4-only listener gets SHM, and a bounded pair no data-sharing profile but the reason,
+  #248).
 - `test_json_schema` / `test_json_schema_live.py`: sample and live `--json` output against
   `schema/transport_viz.schema.json`. Every key `render_json.cpp` writes has to be declared
   there: `stats.measured_instances` was rendered and parsed back for a whole issue's worth of

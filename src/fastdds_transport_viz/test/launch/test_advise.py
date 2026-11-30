@@ -3,8 +3,8 @@
 """
 What `transport_viz advise` prints, applied as printed (#248).
 
-A listener without SHM and a bounded pair without data-sharing are advised on; nodes started
-with the emitted files and shell lines then communicate over SHM and over data-sharing.
+A listener without SHM is advised on; nodes started with the emitted file and shell lines then
+communicate over SHM. A bounded pair without data-sharing gets no configuration, and the reason.
 """
 import json
 import os
@@ -109,27 +109,16 @@ class TestAdvise(Base):
             self.start(unset, 'demo_nodes_cpp', 'listener', 'listener_unset', udpv4_only_env())
             self.wait_for_pair('/chatter', '/talker', '/listener_unset', 'SHM')
 
-    def test_the_bounded_pair_gets_data_sharing(self):
-        actions = actions_for('/bounded', 'datasharing-disabled-writer')
-        self.assertEqual([a['kind'] for a in actions], ['xml', 'env'], actions)
-        self.assertEqual(actions[0]['scope']['nodes'], ['/plain_pub', '/plain_sub'], actions)
-        line = actions[1]['content'].replace('<FILE>', self.save(actions[0]['content']))
-        self.start(line, PKG, 'bounded_pub', 'ds_pub')
-        self.start(line, PKG, 'bounded_sub', 'ds_sub')
-        # a node of an unbounded type starts and stays on SHM: AUTOMATIC, not ON
-        self.start(line, 'demo_nodes_cpp', 'listener', 'ds_listener')
-        for _ in range(8):
-            doc = transport_viz_json()
-            t = next(t for t in doc['topics'] if t['topic'] == '/bounded')
-            by_nodes = {(p['writer_node'], p['reader_node']): p['transport'] for p in t['pairs']}
-            if by_nodes.get(('/ds_pub', '/ds_sub')) == 'DATA_SHARING':
+    def test_data_sharing_is_not_advised(self):
+        for _ in range(5):
+            doc = json.loads(advise('--topic', '^/bounded$', '--json'))
+            found = [p for p in doc['prose'] if p['code'] == 'datasharing-disabled-writer']
+            if found:
                 break
             time.sleep(1.0)
-        self.assertEqual(by_nodes.get(('/ds_pub', '/ds_sub')), 'DATA_SHARING', t)
-        # next to the nodes that have none, SHM as before
-        self.assertEqual(by_nodes.get(('/plain_pub', '/ds_sub')), 'SHM', t)
-        self.assertEqual(by_nodes.get(('/ds_pub', '/plain_sub')), 'SHM', t)
-        self.wait_for_pair('/chatter', '/talker', '/ds_listener', 'SHM')
+        self.assertEqual(len(found), 1, doc)
+        self.assertIn('data-sharing is not advised yet', found[0]['withheld'])
+        self.assertFalse([a for a in doc['actions'] if a['scope']['topics']], doc)
 
 
 @launch_testing.post_shutdown_test()

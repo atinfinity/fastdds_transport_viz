@@ -69,9 +69,9 @@ std::optional<AdviceKind> advice_kind_from_string(const std::string & name)
 const std::set<std::string> & advice_generated_codes()
 {
   static const std::set<std::string> codes{
-    "datasharing-disabled-reader", "datasharing-disabled-writer", "host-id-match-but-ip-differs",
-    "qos-incompatible-durability", "qos-incompatible-reliability", "reader-no-shm-locator",
-    "shm-ipc-namespace-split", "shm-nearly-full", "shm-stale-files", "stats-not-enabled-on-writer",
+    "host-id-match-but-ip-differs", "qos-incompatible-durability",
+    "qos-incompatible-reliability", "reader-no-shm-locator", "shm-ipc-namespace-split",
+    "shm-nearly-full", "shm-stale-files", "stats-not-enabled-on-writer",
     "stats-writer-instance-limit-suspected", "writer-no-shm-locator"};
   return codes;
 }
@@ -81,6 +81,7 @@ const std::set<std::string> & advice_prose_codes()
   static const std::set<std::string> codes{
     "buffer-companion-unmatched", "datasharing-ambiguous-mixed-readers",
     "datasharing-ambiguous-participant-traffic", "datasharing-data-submessages-sent",
+    "datasharing-disabled-reader", "datasharing-disabled-writer",
     "datasharing-domain-ids-mismatch", "datasharing-no-delivery-observed",
     "datasharing-unverified-by-traffic", "delivered-without-measured-traffic", "different-host",
     "latency-clock-skew-suspected", "measured-locator-mismatch", "no-common-transport",
@@ -199,15 +200,14 @@ std::string profiles_variable(AdviceTarget t)
 /// Nothing is exported unless the file is there, and then by its absolute path: rmw_fastrtps
 /// on Humble aborts every node when RMW_FASTRTPS_USE_QOS_FROM_XML is set and the profiles
 /// file cannot be loaded, and a relative path depends on where the node starts.
-std::string profiles_env(AdviceTarget t, const std::string & file, bool qos_from_xml)
+std::string profiles_env(AdviceTarget t, const std::string & file)
 {
   return "ftv_profiles=\"$(realpath -e -- \"" + file + "\")\" && export " +
-         profiles_variable(t) + "=\"$ftv_profiles\"" +
-         (qos_from_xml ? " RMW_FASTRTPS_USE_QOS_FROM_XML=1" : "") + "\n";
+         profiles_variable(t) + "=\"$ftv_profiles\"\n";
 }
 
 std::string xml_document(
-  AdviceTarget target, const AdviceAction & a, const std::string & what, bool qos_from_xml,
+  AdviceTarget target, const AdviceAction & a, const std::string & what,
   const std::string & body)
 {
   return
@@ -217,8 +217,7 @@ std::string xml_document(
     "     " + what + "\n"
     "     Nodes:  " + comment_safe(join(a.nodes)) + "\n"
     "     Topics: " + comment_safe(join(a.topics)) + "\n"
-    "     Use: " + profiles_variable(target) + "=(absolute path of this file)" +
-    (qos_from_xml ? " and RMW_FASTRTPS_USE_QOS_FROM_XML=1" : "") + "\n"
+    "     Use: " + profiles_variable(target) + "=(absolute path of this file)\n"
     "     Fast DDS reads one such file per process. When the nodes have one already, do not\n"
     "     replace it: copy the elements below into it by hand, and where it already has a\n"
     "     profile with is_default_profile=\"true\" of the same kind, add to that profile. -->\n"
@@ -246,16 +245,6 @@ const char kShmProfile[] =
   "        <useBuiltinTransports>false</useBuiltinTransports>\n"
   "      </rtps>\n"
   "    </participant>\n";
-
-const char kDataSharingProfile[] =
-  "    <data_writer profile_name=\"advise_writer\" is_default_profile=\"true\">\n"
-  "      <qos><data_sharing><kind>AUTOMATIC</kind></data_sharing></qos>\n"
-  "      <historyMemoryPolicy>PREALLOCATED_WITH_REALLOC</historyMemoryPolicy>\n"
-  "    </data_writer>\n"
-  "    <data_reader profile_name=\"advise_reader\" is_default_profile=\"true\">\n"
-  "      <qos><data_sharing><kind>AUTOMATIC</kind></data_sharing></qos>\n"
-  "      <historyMemoryPolicy>PREALLOCATED_WITH_REALLOC</historyMemoryPolicy>\n"
-  "    </data_reader>\n";
 
 const char kOneFile[] =
   " Fast DDS reads one profiles file per process: merge by hand when the node has one already.";
@@ -594,7 +583,7 @@ private:
     x.alternative_group = "no-shm";
     x.option = 2;
     x.content = xml_document(
-      target_, x, "Transports of the participant: SHM and UDPv4, the builtin pair.", false,
+      target_, x, "Transports of the participant: SHM and UDPv4, the builtin pair.",
       kShmProfile);
     x.apply = "Save as <FILE> and start the nodes with the environment that goes with it.";
     x.placeholders = {"<FILE>"};
@@ -602,7 +591,7 @@ private:
       "Replaces every transport setting of the node, those of FASTDDS_BUILTIN_TRANSPORTS and "
       "ROS_AUTOMATIC_DISCOVERY_RANGE / ROS_LOCALHOST_ONLY included.";
     x.caveat += kOneFile + namespaces;
-    add_profile(x, false);
+    add_profile(x);
     handled(s);
     profiled_.insert(s.processes.begin(), s.processes.end());
   }
@@ -626,12 +615,12 @@ private:
   }
 
   /// A profiles file and the environment that makes the nodes read it.
-  void add_profile(const AdviceAction & xml, bool qos_from_xml)
+  void add_profile(const AdviceAction & xml)
   {
     out_.actions.push_back(xml);
     AdviceAction e = xml;
     e.kind = AdviceKind::Env;
-    e.content = profiles_env(target_, "<FILE>", qos_from_xml);
+    e.content = profiles_env(target_, "<FILE>");
     e.apply = "Run it where the nodes start, with the XML saved as <FILE>, and restart them.";
     out_.actions.push_back(e);
   }
@@ -639,47 +628,19 @@ private:
   // ---- data-sharing
   void data_sharing()
   {
-    Scope s;
     each_pair(
       [&](const TopicSummary & t, const Pair & p, const Codes & codes) {
         if (codes.count("intra-process")) {return;}
         for (const std::string code : {"datasharing-disabled-writer",
           "datasharing-disabled-reader"})
         {
-          if (!codes.count(code)) {continue;}
-          const std::string why = no_data_sharing_reason(t, p);
-          if (!why.empty()) {
-            withhold(code, t, why);
-            continue;
-          }
-          for (const auto * e : {p.writer, p.reader}) {
-            if (e->qos.data_sharing == DataSharingKind::Off) {s.add(code, t, *e);}
-          }
+          if (codes.count(code)) {withhold(code, t, no_data_sharing_reason(t, p));}
         }
       });
-    if (s.empty()) {return;}
-    AdviceAction x = make_action(AdviceKind::Xml, s);
-    x.content = xml_document(
-      target_, x,
-      "Data-sharing for the endpoints whose type is bounded; AUTOMATIC leaves the others off.",
-      true, kDataSharingProfile);
-    x.apply = "Save as <FILE> and start the nodes with the environment that goes with it.";
-    x.placeholders = {"<FILE>"};
-    x.caveat =
-      "Helps topics of a bounded type only (no string, no unbounded array); the others stay as "
-      "they are. Applies to every endpoint of the nodes, needs all of them to share /dev/shm, "
-      "and each history takes depth x sample size there.";
-    if (target_ == AdviceTarget::Humble) {
-      x.caveat +=
-        " On Humble a node aborts at start when RMW_FASTRTPS_USE_QOS_FROM_XML is set and the "
-        "file cannot be loaded.";
-    }
-    x.caveat += kOneFile;
-    add_profile(x, true);
-    handled(s);
-    profiled_.insert(s.processes.begin(), s.processes.end());
   }
 
+  /// Why there is no profile: data-sharing is an optimization of a pair that has SHM, and a
+  /// publisher started with the profile aborted once for a reason that was not found (#248).
   std::string no_data_sharing_reason(const TopicSummary & t, const Pair & p) const
   {
     if (!is_fastdds(*p.writer) || !is_fastdds(*p.reader)) {return kNotFastDds;}
@@ -703,9 +664,10 @@ private:
         return "the node already uses data-sharing on another endpoint: this one is off for its "
                "type (unbounded) or on purpose";
       }
-      if (profiled_.count(key)) {return kOtherProfile;}
     }
-    return "";
+    return "SHM works for the pair, and data-sharing is not advised yet: in the tests of advise "
+           "a publisher (Fast DDS 2.14.6) started with it aborted once, \"cannot publish data\", "
+           "for a reason that was not found";
   }
 
   // ---- /dev/shm of this environment
@@ -783,7 +745,7 @@ private:
       AdviceAction a = make_action(AdviceKind::Env, limit);
       a.content = profiles_env(
         target_, "$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/"
-        "statistics.xml", false);
+        "statistics.xml");
       a.apply =
         "Run it where the nodes start, with this package sourced there, and restart them.";
       a.caveat =
@@ -811,7 +773,7 @@ private:
       const std::string & code = kv.first;
       const auto text = remedy(code);
       if (!text) {continue;}
-      if (advice_generated_codes().count(code)) {
+      if (advice_generated_codes().count(code) || withheld_.count(code)) {
         withheld_prose(code, *text, kv.second);
       } else if (severity(code) != Severity::Info) {
         // an info code is a normal state, or asks to observe differently

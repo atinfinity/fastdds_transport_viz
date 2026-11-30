@@ -11,9 +11,10 @@ Forthcoming
   it is for, how to apply it and what else it changes; alternatives are marked. ``--kind``
   prints one kind alone, ``--target`` selects the ROS 2 distribution of the nodes (default
   ``ROS_DISTRO``) and ``--json`` prints a document of its own (``advise_version: 1``,
-  ``schema/transport_viz_advise.schema.json``). It withholds SHM and data-sharing where a
-  peer is, or may be, in another IPC namespace or ``/dev/shm`` is nearly full, and prints
-  nothing for a normal state. Exit status 0, or 3 on a usage or runtime failure. ``doctor``
+  ``schema/transport_viz_advise.schema.json``). It withholds SHM where a peer is, or
+  may be, in another IPC namespace or ``/dev/shm`` is nearly full, has no data-sharing profile
+  (a publisher started with one aborted once in the tests, cause unknown) and prints nothing
+  for a normal state. Exit status 0, or 3 on a usage or runtime failure. ``doctor``
   points to it; the ``--json`` snapshot schema is unchanged.
 * The remedies of ``datasharing-disabled-writer`` / ``-reader`` say ``AUTOMATIC`` instead of
   ``ON``, with which a node of an unbounded type fails to start, and those of

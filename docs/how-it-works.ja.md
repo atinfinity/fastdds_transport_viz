@@ -918,7 +918,7 @@ no action:
 
 | 種類 | 内容 | 対象 |
 |---|---|---|
-| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4)、`datasharing-disabled-*` (既定の writer / reader プロファイルの data-sharing `AUTOMATIC`) |
+| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4) |
 | `env` | ノードを起動する場所で実行するシェルの行 | 上のファイルを読ませる行、`unset FASTDDS_BUILTIN_TRANSPORTS`、IPC 名前空間の分断に対する `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`、`FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`)、同梱の `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | `docker run` のオプション、または compose のサービスのキー | `shm-ipc-namespace-split`、`host-id-match-but-ip-differs` (`ipc: host`)、`shm-nearly-full` (`shm_size`) |
 | `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`) |
@@ -932,14 +932,15 @@ no action:
 - 正常な状態のコード (`different-host` など)、サンプルの到着が確認できたペア、別ベンダの DDS の
   participant には何も出しません。
 - ノード自身、その相手、または同じホストの別のノードが別の IPC 名前空間にいるか、いる可能性が
-  あるあいだは、SHM も data-sharing も出しません。Fast DDS が共有メモリを選び、サンプルがすべて
+  あるあいだは、SHM を出しません。Fast DDS が共有メモリを選び、サンプルがすべて
   失われるためです。`/dev/shm` がほぼ満杯のときも同じです。
 - UDPv6 や TCP を使うノード (transport を選んで設定している) に SHM のプロファイルは出しません。
   また、別の項目がプロファイルファイルを与えるノードに 2 つ目は出しません。Fast DDS が読むのは
   プロセスごとに 1 つです。
-- data-sharing は `AUTOMATIC` だけで、`ON` は決して出しません (`ON` では上限の無い型のノードが
-  起動に失敗します)。対象は現在 SHM のペアだけです。型に上限があるかは discovery からは分から
-  ないので、上限の無い型にもプロファイルを示しますが、その型では何も変わりません。
+- data-sharing のプロファイルは出しません。すでに SHM があるペアの最適化にすぎず、テスト中に一度、
+  生成したプロファイルで起動した publisher (Jazzy、Fast DDS 2.14.6) が "cannot publish data" で
+  異常終了しました。再現できず原因も不明なので、`datasharing-disabled-*` はその理由、または元から
+  対象外になる理由とともに文章の対処だけを出します。
 - ROS 2 の writer が提供できない durability と、サービス・アクションの QoS の行は出しません。
 
 これらの判断には、`--topic`、`--node`、`--all` で出力を絞る前の、観測したすべてを使います。1 つの

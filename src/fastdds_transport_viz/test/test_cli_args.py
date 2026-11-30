@@ -662,12 +662,12 @@ def test_advise_usage_errors_exit_3(tmp_path):
 def test_advise_on_a_document():
     r = run('advise', '--target', 'jazzy', SAMPLE)
     assert r.returncode == 0 and r.stderr == '', r
-    assert r.stdout.startswith('transport_viz advise: 6 actions, '), r.stdout
+    assert r.stdout.startswith('transport_viz advise: 4 actions, '), r.stdout
     assert ' (target jazzy)\n' in r.stdout, r.stdout
     assert '\n        unset FASTDDS_BUILTIN_TRANSPORTS\n' in r.stdout, r.stdout
     doc = advise_json('--target', 'jazzy', SAMPLE)
     assert set(doc) == {'advise_version', 'target', 'actions', 'prose'}
-    assert sorted(a['kind'] for a in doc['actions']) == ['command'] + ['env'] * 3 + ['xml'] * 2
+    assert sorted(a['kind'] for a in doc['actions']) == ['command', 'env', 'env', 'xml']
     assert doc['target'] == 'jazzy'
     # the other distributions read another variable
     assert 'FASTRTPS_DEFAULT_PROFILES_FILE' in json.dumps(doc)
@@ -693,10 +693,6 @@ def test_advise_defaults_the_target_to_the_sourced_distribution():
 
 
 def test_advise_kind_is_raw():
-    # two profiles files are not one: no file rather than one that is wrong for some node
-    r = run('advise', '--kind', 'xml', SAMPLE)
-    assert r.returncode == 3 and r.stdout == '', r
-    assert 'narrow the run to one of them with --topic or --node' in r.stderr, r
     r = run('advise', '--kind', 'xml', '--node', '^/listener_udp$', '--topic', '^/chatter$',
             SAMPLE)
     assert r.returncode == 0 and r.stderr == '', r

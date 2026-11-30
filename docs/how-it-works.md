@@ -975,7 +975,7 @@ no action:
 
 | Kind | What it is | For |
 |---|---|---|
-| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile), `datasharing-disabled-*` (data-sharing `AUTOMATIC` in the default writer and reader profiles) |
+| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile) |
 | `env` | shell lines to run where the node starts | the line that loads the file above, `unset FASTDDS_BUILTIN_TRANSPORTS`, `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` for a split IPC namespace, `FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`), the shipped `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | an option of `docker run`, or a key of a compose service | `shm-ipc-namespace-split`, `host-id-match-but-ip-differs` (`ipc: host`), `shm-nearly-full` (`shm_size`) |
 | `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`) |
@@ -988,14 +988,15 @@ with that remedy. So is a code whose artifact is withheld, with the reason.
 
 - nothing for a code that is a normal state (`different-host`, ...), for a pair whose samples
   were seen to arrive, or for a participant of another DDS vendor;
-- no SHM and no data-sharing for a node while it, its peer or another node of its host is,
+- no SHM for a node while it, its peer or another node of its host is,
   or may be, in another IPC namespace: Fast DDS would select shared memory there and lose
   every sample. Nor while `/dev/shm` is nearly full;
 - no SHM profile for a node that uses UDPv6 or TCP, whose transports were chosen, and no
   second profiles file for a node that another action gives one: Fast DDS reads one per process;
-- data-sharing only as `AUTOMATIC`, never `ON`, with which a node of an unbounded type fails
-  to start, and only for pairs on SHM now. Discovery does not say whether a type is bounded, so
-  the profile is offered for unbounded types too; it changes nothing for those;
+- no data-sharing profile. It is an optimization of a pair that already has SHM, and once in
+  the tests a publisher started with a generated one (Jazzy, Fast DDS 2.14.6) aborted on
+  "cannot publish data". It could not be reproduced and the cause is not known, so
+  `datasharing-disabled-*` stays prose, with that reason or the one that already excludes it;
 - no durability the writer cannot offer in ROS 2, and no QoS line for a service or an action.
 
 These facts are taken from everything observed, before `--topic`, `--node` and `--all`

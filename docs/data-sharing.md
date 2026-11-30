@@ -81,8 +81,7 @@ traffic and no delivery proof gives `datasharing-no-delivery-observed`. The JSON
 `data_submessages` (the `DATA_COUNT` delta, `null` when unavailable) and
 `delivered_samples`.
 
-`ros2 transport advise --kind xml` prints such a profiles file for the pairs it observes on
-SHM, without the statistics profiles, and `--kind env` the variables that load it (see
+`ros2 transport advise` prints no data-sharing profile and says why (see
 [Advise](how-it-works.md#advise-configuration-to-apply)).
 
 ## History size
