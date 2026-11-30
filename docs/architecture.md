@@ -372,7 +372,8 @@ web/                               static viewer (index.html, app.js, model.js, 
                                    and replay; browser.test.js / live.test.js drive headless
                                    Chrome over CDP, cdp.js)
 schema/                            JSON Schema for --json output
-scripts/                           integration_test.sh (Docker scenarios), render_examples.sh +
+scripts/                           integration_test.sh (Docker scenarios),
+                                   check_integration_shards.sh (its CI shards), render_examples.sh +
                                    ansi2svg.py (colored output examples), coverage.sh (gcovr line
                                    coverage), scale_test.sh + scale_measure.py + scale_viewer.js
                                    (scale verification, #74), multicast_stamping_test.sh +

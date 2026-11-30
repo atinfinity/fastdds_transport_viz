@@ -92,6 +92,12 @@ in a third container on the same scope and asserts the verdict:
 | `easy_mode_tcp` | `talker_easy_mode`, `listener_easy_mode`: bridged with fixed addresses, `ROS2_EASY_MODE` pointing at the talker's, statistics; the tool runs on the talker's host | `TCPv4`, `common-tcpv4-locator`, measured `TCPv4`, no multicast locator |
 | `record_flip` | `talker_stats` (`dev` on Humble, without `--stats`): `demo_nodes_cpp` talker and listener and `transport_viz_web --port 0 --record /tmp/rec.jsonl --interval 1 --topic '^/chatter$'` in one container; after 10 s the talker is restarted with `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`, after 10 more with the default, then everything gets SIGTERM | every line of the recording is a document, at least 10 frames, `/chatter` goes `SHM` -> `UDPv4` -> `SHM`, some frame's `changes` is not empty, and with `--stats` something is measured; the Jazzy capture is `web/sample/recording.jsonl` ([#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82)) |
 | `all` | every scenario in sequence | |
+| `1of2`, `2of2` (any `<k>of<n>`) | one part of that sequence, neighbours kept; the parts of one `<n>` cover it once ([#279](https://github.com/atinfinity/fastdds_transport_viz/issues/279)) | |
+
+`scripts/integration_test.sh list [<scenario>|all|<k>of<n>]` prints the names and runs nothing.
+A new scenario is a `scenario_<name>` function and an entry in the `scenarios` array;
+`scripts/check_integration_shards.sh` (no Docker; a step of the `coverage` job) fails when one
+of the two is missing or when the shards of the CI matrix do not run every scenario exactly once.
 
 Output goes to `${TMPDIR:-/tmp}/transport_viz_<scenario>.json`, with these exceptions:
 `record_flip` writes the recording to `transport_viz_record_flip.jsonl`, `intra_process`
@@ -464,10 +470,12 @@ it; a cancelled run normally leaves a red result job on its commit. Runs on `mai
 runs are never cancelled by a later one
 ([#278](https://github.com/atinfinity/fastdds_transport_viz/issues/278)).
 
-A second job, `integration`, runs `scripts/integration_test.sh all` on the runner VM,
-once on x86_64 and once on arm64, for the merge commit on `main` and on
-`workflow_dispatch` (not for pull requests, to keep PR CI short); the `transport_viz` JSON
-of each scenario is uploaded as an artifact per architecture. Two more x86_64 rows run
+A second job, `integration`, runs every scenario of `scripts/integration_test.sh` on the
+runner VM, on x86_64 and on arm64, for the merge commit on `main` and on
+`workflow_dispatch` (not for pull requests, to keep PR CI short). Each architecture is split
+over two runners (`1of2`, `2of2`), which both build the image
+([#279](https://github.com/atinfinity/fastdds_transport_viz/issues/279)); the `transport_viz`
+JSON of each scenario is uploaded as an artifact per job. Two more x86_64 rows run
 selected scenarios on other images: Lyrical for the Easy Mode scenarios the Jazzy image skips
 and the split IPC namespace ones, Humble for the scenarios Fast DDS 2.6 can run there, and
 both for `intra_process` and `record_flip`. The `integration` matrix in `ci.yml` is the list,

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Multi-container integration tests (run on the Docker host, not inside a container).
 #
-#   scripts/integration_test.sh [multi_container|stats_multi_container|stats_loss_multi_container|rate_stats|intra_process|hostnet_shm|hostnet_noipc_shm|hostnet_split_shm|hostnet_split_shm_visible|hostnet_split_shm_shared_port|hostnet_split_stats|hostnet_split_datasharing|hostnet_split_datasharing_udp|large_data_tcp|udpv6_multi_container|easy_mode_shm|easy_mode_tcp|record_flip|all]
+#   scripts/integration_test.sh [<scenario>|all|<k>of<n>]   default: multi_container
+#   scripts/integration_test.sh list [all|<k>of<n>]         print the names only
+#
+# `all` runs every scenario in sequence, `1of2` the first half of that sequence.
 #
 #   multi_container        talker and listener in two bridged containers (separate
 #                          network and IPC namespaces => different Fast DDS host ids).
@@ -81,7 +84,39 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-scenario="${1:-multi_container}"
+# Every scenario, in the order `all` runs them. A shard is a run of neighbours in it, so the
+# shards of one <n> cover it once.
+scenarios=(
+  multi_container stats_multi_container stats_loss_multi_container rate_stats
+  intra_process hostnet_shm hostnet_noipc_shm hostnet_split_shm
+  hostnet_split_shm_visible hostnet_split_shm_shared_port hostnet_split_stats
+  hostnet_split_datasharing hostnet_split_datasharing_udp large_data_tcp
+  udpv6_multi_container easy_mode_shm easy_mode_tcp record_flip
+)
+
+# select_scenarios <scenario|all|<k>of<n>>: print the names it stands for, one per line
+select_scenarios() {
+  local name i k=1 n=1 count=${#scenarios[@]}
+  if [[ "$1" =~ ^([1-9][0-9]*)of([1-9][0-9]*)$ ]]; then
+    k="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}"
+    if ((k > n || n > count)); then return 1; fi
+  elif [[ "$1" != all ]]; then
+    for name in "${scenarios[@]}"; do
+      if [[ "$name" == "$1" ]]; then echo "$name"; return 0; fi
+    done
+    return 1
+  fi
+  for ((i = count * (k - 1) / n; i < count * k / n; i++)); do echo "${scenarios[i]}"; done
+}
+
+list_only=no
+if [[ "${1:-}" == list ]]; then list_only=yes; shift; set -- "${1:-all}"; fi
+if ! selected="$(select_scenarios "${1:-multi_container}")"; then
+  echo "usage: $0 [list] [<scenario>|all|<k>of<n>], the scenarios: ${scenarios[*]}" >&2
+  exit 2
+fi
+if [[ "$list_only" == yes ]]; then echo "$selected"; exit 0; fi
+mapfile -t to_run <<< "$selected"
 out_dir="${TMPDIR:-/tmp}"
 run_containers=()
 
@@ -816,15 +851,8 @@ PY
 }
 
 build
-case "$scenario" in
-  multi_container|stats_multi_container|stats_loss_multi_container|rate_stats|intra_process|hostnet_shm|hostnet_noipc_shm|hostnet_split_shm|hostnet_split_shm_visible|hostnet_split_shm_shared_port|hostnet_split_stats|hostnet_split_datasharing|hostnet_split_datasharing_udp|large_data_tcp|udpv6_multi_container|easy_mode_shm|easy_mode_tcp|record_flip)
-    "scenario_$scenario" ;;
-  all)
-    for s in multi_container stats_multi_container stats_loss_multi_container rate_stats intra_process hostnet_shm hostnet_noipc_shm hostnet_split_shm hostnet_split_shm_visible hostnet_split_shm_shared_port hostnet_split_stats hostnet_split_datasharing hostnet_split_datasharing_udp large_data_tcp udpv6_multi_container easy_mode_shm easy_mode_tcp record_flip; do
-      echo; echo "#### $s"
-      "scenario_$s"
-      cleanup
-    done ;;
-  *)
-    echo "usage: $0 [multi_container|stats_multi_container|stats_loss_multi_container|rate_stats|intra_process|hostnet_shm|hostnet_noipc_shm|hostnet_split_shm|hostnet_split_shm_visible|hostnet_split_shm_shared_port|hostnet_split_stats|hostnet_split_datasharing|hostnet_split_datasharing_udp|large_data_tcp|udpv6_multi_container|easy_mode_shm|easy_mode_tcp|record_flip|all]" >&2; exit 2 ;;
-esac
+for s in "${to_run[@]}"; do
+  if ((${#to_run[@]} > 1)); then echo; echo "#### $s"; fi
+  "scenario_$s"
+  cleanup
+done

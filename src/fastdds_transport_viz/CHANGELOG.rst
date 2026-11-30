@@ -102,6 +102,9 @@ Forthcoming
   runs on ``main`` and manual runs are never cancelled by a later one. ``CI result`` and
   ``Docs result`` fail when the changed paths were not determined or a job was skipped that
   should have run, which counted as passed (#278).
+* CI: the Jazzy multi-container scenarios of a merge run in two halves on a runner each.
+  ``scripts/integration_test.sh`` takes ``<k>of<n>`` and ``list``, and
+  ``scripts/check_integration_shards.sh`` checks on pull requests that the halves add up (#279).
 * The development image sets ``PYTHONDONTWRITEBYTECODE=1``: the containers run as root on
   the mounted repository, and the ``__pycache__`` directories they wrote next to the sources
   could not be deleted by the host user. The ``release`` image is unchanged.
