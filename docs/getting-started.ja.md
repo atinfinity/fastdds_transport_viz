@@ -148,6 +148,7 @@ Reason codes:
 
 - トピックごとに 1 行、(`-v` で) writer → reader のペアごとに 1 行。予測された transport と、
   その根拠の理由コード (`--explain` で説明を表示、`ros2 transport codes` で全コードを一覧)。
+  端末の幅に収まらないコードは、ペアの下の `codes:` の行に移ります ([cli.ja.md](cli.ja.md#the-reason-column))。
 - `shared memory:` の行は、ツールが動いている環境の `/dev/shm` の状態です
   ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ))。
 - `host:` の行は、観測中にこのマシンのカーネルが数えたものです

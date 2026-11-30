@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates the colored output examples used in the docs (run on the Docker host):
-#   docs/images/example-table.ansi / .svg   ros2 transport list -v --stats --color always
+#   docs/images/example-table.ansi / .svg   ros2 transport list -v --stats, 155 columns wide
 #   docs/images/example-watch.ansi / .svg   one frame of --watch with +, ~ and - marks
 #
 # Starts demo and verification nodes in the dev container, captures real transport_viz
@@ -14,7 +14,7 @@ docker compose build dev >/dev/null
 # The container runs as root; hand the captures back through a tar stream so that the
 # files in docs/images stay owned by the user running this script.
 docker compose run --rm -T dev bash -c '
-set -e
+set -eo pipefail
 colcon build --symlink-install > /dev/null && source "build/$ROS_DISTRO/install/setup.bash"
 CFG=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config
 STATS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
@@ -27,7 +27,8 @@ FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/datasharing_auto_stats.xml RMW_FASTRTPS_USE_
 sleep 5
 unset FASTDDS_STATISTICS
 echo "== one-shot table" >&2
-ros2 run fastdds_transport_viz transport_viz -v --stats --color always --topic "^/(chatter|bounded)$" --timeout 6 --quiet 0 > /tmp/example-table.ansi
+# on a terminal of 155 columns, as rows are fitted to it
+script -qfec "stty cols 155; ros2 run fastdds_transport_viz transport_viz -v --stats --color always --topic \"^/(chatter|bounded)$\" --timeout 6 --quiet 0 2> /dev/null" /dev/null < /dev/null | tr -d "\r" > /tmp/example-table.ansi
 echo "== watch frames (-v on /chatter: a listener appears and the UDP listener goes away in one refresh)" >&2
 ros2 run fastdds_transport_viz transport_viz --watch --stats -v --color always --topic "^/chatter$" --interval 3 --timeout 3 > /tmp/watch.ansi 2>/dev/null &
 W=$!
@@ -54,6 +55,6 @@ PY
 tar -C /tmp -c example-table.ansi example-watch.ansi
 ' | tar -x -C "$out"
 
-python3 scripts/ansi2svg.py "$out/example-table.ansi" "$out/example-table.svg" --title '$ ros2 transport list -v --stats --topic "^/(chatter|bounded)$"' --max-cols 132
+python3 scripts/ansi2svg.py "$out/example-table.ansi" "$out/example-table.svg" --title '$ ros2 transport list -v --stats --topic "^/(chatter|bounded)$"' --max-cols 155
 python3 scripts/ansi2svg.py "$out/example-watch.ansi" "$out/example-watch.svg" --title '$ ros2 transport list --watch --stats -v --interval 3 --topic "^/chatter$"   (one frame)' --max-cols 132
 ls -l "$out"/example-*

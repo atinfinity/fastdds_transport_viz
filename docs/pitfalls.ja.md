@@ -22,6 +22,8 @@ QoS、受信バッファ、インスタンスの上限、data-sharing、残っ�
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
 `type-unbounded` ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)) の追加後に採取したのは受信バッファと data-sharing の節だけです。
 ほかの節でも、文字列を含む型のペアには、今のツールはこのコードも表示します。
+`REASON` のコードは [#281](https://github.com/atinfinity/fastdds_transport_viz/issues/281) 以降の表示順に並べ替えてあり、
+[`--wide`](cli.ja.md#the-reason-column) と同じく省略していません。
 各節は、このパッケージを source した新しいシェルで、ほかの ROS 2 ノードがいないコンテナで実行してください
 (`pkill -f` はコマンドラインが一致するプロセスをすべて止めます)。**コンテナとパケットを落とす回線の 2 節は、
 このページのためには再現していません**。複数のコンテナやパケットを落とすネットワークが必要なので、代わりに記録済みの検証を示します。
@@ -228,7 +230,7 @@ ros2 transport list --timeout 6 --quiet 0
 ```
 TOPIC              TYPE                               PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
 ...
-/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,writer-no-shm-locator,reader-no-shm-locator,common-udpv4-locator
+/large_array       std_msgs/msg/UInt8MultiArray       1     1     UDPv4 x1   -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator
 ...
 host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
   !udp-receive-buffer-overflow: /large_array_sub lost at least 1044 datagram(s) on UDPv4 port 7411
@@ -274,9 +276,9 @@ ros2 transport doctor --stats --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
-    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
-    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  same-host-guid,datasharing-disabled-writer,both-shm-locators,!stats-writer-instance-limit-suspected
+/chatter  std_msgs/msg/String  1     12    SHM x12    -            0     !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
 ...
 ```
 

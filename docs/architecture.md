@@ -151,7 +151,8 @@ sequenceDiagram
    `summarize()` groups endpoints by DDS topic and pairs writers with readers,
    `decide()` predicts each pair, `apply_stats()` overlays the measurements.
 5. **Rendering** is a pure function of the `Snapshot`: `render_table()` (plain or ANSI
-   colored, optionally truncated to the terminal width, with watch decorations) and
+   colored, with the codes of `REASON` ordered by severity and optionally shortened to the
+   terminal width (`fit_width`), optionally truncated to it (`max_width`), with watch decorations) and
    `render_json()` (pretty or JSON Lines), and `render_csv()` (one row per pair, the header
    left out after the first `--watch` frame).
 6. **`--watch`** repeats collect() and rendering every `--interval` seconds. `diff()`

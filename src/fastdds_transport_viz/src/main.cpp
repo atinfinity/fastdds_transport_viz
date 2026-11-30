@@ -131,6 +131,7 @@ struct Options
   std::vector<std::string> files;
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
+  bool wide{false};                 // never shorten the rows of the table
   size_t top{10};                   // doctor: error and warning entries shown
   std::string expect_file;          // check: the policy
   fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
@@ -198,6 +199,10 @@ void usage()
     "GAP_COUNT_TOPIC\"\n"
     "  --color <mode>     auto|always|never: ANSI colors for transports and warnings\n"
     "                     (default: auto = only when stdout is a terminal; honours NO_COLOR)\n"
+    "  --wide             on a terminal, the rows of the table are shortened to its width:\n"
+    "                     errors and warnings stay, the other codes give way to '+N codes' or\n"
+    "                     go to a 'codes:' line below a pair. --wide prints the rows in full,\n"
+    "                     as without a terminal (--watch still cuts lines at the edge)\n"
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
     "                     q quit, p pause, v pairs, e legend, a all, l locators, f fixes,\n"
@@ -212,8 +217,8 @@ void usage()
     "--watch --json counts by its last document; '-' reads one of them from stdin). It\n"
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
-    "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --topic, --node,\n"
-    "--all, -v, --explain, --locators, --advise and:\n"
+    "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --topic,\n"
+    "--node, --all, -v, --explain, --locators, --advise and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -328,6 +333,8 @@ bool parse(int argc, char ** argv, Options & o)
         std::cerr << "--color expects auto, always or never\n";
         return false;
       }
+    } else if (a == "--wide") {
+      o.wide = true;
     } else if (a == "--all") {
       o.all = true;
     } else if (a == "-v" || a == "--verbose") {o.verbose = true;} else if (a == "--explain") {
@@ -445,7 +452,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes"})
+        "--locators", "--advise", "--list-codes", "--wide"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -462,7 +469,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes"})
+        "--locators", "--advise", "--list-codes", "--wide"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -484,7 +491,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes"})
+        "--locators", "--advise", "--list-codes", "--wide"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -577,6 +584,13 @@ bool use_color(const Options & o)
   return o.color == Options::Color::Always ||
          (o.color == Options::Color::Auto && isatty(STDOUT_FILENO) &&
          std::getenv("NO_COLOR") == nullptr);
+}
+
+/// Columns of the terminal on stdout, 0 without one.
+size_t terminal_columns()
+{
+  winsize ws{};
+  return isatty(STDOUT_FILENO) && ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 ? ws.ws_col : 0;
 }
 
 std::string now_iso8601()
@@ -1217,6 +1231,7 @@ int run_diff(const Options & o)
   ropt.locators = o.locators;
   ropt.advise = o.advise;
   ropt.color = use_color(o);
+  ropt.fit_width = o.wide ? 0 : terminal_columns();
 
   Snapshot before, after;
   if (!load_document(o.files[0], "diff", "comparing", before) ||
@@ -1410,6 +1425,7 @@ int observe(int argc, char ** argv, Options & o)
     ropt.advise = o.advise;
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
     ropt.color = use_color(o);
+    if (!o.watch && !o.wide) {ropt.fit_width = terminal_columns();}
 
     const auto start = std::chrono::steady_clock::now();
     fastdds_transport_viz::HostWindow host_window;
@@ -1618,6 +1634,7 @@ int observe(int argc, char ** argv, Options & o)
           } else {
             term.size(rows, cols);
             ropt.max_width = cols;
+            ropt.fit_width = o.wide ? 0 : cols;
             ropt.watch = &ws.deco;
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
@@ -1661,6 +1678,7 @@ int observe(int argc, char ** argv, Options & o)
             rows = now_rows;
             cols = now_cols;
             ropt.max_width = cols;
+            ropt.fit_width = o.wide ? 0 : cols;
             parts = fastdds_transport_viz::render_table_parts(ws.last_snapshot, ropt);
             fastdds_transport_viz::reanchor(view, parts, rows);
             repaint();

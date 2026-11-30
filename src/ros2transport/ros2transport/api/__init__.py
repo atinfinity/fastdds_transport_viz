@@ -87,6 +87,12 @@ def add_list_arguments(parser, exclude=()):
         help='auto|always|never: ANSI colors for transports and warnings '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
     add(
+        '--wide', action='store_true',
+        help='on a terminal, the rows of the table are shortened to its width: errors and '
+             "warnings stay, the other codes give way to '+N codes' or go to a 'codes:' line "
+             'below a pair. --wide prints the rows in full, as without a terminal (--watch '
+             'still cuts lines at the edge)')
+    add(
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '
              'changed (~) and removed (-) pairs; on a terminal, keys: q quit, p pause, '
@@ -115,6 +121,7 @@ _LIST_OPTIONS = (
     ('csv', '--csv', False),
     ('stats', '--stats', False),
     ('color', '--color', True),
+    ('wide', '--wide', False),
     ('watch', '--watch', False),
     ('interval', '--interval', True),
 )
@@ -195,6 +202,9 @@ def add_diff_arguments(parser):
         '--color', choices=['auto', 'always', 'never'], metavar='MODE',
         help='auto|always|never: ANSI colors for transports, warnings and marks '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
+    parser.add_argument(
+        '--wide', action='store_true',
+        help='do not shorten the rows of the table to the width of the terminal')
 
 
 def diff_argv(args):
@@ -213,10 +223,11 @@ def diff_argv(args):
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
 _DOCTOR_REJECTED = ('-v', '--verbose', '--explain', '--locators', '--advise', '--csv',
-                    '--watch', '--interval')
+                    '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
-    if o[0] not in ('verbose', 'explain', 'locators', 'advise', 'csv', 'watch', 'interval')) + (
+    if o[0] not in (
+        'verbose', 'explain', 'locators', 'advise', 'csv', 'wide', 'watch', 'interval')) + (
     ('top', '--top', True),
 )
 

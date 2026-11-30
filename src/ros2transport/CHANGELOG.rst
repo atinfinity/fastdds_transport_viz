@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list`` and ``diff`` have ``--wide`` (#281): the rows of the table in full on a
+  terminal.
 * ``ros2 transport list --help`` names the scroll keys of ``--watch`` and ``?`` (#282).
 * ``ros2 transport doctor [DOCUMENT.json]`` forwards a saved document to
   ``transport_viz doctor`` (#256); the RMW is then not checked, as nothing is observed.

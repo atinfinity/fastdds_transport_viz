@@ -77,7 +77,14 @@ std::string truncate_visible(const std::string & s, size_t width)
 namespace
 {
 
-const char * ansi_for(Transport t)
+const char * const RED = "\033[31m";
+const char * const GREEN = "\033[32m";
+const char * const YELLOW = "\033[33m";
+const char * const DIM = "\033[2m";
+const char * const BOLD = "\033[1m";
+
+/// The color of a transport, nullptr for none. `error`: a pair with it has an Error code.
+const char * ansi_for(Transport t, bool error)
 {
   switch (t) {
     case Transport::UDPv4: return "\033[34m";
@@ -86,20 +93,15 @@ const char * ansi_for(Transport t)
     case Transport::TCPv6: return "\033[35m";
     case Transport::SHM: return "\033[32m";
     case Transport::DataSharing: return "\033[33m";
-    default: return "\033[2m";
+    case Transport::None: break;
   }
+  return error ? RED : nullptr;
 }
 
 std::string paint(const std::string & text, const char * code, bool enabled)
 {
-  return enabled ? std::string(code) + text + "\033[0m" : text;
+  return enabled && code != nullptr ? std::string(code) + text + "\033[0m" : text;
 }
-
-const char * const RED = "\033[31m";
-const char * const GREEN = "\033[32m";
-const char * const YELLOW = "\033[33m";
-const char * const DIM = "\033[2m";
-const char * const BOLD = "\033[1m";
 
 std::string join(const std::vector<std::string> & v, const std::string & sep)
 {
@@ -111,13 +113,140 @@ std::string join(const std::vector<std::string> & v, const std::string & sep)
   return out;
 }
 
-std::string transport_label(const Verdict & v, bool color = false)
+/// A code of a REASON cell; `marked` with '!' when it is one of Verdict::warnings.
+struct CodeItem
+{
+  std::string code;
+  bool marked;
+  std::string text() const {return (marked ? "!" : "") + code;}
+};
+
+const int kPlainRank = 3;
+
+/// Errors, warnings, marked info codes, and (kPlainRank) the rest.
+int code_rank(const CodeItem & item)
+{
+  switch (severity(item.code)) {
+    case Severity::Error: return 0;
+    case Severity::Warning: return 1;
+    case Severity::Info: break;
+  }
+  return item.marked ? 2 : kPlainRank;
+}
+
+/// The codes of a verdict at the end of `items`, those that are not there yet.
+void add_codes(std::vector<CodeItem> & items, const std::vector<std::string> & codes, bool marked)
+{
+  for (const auto & c : codes) {
+    const bool known = std::any_of(
+      items.begin(), items.end(),
+      [&](const CodeItem & i) {return i.marked == marked && i.code == c;});
+    if (!known) {items.push_back({c, marked});}
+  }
+}
+
+void add_codes(std::vector<CodeItem> & items, const Verdict & v)
+{
+  add_codes(items, v.reasons, false);
+  add_codes(items, v.warnings, true);
+}
+
+std::vector<CodeItem> ordered_codes(std::vector<CodeItem> items)
+{
+  std::stable_sort(
+    items.begin(), items.end(),
+    [](const CodeItem & a, const CodeItem & b) {return code_rank(a) < code_rank(b);});
+  return items;
+}
+
+bool has_error(const Verdict & v)
+{
+  const auto error = [](const std::string & c) {return severity(c) == Severity::Error;};
+  return std::any_of(v.reasons.begin(), v.reasons.end(), error) ||
+         std::any_of(v.warnings.begin(), v.warnings.end(), error);
+}
+
+std::string paint_code(const CodeItem & item, bool color)
+{
+  const char * code = nullptr;
+  switch (severity(item.code)) {
+    case Severity::Error: code = RED; break;
+    case Severity::Warning: code = YELLOW; break;
+    case Severity::Info: break;
+  }
+  return paint(item.text(), code, color);
+}
+
+/// The first `count` codes, joined by commas.
+std::string codes_cell(const std::vector<CodeItem> & items, size_t count, bool color)
+{
+  std::string out;
+  for (size_t i = 0; i < count; ++i) {
+    out += (i ? "," : "") + paint_code(items[i], color);
+  }
+  return out;
+}
+
+std::string codes_cell(const std::vector<CodeItem> & items, bool color)
+{
+  return codes_cell(items, items.size(), color);
+}
+
+/// How many of the ordered codes are never hidden or moved: those before the plain ones.
+size_t kept_codes(const std::vector<CodeItem> & items)
+{
+  return static_cast<size_t>(
+    std::count_if(
+      items.begin(), items.end(),
+      [](const CodeItem & i) {return code_rank(i) < kPlainRank;}));
+}
+
+/// The ordered codes in `room` columns: the kept ones, the plain ones there is room for, and
+/// "+2 codes" for the others.
+std::string fitted_cell(const std::vector<CodeItem> & items, size_t room, bool color)
+{
+  if (visible_width(codes_cell(items, false)) <= room) {return codes_cell(items, color);}
+  const auto with_rest = [&items](size_t shown, bool painted) {
+      const size_t rest = items.size() - shown;
+      std::string out = codes_cell(items, shown, painted);
+      if (rest > 0) {
+        out += (shown > 0 ? ",+" : "+") + std::to_string(rest) + (rest == 1 ? " code" : " codes");
+      }
+      return out;
+    };
+  size_t shown = kept_codes(items);
+  while (shown < items.size() && visible_width(with_rest(shown + 1, false)) <= room) {++shown;}
+  return with_rest(shown, color);
+}
+
+/// The plain codes of a pair row that does not fit, on lines of their own.
+std::vector<std::string> codes_lines(
+  const std::vector<CodeItem> & items, const std::string & indent, size_t width)
+{
+  const std::string label = "codes: ";
+  std::vector<std::string> out;
+  std::string line = indent + label;
+  bool empty = true;
+  for (size_t i = kept_codes(items); i < items.size(); ++i) {
+    const std::string text = items[i].text() + (i + 1 < items.size() ? "," : "");
+    if (!empty && visible_width(line) + visible_width(text) > width) {
+      out.push_back(line);
+      line = indent + std::string(label.size(), ' ');
+    }
+    line += text;
+    empty = false;
+  }
+  if (!empty) {out.push_back(line);}
+  return out;
+}
+
+std::string transport_label(const Verdict & v, bool color = false, bool error = false)
 {
   std::string s = to_string(v.transport);
   if (v.confidence == Confidence::Likely) {
     s += "?";
   }
-  return paint(s, ansi_for(v.transport), color);
+  return paint(s, ansi_for(v.transport, error), color);
 }
 
 std::string aggregate_transports(const TopicSummary & t, bool color)
@@ -125,43 +254,38 @@ std::string aggregate_transports(const TopicSummary & t, bool color)
   if (t.pairs.empty()) {
     return "-";
   }
-  std::map<std::string, int> counts;
+  struct Group
+  {
+    const Verdict * verdict;
+    int count;
+    bool error;
+  };
   std::vector<std::string> order;
-  std::map<std::string, std::string> painted;
+  std::map<std::string, Group> groups;
   for (const auto & p : t.pairs) {
     auto label = transport_label(p.verdict);
-    if (!counts.count(label)) {
-      order.push_back(label);
-      painted[label] = transport_label(p.verdict, color);
-    }
-    counts[label]++;
+    auto [it, added] = groups.try_emplace(label, Group{&p.verdict, 0, false});
+    if (added) {order.push_back(label);}
+    ++it->second.count;
+    it->second.error = it->second.error || has_error(p.verdict);
   }
   std::vector<std::string> parts;
   for (const auto & label : order) {
-    parts.push_back(painted[label] + " x" + std::to_string(counts[label]));
+    const Group & g = groups.at(label);
+    parts.push_back(
+      transport_label(*g.verdict, color, g.error) + " x" + std::to_string(g.count));
   }
   return join(parts, ", ");
 }
 
-std::string aggregate_reasons(const TopicSummary & t, bool color)
+std::vector<CodeItem> aggregate_reasons(const TopicSummary & t)
 {
-  std::vector<std::string> out;
-  std::set<std::string> seen;
-  auto add = [&](const std::string & c) {
-      if (seen.insert(c).second) {out.push_back(c);}
-    };
-  for (const auto & r : t.unmatched_reasons) {
-    add(r);
-  }
+  std::vector<CodeItem> out;
+  add_codes(out, t.unmatched_reasons, false);
   for (const auto & p : t.pairs) {
-    for (const auto & r : p.verdict.reasons) {
-      add(r);
-    }
-    for (const auto & w : p.verdict.warnings) {
-      add(paint("!" + w, RED, color));
-    }
+    add_codes(out, p.verdict);
   }
-  return join(out, ",");
+  return ordered_codes(out);
 }
 
 }  // namespace
@@ -493,6 +617,16 @@ void emit_row(
   lines.push_back(truncate_visible(line, max_width));
 }
 
+/// What is left of `width` columns for the last cell of a row.
+size_t room_for_last(const std::vector<size_t> & widths, size_t width)
+{
+  size_t start = 0;
+  for (size_t i = 0; i + 1 < widths.size(); ++i) {
+    start += widths[i] + 2;
+  }
+  return width - std::min(width, start);
+}
+
 /// The lines of `text`, each cut to the width.
 std::vector<std::string> cut_lines(const std::string & text, size_t max_width)
 {
@@ -568,16 +702,20 @@ std::string direction_transports(const GroupMembers & members, bool likely, bool
     return "-";
   }
   std::vector<Transport> order;
+  std::set<Transport> errors;
   for (const auto & m : members) {
     const Transport t = m.second->verdict.transport;
     if (std::find(order.begin(), order.end(), t) == order.end()) {
       order.push_back(t);
     }
+    if (has_error(m.second->verdict)) {errors.insert(t);}
   }
   std::string out;
   for (size_t i = 0; i < order.size(); ++i) {
     if (i) {out += "|";}
-    out += paint(to_string(order[i]) + (likely ? "?" : ""), ansi_for(order[i]), color);
+    out += paint(
+      to_string(order[i]) + (likely ? "?" : ""),
+      ansi_for(order[i], errors.count(order[i]) > 0), color);
   }
   return out;
 }
@@ -597,29 +735,18 @@ std::string group_transports(const DisplayRow & r, bool color)
          direction_transports(r.to_client, likely, color);
 }
 
-std::string group_reasons(const DisplayRow & r, bool color)
+std::vector<CodeItem> group_reasons(const DisplayRow & r)
 {
-  std::vector<std::string> out;
-  std::set<std::string> seen;
-  auto add = [&](const std::string & c) {
-      if (seen.insert(c).second) {out.push_back(c);}
-    };
+  std::vector<CodeItem> out;
   for (const auto * t : r.unpaired_members) {
-    for (const auto & c : t->unmatched_reasons) {
-      add(c);
-    }
+    add_codes(out, t->unmatched_reasons, false);
   }
   for (const auto * dir : {&r.to_server, &r.to_client}) {
     for (const auto & m : *dir) {
-      for (const auto & c : m.second->verdict.reasons) {
-        add(c);
-      }
-      for (const auto & w : m.second->verdict.warnings) {
-        add(paint("!" + w, RED, color));
-      }
+      add_codes(out, m.second->verdict);
     }
   }
-  return join(out, ",");
+  return ordered_codes(out);
 }
 
 struct GroupStats
@@ -713,7 +840,7 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   }
   os << "\n";
   for (const auto & w : h.warnings) {
-    os << "  " << paint("!" + w, RED, color);
+    os << "  " << paint_code({w, true}, color);
     if (w == "udp-receive-buffer-overflow") {
       for (size_t i = 0; i < h.overflows.size(); ++i) {
         os << (i ? "; " : ": ") << overflow_text(h.overflows[i]);
@@ -800,6 +927,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     std::string(watch ? 3 : 0, ' ') + indent.substr(watch ? 1 : 0) + "    ";
 
   std::vector<std::vector<std::string>> rows;
+  std::vector<std::vector<CodeItem>> row_codes;   // of the topic rows, REASON is filled in last
   std::vector<std::string> header = {
     "TOPIC", "TYPE", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "HZ", "LOSS", "REASON"};
   if (watch) {header.insert(header.begin(), " ");}
@@ -819,7 +947,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         loss_label(
           snap.stats.enabled && t.reliability_available, t.lost_available, t.lost_packets,
           t.resent),
-        aggregate_reasons(t, color)};
+        ""};
+      row_codes.push_back(aggregate_reasons(t));
     } else {
       const GroupStats g = group_stats(r);
       row = {
@@ -832,7 +961,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         loss_label(
           snap.stats.enabled && g.reliability_available, g.lost_available, g.lost_packets,
           g.resent),
-        group_reasons(r, color)};
+        ""};
+      row_codes.push_back(group_reasons(r));
     }
     if (watch) {row.insert(row.begin(), mark_cell(row_mark(r, *watch), color));}
     rows.push_back(row);
@@ -872,6 +1002,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 
   // Widths are computed over the topic rows only so the header stays aligned.
   const auto widths = column_widths(rows);
+  for (size_t i = 0; i < row_codes.size(); ++i) {
+    rows[i + 1].back() = opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
+      fitted_cell(row_codes[i], room_for_last(widths, opt.fit_width), color);
+  }
   emit_row(parts.head, rows[0], widths, opt.max_width);
   const auto emit_body_row = [&](
     const std::vector<std::string> & row, const std::vector<size_t> & row_widths) {
@@ -886,15 +1020,12 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     emit_body_row(rows[idx++], widths);
     if (opt.verbose) {
       std::vector<std::vector<std::string>> pair_rows;
+      std::vector<std::vector<CodeItem>> pair_codes;   // of the rows before the ghosts
       std::vector<std::string> locator_lines;   // parallel to pair_rows, "" when not shown
       std::vector<std::vector<std::string>> fix_lines;   // parallel to pair_rows, --advise
       // A group's members are named here -- "send_goal", "reply" -- so that the per-direction
       // reason codes the grouped row unions stay attributable to the member that raised them.
       const auto add_pair = [&](const TopicSummary & t, const Pair & p) {
-          std::string reasons = join(p.verdict.reasons, ",");
-          for (const auto & w : p.verdict.warnings) {
-            reasons += "," + paint("!" + w, RED, color);
-          }
           std::vector<std::string> row;
           if (watch) {
             auto it = watch->marks.find(pair_key(t, p));
@@ -905,7 +1036,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             indent.substr(watch ? 1 : 0) + (member.empty() ? "" : member + " ") +
             endpoint_label(snap, *p.writer, opt) + " -> " +
             endpoint_label(snap, *p.reader, opt));
-          row.push_back(transport_label(p.verdict, color));
+          row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
           row.push_back(
             latency_label(
               snap.stats.enabled && p.measured.latency_available,
@@ -922,8 +1053,11 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           if (snap.stats.enabled) {
             row.push_back("measured=" + measured_label(p));
           }
-          row.push_back(reasons);
+          row.push_back("");   // REASON, below
           pair_rows.push_back(row);
+          std::vector<CodeItem> codes;
+          add_codes(codes, p.verdict);
+          pair_codes.push_back(ordered_codes(codes));
           locator_lines.push_back(opt.locators ? locators_line(p) : "");
           fix_lines.push_back(opt.advise ? fix_lines_for(p) : std::vector<std::string>{});
         };
@@ -945,11 +1079,26 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         locator_lines.push_back("");
         fix_lines.push_back({});
       }
-      // The locator and fix lines are emitted raw rather than as rows, so that their length
+      // The codes, locator and fix lines are emitted raw rather than as rows, so that their length
       // does not widen the pair rows' first column.
       const auto pair_widths = column_widths(pair_rows);
       for (size_t i = 0; i < pair_rows.size(); ++i) {
+        std::vector<std::string> code_lines;
+        if (i < pair_codes.size()) {
+          const auto & codes = pair_codes[i];
+          const bool fits = opt.fit_width == 0 || visible_width(codes_cell(codes, false)) <=
+            room_for_last(pair_widths, opt.fit_width);
+          const size_t shown = fits ? codes.size() : kept_codes(codes);
+          pair_rows[i].back() = codes_cell(codes, shown, color);
+          if (!fits) {
+            code_lines = codes_lines(codes, locator_indent, opt.fit_width);
+            if (shown == 0) {pair_rows[i].pop_back();}   // no padding up to an empty cell
+          }
+        }
         emit_body_row(pair_rows[i], pair_widths);
+        for (const auto & line : code_lines) {
+          parts.body.push_back(truncate_visible(line, opt.max_width));
+        }
         if (!locator_lines[i].empty()) {
           parts.body.push_back(
             truncate_visible(locator_indent + locator_lines[i], opt.max_width));
@@ -992,7 +1141,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     os << "\n";
     for (const auto & w : snap.stats.warnings) {
-      os << "  " << paint("!" + w, RED, color);
+      os << "  " << paint_code({w, true}, color);
       if (w == "stats-samples-lost") {
         // A document written before #147 warns without naming the pairs.
         if (snap.stats.pairs_delivered_unmeasured > 0) {
@@ -1073,7 +1222,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     os << "\n";
     for (const auto & w : shm.warnings) {
-      os << "  " << paint("!" + w, RED, color);
+      os << "  " << paint_code({w, true}, color);
       if (w == "shm-stale-files") {
         os << ": " << (shm.stale_segments + shm.stale_ports)
            << " file(s) without a living owner, run 'fastdds shm clean'";

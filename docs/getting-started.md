@@ -147,7 +147,8 @@ What you are looking at:
 
 - one row per topic, then (with `-v`) one row per writer → reader pair with the
   predicted transport and the reason codes that led to it (`--explain` prints their
-  descriptions; `ros2 transport codes` lists every code);
+  descriptions; `ros2 transport codes` lists every code). In a terminal too narrow for them the
+  codes go to a `codes:` line below the pair ([cli.md](cli.md#the-reason-column));
 - the `shared memory:` line describes the `/dev/shm` of the environment the tool runs
   in ([how-it-works.md](how-it-works.md#shared-memory-of-the-environment));
 - the `host:` line is what the kernel of this machine counted while the tool observed

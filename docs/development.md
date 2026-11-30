@@ -679,7 +679,8 @@ docker run --rm -v "$PWD":/w -w /w lycheeverse/lychee --offline --include-fragme
 `docs/images/example-table.svg` and `example-watch.svg` (used by `cli.md` and
 `how-it-works.md`) are real output: `scripts/render_examples.sh` starts the demo and
 verification nodes in the dev container, captures `transport_viz --color always` into
-`docs/images/*.ansi`, and `scripts/ansi2svg.py` renders the ANSI colors as SVG. Re-run
+`docs/images/*.ansi` (the table through `script` on a terminal of 155 columns, so that its rows are
+fitted, the `--watch` frames without a terminal), and `scripts/ansi2svg.py` renders the ANSI colors as SVG. Re-run
 the script (Docker host) after changing the table layout or the palette and commit the
 `.ansi` and `.svg` files; it is not part of CI.
 
