@@ -130,85 +130,168 @@ class Writer:
         if hasattr(writer, 'close'):    # Humble has none: its destructor does it
             writer.close()
 
+    def count(self):
+        """
+        Return how many messages the closed bag has.
+
+        rosbag2 does not report every failure to write: on a full disk it goes on (mcap).
+        """
+        reader = self._rosbag2.SequentialReader()
+        reader.open(
+            self._rosbag2.StorageOptions(uri=self._directory, storage_id=self._storage),
+            self._rosbag2.ConverterOptions('cdr', 'cdr'))
+        # on Lyrical the old name warns
+        read = getattr(reader, 'read_next_ext', reader.read_next)
+        count = 0
+        while reader.has_next():
+            read()
+            count += 1
+        return count
+
 
 def _iso(stamp):
     return datetime.datetime.fromtimestamp(
         stamp // NS, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+class Interrupt:
+    """
+    Signals that end the reading, and nothing else.
+
+    A signal that arrives while rosbag2 opens or writes the bag takes effect at the next line, so
+    that what is written is what is counted.
+    """
+
+    NUMBERS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+    def __init__(self):
+        self.asked = False
+        self._reading = False
+
+    def install(self):
+        """Set the handlers, except of the signals that are ignored (nohup)."""
+        for number in self.NUMBERS:
+            if signal.getsignal(number) != signal.SIG_IGN:
+                signal.signal(number, self._handle)
+
+    def _handle(self, signum, frame):
+        self.asked = True
+        if self._reading:
+            self._reading = False
+            raise KeyboardInterrupt
+
+    def lines(self, stream):
+        """Yield the lines of a stream until its end or a signal."""
+        stream = iter(stream)
+        while True:
+            try:
+                self._reading = True
+                if self.asked:
+                    return
+                line = next(stream, None)
+                self._reading = False
+            except KeyboardInterrupt:
+                return
+            finally:
+                self._reading = False
+            if line is None:
+                return
+            yield line
+
+
 def convert(lines, writer, offset_ns=0):
     """Write the documents of ``lines`` (bytes) and return what happened, as a dict."""
     stamps = Stamps(offset_ns)
-    done = {'written': 0, 'skipped': 0, 'first': None, 'last': None, 'interrupted': False}
-    try:
-        for raw in lines:
-            line = raw.decode('utf-8', 'replace').strip()
-            if not line:
-                continue
-            stamp = document_stamp(line)
-            at = None if stamp is None else stamps.place(stamp)
-            if at is None:
-                done['skipped'] += 1
-                continue
-            writer.write(line, at)
-            done['written'] += 1
-            done['first'] = at if done['first'] is None else done['first']
-            done['last'] = at
-    except KeyboardInterrupt:
-        done['interrupted'] = True
+    done = {'written': 0, 'skipped': 0, 'out_of_range': 0, 'first': None, 'last': None}
+    for raw in lines:
+        try:
+            line = raw.decode('utf-8').strip()
+        except UnicodeDecodeError:
+            done['skipped'] += 1
+            continue
+        if not line:
+            continue
+        stamp = document_stamp(line)
+        if stamp is None:
+            done['skipped'] += 1
+            continue
+        at = stamps.place(stamp)
+        if at is None:
+            done['out_of_range'] += 1
+            continue
+        writer.write(line, at)
+        done['written'] += 1
+        done['first'] = at if done['first'] is None else done['first']
+        done['last'] = at
     done['backwards'] = stamps.backwards
     return done
-
-
-def _interrupt(signum, frame):
-    raise KeyboardInterrupt
 
 
 def _say(message):
     print(f'ros2 transport bag: {message}', file=sys.stderr)
 
 
+@contextlib.contextmanager
+def _open_recording(recording):
+    if recording == '-':
+        if sys.stdin is None:
+            raise BagError('stdin is closed')
+        yield sys.stdin.buffer
+        return
+    try:
+        stream = open(recording, 'rb')
+    except OSError as error:
+        raise BagError(f'cannot read {recording}: {error.strerror}')
+    with stream:
+        yield stream
+
+
 def run(recording, directory, topic, storage, preset, offset_ns):
     """Convert a recording, or stdin for '-', and return the exit status."""
     live = recording == '-'
-    if not live and not os.path.isfile(recording):
-        _say(f'no such file: {recording}')
-        return 1
+    directory = directory.rstrip('/') or directory      # rosbag2 names the files after it
     if os.path.lexists(directory):
         _say(f'{directory} already exists')
         return 1
     # an interrupted conversion still completes the files of the bag
-    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, _interrupt)
+    interrupt = Interrupt()
+    interrupt.install()
     writer = None
     try:
-        writer = Writer(directory, topic, storage, preset)
-        if live:
-            done = convert(sys.stdin.buffer, writer, offset_ns)
-        else:
-            with open(recording, 'rb') as stream:
-                done = convert(stream, writer, offset_ns)
+        with _open_recording(recording) as stream:
+            writer = Writer(directory, topic, storage, preset)
+            done = convert(interrupt.lines(stream), writer, offset_ns)
     except (BagError, OSError) as error:
         _say(error)
         return 1
-    except KeyboardInterrupt:       # before there was anything to write
-        _say('interrupted')
-        return 1
     finally:
-        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        for number in Interrupt.NUMBERS:
             signal.signal(number, signal.SIG_IGN)
         if writer is not None:
             writer.close()
     if done['skipped']:
-        _say(f"{done['skipped']} lines skipped (not a document)")
+        _say(f"lines skipped (not a document): {done['skipped']}")
+    if done['out_of_range']:
+        _say(f"documents skipped (a time that a bag cannot have): {done['out_of_range']}")
     if done['backwards']:
-        _say(f"{done['backwards']} documents are older than the one before them")
+        _say(f"documents older than the one before them: {done['backwards']}")
     if not done['written']:
-        _say(f"no document in {'the input' if live else recording}")
+        if interrupt.asked:
+            _say('interrupted before there was a document')
+        elif not done['out_of_range']:
+            _say(f"no document in {'the input' if live else recording}")
         return 1
-    _say(f"wrote {done['written']} documents to {directory} "
+    try:
+        in_bag = writer.count()
+    except Exception as error:      # what a broken bag makes rosbag2 raise differs
+        _say(f'{directory} cannot be read back, is the disk full? {error}')
+        return 1
+    if in_bag != done['written']:
+        _say(f"{directory} has {in_bag} of {done['written']} documents, is the disk full?")
+        return 1
+    _say(f"documents written to {directory}: {done['written']} "
          f"({_iso(done['first'])} .. {_iso(done['last'])})")
-    if done['interrupted'] and not live:
+    if interrupt.asked and not live:
         _say('interrupted: the rest of the recording is not in the bag')
         return 1
     return 0

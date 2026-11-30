@@ -510,12 +510,14 @@ ros2 transport bag rec.jsonl -o run1_transport
     all: true             # Jazzy and later: all_topics: true
   ```
 
-- **Both bags at once** (Lyrical and later): `ros2 bag play -i run1 -i run1_transport`.
-- **As text**: `ros2 topic echo --full-length --field data /transport_viz/document` prints the documents.
+- **Both bags at once** (Jazzy and later): `ros2 bag play -i run1 -i run1_transport`.
+- **As text**: `ros2 topic echo --full-length --field data /transport_viz/document std_msgs/msg/String`,
+  started before the bag is played, prints the documents.
 
 The time of a message is the `observed_at` of its document, in whole seconds: up to a second earlier
-than what it describes. rosbag2 stamps the data with the clock of the host that records: if that is
-another host than the tool's, give the difference of the clocks as `--time-offset`. For a bag of
+than the end of its observation; measured values (`--stats`) are of the `observation_seconds` before it.
+rosbag2 stamps the data with the clock of the host that records: if that is
+another host than the tool's, give how far its clock is ahead of the tool's as `--time-offset`. For a bag of
 `ros2 bag record --use-sim-time` that aligns the two only while the simulation runs in real time.
 `ros2 bag info` of the two bags shows where each starts.
 

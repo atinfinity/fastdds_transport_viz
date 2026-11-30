@@ -62,8 +62,8 @@
   表示されたままで、そのとき親のペアには自身のトラフィックが見えません
   ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119))。
 - **録画を bag にする。** `ros2 transport bag` は文書をテキストとして、`observed_at` の秒単位の時刻で
-  書きます。同じ 1 秒の中でデータとトランスポートのどちらが先かは分からず、数値をグラフにするツールでもグラフになりません。公開している
-  Docker イメージに rosbag2 はありません
+  書きます。同じ 1 秒の中でデータとトランスポートのどちらが先かは分からず、数値をグラフにする
+  ツールでもグラフになりません。公開している Docker イメージに rosbag2 はありません
   ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259))。
 
 ## 検証済みの環境

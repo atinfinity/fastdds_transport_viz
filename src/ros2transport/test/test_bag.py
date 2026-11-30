@@ -131,7 +131,7 @@ def test_the_sample_recording(tmp_path, capsys):
     assert [m[2] for m in messages] == [(T0 + i) * NS for i in range(25)]
     captured = capsys.readouterr()
     assert captured.out == ''
-    assert (f"wrote 25 documents to {tmp_path / 'bag'} "
+    assert (f"documents written to {tmp_path / 'bag'}: 25 "
             '(2026-09-21T15:45:20Z .. 2026-09-21T15:45:44Z)') in captured.err
     assert 'skipped' not in captured.err
 
@@ -149,19 +149,21 @@ def test_other_lines_are_skipped_and_counted(tmp_path, recording, capsys):
     path = recording('[ros2run]: x', line(0), '', line(1), line(2)[:-5])
     assert run(path, '-o', tmp_path / 'bag') == 0
     assert [m[1] for m in read(tmp_path / 'bag')[1]] == [line(0), line(1)]
-    assert '2 lines skipped (not a document)' in capsys.readouterr().err
+    assert 'lines skipped (not a document): 2' in capsys.readouterr().err
 
 
-def test_bytes_that_are_no_text(tmp_path):
+def test_bytes_that_are_no_text(tmp_path, capsys):
     path = tmp_path / 'rec.jsonl'
-    path.write_bytes(line(0).encode() + b'\n\xff\xfe\n')
+    path.write_bytes(
+        line(0).encode() + b'\n\xff\xfe\n' + line(1)[:-1].encode() + b', "\xff": 1}\n')
     assert run(path, '-o', tmp_path / 'bag') == 0
+    assert 'lines skipped (not a document): 2' in capsys.readouterr().err
     assert len(read(tmp_path / 'bag')[1]) == 1
 
 
 def test_documents_older_than_the_one_before(tmp_path, recording, capsys):
     assert run(recording(line(5), line(3)), '-o', tmp_path / 'bag') == 0
-    assert '1 documents are older' in capsys.readouterr().err
+    assert 'documents older than the one before them: 1' in capsys.readouterr().err
     assert len(read(tmp_path / 'bag')[1]) == 2
 
 
@@ -174,7 +176,7 @@ def test_no_bag_without_a_document(tmp_path, recording, capsys):
 
 def test_no_such_recording(tmp_path, capsys):
     assert run(tmp_path / 'no', '-o', tmp_path / 'bag') == 1
-    assert f"no such file: {tmp_path / 'no'}" in capsys.readouterr().err
+    assert f"cannot read {tmp_path / 'no'}: No such file" in capsys.readouterr().err
 
 
 def test_an_existing_directory_is_left_alone(tmp_path, recording, capsys):
@@ -204,6 +206,85 @@ def test_without_rosbag2(tmp_path, recording, capsys, monkeypatch):
     monkeypatch.setitem(sys.modules, 'rosbag2_py', None)
     assert run(recording(line()), '-o', tmp_path / 'bag') == 1
     assert 'rosbag2 is not installed' in capsys.readouterr().err
+
+
+def test_times_a_bag_cannot_have(tmp_path, recording, capsys):
+    path = recording(line(0), line(1))
+    assert run(path, '-o', tmp_path / 'bag', '--time-offset=-9e9') == 1
+    err = capsys.readouterr().err
+    assert 'a time that a bag cannot have): 2' in err
+    assert 'no document' not in err and 'not a document' not in err
+    assert not (tmp_path / 'bag').exists()
+
+
+def test_a_recording_that_is_no_regular_file(tmp_path, capsys):
+    os.mkfifo(tmp_path / 'fifo')
+    child = subprocess.Popen(['sh', '-c', f"echo '{line(0)}' > {tmp_path / 'fifo'}"])
+    assert run(tmp_path / 'fifo', '-o', tmp_path / 'bag') == 0
+    assert child.wait(timeout=60) == 0
+    assert len(read(tmp_path / 'bag')[1]) == 1
+    assert run(tmp_path, '-o', tmp_path / 'other') == 1
+    assert f'cannot read {tmp_path}: Is a directory' in capsys.readouterr().err
+
+
+def test_a_slash_after_the_directory(tmp_path, recording):
+    assert run(recording(line()), '-o', f"{tmp_path / 'bag'}/") == 0
+    names = sorted(p.name for p in (tmp_path / 'bag').iterdir())
+    assert names[-1] == 'metadata.yaml'
+    assert 'bag' in names[0]
+
+
+def test_stdin_is_closed(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(sys, 'stdin', None)
+    assert run('-', '-o', tmp_path / 'bag') == 1
+    assert 'stdin is closed' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('kept, message', [
+    (1, 'has 1 of 2 documents'), (0, 'cannot be read back')])
+def test_a_bag_that_rosbag2_did_not_complete(
+        tmp_path, recording, capsys, monkeypatch, kept, message):
+    close, written = bag.Writer.close, bag.Writer.write
+
+    def broken_close(self):
+        close(self)
+        if not kept and os.path.isdir(self._directory):
+            for path in pathlib.Path(self._directory).iterdir():
+                path.write_bytes(b'')
+
+    def lossy_write(self, text, stamp):
+        if not kept or stamp == T0 * NS:
+            written(self, text, stamp)
+
+    monkeypatch.setattr(bag.Writer, 'close', broken_close)
+    monkeypatch.setattr(bag.Writer, 'write', lossy_write)
+    assert run(recording(line(0), line(1)), '-o', tmp_path / 'bag') == 1
+    err = capsys.readouterr().err
+    assert message in err
+    assert 'documents written' not in err
+
+
+def test_a_signal_while_the_bag_is_opened(tmp_path, recording, capsys, monkeypatch):
+    opened = bag.Writer._open
+
+    def interrupted_open(self):
+        os.kill(os.getpid(), signal.SIGTERM)
+        opened(self)
+
+    monkeypatch.setattr(bag.Writer, '_open', interrupted_open)
+    assert run(recording(line(0), line(1)), '-o', tmp_path / 'bag') == 1
+    assert [m[1] for m in read(tmp_path / 'bag')[1]] == [line(0)]
+    assert 'interrupted: the rest' in capsys.readouterr().err
+
+
+def test_an_ignored_signal_stays_ignored():
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    interrupt = bag.Interrupt()
+    interrupt.install()
+    assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    assert list(interrupt.lines([b'a', b'b'])) == [b'a', b'b']
+    os.kill(os.getpid(), signal.SIGTERM)
+    assert interrupt.asked and list(interrupt.lines([b'a'])) == []
 
 
 SCRIPT = ('import sys; from ros2transport.bag import run; '
@@ -243,5 +324,5 @@ def test_a_signal_completes_the_bag(tmp_path, number):
         child.stdin.close()
         child.stderr.close()
         child.wait()
-    assert 'wrote 1 documents' in err
+    assert 'documents written' in err and 'bag: 1 (' in err
     assert [m[1] for m in read(tmp_path / 'bag')[1]] == [line(0)]

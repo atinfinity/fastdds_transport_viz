@@ -468,12 +468,15 @@ ros2 transport bag rec.jsonl -o run1_transport
     all: true             # Jazzy 以降: all_topics: true
   ```
 
-- **2 つの bag を同時に再生する** (Lyrical 以降): `ros2 bag play -i run1 -i run1_transport`。
-- **テキストで見る**: `ros2 topic echo --full-length --field data /transport_viz/document` が文書を表示します。
+- **2 つの bag を同時に再生する** (Jazzy 以降): `ros2 bag play -i run1 -i run1_transport`。
+- **テキストで見る**: bag を再生する前に `ros2 topic echo --full-length --field data /transport_viz/document std_msgs/msg/String`
+  を始めると、文書を表示します。
 
-メッセージの時刻は文書の `observed_at` で、秒単位です。内容より最大 1 秒早くなります。rosbag2 はデータに、
-記録するホストの時計で時刻を付けます。それがツールと別のホストなら、時計の差を `--time-offset` で指定して
-ください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
+メッセージの時刻は文書の `observed_at` で、秒単位です。観測の終わりより最大 1 秒早くなり、実測値
+(`--stats`) はその前の `observation_seconds` のものです。rosbag2 はデータに、記録するホストの時計で
+時刻を付けます。それがツールと別のホストなら、その時計がツールの時計より進んでいる秒数を
+`--time-offset` で指定してください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが
+実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
 
 ## 大きな文書
 
