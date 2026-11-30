@@ -12,9 +12,9 @@
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
-    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText,
+    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
-  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
+  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -66,6 +66,9 @@
 
   const svg = d3.select('#graph');
   const root = svg.append('g').attr('class', 'root');
+  // below the arrows and nodes, whenever a host or a box is added
+  const hostLayer = root.append('g').attr('class', 'hosts');
+  const boxLayer = root.append('g').attr('class', 'boxes');
   svg.append('defs').html(TRANSPORTS.map(t =>
     `<marker id="arrow-${t}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>
@@ -95,9 +98,9 @@
   function renderGraph(scene) {
     const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
-    const { pos, hostBoxes } = layout(model);
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
 
-    const hosts = root.selectAll('g.host').data(hostBoxes, d => d.host.label);
+    const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
     hostsEnter.append('rect');
     hostsEnter.append('text').attr('class', 'label');
@@ -105,6 +108,7 @@
     const hostsAll = hostsEnter.merge(hosts);
     hostsAll.select('rect').attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h).attr('rx', 8);
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
+    renderBoxes(zoneBoxes, processBoxes, edges);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
@@ -148,10 +152,43 @@
     nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
     nodesAll.select('text.proc').attr('x', d => d.n.server ? 18 : 10).attr('y', 36)
-      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.process ? `pid ${d.n.process}` : '');
+      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
+  }
+
+  const ZONE_LABEL = { tool: "the tool's IPC namespace", other: 'other IPC namespaces', unknown: 'IPC namespace not known' };
+
+  /** The zones of the IPC namespaces and the boxes of the processes, inside the host columns (#254). */
+  function renderBoxes(zoneBoxes, processBoxes, edges) {
+    const place = sel => sel.attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h);
+    for (const z of zoneBoxes) z.split = z.ipc === 'tool' ? splitCrossings(z, edges) : 0;
+    const zones = boxLayer.selectAll('g.zone').data(zoneBoxes, d => d.id).join(enter => {
+      const g = enter.append('g');
+      g.filter(d => d.ipc === 'tool').append('rect').attr('rx', 8);
+      g.append('text').attr('class', 'label');
+      g.append('text').attr('class', 'split');
+      return g;
+    }).attr('class', d => `zone ${d.ipc}`);
+    place(zones.select('rect'));
+    zones.select('text.label').attr('x', d => d.x + 8).attr('y', d => d.y + 14).text(d => ZONE_LABEL[d.ipc]);
+    // on the frame's lower edge: the pairs that cross it and would have used SHM
+    zones.select('text.split').attr('x', d => d.x + d.w / 2).attr('y', d => d.y + d.h + 4).attr('text-anchor', 'middle')
+      .text(d => (d.split ? `✕ ${plural(d.split, 'pair')} split here` : ''))
+      .on('click', ev => {
+        ev.stopPropagation();
+        const p = state.scene.problems.problems.find(x => x.code === SPLIT_CODE);
+        if (p) selectProblem(p);
+      });
+    const processes = boxLayer.selectAll('g.process').data(processBoxes, d => d.id).join(enter => {
+      const g = enter.append('g').attr('class', 'process');
+      g.append('rect').attr('rx', 8);
+      g.append('text');
+      return g;
+    });
+    place(processes.select('rect'));
+    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12).text(d => d.process.label);
   }
 
   /**
@@ -551,11 +588,18 @@
           <h3>Clients (${clients.length})</h3>${clients.length ? `<ul>${clients.map(c => `<li>${escapeHtml(c.name)}</li>`).join('')}</ul>` : '<div class="muted">none attributed</div>'}`);
         return;
       }
-      panel.html(`<h2>${escapeHtml(n.name)}</h2><dl><dt>host</dt><dd>${escapeHtml(n.host)}</dd>${n.process ? `<dt>pid</dt><dd>${escapeHtml(n.process)}</dd>` : ''}</dl>${discoveryCard(n)}
+      panel.html(`<h2>${escapeHtml(n.name)}</h2><dl><dt>host</dt><dd>${escapeHtml(n.host)}</dd>${n.process ? `<dt>pid</dt><dd>${escapeHtml(n.process)}</dd>` : ''}${processRows(n)}</dl>${discoveryCard(n)}
         <h3>Publishers (${n.pubs.length})</h3>${list(n.pubs)}
         <h3>Subscriptions (${n.subs.length})</h3>${list(n.subs)}
         ${n.unmatched.length ? `<h3>Unmatched topics (${n.unmatched.length})</h3>` + n.unmatched.map(u => `<div><b>${escapeHtml(u.topic.topic)}</b>${codeList(u.reasons, false)}</div>`).join('') : ''}`);
     }
+  }
+
+  /** The process and IPC namespace rows of a node card (#254); the pid row has the pid of one process. */
+  function processRows(n) {
+    const labels = n.processes.map(k => (n.processes.length > 1 ? `${state.model.processes.get(k).label} (${k})` : k));
+    return (labels.length ? `<dt>${labels.length > 1 ? 'processes' : 'process'}</dt><dd>${escapeHtml(labels.join(', '))}</dd>` : '') +
+      `<dt>IPC namespace</dt><dd>${escapeHtml(IPC_TEXT[n.ipc])}</dd>`;
   }
 
   /** The discovery rows of one `participants[]` entry (#86): what it announced, verbatim. */
@@ -588,6 +632,14 @@
       item(2.5, 'nomeasure', 'not measured') + `<span class="unit">${escapeHtml(widthUnit())}</span>`;
   }
 
+  /** The legend of the boxes the document has (#254). */
+  function boxLegend() {
+    const nodes = state.model ? [...state.model.nodes.values()] : [];
+    const item = (cls, text) => `<span class="item"><span class="sw box ${cls}"></span>${escapeHtml(text)}</span>`;
+    return (nodes.some(n => n.process_key) ? item('process', 'process') : '') +
+      (nodes.some(n => n.ipc === 'tool') ? item('tool', "the tool's IPC namespace") : '');
+  }
+
   function renderToolbar() {
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
@@ -599,6 +651,7 @@
       TRANSPORTS.map(t => `<span class="item"><span class="sw" style="border-top-color:${COLORS[t]}"></span>${t}</span>`).join('') +
       '<span class="item"><span class="sw dashed" style="border-top-color:#8b949e"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
+      boxLegend() +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
     const stats = hasStats(state.doc);
     d3.select('#legend-width').attr('hidden', widthOn() ? null : true).html(widthOn() ? widthLegend() : '');

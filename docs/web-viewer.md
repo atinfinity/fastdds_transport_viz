@@ -1,7 +1,8 @@
 # Web viewer
 
 `web/index.html` renders a `transport_viz --json` document as a graph: hosts are columns,
-ROS nodes are boxes, and every writer → reader pair is an arrow colored by transport.
+ROS nodes are boxes, nested in their process and IPC namespace where the document proves
+them, and every writer → reader pair is an arrow colored by transport.
 It is a static page (plain HTML/JS plus a vendored copy of d3) — no build step, no
 server, and it works offline from `file://`. (`model.js` holds the document model and
 formatting, `scene.js` the layout and edge geometry, `replay.js` the reading of recordings
@@ -35,13 +36,16 @@ the header brings it back after another document.
 | Element | Meaning |
 |---|---|
 | Column | a host (`local`, `host:<id>`, or the host name from statistics) |
-| Box | a ROS node (`pid <n>` below the name when statistics are available); a red `+N unmatched` marks topics without a peer |
+| Box | a ROS node; a red `+N unmatched` marks topics without a peer |
+| Thin box around nodes | their process ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)), from their GUID prefix; `pid <n>` when statistics are available, else `process <bytes>` of the prefix. A node on several processes is in none and has `<n> processes` below its name |
+| Box `the tool's IPC namespace` | nodes the tool proved to share its IPC namespace, see [below](#ipc-namespaces-and-processes) |
 | Arrow | writer → reader pairs between two nodes with the same transport and confidence, bundled; the label is `<topic> · <TRANSPORT>` for a single pair (`?` after the transport when the confidence is `likely`) and `<N> topics · <TRANSPORT>` for a bundle of N pairs |
 | Pill | a Discovery Server (`SERVER` / `BACKUP` participant; the announced name, `Discovery Server` when it has none, its first locator below), in its host's column ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
 | `CLIENT` tag | a node whose participant announced itself `CLIENT` / `SUPER_CLIENT`; a dotted grey line without a label leads to its server when the document could tell which one (see [how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)); it is outside the transport legend and never bundled |
 | Color | UDPv4 blue · UDPv6 cyan · TCP purple · SHM green · DATA_SHARING orange · NONE grey (legend in the toolbar) |
 | Dashed | confidence `likely` |
 | Red halo | at least one warning, e.g. `measured-transport-mismatch` |
+| `✕ IPC split` | the arrow has pairs that would use SHM or data-sharing but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
 
 Click an arrow to list its pairs in the side panel: transport, confidence, measured
 traffic, reason codes with their descriptions and remedies (taken from
@@ -55,9 +59,9 @@ characters of the endpoint's ROS 2 type hash when it announces one - hover it fo
 value ([#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)). An `unbounded` row names the members that
 [keep the type from using data-sharing](data-sharing.md#which-types-can-use-it), when the tool knows them
 ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251)).
-Click a node for its publishers, subscriptions and unmatched topics, and, for a client, the
-discovery protocol it announced, its participant prefix and metatraffic locators, and its
-server; a server's card lists the clients attributed to it.
+Click a node for its process, IPC namespace, publishers, subscriptions and unmatched topics,
+and, for a client, the discovery protocol it announced, its participant prefix and
+metatraffic locators, and its server; a server's card lists the clients attributed to it.
 
 The first header line names the domain, the observation time and the counts, and ends with
 the statistics summary: how many samples the document holds and, when the tool lost some of
@@ -113,6 +117,24 @@ node stay, the graph keeps the matching nodes (highlighted, even without visible
 and the partner nodes of the remaining pairs, and hides the rest. An invalid regex is
 shown with a red border and filters nothing. Typing in a regex field applies it after a
 100 ms pause, or at once on Enter or when the field loses focus.
+
+### IPC namespaces and processes
+
+Nodes of the same IPC namespace can use SHM, nodes of different ones cannot. The viewer draws
+only what the document proves
+([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)):
+
+- The box `the tool's IPC namespace` holds the nodes whose participant the tool saw listening
+  in its own namespace (`shm_visibility` `visible`, or the tool's own participants).
+- `other IPC namespaces` is a heading without a box: these nodes are not in the tool's
+  namespace (`not-visible`), but the document does not say which ones are in one together.
+- `IPC namespace not known` holds the rest (`unprobed`, e.g. without SHM locators). On another
+  host nothing is probed. A column where nothing is known has no headings.
+- The processes come from the GUID prefix, not from the pid, which two containers can share.
+  Another vendor's prefix does not tell the process, so its nodes have no process box. What is
+  known of one participant holds for its process, unless another one contradicts it.
+
+A pair that also has a `shm-ipc-namespace-split-but-*` warning is not marked as split.
 
 ### Arrow width: bytes/s
 
