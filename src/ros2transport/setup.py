@@ -40,6 +40,7 @@ setup(
             'doctor = ros2transport.verb.doctor:DoctorVerb',
             'check = ros2transport.verb.check:CheckVerb',
             'advise = ros2transport.verb.advise:AdviseVerb',
+            'mcp = ros2transport.verb.mcp:McpVerb',
         ],
     },
 )
