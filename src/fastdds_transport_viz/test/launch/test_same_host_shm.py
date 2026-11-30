@@ -40,6 +40,22 @@ class TestSameHostShm(Base):
             for ep in t['writers'] + t['readers']:
                 self.assertFalse(ep['node'].startswith('/_transport_viz'), ep)
 
+    def test_discovery_load_without_statistics_in_the_nodes(self):
+        """Not measured is null, not 0: --stats, nodes without (Humble has none) (#253)."""
+        self.wait_for_topic('/chatter')
+        doc = transport_viz_json(['--stats', '--topic', 'no-such-topic'], timeout=5.0)
+        load = doc['discovery_load']
+        self.assertEqual(load['participants'], 2, load)
+        self.assertEqual(load['processes'], 2, load)
+        self.assertEqual(load['protocols'], {'SIMPLE': 2}, load)
+        self.assertEqual(load['participant_pairs'], 2, load)
+        self.assertGreater(load['own_participants'], 0, load)
+        self.assertGreater(load['endpoints'], 4, load)      # whatever --topic shows
+        self.assertTrue(doc['stats']['enabled'], doc['stats'])
+        self.assertIsNone(load['traffic'], load)
+        for p in doc['participants']:
+            self.assertIsNone(p['discovery_traffic'], p)
+
     def test_node_filter(self):
         self.wait_for_topic('/chatter')
         doc = transport_viz_json(['--node', '^/listener$'])

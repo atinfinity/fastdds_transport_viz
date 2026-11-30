@@ -86,6 +86,46 @@ class TestStats(Base):
         # table/JSON host label is the hostname part of "<hostname>:<numeric id>"
         self.assertEqual(shm['writer_host'], writer['host_name'].split(':')[0])
 
+    def test_discovery_load(self):
+        """The metatraffic of the five nodes, the tool's apart, adds up to RTPS_SENT (#253)."""
+        doc = None
+        for _ in range(4):
+            doc = transport_viz_json(['--stats'], timeout=8.0)
+            load = doc['discovery_load']
+            if load['participants'] == 5 and load['traffic']['participants_reporting'] == 4:
+                break
+        self.assertEqual(load['participants'], 5, load)
+        self.assertEqual(load['processes'], 5, load)
+        self.assertEqual(load['hosts'], 1, load)
+        self.assertEqual(load['own_participants'], 2, load)
+        self.assertEqual(load['protocols'], {'SIMPLE': 5}, load)
+        self.assertEqual(load['participant_pairs'], 20, load)
+        traffic = load['traffic']
+        self.assertEqual(traffic['participants_reporting'], 4, load)   # not talker_nostats
+        self.assertTrue(traffic['lower_bound'], load)
+        for part in ('multicast', 'unicast', 'to_tool', 'other'):
+            self.assertGreater(traffic[part]['packets'], 0, (part, load))
+            self.assertGreaterEqual(traffic[part]['bytes_total'], traffic[part]['bytes'], load)
+        sent = {p['guid_prefix']: p['discovery_traffic'] for p in doc['participants']
+                if p['discovery_traffic'] is not None}
+        self.assertEqual(len(sent), 4, doc['participants'])
+        for prefix, parts in sent.items():
+            rows = [t for t in doc['stats']['traffic']
+                    if t['src_participant_guid_prefix'] == prefix]
+            self.assertEqual(
+                sum(p['packets'] for p in parts.values()),
+                sum(max(0, t['packets'] - t['packets_first']) for t in rows), (parts, rows))
+            multicast = [t for t in rows if t['dst_locator']['address'] == '239.255.0.1']
+            self.assertEqual(
+                parts['multicast']['packets'],
+                sum(t['packets'] - t['packets_first'] for t in multicast), (parts, rows))
+        for p in doc['participants']:
+            if p['own']:
+                self.assertIsNone(p['discovery_traffic'], p)
+            else:
+                self.assertGreater(p['endpoints']['writers'], 0, p)
+                self.assertGreater(p['endpoints']['readers'], 0, p)
+
     def test_latency_values(self):
         doc = transport_viz_json(['--stats'], timeout=6.0)
         chatter = topic(doc, '/chatter')

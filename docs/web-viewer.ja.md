@@ -57,9 +57,10 @@ partition)、`data-sharing` 行 (writer の履歴のサイズと、エンドポ�
 その先頭 8 文字を出す `type hash` 行 (マウスを乗せると全体が出ます、[#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)) です。`unbounded` 行には、
 [型が data-sharing を使えない原因](data-sharing.ja.md#どの型で使えるか)のメンバーが、ツールにわかる場合に出ます
 ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。ノードをクリックするとプロセス、IPC namespace、publisher、subscription、
-相手のいないトピックが出ます。クライアントならさらにアナウンスした discovery プロトコル、participant の
-prefix と metatraffic locator、そのサーバーが、サーバーならそれに紐づくクライアントの一覧が
-出ます。
+相手のいないトピックが出ます。さらに、アナウンスした discovery プロトコル、participant の prefix、
+metatraffic locator、エンドポイント数、測れていれば送った metatraffic が出ます
+([discovery の負荷](how-it-works.ja.md#discovery-load) を参照。以前のバージョンの文書では、クライアントにだけ、最後の 2 つを除いて
+出ます)。クライアントならそのサーバーが、サーバーならそれに紐づくクライアントの一覧も出ます。
 
 ヘッダの 1 行目にはドメイン、観測時刻、件数が出て、最後に statistics の要約が付きます。文書が
 持っているサンプル数と、ツールが取り逃したぶんがあれば `N lost` です。その損失で実測まで失われた
@@ -72,8 +73,8 @@ prefix と metatraffic locator、そのサーバーが、サーバーならそ�
 Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。3 行目は文書の `host` オブジェクト、
 つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
 データグラムを失ったノードです (無い文書には行自体がありません)。2 行目の末尾には、通常の discovery でなかった
-場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) が
-付きます。
+場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) と、文書にあれば
+[discovery の負荷](how-it-works.ja.md#discovery-load) が付きます。
 
 **Table** タブは CLI の `--verbose` と同じ形です: トピックごとの見出し行の下にペア行が並びます。
 見出し行にはドキュメントのトピック集計 (`topics[]`) が出ます: writer / reader の数、ペアが使う

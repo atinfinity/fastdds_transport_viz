@@ -137,6 +137,20 @@ void filter_by_node(
 /// Pure function.
 void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats);
 
+/// How much there is to discover and, with statistics, what it costs (#253): the counts are of
+/// the discovered participants that are not the tool's own, the traffic is their RTPS_SENT.
+/// A packet is metatraffic when its destination is a metatraffic locator announced by a
+/// participant the sender can mean, and not also a locator of user data; which participant
+/// it was is never said, as several can announce one locator. Pure function.
+DiscoveryLoad discovery_load(const Snapshot & snapshot);
+
+/// The same per participant, by prefix: those that reported RTPS_SENT, not the tool's own.
+/// Pure function.
+std::map<std::string, DiscoveryTraffic> discovery_traffic(const Snapshot & snapshot);
+
+/// Sets Snapshot::discovery_load and Participant::discovery_traffic. Call it after apply_stats.
+void apply_discovery_load(Snapshot & snapshot);
+
 /// How complete the observation was (#133): every endpoint gid a live participant announced
 /// in `ros_discovery_info` must have been discovered. `announced` comes from
 /// NodeNameTable::announced_by_participant(), `live_participants` from

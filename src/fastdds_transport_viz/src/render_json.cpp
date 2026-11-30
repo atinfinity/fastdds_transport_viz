@@ -104,6 +104,64 @@ json endpoint_json(const Snapshot & snap, const Endpoint & e, const RenderOption
 
 namespace
 {
+/// Packets sent (#253).
+json sent_traffic_json(const SentTraffic & t)
+{
+  json out;
+  out["packets"] = t.packets;
+  out["bytes"] = t.bytes;
+  out["bytes_total"] = t.bytes_total;
+  return out;
+}
+
+json discovery_traffic_json(const DiscoveryTraffic & t)
+{
+  json out;
+  out["multicast"] = sent_traffic_json(t.multicast);
+  out["unicast"] = sent_traffic_json(t.unicast);
+  out["to_tool"] = sent_traffic_json(t.to_tool);
+  out["other"] = sent_traffic_json(t.other);
+  return out;
+}
+
+/// `discovery_load` (#253). null is not knowable (hosts, processes) or not measured (traffic).
+json discovery_load_json(const DiscoveryLoad & d)
+{
+  const auto number = [](const std::optional<size_t> & n) {
+      return n ? json(*n) : json(nullptr);
+    };
+  json out;
+  out["participants"] = d.participants;
+  out["own_participants"] = d.own_participants;
+  out["hosts"] = number(d.hosts);
+  out["processes"] = number(d.processes);
+  out["per_host"] = json::array();
+  for (const auto & h : d.per_host) {
+    json host;
+    host["host_id"] = host_id_hex(h.host_id);
+    host["participants"] = h.participants;
+    host["processes"] = number(h.processes);
+    host["endpoints"] = h.endpoints;
+    out["per_host"].push_back(std::move(host));
+  }
+  out["protocols"] = json::object();
+  for (const auto & kv : d.protocols) {
+    out["protocols"][kv.first] = kv.second;
+  }
+  out["endpoints"] = d.endpoints;
+  out["max_endpoints_per_participant"] = d.max_endpoints_per_participant;
+  out["participant_pairs"] = d.participant_pairs;
+  out["traffic"] = nullptr;
+  if (d.traffic) {
+    json traffic = discovery_traffic_json(d.traffic->sent);
+    traffic["window_s"] = d.traffic->window_s;
+    traffic["participants_reporting"] = d.traffic->participants_reporting;
+    traffic["lower_bound"] = d.traffic->lower_bound;
+    out["traffic"] = std::move(traffic);
+  }
+  return out;
+}
+
 /// Kernel counters of the tool's network namespace (#252); null is unknown, never 0.
 json host_json(const HostCounters & h)
 {
@@ -293,6 +351,15 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
       entry["metatraffic_locators"] = locators_json(p.metatraffic_locators);
       entry["discovery_server"] =
         p.discovery_server.has_value() ? json(*p.discovery_server) : json(nullptr);
+      // #253: absent in a document read back from before the keys
+      if (p.endpoints) {
+        entry["endpoints"] = json::object();
+        entry["endpoints"]["writers"] = p.endpoints->writers;
+        entry["endpoints"]["readers"] = p.endpoints->readers;
+        entry["metatraffic_multicast_locators"] = locators_json(p.metatraffic_multicast_locators);
+        entry["discovery_traffic"] =
+          p.discovery_traffic ? discovery_traffic_json(*p.discovery_traffic) : json(nullptr);
+      }
       entry["shm_visibility"] = to_string(p.shm_visibility);
       entry["shm_ports"] = ports;
       participants.push_back(entry);
@@ -490,6 +557,7 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   shm["warnings"] = snap.shm.warnings;
   root["shm"] = shm;
   if (snap.host.present) {root["host"] = host_json(snap.host);}
+  if (snap.discovery_load) {root["discovery_load"] = discovery_load_json(*snap.discovery_load);}
   return (opt.compact ? root.dump() : root.dump(2)) + "\n";
 }
 

@@ -515,7 +515,8 @@ The per-participant evidence behind the visibility verdicts is the `participants
 of the document ([#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125)):
 one entry per discovered participant with `guid_prefix`, `host_id`, `host`, `host_name`,
 `own` (a participant of the tool's process), `discovery_protocol`, `name`, `vendor`,
-`metatraffic_locators` and `discovery_server` (see `ROS_DISCOVERY_SERVER` under
+`metatraffic_locators` (unicast), `metatraffic_multicast_locators`, `endpoints` and
+`discovery_traffic` (see [Discovery load](#discovery-load)), `discovery_server` (see `ROS_DISCOVERY_SERVER` under
 [Run it where the nodes run](#run-it-where-the-nodes-run)), `shm_visibility` (`visible`,
 `not-visible`, `unprobed`) and `shm_ports`, its announced SHM ports on the tool's host with the lock as
 probed from the tool's IPC namespace (`held`, `own`, `absent` - no lock file, `stale` - a
@@ -653,6 +654,52 @@ they run on. `check` refuses the three codes in `forbid_codes`, like every code 
 pair.
 
 Outputs elsewhere in these pages that were captured before this line existed do not show it.
+
+## Discovery load
+
+The next line says how much there is to discover and, with `--stats`, the metatraffic it
+costs ([#253](https://github.com/atinfinity/fastdds_transport_viz/issues/253)); in JSON it is the `discovery_load` object:
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 872 B/s (multicast 392 B/s), to this tool 929 B/s, other 473 B/s over 8.0 s
+```
+
+- **What is counted** are the discovered participants, their processes and hosts (both from
+  the GUID prefix; left out, `null` in JSON, when a prefix does not carry them: a custom one,
+  another vendor's), the discovery protocols they announced, and all of their endpoints,
+  whatever `--topic`, `--node` or `--all` show. **The tool's own participants are in none of
+  these numbers**; `own_participants` counts them.
+- **pairs** (`participant_pairs`) is arithmetic, not a measurement: n x (n - 1) for the n
+  `SIMPLE` participants, each of which discovers each other one. Clients of a Discovery
+  Server are not in it.
+- **metatraffic** (SPDP, EDP, liveliness, type lookup; the counters do not tell one from the
+  other) is what the participants say they **sent** (`RTPS_SENT`) to metatraffic
+  locators during the observation, divided by its length, so statistics must be
+  [enabled on the nodes](statistics.md#enabling-statistics-on-the-observed-nodes). What
+  arrived is not measured: a multicast packet counts once whoever receives it. Metatraffic
+  locators are those the participants announce and `239.255.0.1` at port 7400 + 250 x domain,
+  the RTPS default, which Fast DDS does not announce by default. The multicast part also
+  reaches the tool.
+- **to this tool** is metatraffic sent by unicast to the tool's own participants, there only
+  because the tool runs. A UDP port the tool's process listens on tells them.
+- **other** is everything else: user data, the statistics topics that only the tool makes
+  the nodes send, and whatever cannot be told apart, because one locator is used for both
+  (TCP) or no participant announced it (the address of a static or initial peer, a
+  shared-memory port, which is never announced for metatraffic).
+- **at least** (`lower_bound`) marks numbers that are known to be possibly too low: not every
+  participant reports (`N of M reporting`), one reports exactly the
+  [10 locators](statistics.md#pitfall-the-10-instance-limit) its writer is limited to,
+  statistics samples were lost, or packets went to a destination that cannot be told. A
+  number without it can still miss what a node sent before its first sample arrived.
+- **Not measured** without statistics in the nodes, and never on Humble (`traffic` is `null`):
+  with `--stats` the line then says so. Not measured is never 0.
+
+There is no reason code and no finding in `doctor` about it: a threshold that separates too much from
+enough was not found, and on an idle system metatraffic is most of the traffic.
+`diff` does not compare it (it shows the line of the second document, like the two lines above it)
+and `/metrics` does not have it. What can be done about it is in
+[Common pitfalls](pitfalls.md#when-discovery-is-the-load). A document of an earlier version has
+no such line, and neither has output elsewhere in these pages that was captured before it existed.
 
 ## Watch mode
 

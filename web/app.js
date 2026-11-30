@@ -12,7 +12,7 @@
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
-    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, IPC_TEXT, SPLIT_CODE,
+    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
@@ -605,16 +605,22 @@
   /** The discovery rows of one `participants[]` entry (#86): what it announced, verbatim. */
   function discoveryRows(p) {
     const server = p.discovery_server ? state.model.nodes.get(`server ${p.discovery_server}`) : null;
+    const traffic = participantTrafficText(p, state.doc);
     return `<dt>discovery</dt><dd>${escapeHtml(p.discovery_protocol || '(not announced)')}${p.vendor ? ` · ${escapeHtml(p.vendor)}` : ''}</dd>
       <dt>participant</dt><dd>${escapeHtml(p.guid_prefix)}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</dd>
       ${(p.metatraffic_locators || []).length ? `<dt>metatraffic</dt><dd>${escapeHtml(p.metatraffic_locators.map(locatorText).join(', '))}</dd>` : ''}
+      ${(p.metatraffic_multicast_locators || []).length ? `<dt>metatraffic multicast</dt><dd>${escapeHtml(p.metatraffic_multicast_locators.map(locatorText).join(', '))}</dd>` : ''}
+      ${p.endpoints ? `<dt>endpoints</dt><dd>${escapeHtml(`${p.endpoints.writers} writers, ${p.endpoints.readers} readers`)}</dd>` : ''}
+      ${traffic ? `<dt>metatraffic sent</dt><dd>${escapeHtml(traffic)}</dd>` : ''}
       ${p.discovery_server ? `<dt>server</dt><dd>${escapeHtml(server ? server.name : p.discovery_server)}</dd>` : ''}`;
   }
 
-  /** The Discovery Server section of a node card: one entry per client participant of the node, nothing for SIMPLE ones. */
+  /** The discovery section of a node card: its client participants, or else the participants a document has the load of (#253). */
   function discoveryCard(n) {
     const clients = n ? clientParticipants(n) : [];
-    return clients.length ? `<h3>Discovery Server client</h3><dl>${clients.map(discoveryRows).join('')}</dl>` : '';
+    if (clients.length) return `<h3>Discovery Server client</h3><dl>${clients.map(discoveryRows).join('')}</dl>`;
+    const known = n ? (n.participants || []).filter(p => p.endpoints) : [];
+    return known.length ? `<h3>Discovery</h3><dl>${known.map(discoveryRows).join('')}</dl>` : '';
   }
 
   // ---------------------------------------------------------------- toolbar, legend, loading

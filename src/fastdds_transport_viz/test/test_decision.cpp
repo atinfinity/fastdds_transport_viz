@@ -3879,3 +3879,274 @@ TEST(DoctorReport, CountsOneProblemOnceOnRealVerdicts)
   EXPECT_EQ(report.problems.front().pairs, 1u);
   EXPECT_FALSE(has(codes_of(report), "type-information-mismatch"));
 }
+
+namespace
+{
+const char LOAD_A[] = "01.0f.aa.aa.01.00.11.11.00.00.00.00";
+const char LOAD_B[] = "01.0f.aa.aa.02.00.22.22.00.00.00.00";
+const char LOAD_B2[] = "01.0f.aa.aa.02.00.22.22.01.00.00.00";   // the process of B
+const char LOAD_OWN[] = "01.0f.aa.aa.09.00.99.99.01.00.00.00";
+const HostId LOAD_HOST{0x01, 0x0f, 0xaa, 0xaa};
+const HostId LOAD_REMOTE{0x01, 0x0f, 0xbb, 0xbb};
+
+Participant load_participant(
+  const std::string & prefix, uint32_t metatraffic_port, const HostId & host = LOAD_HOST,
+  const std::string & address = "127.0.0.1")
+{
+  Participant p;
+  p.guid_prefix = prefix;
+  p.host_id = host;
+  p.discovery_protocol = "SIMPLE";
+  p.endpoints = Participant::EndpointCounts{20, 10};
+  p.metatraffic_locators = {udp4(address, metatraffic_port)};
+  return p;
+}
+
+/// A and B of one host, B with a second participant, and the tool's rmw participant; the
+/// tool's discovery participant is only known by its UDP port 7414.
+Snapshot load_snapshot()
+{
+  Snapshot s;
+  s.local_host_id = LOAD_HOST;
+  s.observation_seconds = 8.0;
+  auto own = load_participant(LOAD_OWN, 7416);
+  own.own = true;
+  s.participants = {
+    load_participant(LOAD_A, 7410), load_participant(LOAD_B, 7412),
+    load_participant(LOAD_B2, 7418), own};
+  auto & user = s.discovery_inputs.user_locators;
+  user[LOAD_A] = {udp4("127.0.0.1", 7411), shm(7411)};
+  user[LOAD_B] = {udp4("127.0.0.1", 7413), shm(7413)};
+  user[LOAD_OWN] = {udp4("127.0.0.1", 7417), shm(7417)};
+  s.discovery_inputs.own_udp_ports.emplace();
+  for (const uint32_t port : {7414u, 7416u, 7417u}) {
+    s.discovery_inputs.own_udp_ports->emplace(LocatorKind::UDPv4, port);
+  }
+  s.stats.enabled = true;
+  s.stats.local_addresses = {"127.0.0.1", "10.0.0.1"};
+  return s;
+}
+
+void sent(Snapshot & s, const std::string & from, const Locator & to, uint64_t packets = 1)
+{
+  s.stats.traffic.push_back(
+    TrafficSample{from, to, 100 + packets, 1000.0 + 10.0 * packets, 100, 1000.0, 2});
+}
+
+/// The part that counted the one packet A sent to `to`: "multicast", "unicast", ...
+std::string part_of(Snapshot s, const Locator & to, const std::string & from = LOAD_A)
+{
+  s.stats.traffic.clear();
+  sent(s, from, to);
+  const auto load = discovery_load(s);
+  const auto & t = load.traffic->sent;
+  std::string out;
+  if (t.multicast.packets > 0) {out += "multicast";}
+  if (t.unicast.packets > 0) {out += "unicast";}
+  if (t.to_tool.packets > 0) {out += "to_tool";}
+  if (t.other.packets > 0) {out += "other";}
+  return out;
+}
+
+bool lower_bound_of(Snapshot s, const Locator & to)
+{
+  s.stats.traffic.clear();
+  for (const auto & p : s.participants) {
+    if (!p.own) {sent(s, p.guid_prefix, udp4("127.0.0.1", 7410));}
+  }
+  EXPECT_FALSE(discovery_load(s).traffic->lower_bound);
+  sent(s, LOAD_A, to);
+  return discovery_load(s).traffic->lower_bound;
+}
+}  // namespace
+
+TEST(DiscoveryLoad, CountsWithoutTheToolsOwnParticipants)
+{
+  auto s = load_snapshot();
+  s.stats.enabled = false;
+  auto load = discovery_load(s);
+  EXPECT_EQ(load.participants, 3u);
+  EXPECT_EQ(load.own_participants, 1u);
+  EXPECT_EQ(load.hosts, 1u);
+  EXPECT_EQ(load.processes, 2u);
+  EXPECT_EQ(load.endpoints, 90u);
+  EXPECT_EQ(load.max_endpoints_per_participant, 30u);
+  EXPECT_EQ(load.participant_pairs, 6u);
+  EXPECT_EQ(load.protocols, (std::map<std::string, size_t>{{"SIMPLE", 3}}));
+  ASSERT_EQ(load.per_host.size(), 1u);
+  EXPECT_EQ(load.per_host[0].participants, 3u);
+  EXPECT_EQ(load.per_host[0].processes, 2u);
+  EXPECT_EQ(load.per_host[0].endpoints, 90u);
+  EXPECT_FALSE(load.traffic);   // not measured is not 0
+
+  // a server with a prefix of its own: neither its host nor its process is known
+  auto server = load_participant("44.53.00.5f.45.50.52.4f.53.49.4d.41", 11811, {0x44, 0x53, 0, 1});
+  server.discovery_protocol = "SERVER";
+  server.endpoints = Participant::EndpointCounts{};
+  s.participants.push_back(server);
+  s.participants[0].discovery_protocol = "CLIENT";
+  s.participants[1].discovery_protocol = "";
+  load = discovery_load(s);
+  EXPECT_FALSE(load.hosts);
+  EXPECT_FALSE(load.processes);
+  ASSERT_EQ(load.per_host.size(), 2u);
+  EXPECT_EQ(load.per_host[0].processes, 2u);
+  EXPECT_FALSE(load.per_host[1].processes);
+  EXPECT_EQ(load.participant_pairs, 0u);   // one SIMPLE participant is left
+  EXPECT_EQ(
+    load.protocols,
+    (std::map<std::string, size_t>{{"", 1}, {"CLIENT", 1}, {"SERVER", 1}, {"SIMPLE", 1}}));
+
+  load = discovery_load(Snapshot{});
+  EXPECT_EQ(load.participants, 0u);
+  EXPECT_EQ(load.participant_pairs, 0u);
+  EXPECT_EQ(load.hosts, 0u);
+}
+
+TEST(DiscoveryLoad, SumsWhatWasSentDuringTheObservation)
+{
+  auto s = load_snapshot();
+  EXPECT_FALSE(discovery_load(s).traffic);   // statistics on, nobody reports (Humble)
+  sent(s, LOAD_A, udp4("239.255.0.1", 7400), 3);
+  sent(s, LOAD_A, udp4("127.0.0.1", 7412), 4);
+  sent(s, LOAD_A, udp4("127.0.0.1", 7414), 5);
+  sent(s, LOAD_A, shm(7413), 6);
+  sent(s, LOAD_B, udp4("127.0.0.1", 7410), 7);
+  sent(s, LOAD_OWN, udp4("127.0.0.1", 7410), 8);   // the tool's own, and a stranger
+  sent(s, "01.0f.cc.cc.01.00.11.11.00.00.00.00", udp4("127.0.0.1", 7410), 9);
+  const auto load = discovery_load(s);
+  ASSERT_TRUE(load.traffic);
+  EXPECT_EQ(load.traffic->window_s, 8.0);
+  EXPECT_EQ(load.traffic->participants_reporting, 2u);
+  EXPECT_TRUE(load.traffic->lower_bound);   // B2 reports nothing
+  const auto & t = load.traffic->sent;
+  EXPECT_EQ(t.multicast.packets, 3u);
+  EXPECT_EQ(t.multicast.bytes, 30.0);
+  EXPECT_EQ(t.multicast.bytes_total, 1030.0);
+  EXPECT_EQ(t.unicast.packets, 11u);
+  EXPECT_EQ(t.to_tool.packets, 5u);
+  EXPECT_EQ(t.other.packets, 6u);
+
+  apply_discovery_load(s);
+  ASSERT_TRUE(s.discovery_load);
+  ASSERT_TRUE(s.participants[0].discovery_traffic);
+  EXPECT_EQ(s.participants[0].discovery_traffic->unicast.packets, 4u);
+  ASSERT_TRUE(s.participants[1].discovery_traffic);
+  EXPECT_FALSE(s.participants[2].discovery_traffic);   // reported nothing
+  EXPECT_FALSE(s.participants[3].discovery_traffic);   // the tool's own
+
+  // a counter that restarted is not a negative amount
+  s.stats.traffic = {TrafficSample{LOAD_A, shm(7413), 1, 10.0, 5, 50.0, 2}};
+  EXPECT_EQ(discovery_load(s).traffic->sent.other.packets, 0u);
+  EXPECT_EQ(discovery_load(s).traffic->sent.other.bytes, 0.0);
+}
+
+TEST(DiscoveryLoad, WhatADestinationIs)
+{
+  const auto s = load_snapshot();
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412)), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7413)), "other");   // user data
+  EXPECT_EQ(part_of(s, shm(7413)), "other");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7414)), "to_tool");   // its discovery participant
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7416)), "to_tool");   // its rmw participant
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7417)), "other");     // the statistics it receives
+  EXPECT_EQ(part_of(s, udp4("10.0.0.1", 7412)), "unicast");    // an address of this host
+  EXPECT_EQ(part_of(s, udp4("10.0.0.2", 7412)), "other");      // of nobody known
+  EXPECT_EQ(part_of(s, udp4("239.255.0.1", 7400)), "multicast");
+  EXPECT_EQ(part_of(s, udp4("239.255.0.1", 7650)), "other");   // another domain's
+  EXPECT_EQ(part_of(s, udp4("239.255.0.7", 7400)), "other");
+
+  auto domain = s;
+  domain.domain = 1;
+  EXPECT_EQ(part_of(domain, udp4("239.255.0.1", 7650)), "multicast");
+  auto announced = s;
+  announced.participants[1].metatraffic_multicast_locators = {udp4("239.255.0.7", 7900)};
+  EXPECT_EQ(part_of(announced, udp4("239.255.0.7", 7900)), "multicast");
+  // a group of user data is not metatraffic, and one that is both cannot be told
+  announced.discovery_inputs.user_locators[LOAD_B].push_back(udp4("239.255.0.8", 7900));
+  EXPECT_EQ(part_of(announced, udp4("239.255.0.8", 7900)), "other");
+  EXPECT_FALSE(lower_bound_of(announced, udp4("239.255.0.8", 7900)));
+  announced.discovery_inputs.user_locators[LOAD_B].push_back(udp4("239.255.0.1", 7400));
+  EXPECT_EQ(part_of(announced, udp4("239.255.0.1", 7400)), "other");
+  EXPECT_TRUE(lower_bound_of(announced, udp4("239.255.0.1", 7400)));
+}
+
+TEST(DiscoveryLoad, ALocatorOfSeveralParticipants)
+{
+  // Port 7410 exists in every container: a remote A announces it at its address
+  const char remote[] = "01.0f.bb.bb.01.00.11.11.00.00.00.00";
+  auto s = load_snapshot();
+  s.participants.push_back(load_participant(remote, 7410, LOAD_REMOTE, "10.0.0.9"));
+  s.discovery_inputs.user_locators[remote] = {udp4("10.0.0.9", 7411), shm(7412)};
+  EXPECT_EQ(part_of(s, udp4("10.0.0.9", 7410)), "unicast");
+  EXPECT_EQ(part_of(s, udp4("10.0.0.9", 7411)), "other");
+  // the remote's own loopback is not this host's: 7412 and 7414 there are unknown
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7410), remote), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), remote), "other");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7414), remote), "other");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7416), remote), "other");
+  // it reaches the tool at an address of the tool's host
+  EXPECT_EQ(part_of(s, udp4("10.0.0.1", 7414), remote), "to_tool");
+  EXPECT_EQ(part_of(s, udp4("10.0.0.1", 7416), remote), "to_tool");
+
+  // a Discovery Server whose prefix carries no host, seen on loopback: sender and destination
+  const char server[] = "44.53.00.5f.45.50.52.4f.53.49.4d.41";
+  s = load_snapshot();
+  s.participants.push_back(load_participant(server, 11811, {0x44, 0x53, 0, 0x5f}));
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 11811)), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7414), server), "to_tool");
+  // ... and one seen at another address: where its loopback is, is not known
+  s.participants.back().metatraffic_locators = {udp4("10.0.0.9", 11811)};
+  EXPECT_EQ(part_of(s, udp4("10.0.0.9", 11811)), "unicast");
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "other");
+
+  // a metatraffic port of one container is a user port of another with the same host id
+  s = load_snapshot();
+  s.discovery_inputs.user_locators[LOAD_B].push_back(udp4("127.0.0.1", 7410));
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7410)), "other");
+  // ... and the tool's port is the metatraffic port of a node as well: counted with the nodes
+  s = load_snapshot();
+  s.participants[1].metatraffic_locators = {udp4("127.0.0.1", 7416)};
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7416)), "unicast");
+  // without /proc the discovery participant's port is nobody's
+  s = load_snapshot();
+  s.discovery_inputs.own_udp_ports.reset();
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7414)), "other");
+  EXPECT_TRUE(lower_bound_of(s, udp4("127.0.0.1", 7414)));
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7416)), "to_tool");
+}
+
+TEST(DiscoveryLoad, WhenTheTrafficIsALowerBound)
+{
+  auto s = load_snapshot();
+  EXPECT_FALSE(lower_bound_of(s, shm(7413)));
+  EXPECT_TRUE(lower_bound_of(s, udp4("10.0.0.2", 7400)));   // a static peer, say
+
+  for (const auto & p : s.participants) {
+    if (!p.own) {sent(s, p.guid_prefix, udp4("127.0.0.1", 7410));}
+  }
+  ASSERT_FALSE(discovery_load(s).traffic->lower_bound);
+  // a destination nobody knows costs nothing while nothing is sent there
+  sent(s, LOAD_A, udp4("10.0.0.2", 7400), 0);
+  EXPECT_FALSE(discovery_load(s).traffic->lower_bound);
+
+  auto lossy = s;
+  lossy.stats.samples_lost = 1;
+  EXPECT_TRUE(discovery_load(lossy).traffic->lower_bound);
+  lossy = s;
+  lossy.stats.samples_rejected = 1;
+  EXPECT_TRUE(discovery_load(lossy).traffic->lower_bound);
+
+  // exactly the ten instances of a 2.14 writer without the shipped profile
+  for (uint32_t i = 0; i < 8; ++i) {
+    sent(s, LOAD_A, shm(7000 + i), 0);
+  }
+  s.stats.writer_instance_limit = true;
+  EXPECT_TRUE(discovery_load(s).traffic->lower_bound);
+  s.stats.writer_instance_limit = false;
+  EXPECT_FALSE(discovery_load(s).traffic->lower_bound);
+  s.stats.writer_instance_limit = true;
+  sent(s, LOAD_A, shm(7008), 0);   // an eleventh: there is no limit
+  EXPECT_FALSE(discovery_load(s).traffic->lower_bound);
+}

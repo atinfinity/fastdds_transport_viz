@@ -182,7 +182,7 @@ ParticipantPrefix to_participant_prefix(const rtps::GuidPrefix_t & prefix)
 }
 
 /// The participant's own announcement: PARTICIPANT_TYPE property, name, vendor and the
-/// unicast locators of its discovery traffic (#86). 2.x ParticipantProxyData, 3.x
+/// locators of its discovery traffic (#86). 2.x ParticipantProxyData, 3.x
 /// ParticipantBuiltinTopicData; the members differ in name only.
 template<typename ProxyData>
 ParticipantData make_participant_data(const ProxyData & data)
@@ -208,6 +208,9 @@ ParticipantData make_participant_data(const ProxyData & data)
   }
   for (const auto & l : disc_participant_metatraffic(data).unicast) {
     d.metatraffic_locators.push_back(convert_locator(l));
+  }
+  for (const auto & l : disc_participant_metatraffic(data).multicast) {
+    d.metatraffic_multicast_locators.push_back(convert_locator(l));
   }
   return d;
 }

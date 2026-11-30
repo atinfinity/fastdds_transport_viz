@@ -663,3 +663,20 @@ TEST(HostDoctor, NamesTheNodeThePortTheCountAndTheWindow)
   snap.host.overflows[0].nodes = {"/\xff"};
   EXPECT_NO_THROW(render_doctor_json(doctor_report(snap, false)));
 }
+
+TEST(OwnUdpPorts, ThoseOfTheToolsSockets)   // #253
+{
+  HostSample s;
+  EXPECT_FALSE(own_udp_ports(s));
+  s.udp = std::vector<UdpSocket>{{7414, 1, 0}, {7410, 2, 0}};
+  EXPECT_FALSE(own_udp_ports(s));   // whose they are is not known
+  s.own_inodes = std::set<uint64_t>{1, 3};
+  ASSERT_TRUE(own_udp_ports(s));
+  using Ports = std::set<std::pair<LocatorKind, uint32_t>>;
+  Ports expected;
+  expected.emplace(LocatorKind::UDPv4, 7414);
+  EXPECT_EQ(*own_udp_ports(s), expected);
+  s.udp6 = std::vector<UdpSocket>{{7416, 3, 0}, {7418, 4, 0}};
+  expected.emplace(LocatorKind::UDPv6, 7416);
+  EXPECT_EQ(*own_udp_ports(s), expected);
+}

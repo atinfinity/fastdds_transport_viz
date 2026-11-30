@@ -87,6 +87,9 @@
     "host": {
       "$ref": "#/$defs/host"
     },
+    "discovery_load": {
+      "$ref": "#/$defs/discovery_load"
+    },
     "discovery": {
       "$ref": "#/$defs/discovery"
     }
@@ -1301,6 +1304,213 @@
         }
       }
     },
+    "sent_traffic": {
+      "type": "object",
+      "description": "RTPS packets the participants say they sent (RTPS_SENT, #253); a multicast packet counts once per destination locator",
+      "required": [
+        "packets",
+        "bytes",
+        "bytes_total"
+      ],
+      "properties": {
+        "packets": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "during the observation"
+        },
+        "bytes": {
+          "type": "number",
+          "minimum": 0,
+          "description": "during the observation"
+        },
+        "bytes_total": {
+          "type": "number",
+          "minimum": 0,
+          "description": "the counters at their last sample: since the senders started"
+        }
+      }
+    },
+    "discovery_traffic": {
+      "type": "object",
+      "description": "the RTPS_SENT counters of a participant by what the destination locator is (#253): sender side only",
+      "required": [
+        "multicast",
+        "unicast",
+        "to_tool",
+        "other"
+      ],
+      "properties": {
+        "multicast": {
+          "$ref": "#/$defs/sent_traffic",
+          "description": "metatraffic (SPDP, EDP, liveliness, type lookup) to multicast locators: those announced for it, and the RTPS default 239.255.0.1 at port 7400 + 250 * domain, which Fast DDS does not announce by default"
+        },
+        "unicast": {
+          "$ref": "#/$defs/sent_traffic",
+          "description": "metatraffic to unicast metatraffic locators of observed participants"
+        },
+        "to_tool": {
+          "$ref": "#/$defs/sent_traffic",
+          "description": "metatraffic to unicast locators of the tool's own participants: there only because the tool runs"
+        },
+        "other": {
+          "$ref": "#/$defs/sent_traffic",
+          "description": "everything else: user data, the statistics the nodes publish to the tool, and what cannot be told from them (a locator used for both, a destination no observed participant announced)"
+        }
+      }
+    },
+    "discovery_load": {
+      "type": "object",
+      "description": "how much there is to discover and, with statistics, the metatraffic it costs (#253). The tool's own participants are in no figure but own_participants and traffic.to_tool. Absent in documents of earlier versions",
+      "required": [
+        "participants",
+        "own_participants",
+        "hosts",
+        "processes",
+        "per_host",
+        "protocols",
+        "endpoints",
+        "max_endpoints_per_participant",
+        "participant_pairs",
+        "traffic"
+      ],
+      "properties": {
+        "participants": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "discovered participants that are not the tool's own"
+        },
+        "own_participants": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "participants of the tool itself"
+        },
+        "hosts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "distinct host ids; null when a GUID prefix does not carry host and process (a custom prefix, another vendor)"
+        },
+        "processes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "distinct processes by GUID prefix; null as for hosts"
+        },
+        "per_host": {
+          "type": "array",
+          "description": "by host_id, the first 4 bytes of the GUID prefix",
+          "items": {
+            "type": "object",
+            "required": [
+              "host_id",
+              "participants",
+              "processes",
+              "endpoints"
+            ],
+            "properties": {
+              "host_id": {
+                "type": "string"
+              },
+              "participants": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "processes": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "null when a GUID prefix of it does not carry the process"
+              },
+              "endpoints": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "protocols": {
+          "type": "object",
+          "description": "participants per announced PARTICIPANT_TYPE, verbatim as discovery_protocol; the key is empty for those that announced none",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "endpoints": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "endpoints of these participants, whatever --topic, --node or --all show"
+        },
+        "max_endpoints_per_participant": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "participant_pairs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "n * (n - 1) of the n SIMPLE participants: ordered pairs that discover each other. Arithmetic on the protocols, nothing measured"
+        },
+        "traffic": {
+          "description": "null when no participant reported RTPS_SENT: without --stats, without statistics enabled in the nodes, and on Humble",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "description": "the sum over the participants that reported",
+              "required": [
+                "window_s",
+                "multicast",
+                "unicast",
+                "to_tool",
+                "other",
+                "participants_reporting",
+                "lower_bound"
+              ],
+              "properties": {
+                "window_s": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "seconds packets and bytes cover at most: the observation. A sender's counter starts at its first sample"
+                },
+                "multicast": {
+                  "$ref": "#/$defs/sent_traffic",
+                  "description": "metatraffic (SPDP, EDP, liveliness, type lookup) to multicast locators: those announced for it, and the RTPS default 239.255.0.1 at port 7400 + 250 * domain, which Fast DDS does not announce by default"
+                },
+                "unicast": {
+                  "$ref": "#/$defs/sent_traffic",
+                  "description": "metatraffic to unicast metatraffic locators of observed participants"
+                },
+                "to_tool": {
+                  "$ref": "#/$defs/sent_traffic",
+                  "description": "metatraffic to unicast locators of the tool's own participants: there only because the tool runs"
+                },
+                "other": {
+                  "$ref": "#/$defs/sent_traffic",
+                  "description": "everything else: user data, the statistics the nodes publish to the tool, and what cannot be told from them (a locator used for both, a destination no observed participant announced)"
+                },
+                "participants_reporting": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "participants whose RTPS_SENT was received"
+                },
+                "lower_bound": {
+                  "type": "boolean",
+                  "description": "true when metatraffic is known to be possibly missing from multicast, unicast and to_tool: a participant that reports nothing or the 10 instances of a 2.14 writer without the shipped profile, statistics samples lost or rejected, packets that could not be classified. false does not cover packets no counter has (samples before the reader matched)"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
     "host": {
       "type": "object",
       "description": "kernel counters of the network namespace the tool ran in (#252): what changed during `window_s`; null is unknown (unreadable, or the counter went backwards), never 0. The object is absent in documents of earlier versions. A command that reads a document from a file uses this object of the document and never the counters of its own host",
@@ -1598,6 +1808,42 @@
             "$ref": "#/$defs/locator"
           },
           "description": "its metatraffic unicast locators: where a Discovery Server listens, where a client is reached by discovery"
+        },
+        "metatraffic_multicast_locators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/locator"
+          },
+          "description": "its metatraffic multicast locators as announced: Fast DDS announces none while avoid_builtin_multicast is on, its default. Absent, like endpoints and discovery_traffic, in documents of earlier versions (#253)"
+        },
+        "endpoints": {
+          "type": "object",
+          "description": "every discovered endpoint of it, whatever --topic, --node or --all show",
+          "required": [
+            "writers",
+            "readers"
+          ],
+          "properties": {
+            "writers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "readers": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "discovery_traffic": {
+          "description": "what it sent; null without statistics, when it reported no RTPS_SENT, and for the tool's own participants",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/discovery_traffic"
+            }
+          ]
         },
         "discovery_server": {
           "type": [

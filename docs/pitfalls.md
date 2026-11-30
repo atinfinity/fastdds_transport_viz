@@ -15,6 +15,8 @@ the text of every code is in `ros2 transport codes`.
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
+An eighth section is about [discovery](#when-discovery-is-the-load), which no code judges.
+
 The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
 was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
 this repository; `...` marks what was left out. Only the receive buffer and data-sharing
@@ -505,3 +507,50 @@ shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 M
 none. It says `changes: none` for the documents before and after the cleaning.
 
 **Read more.** [Shared memory of the environment](how-it-works.md#shared-memory-of-the-environment).
+
+## When discovery is the load
+
+No code finds this one. The `discovery:` line
+([Discovery load](how-it-works.md#discovery-load)) says how many participants there are and,
+with `--stats`, how much metatraffic they send; whether that is too much for your network is
+for you to judge. `participant_pairs` grows with the square of the `SIMPLE` participants, and
+every one of them tells every other one about its endpoints.
+
+| Remedy | Where | What to set |
+|---|---|---|
+| Fewer participants: put nodes into one process (composition). The nodes of a process share one participant | all | `component_container` with `ros2 component load`, or a launch file |
+| Discovery Server: clients exchange discovery data with the server instead of with everybody by multicast | all | `ROS_DISCOVERY_SERVER=<ip>:<port>` on the nodes; the server is `fastdds discovery -i 0 -l <ip> -p <port>` on Humble and Jazzy, `fastdds discovery -l <ip> -p <port>` on Lyrical |
+| Easy Mode: a Discovery Server per host that Fast DDS starts itself | Fast DDS 3.2+ (Kilted, Lyrical, Rolling) | `ROS2_EASY_MODE=<ip>`. It also moves user data between hosts to TCP ([how it works](how-it-works.md#run-it-where-the-nodes-run)) |
+| Named peers, for a network that does not carry multicast | Jazzy and later | `ROS_STATIC_PEERS=<other host>;<this host>` with `config/unicast_discovery.xml` ([Two physical hosts](development.md#two-physical-hosts) says why both); it does not stop the multicast announcements, see below |
+| | Humble, which does not have that variable | an XML profile with an `initialPeersList`, and the locator list of `config/unicast_discovery.xml` |
+| No discovery traffic on the network, when all nodes are on one host | Jazzy and later | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
+
+The tool has to run with the same settings as the nodes. On one machine, each of these
+was run with the demo talker and listener (`RTPS_SENT` enabled, 10 s, one run each, so these numbers
+show what moves where and are no benchmark; the tool takes part in what it measures, and `ROS_STATIC_PEERS` was the
+host's own address):
+
+| Nodes | Jazzy (2.14.6) | Lyrical (3.6.2) |
+|---|---|---|
+| defaults | 2 participants, 2 pairs; metatraffic 631 B/s, of which multicast 304 B/s | not run with these settings |
+| both composed in one container | 1 participant, 0 pairs; 152 B/s, all multicast | 1 participant, 0 pairs; 313 B/s, all multicast |
+| Discovery Server | 2 clients, 1 server, 0 pairs; 1.93 kB/s, multicast 0 | 2 clients, 1 server, 0 pairs; 3.05 kB/s, multicast 0 |
+| Easy Mode | - | 2 clients, 1 server, 0 pairs; at least 368 B/s, multicast 0 (the server does not report) |
+| `LOCALHOST` | 2 participants, 2 pairs; at least 912 B/s, multicast 0; other 1.53 kB/s | 2 participants, 2 pairs; at least 731 B/s, multicast 0; other 21.3 kB/s |
+| `ROS_STATIC_PEERS` and `unicast_discovery.xml`, range unchanged | 2 participants, 2 pairs; at least 1.22 kB/s, multicast still 304 B/s | 2 participants, 2 pairs; 1.45 kB/s, multicast still 313 B/s |
+
+On Humble the Discovery Server, composition and initial peers gave the same participants and pairs,
+and the traffic cannot be measured there (no statistics module).
+
+- **A server does not make the metatraffic small by itself.** With two nodes there was more
+  of it. What goes away is the multicast and the pairs.
+- **Multicast stays with named peers.** In the last row the announcements still go to
+  `239.255.0.1:7400` with the default range, next to the peers' unicast ports.
+- **`LOCALHOST` has a cost of its own on one machine.** A node announces itself to a row
+  of loopback ports whether or not anybody listens there: 32 of them in the Lyrical
+  run. The ports nobody announced are in **other**, so add up the line instead of comparing its first
+  number. (The Jazzy nodes ran without the shipped profile and report
+  [10 locators](statistics.md#pitfall-the-10-instance-limit) at most: their numbers marked `at least` may be too low.)
+
+**Read more.** [Run it where the nodes run](how-it-works.md#run-it-where-the-nodes-run),
+[Two physical hosts](development.md#two-physical-hosts).

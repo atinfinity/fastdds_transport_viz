@@ -143,6 +143,27 @@ Snapshot snapshot()
   server.name = "DiscoveryServerAuto";
   server.vendor = "eProsima";
   server.metatraffic_locators = {Locator{LocatorKind::UDPv4, "127.0.0.1", 11811}};
+  // #253: P2 is of a document's participants that reported no RTPS_SENT
+  DiscoveryTraffic sent;
+  sent.multicast = {3, 1524.0, 4572.0};
+  sent.unicast = {4, 2048.0, 4096.5};
+  sent.to_tool = {5, 64.0, 128.0};
+  sent.other = {6, 600.0, 1000.0};
+  p1.endpoints = Participant::EndpointCounts{20, 9};
+  p1.metatraffic_multicast_locators = {Locator{LocatorKind::UDPv4, "239.255.0.1", 8150}};
+  p1.discovery_traffic = sent;
+  p2.endpoints = Participant::EndpointCounts{1, 2};
+  s.discovery_load.emplace();
+  s.discovery_load->participants = 3;
+  s.discovery_load->own_participants = 1;
+  s.discovery_load->hosts = 1;
+  s.discovery_load->processes = 2;
+  s.discovery_load->per_host.push_back({{1, 2, 3, 4}, 3, std::nullopt, 32});
+  s.discovery_load->protocols = {{"", 1}, {"SIMPLE", 2}};
+  s.discovery_load->endpoints = 32;
+  s.discovery_load->max_endpoints_per_participant = 29;
+  s.discovery_load->participant_pairs = 2;
+  s.discovery_load->traffic = DiscoveryLoad::Traffic{2.5, sent, 1, true};
   s.participants = {p1, p2, own, server};
   s.discovery.complete = false;   // one announced endpoint never arrived (#133)
   s.discovery.stopped_on = "quiet";
@@ -742,6 +763,81 @@ TEST(ParseJson, ADocumentWithoutParticipantsRendersNone)
   EXPECT_TRUE(parsed.participants.empty());
   EXPECT_TRUE(parsed.shm.unknown_ports.empty());
   EXPECT_FALSE(json::parse(render_json(parsed, RenderOptions{})).contains("participants"));
+}
+
+TEST(RenderJson, TheDiscoveryLoad)   // #253
+{
+  auto s = snapshot();
+  auto doc = json::parse(render_json(s, RenderOptions{}));
+  const auto & load = doc["discovery_load"];
+  EXPECT_EQ(load["participants"], 3);
+  EXPECT_EQ(load["own_participants"], 1);
+  EXPECT_EQ(load["hosts"], 1);
+  EXPECT_EQ(load["processes"], 2);
+  ASSERT_EQ(load["per_host"].size(), 1u);
+  EXPECT_EQ(load["per_host"][0]["host_id"], "01020304");
+  EXPECT_TRUE(load["per_host"][0]["processes"].is_null());
+  EXPECT_EQ(load["protocols"], json({{"", 1}, {"SIMPLE", 2}}));
+  EXPECT_EQ(load["max_endpoints_per_participant"], 29);
+  EXPECT_EQ(load["participant_pairs"], 2);
+  EXPECT_EQ(load["traffic"]["window_s"], 2.5);
+  EXPECT_EQ(load["traffic"]["unicast"]["packets"], 4);
+  EXPECT_EQ(load["traffic"]["unicast"]["bytes_total"], 4096.5);
+  EXPECT_EQ(load["traffic"]["participants_reporting"], 1);
+  EXPECT_EQ(load["traffic"]["lower_bound"], true);
+  const auto & p = doc["participants"];
+  EXPECT_EQ(p[0]["endpoints"], json({{"writers", 20}, {"readers", 9}}));
+  EXPECT_EQ(p[0]["metatraffic_multicast_locators"][0]["port"], 8150);
+  EXPECT_EQ(p[0]["discovery_traffic"]["to_tool"]["bytes"], 64.0);
+  EXPECT_TRUE(p[1]["discovery_traffic"].is_null());
+  EXPECT_FALSE(p[3].contains("endpoints"));   // unset: as read from an older document
+
+  s.discovery_load->traffic.reset();
+  s.discovery_load->hosts.reset();
+  s.discovery_load->processes.reset();
+  doc = json::parse(render_json(s, RenderOptions{}));
+  for (const char * key : {"traffic", "hosts", "processes"}) {
+    EXPECT_TRUE(doc["discovery_load"][key].is_null()) << key;
+  }
+  const auto again = parse_json(doc.dump());
+  EXPECT_FALSE(again.discovery_load->traffic);
+  EXPECT_FALSE(again.discovery_load->processes);
+}
+
+TEST(ParseJson, ADocumentWithoutTheDiscoveryLoadRendersNone)
+{
+  auto doc = json::parse(render_json(snapshot(), RenderOptions{}));
+  doc.erase("discovery_load");
+  for (auto & p : doc["participants"]) {
+    for (const char * key : {"endpoints", "metatraffic_multicast_locators", "discovery_traffic"}) {
+      p.erase(key);
+    }
+  }
+  const auto parsed = parse_json(doc.dump());
+  EXPECT_FALSE(parsed.discovery_load);
+  const auto again = json::parse(render_json(parsed, RenderOptions{}));
+  EXPECT_FALSE(again.contains("discovery_load"));
+  EXPECT_EQ(again["participants"], doc["participants"]);
+  EXPECT_EQ(render_table(parsed, RenderOptions{}).find("\ndiscovery: "), std::string::npos);
+}
+
+TEST(ParseJson, ABrokenDiscoveryLoadIsRejected)
+{
+  const auto doc = json::parse(render_json(snapshot(), RenderOptions{}));
+  for (const auto & kv : doc["discovery_load"].items()) {
+    auto broken = doc;
+    broken["discovery_load"].erase(kv.key());
+    EXPECT_THROW(parse_json(broken.dump()), ParseError) << kv.key();
+    broken = doc;
+    broken["discovery_load"][kv.key()] = "x";
+    EXPECT_THROW(parse_json(broken.dump()), ParseError) << kv.key();
+  }
+  auto broken = doc;
+  broken["discovery_load"]["traffic"]["other"]["bytes"] = -1;
+  EXPECT_THROW(parse_json(broken.dump()), ParseError);
+  broken = doc;
+  broken["participants"][0]["endpoints"]["writers"] = -1;
+  EXPECT_THROW(parse_json(broken.dump()), ParseError);
 }
 
 TEST(ParseJson, EndpointsWithoutSegmentVisibilityReadAsUnprobed)

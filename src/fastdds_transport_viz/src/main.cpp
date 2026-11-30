@@ -793,6 +793,7 @@ Snapshot collect(
   // every discovered participant, before any view filter: the `participants` of the JSON
   std::map<std::string, fastdds_transport_viz::Participant> participants;
   std::map<std::string, std::set<uint32_t>> participant_ports;   // ... the tool's own included
+  fastdds_transport_viz::DiscoveryLoadInputs discovery_inputs;   // #253
   // The lock files of the ports our participants listen on, including those no endpoint
   // announces (the discovery participant has none), so a node port that collides with
   // one of them in another IPC namespace is not taken for visible.
@@ -810,6 +811,7 @@ Snapshot collect(
     participant.name = kv.second.name;
     participant.vendor = kv.second.vendor;
     participant.metatraffic_locators = kv.second.metatraffic_locators;
+    participant.metatraffic_multicast_locators = kv.second.metatraffic_multicast_locators;
     if (!participant.own) {
       auto & hp = host_participants[kv.first];
       hp.same_host = kv.second.host_id == local_host;
@@ -838,6 +840,16 @@ Snapshot collect(
     participant.host_id = e.host_id;
     participant.host_name = e.host_name;
     participant.own = ours;
+    if (!participant.endpoints) {participant.endpoints.emplace();}
+    ++(e.is_writer ? participant.endpoints->writers : participant.endpoints->readers);
+    auto & user_locators = discovery_inputs.user_locators[e.participant_guid_prefix];
+    for (const auto * list : {&e.unicast, &e.multicast}) {
+      for (const auto & l : *list) {
+        if (std::find(user_locators.begin(), user_locators.end(), l) == user_locators.end()) {
+          user_locators.push_back(l);
+        }
+      }
+    }
     for (const auto & l : e.unicast) {
       if (l.kind != fastdds_transport_viz::LocatorKind::SHM) {continue;}
       if (e.host_id == local_host) {
@@ -978,6 +990,7 @@ Snapshot collect(
     }
     for (auto & kv : participants) {
       auto & p = kv.second;
+      if (!p.endpoints) {p.endpoints.emplace();}
       if (p.host_name.empty()) {
         auto it = host_names.find(p.host_id);
         if (it != host_names.end()) {p.host_name = it->second;}
@@ -999,7 +1012,9 @@ Snapshot collect(
     }
     fastdds_transport_viz::attribute_overflows(snap.host, base, end, list, local_ip_addresses());
     fastdds_transport_viz::set_host_warnings(snap.host);
+    discovery_inputs.own_udp_ports = fastdds_transport_viz::own_udp_ports(end);
   }
+  snap.discovery_inputs = std::move(discovery_inputs);
   auto t = prof.now();
   snap.topics = fastdds_transport_viz::summarize(snap.endpoints);
   prof.emit(
@@ -1011,6 +1026,7 @@ Snapshot collect(
   t = prof.now();
   fastdds_transport_viz::apply_stats(snap.topics, snap.stats);
   fastdds_transport_viz::note_unmeasured_pairs(snap.topics, snap.stats);
+  fastdds_transport_viz::apply_discovery_load(snap);
   prof.emit(
     "apply_stats", t, {{"pairs_delivered", snap.stats.pairs_delivered},
       {"pairs_delivered_unmeasured", snap.stats.pairs_delivered_unmeasured},
