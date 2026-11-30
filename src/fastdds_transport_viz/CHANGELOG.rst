@@ -37,6 +37,9 @@ Forthcoming
   its own (``doctor_version: 1``) with every problem. The exit status is 0 (nothing or info
   only), 1 (a warning), 2 (an error) or 3 (a usage or runtime failure). The severity is not
   added to ``--list-codes`` or the ``--json`` snapshot; the schema is unchanged.
+* ``diff`` and ``check`` name a document they cannot read (a directory) and exit 2 and 3;
+  ``diff`` terminated on one. ``check``'s incomplete-discovery warning says nothing about
+  0 unseen endpoints and names stdin as such (#249).
 * Rolling no longer ships ``rmw_fastrtps_dynamic_cpp`` (removed upstream in
   ros2/rmw_fastrtps#923, released in rmw_fastrtps 9.6.1), which broke ``rosdep`` and the
   image build there (#245). The ``rmw_fastrtps_dynamic_cpp`` test dependency and the

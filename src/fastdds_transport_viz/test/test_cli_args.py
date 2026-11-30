@@ -575,3 +575,19 @@ def test_check_warns_about_a_document_with_incomplete_discovery(tmp_path):
     assert 'warning: discovery was still in progress' in r.stderr, r
     assert '2 announced endpoints' in r.stderr, r
     assert json.loads(r.stdout)['discovery_complete'] is False
+    # an endpoint was announced by name only: nothing to count, and stdin has no file name
+    doc['discovery']['announced_not_discovered'] = 0
+    r = subprocess.run([BINARY, 'check', '--expect', PASS, '-'], input=json.dumps(doc),
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r
+    assert r.stderr == ('warning: discovery was still in progress when the document on stdin '
+                        'was observed; pairs may be missing from the check\n'), r
+
+
+def test_a_directory_as_the_document_is_named(tmp_path):
+    for args, status in ((['diff', str(tmp_path), AFTER], 2),
+                         (['diff', BEFORE, str(tmp_path)], 2),
+                         (['check', '--expect', PASS, str(tmp_path)], 3)):
+        r = run(*args)
+        assert r.returncode == status, r
+        assert r.stdout == '' and f'transport_viz {args[0]}: {tmp_path}: ' in r.stderr, r

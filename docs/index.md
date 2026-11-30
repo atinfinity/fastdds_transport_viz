@@ -152,7 +152,8 @@ status is 0 with nothing or info only, 1 when the worst is a warning, 2 when it 
 or against a saved `--json` document given after it (nothing is observed then), and prints
 one line per violation. Each rule selects pairs by `topic` and / or `node` regex and asserts
 the allowed `transport`s, `forbid_codes`, `max_latency_us`, `max_loss` (both need
-`--stats`) or `min_pairs` on every pair it selects; a rule that selects no pair fails. The
+`--stats`) on every pair it selects, or `min_pairs`, how many of them have a transport (a
+`NONE` pair is not counted); a rule that selects no pair fails. The
 exit status is 0 when every rule holds, 1 on a violation, 3 on a usage, policy or runtime
 failure, so a CI job or a launch test can assert the transports of a system. Details in
 [How it works](how-it-works.md#check-a-policy-of-expected-transports).

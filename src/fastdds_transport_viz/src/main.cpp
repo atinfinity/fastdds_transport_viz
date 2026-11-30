@@ -1032,22 +1032,22 @@ void apply_view_filters(Snapshot & snap, const Options & o)
 /// message) when it cannot be read or parsed. A JSON Lines file counts by its last document.
 bool load_document(const std::string & path, const char * verb, const char * use, Snapshot & out)
 {
-  std::string text;
-  if (path == "-") {
-    text.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
-  } else {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      std::cerr << "transport_viz " << verb << ": cannot read " << path << ": "
-                << std::strerror(errno) << "\n";
-      return false;
-    }
-    text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-  }
   size_t documents = 0;
   try {
+    std::string text;
+    if (path == "-") {
+      text.assign(std::istreambuf_iterator<char>(std::cin), std::istreambuf_iterator<char>());
+    } else {
+      std::ifstream in(path, std::ios::binary);
+      if (!in) {
+        std::cerr << "transport_viz " << verb << ": cannot read " << path << ": "
+                  << std::strerror(errno) << "\n";
+        return false;
+      }
+      text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
     out = fastdds_transport_viz::parse_json(text, &documents);
-  } catch (const std::exception & e) {
+  } catch (const std::exception & e) {   // the read too: a directory opens and then throws
     std::cerr << "transport_viz " << verb << ": " << path << ": " << e.what() << "\n";
     return false;
   }
@@ -1056,6 +1056,23 @@ bool load_document(const std::string & path, const char * verb, const char * use
               << " documents (JSON Lines), " << use << " the last one\n";
   }
   return true;
+}
+
+/// The warning a saved document with incomplete discovery gets: it is not in the document.
+void warn_if_document_incomplete(
+  const Snapshot & snap, const std::string & path, const char * verb)
+{
+  if (!snap.discovery.complete.has_value() || *snap.discovery.complete) {
+    return;
+  }
+  const auto missing = snap.discovery.announced_not_discovered;
+  std::cerr << "warning: discovery was still in progress when "
+            << (path == "-" ? std::string("the document on stdin") : path) << " was observed";
+  if (missing > 0) {
+    std::cerr << " (" << missing << " announced endpoint" << (missing == 1 ? " was" : "s were")
+              << " not seen)";
+  }
+  std::cerr << "; pairs may be missing from the " << verb << "\n";
 }
 
 /// `transport_viz diff <before> <after>`: no participant, no RMW; exit 0 when the two
@@ -1496,11 +1513,7 @@ int run_check(int argc, char ** argv, Options & o)
   if (!load_document(o.files[0], "check", "checking", snap)) {
     return 3;
   }
-  if (snap.discovery.complete.has_value() && !*snap.discovery.complete) {
-    std::cerr << "warning: discovery was still in progress when " << o.files[0]
-              << " was observed (" << snap.discovery.announced_not_discovered
-              << " announced endpoints were not seen); pairs may be missing from the check\n";
-  }
+  warn_if_document_incomplete(snap, o.files[0], "check");
   apply_view_filters(snap, o);
   const auto report = fastdds_transport_viz::check_expect(o.policy, snap);
   if (o.json) {
