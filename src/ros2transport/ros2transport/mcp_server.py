@@ -11,6 +11,7 @@ because the document of a big system does not fit the context of a model.
 import collections
 import difflib
 import json
+import math
 import os
 import re
 import shutil
@@ -39,14 +40,16 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 UNSUPPORTED_VERSION = -32022
 
-MAX_RESULT = 20000              # bytes of one result
+MAX_RESULT = 20000              # bytes of one result, which an answer carries twice
 MAX_TEXT = 256                  # characters of a name of the observed system
 MAX_LONG_TEXT = 1000            # characters of a description or a remedy
 MAX_CODE = 80                   # characters of a reason code
 MAX_CODES = 40                  # codes of one pair
+MAX_LOCATORS = 8                # locators of one side of a change
 MAX_DOCUMENT = 64 * 1024 * 1024
 MAX_SNAPSHOTS = 16
-CALL_SECONDS = 10               # a call that does not observe
+CALL_SECONDS = 10               # a call that reads nothing
+DOCUMENT_SECONDS = 60           # a call that reads documents: two of 64 MiB take about 25
 OBSERVE_EXTRA_SECONDS = 15      # on top of the discovery timeout
 
 INSTRUCTIONS = (
@@ -143,8 +146,8 @@ TOOLS = (
         {'code': {'type': 'string', 'pattern': '^[a-z0-9-]{1,80}$'}}, ['code']),
     _tool(
         'diff', 'Compare two documents',
-        'Compare two saved documents: the pairs added, changed (transport, warnings, '
-        'locator) and removed. Observes nothing.',
+        'Compare two saved documents: the pairs added, changed (transport, confidence, '
+        'warnings, locator, measured) and removed. Observes nothing.',
         {'before': _path('the earlier document (from list_pairs)'),
          'after': _path('the later document'),
          'key': {
@@ -184,6 +187,10 @@ def check_arguments(schema, arguments):
                 raise ToolError(f"'{name}' must match {prop['pattern']}")
             if '\0' in value:
                 raise ToolError(f"'{name}' has a NUL character")
+            if any('\ud800' <= c <= '\udfff' for c in value):
+                raise ToolError(f"'{name}' has a lone surrogate")
+            if value == '--ros-args':       # rclcpp looks for it in the whole command line
+                raise ToolError(f"'{name}' must not be {value}")
         elif not isinstance(value, bool) and not (
                 prop['minimum'] <= value <= prop.get('maximum', value)):
             limits = f"at least {prop['minimum']}"
@@ -202,8 +209,15 @@ def _reject_constant(name):
     raise ValueError(f'{name} is not JSON')
 
 
+def _finite(text):
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f'{_cut(text)} is out of range')
+    return value
+
+
 def _loads(text):
-    return json.loads(text, parse_constant=_reject_constant)
+    return json.loads(text, parse_constant=_reject_constant, parse_float=_finite)
 
 
 def _cut(text, limit=MAX_TEXT):
@@ -212,8 +226,38 @@ def _cut(text, limit=MAX_TEXT):
     return text
 
 
-def _codes(codes):
-    return [_cut(c, MAX_CODE) for c in codes[:MAX_CODES]]
+# What a document says is checked as it is copied: it may come from an --allow-dir directory.
+
+def _text(value, limit=MAX_TEXT):
+    if value is not None and not isinstance(value, str):
+        raise TypeError('a string expected')
+    return _cut(value, limit)
+
+
+def _number(value):
+    """Return a number, a boolean or None that is short when written."""
+    if value is not None and not isinstance(value, (int, float)) or (
+            isinstance(value, int) and value.bit_length() > 64):
+        raise TypeError('a number expected')
+    return value
+
+
+def _list(value):
+    if not isinstance(value, list):
+        raise TypeError('an array expected')
+    return value
+
+
+def _codes(codes, limit=MAX_CODES):
+    return [_text(c, MAX_CODE) for c in _list(codes)[:limit]]
+
+
+def _locator(locator):
+    if locator is None:
+        return None
+    return {
+        'kind': _text(locator['kind'], MAX_CODE), 'address': _text(locator['address']),
+        'port': _number(locator['port'])}
 
 
 def page(head, key, rows, arguments, default_limit):
@@ -238,23 +282,23 @@ def page(head, key, rows, arguments, default_limit):
 def pair_row(topic, pair):
     """Return what list_pairs says about a pair of a document."""
     row = {
-        'topic': _cut(topic['topic']),
-        'writer_node': _cut(pair['writer_node']),
-        'reader_node': _cut(pair['reader_node']),
-        'transport': pair['transport'],
-        'confidence': pair['confidence'],
+        'topic': _text(topic['topic']),
+        'writer_node': _text(pair['writer_node']),
+        'reader_node': _text(pair['reader_node']),
+        'transport': _text(pair['transport'], MAX_CODE),
+        'confidence': _text(pair['confidence'], MAX_CODE),
         'reasons': _codes(pair['reasons']),
         'warnings': _codes(pair['warnings']),
     }
     if topic.get('kind') not in (None, 'topic'):
-        row['kind'] = topic['kind']
+        row['kind'] = _text(topic['kind'], MAX_CODE)
     measured = pair.get('measured')
     if measured and measured['available']:
         row['measured'] = {
-            'transports': measured['transports'],
-            'delivered': measured.get('delivered'),
-            'latency_mean_s': (measured.get('latency_s') or {}).get('mean'),
-            'lost_packets': (measured.get('reliability') or {}).get('lost_packets'),
+            'transports': _codes(measured['transports']),
+            'delivered': _number(measured.get('delivered')),
+            'latency_mean_s': _number((measured.get('latency_s') or {}).get('mean')),
+            'lost_packets': _number((measured.get('reliability') or {}).get('lost_packets')),
         }
     return row
 
@@ -263,23 +307,25 @@ def document_summary(doc):
     """Return the numbers of a document that do not grow with the observed system."""
     pairs = [p for t in doc['topics'] for p in t['pairs']]
     unmatched = [t for t in doc['topics'] if t.get('unmatched_reasons')]
+    transports = collections.Counter(p['transport'] for p in pairs)
     warnings = collections.Counter(w for p in pairs for w in p['warnings'])
     stats = doc.get('stats') or {}
     discovery = doc.get('discovery') or {}
     summary = {
-        'domain': doc['domain'],
-        'observed_at': _cut(doc['observed_at'], MAX_CODE),
-        'observation_seconds': doc['observation_seconds'],
+        'domain': _number(doc['domain']),
+        'observed_at': _text(doc['observed_at'], MAX_CODE),
+        'observation_seconds': _number(doc['observation_seconds']),
         'topics': len(doc['topics']),
         'pairs': len(pairs),
-        'by_transport': dict(
-            collections.Counter(_cut(p['transport'], MAX_CODE) for p in pairs).most_common(20)),
-        'warning_codes': {_cut(c, MAX_CODE): n for c, n in warnings.most_common(20)},
+        'by_transport': {_text(c, MAX_CODE): n for c, n in transports.most_common(20)},
+        'warning_codes': {_text(c, MAX_CODE): n for c, n in warnings.most_common(20)},
         'unmatched_topics': len(unmatched),
         'unmatched': [
-            {'topic': _cut(t['topic']), 'reasons': _codes(t['unmatched_reasons'])[:5]}
+            {'topic': _text(t['topic']), 'reasons': _codes(t['unmatched_reasons'], 5)}
             for t in unmatched[:5]],
-        'discovery': {k: discovery.get(k) for k in ('complete', 'stopped_on')},
+        'discovery': {
+            'complete': _number(discovery.get('complete')),
+            'stopped_on': _text(discovery.get('stopped_on'), MAX_CODE)},
         'stats': {'enabled': bool(stats.get('enabled'))},
     }
     if summary['stats']['enabled']:
@@ -292,12 +338,12 @@ def document_summary(doc):
 def problem_row(problem):
     """Return what the doctor tool says about a problem of a report."""
     return {
-        'code': problem['code'],
-        'severity': problem['severity'],
-        'pairs': problem['pairs'],
-        'description': _cut(problem['description'], MAX_LONG_TEXT),
-        'remedy': _cut(problem['remedy'], MAX_LONG_TEXT),
-        'topics': [_cut(t) for t in problem['topics'][:10]],
+        'code': _text(problem['code'], MAX_CODE),
+        'severity': _text(problem['severity'], MAX_CODE),
+        'pairs': _number(problem['pairs']),
+        'description': _text(problem['description'], MAX_LONG_TEXT),
+        'remedy': _text(problem['remedy'], MAX_LONG_TEXT),
+        'topics': [_text(t) for t in _list(problem['topics'])[:10]],
         'topics_total': len(problem['topics']),
     }
 
@@ -306,14 +352,24 @@ def change_row(kind, pair):
     """Return what the diff tool says about an added, changed or removed pair."""
     row = {'change': kind}
     for key in ('topic', 'writer_node', 'reader_node'):
-        row[key] = _cut(pair[key])
+        row[key] = _text(pair[key])
     if kind == 'changed':
         for side in ('from', 'to'):
-            state = pair[side]
+            state = pair[side]          # the parts whose difference makes a pair a changed one
             row[side] = {
-                'transport': state['transport'], 'warnings': _codes(state['warnings']),
-                'locator': state['locator']}
+                'transport': _text(state['transport'], MAX_CODE),
+                'confidence': _text(state['confidence'], MAX_CODE),
+                'warnings': _codes(state['warnings']),
+                'locator': _locator(state['locator']),
+                'measured': _codes(state['measured']),
+                'measured_locators': [
+                    _locator(x) for x in _list(state['measured_locators'])[:MAX_LOCATORS]]}
     return row
+
+
+def _when(doc):
+    return {
+        'observed_at': _text(doc['observed_at'], MAX_CODE), 'domain': _number(doc['domain'])}
 
 
 def parse_codes(text):
@@ -368,8 +424,8 @@ class Server:
         ident = message.get('id')
         method = message.get('method')
         if 'id' in message and (
-                isinstance(ident, bool) or not isinstance(ident, (int, str))):
-            return self._error(None, INVALID_REQUEST, 'the id is a string or an integer')
+                isinstance(ident, bool) or not isinstance(ident, (int, float, str))):
+            return self._error(None, INVALID_REQUEST, 'the id is a string or a number')
         if not isinstance(method, str) or message.get('jsonrpc') != '2.0':
             return self._error(ident, INVALID_REQUEST, 'not a JSON-RPC 2.0 request')
         if 'id' not in message:
@@ -384,12 +440,22 @@ class Server:
             print(f'ros2 transport mcp: {method}: {e!r}', file=sys.stderr)
             return self._error(ident, INTERNAL_ERROR, f'internal error: {type(e).__name__}')
 
+    def encode(self, answer):
+        """Return the line of an answer; the server must outlive one that cannot be written."""
+        try:
+            text = _dumps(answer)
+        except (TypeError, ValueError, RecursionError) as e:
+            text = _dumps(self._error(
+                answer.get('id'), INTERNAL_ERROR, f'internal error: {type(e).__name__}'))
+        return text.encode('ascii') + b'\n'
+
     @staticmethod
     def _error(ident, code, message, data=None):
         error = {'code': code, 'message': message}
         if data is not None:
             error['data'] = data
-        return {'jsonrpc': '2.0', 'id': ident, 'error': error}
+        return {
+            'jsonrpc': '2.0', **({} if ident is None else {'id': ident}), 'error': error}
 
     def _request(self, method, params):
         if not isinstance(params, dict):
@@ -399,10 +465,13 @@ class Server:
         info = {'name': 'ros2transport', 'version': self.version}
         modern = META_VERSION in meta
         if modern:
-            if meta[META_VERSION] != VERSION:
+            asked = meta[META_VERSION]
+            if not isinstance(asked, str):
+                raise ProtocolError(INVALID_PARAMS, f'{META_VERSION} must be a string')
+            if asked != VERSION:
                 raise ProtocolError(
                     UNSUPPORTED_VERSION, 'unsupported protocol version',
-                    {'supported': [VERSION], 'requested': meta[META_VERSION]})
+                    {'supported': [VERSION], 'requested': _cut(asked)})
             if not isinstance(meta.get(META_CAPABILITIES), dict):
                 raise ProtocolError(INVALID_PARAMS, f'_meta needs {META_CAPABILITIES}')
         elif method == 'initialize':
@@ -460,21 +529,26 @@ class Server:
     def list_pairs(self, arguments):
         if 'document' in arguments:
             self._no_observation(arguments, ('topic_regex', 'node_regex', 'all'))
-            path, notes = self._allowed(arguments['document']), ''
-            doc = self._read(path)
-        else:
-            self._check_rmw()
-            path = self._new_snapshot()
-            try:
-                _, notes = self._run(
-                    ['--json', *self._filters(arguments), *self._observation(arguments)], (0,),
-                    self._deadline(arguments), path)
-                doc = self._read(path)
-            except ToolError:
-                _remove(path)
-                raise
+            path = self._allowed(arguments['document'])
+            return self._pairs(path, '', arguments)
+        self._check_rmw()
+        path = self._snapshot(self.count + 1)
+        try:
+            _, notes = self._run(
+                ['--json', *self._filters(arguments), *self._observation(arguments)], (0,),
+                self._deadline(arguments), path)
+            result = self._pairs(path, notes, arguments)
+        except ToolError:
+            _remove(path)
+            raise
+        self.count += 1                     # a call that fails takes no place
+        _remove(self._snapshot(self.count - MAX_SNAPSHOTS))
+        return result
+
+    def _pairs(self, path, notes, arguments):
+        doc = self._read(path)
         with _document_errors():
-            rows = [pair_row(t, p) for t in doc['topics'] for p in t['pairs']]
+            rows = [pair_row(t, p) for t in _list(doc['topics']) for p in _list(t['pairs'])]
             head = {'summary': document_summary(doc), 'document': path, **_notes(notes)}
         return page(head, 'pairs', rows, arguments, 20)
 
@@ -483,7 +557,7 @@ class Server:
         if 'document' in arguments:
             self._no_observation(arguments)
             argv.append(self._allowed(arguments['document']))
-            deadline = CALL_SECONDS
+            deadline = DOCUMENT_SECONDS
         else:
             self._check_rmw()
             argv += self._observation(arguments)
@@ -494,7 +568,7 @@ class Server:
             rows = [problem_row(p) for p in report['problems']]
             counts = collections.Counter(p['severity'] for p in rows)
             head = {
-                'worst': report['worst'], 'pairs': report['pairs'],
+                'worst': _text(report['worst'], MAX_CODE), 'pairs': _number(report['pairs']),
                 'counts': {s: counts[s] for s in ('error', 'warning', 'info')},
                 **_notes(notes)}
         return page(head, 'problems', rows, arguments, 10)
@@ -516,7 +590,7 @@ class Server:
             '--json', '--changes-only', *self._filters(arguments)]
         if 'key' in arguments:
             argv += ['--key', arguments['key']]
-        out, notes = self._run(argv, (0, 1), CALL_SECONDS)
+        out, notes = self._run(argv, (0, 1), DOCUMENT_SECONDS)
         with _document_errors():
             doc = _loads(out)
             changes = doc['changes']
@@ -528,8 +602,8 @@ class Server:
                     'added': len(changes['added_pairs']),
                     'changed': len(changes['changed_pairs']),
                     'removed': len(changes['removed_pairs']),
-                    'key': changes['key'], 'before': changes['before'],
-                    'after': {k: doc[k] for k in ('observed_at', 'domain')}},
+                    'key': _text(changes['key'], MAX_CODE),
+                    'before': _when(changes['before']), 'after': _when(doc)},
                 **_notes(notes)}
         return page(head, 'changes', rows, arguments, 20)
 
@@ -586,39 +660,44 @@ class Server:
             raise ToolError(
                 f"'{BINARY_NAME}' not found: build and source the {BINARY_PACKAGE} package in "
                 'the environment the server is started from')
-        with tempfile.TemporaryFile() as err, (
-                open(path, 'w+b') if path else tempfile.TemporaryFile()) as out:
-            try:
-                child = subprocess.Popen(
-                    [binary, *argv], stdin=subprocess.DEVNULL, stdout=out, stderr=err)
-            except OSError as e:
-                raise ToolError(f'cannot run {binary}: {e}')
-            try:
-                code = child.wait(timeout=seconds)
-            except subprocess.TimeoutExpired:
-                raise ToolError(f'{BINARY_NAME} did not finish within {seconds:g} s')
-            finally:
-                if child.poll() is None:        # also when the server is told to stop
-                    child.terminate()
-                    try:
-                        child.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        child.kill()
-                        child.wait()
-            err.seek(0)
-            notes = err.read().decode('utf-8', 'replace')[-2000:].strip()
-            if code not in accepted:
-                raise ToolError(f'{BINARY_NAME} exited with {code}: {notes}')
-            out.seek(0)
-            return ('' if path else out.read().decode('utf-8', 'replace')), notes
+        logs = os.path.join(self.snapshots, 'log')
+        try:
+            with tempfile.TemporaryFile(dir=self.snapshots) as err, (
+                    open(path, 'w+b') if path
+                    else tempfile.TemporaryFile(dir=self.snapshots)) as out:
+                code = self._wait([binary, *argv], out, err, logs, seconds)
+                err.seek(0)
+                notes = err.read().decode('utf-8', 'replace')[-2000:].strip()
+                out.seek(0)
+                text = '' if path else out.read().decode('utf-8', 'replace')
+        except OSError as e:
+            raise ToolError(f'cannot run {binary}: {e}')
+        finally:
+            shutil.rmtree(logs, ignore_errors=True)
+        if code not in accepted:
+            raise ToolError(f'{BINARY_NAME} exited with {code}: {notes}')
+        return text, notes
+
+    @staticmethod
+    def _wait(argv, out, err, logs, seconds):
+        """Run ``argv`` and return its exit code; it does not outlive the call."""
+        child = subprocess.Popen(
+            argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+            env={**os.environ, 'ROS_LOG_DIR': logs})
+        try:
+            return child.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            raise ToolError(f'{BINARY_NAME} did not finish within {seconds:g} s')
+        finally:
+            if child.poll() is None:        # also when the server is told to stop
+                child.terminate()
+                try:
+                    child.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
 
     # -- documents --
-
-    def _new_snapshot(self):
-        self.count += 1
-        if self.count > MAX_SNAPSHOTS:
-            _remove(self._snapshot(self.count - MAX_SNAPSHOTS))
-        return self._snapshot(self.count)
 
     def _snapshot(self, number):
         return os.path.join(self.snapshots, f'{number}.json')
@@ -654,9 +733,9 @@ class Server:
         try:
             return _loads(text)
         except (ValueError, RecursionError):
-            lines = text.strip().splitlines()
+            lines = text.strip().split('\n')
         try:
-            return _loads(lines[-1] if lines else '')
+            return _loads(lines[-1])
         except (ValueError, RecursionError):
             raise ToolError('the document is not JSON')
 
@@ -695,6 +774,8 @@ def serve(allow_dirs=(), version=''):
     client = os.fdopen(os.dup(1), 'wb')
     os.dup2(2, 1)
     signal.signal(signal.SIGTERM, _stop)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:       # nohup
+        signal.signal(signal.SIGHUP, _stop)
     server = Server(allow_dirs, version)
     try:
         for line in sys.stdin.buffer:
@@ -702,7 +783,7 @@ def serve(allow_dirs=(), version=''):
                 continue
             answer = server.handle_line(line)
             if answer is not None:
-                client.write(_dumps(answer).encode('ascii') + b'\n')
+                client.write(server.encode(answer))
                 client.flush()
     except (KeyboardInterrupt, BrokenPipeError):
         pass

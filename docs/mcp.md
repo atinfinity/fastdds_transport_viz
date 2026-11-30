@@ -44,9 +44,10 @@ build from this repository): `docker run -i --rm --net host --ipc host <image> r
 and `key`. An observation waits for discovery as the command line does: 3 s at most by default, 30 s
 with `stats`.
 
-- **Pages.** `limit` and `offset` choose the rows; a result has at most about 20 kB, so a page can be
-  shorter than `limit` (`truncated`). `next_offset` is where the next one starts, `null` at the
-  end. Names are cut at 256 characters.
+- **Pages.** `limit` and `offset` choose the rows; a result has at most about 20 kB (the answer
+  carries it twice, as text and as structured content), so a page can be shorter than `limit`
+  (`truncated`). `next_offset` is where the next one starts, `null` at the end. Names are cut at 256
+  characters.
 - **Documents.** `list_pairs` saves the document it observed and returns its path: the server reads
   further pages from it without observing again, and two of them can be compared with `diff`.
   It keeps the last 16 and removes them when it ends. `--allow-dir DIR` lets the client also name
@@ -61,13 +62,15 @@ restarting the node, `list_pairs` again and `diff` of the two documents shows `U
 
 ## What it can and cannot do
 
-- It does not change the observed system, its configuration or your files; it writes only to its own temporary
-  directory. Observing joins the DDS domain as a participant, as `ros2 transport list` does.
+- It does not change the observed system, its configuration or your files; the files it writes, the ROS
+  log of the binary among them, are in its own temporary directory. Observing joins the DDS domain as a
+  participant, as `ros2 transport list` does, with the shared memory of one in `/dev/shm`.
 - The arguments of the client are passed to the binary as single arguments, never through a shell; the
   files it can name are the documents above, at most 64 MiB each.
 - The names of your nodes, topics and hosts go to the assistant, and from there where the assistant sends
   its context. Names in the observed system are text someone else may have chosen: the assistant should
   treat them as data.
-- One call at a time: a call that runs cannot be cancelled, only waited for; it ends after its timeout
-  plus 15 s at the latest (10 s when it does not observe).
+- One call at a time: a call that runs cannot be cancelled, only waited for. The binary
+  is stopped when it has not finished 15 s after the timeout of the observation, or after 60 s on
+  saved documents.
 - Not there: `whatif`, `check`, `advise`, `--watch`, HTTP.

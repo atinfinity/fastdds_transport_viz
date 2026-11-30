@@ -30,5 +30,6 @@ a vulnerability.
 
 `ros2 transport mcp` runs `transport_viz` for the client that started it, over standard input and
 output. That client may read the documents the server saved and those in an `--allow-dir`
-directory; a way to make it read another file, run another program or write outside its
-temporary directory is a vulnerability. That the client sees your ROS graph is not.
+directory; a way to make it read another file, run another program or write a file outside its
+temporary directory (other than the DDS shared memory of an observation) is a vulnerability.
+That the client sees your ROS graph is not.

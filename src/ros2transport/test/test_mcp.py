@@ -22,6 +22,11 @@ from ros2transport.mcp_server import VERSION
 FAKE = """#!/usr/bin/env python3
 import json, os, sys, time
 args = sys.argv[1:]
+with open(os.environ['FAKE_LOG'] + '.pid', 'w') as f:
+    f.write(str(os.getpid()))
+os.makedirs(os.environ['ROS_LOG_DIR'])
+with open(os.path.join(os.environ['ROS_LOG_DIR'], 'x.log'), 'w') as f:
+    f.write('x')
 with open(os.environ['FAKE_LOG'], 'a') as f:
     f.write(json.dumps([args, sys.stdin.read()]) + '\\n')
 print('noise on stderr', file=sys.stderr)
@@ -98,6 +103,15 @@ def good(server, name, **arguments):
     return result['structuredContent']
 
 
+def gone(tmp_path):
+    """Tell whether the last fake binary has ended."""
+    try:
+        os.kill(int((tmp_path / 'log.pid').read_text()), 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
 def bad(server, name, **arguments):
     result = call(server, name, **arguments)
     assert result['isError'] is True, result
@@ -139,6 +153,10 @@ def test_version_is_needed(server):
     error = server.handle(message)['error']
     assert error['code'] == -32022
     assert error['data'] == {'supported': [VERSION], 'requested': '1900-01-01'}
+    message['params']['_meta'][META_VERSION] = 'x' * 1000
+    assert len(server.handle(message)['error']['data']['requested']) == 256
+    message['params']['_meta'][META_VERSION] = ['x']
+    assert server.handle(message)['error']['code'] == -32602
 
 
 @pytest.mark.parametrize('asked,answered', [
@@ -162,6 +180,10 @@ def test_errors(server):
         return server.handle(message)['error']['code']
     assert server.handle_line(b'{nonsense\n')['error']['code'] == -32700
     assert server.handle_line(b'\xff\n')['error']['code'] == -32700
+    assert server.handle_line(b'{"jsonrpc":"2.0","id":1e999,"method":"x"}')['error']['code'] \
+        == -32700
+    assert 'id' not in server.handle_line(b'nonsense')
+    assert server.handle(dict(request('ping', meta=False), id=1.5))['id'] == 1.5
     assert server.handle_line(b'[' * 100000)['error']['code'] == -32700
     assert server.handle_line(b'{"jsonrpc":"2.0","id":NaN,"method":"x"}')['error']['code'] \
         == -32700
@@ -188,6 +210,11 @@ def test_bug_in_a_tool(server, monkeypatch):
     assert answer['error']['code'] == -32603
 
 
+def test_an_answer_that_cannot_be_written(server):
+    answer = json.loads(server.encode({'jsonrpc': '2.0', 'id': 7, 'result': float('inf')}))
+    assert (answer['id'], answer['error']['code']) == (7, -32603)
+
+
 # ---- arguments ----
 
 @pytest.mark.parametrize('name,arguments,text', [
@@ -197,6 +224,9 @@ def test_bug_in_a_tool(server, monkeypatch):
     ('doctor', {'shell': 'x'}, "unknown argument 'shell'"),
     ('doctor', {'topic_regex': ''}, '1 to 256'),
     ('doctor', {'topic_regex': 'a\0b'}, 'NUL'),
+    ('doctor', {'topic_regex': '\ud800'}, 'surrogate'),
+    ('doctor', {'node_regex': '--ros-args'}, 'must not be --ros-args'),
+    ('list_pairs', {'document': '\ud800'}, 'surrogate'),
     ('doctor', {'all': 1}, 'type boolean'),
     ('doctor', {'limit': True}, 'type integer'),
     ('doctor', {'limit': 0}, 'at least 1'),
@@ -279,7 +309,7 @@ def test_big_document_is_paged(server, fake, monkeypatch):
     while offset is not None:
         result = good(
             server, 'list_pairs', document=first['document'], limit=100, offset=offset)
-        assert len(json.dumps(result, separators=(',', ':'))) <= mcp_server.MAX_RESULT
+        assert len(mcp_server._dumps(result)) <= mcp_server.MAX_RESULT
         assert result['summary']['pairs'] == result['total'] == 2400
         seen += [p['writer_node'] for p in result['pairs']]
         offset = result['next_offset']
@@ -299,7 +329,9 @@ def test_json_lines_count_by_the_last(server, tmp_path):
     path = good(server, 'list_pairs')['document']
     doc = json.load(open(path))
     with open(path, 'w') as f:
-        f.write(json.dumps(doc) + '\n' + json.dumps({**doc, 'domain': 5}) + '\n')
+        for domain in (0, 5):
+            f.write(json.dumps({**doc, 'domain': domain, 'x': '\u2028'}, ensure_ascii=False))
+            f.write('\n')
     assert good(server, 'list_pairs', document=path)['summary']['domain'] == 5
 
 
@@ -329,7 +361,9 @@ def test_diff(server, monkeypatch, code):
     result = good(server, 'diff', before=path, after=path)
     assert [c['change'] for c in result['changes']] == ['added', 'changed', 'removed']
     assert result['changes'][1]['from']['transport'] == 'SHM'
-    assert result['changes'][1]['to']['transport'] == 'UDPv4'
+    assert result['changes'][1]['to'] == {
+        'transport': 'UDPv4', 'confidence': 'certain', 'warnings': [], 'locator': None,
+        'measured': [], 'measured_locators': []}
     assert result['summary']['before'] == {'observed_at': 'then', 'domain': 0}
 
 
@@ -360,12 +394,48 @@ def test_bad_documents(server, tmp_path, monkeypatch):
     assert 'not a document' in bad(server, 'diff', before=str(path), after=str(path))
 
 
-def test_deadline(server, monkeypatch):
+@pytest.mark.parametrize('where,key,value', [
+    ('doc', 'domain', 'x' * 100000), ('doc', 'domain', 10 ** 1000), ('doc', 'topics', {}),
+    ('doc', 'observed_at', 1), ('pair', 'transport', ['x']), ('pair', 'reasons', 'abc'),
+    ('pair', 'reasons', [{}]), ('pair', 'confidence', {}), ('pair', 'writer_node', 3),
+    ('pair', 'measured', {'available': True, 'transports': 'x'}),
+    ('topic', 'pairs', {}), ('topic', 'kind', [])])
+def test_document_with_wrong_types(server, where, key, value):
+    path = good(server, 'list_pairs')['document']
+    doc = json.load(open(path))
+    topic = doc['topics'][0]
+    {'doc': doc, 'topic': topic, 'pair': topic['pairs'][0]}[where][key] = value
+    with open(path, 'w') as f:
+        json.dump(doc, f)
+    assert 'not a document' in bad(server, 'list_pairs', document=path)
+
+
+def test_long_texts_of_a_document_are_cut(server):
+    path = good(server, 'list_pairs')['document']
+    doc = json.load(open(path))
+    doc['observed_at'] = doc['topics'][0]['kind'] = 'x' * 100000
+    for pair in doc['topics'][0]['pairs']:
+        pair['transport'] = pair['confidence'] = 'x' * 100000
+    with open(path, 'w') as f:
+        json.dump(doc, f)
+    assert len(json.dumps(good(server, 'list_pairs', document=path))) < 5000
+
+
+def test_deadline(server, tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_server, 'CALL_SECONDS', 0.5)
     monkeypatch.setenv('FAKE_SLEEP', '60')
     start = time.monotonic()
     assert 'did not finish within 0.5 s' in bad(server, 'explain_code', code='x')
     assert time.monotonic() - start < 10
+    assert gone(tmp_path)
+
+
+def test_no_room(server, monkeypatch):
+    def full(**kwargs):
+        raise OSError('No space left on device')
+    monkeypatch.setattr(mcp_server.tempfile, 'TemporaryFile', full)
+    assert 'No space left' in bad(server, 'list_pairs')
+    assert os.listdir(server.snapshots) == []
 
 
 def test_other_rmw(server, fake, monkeypatch):
@@ -412,11 +482,15 @@ def test_allow_dir(fake, tmp_path):
         server.close()
 
 
-def test_snapshots(server):
+def test_snapshots(server, monkeypatch):
     assert stat.S_IMODE(os.stat(server.snapshots).st_mode) == 0o700
     paths = [good(server, 'list_pairs')['document'] for _ in range(mcp_server.MAX_SNAPSHOTS + 1)]
     assert 'call list_pairs again' in bad(server, 'list_pairs', document=paths[0])
+    monkeypatch.setenv('FAKE_EXIT', '2')
+    for _ in range(3):
+        bad(server, 'list_pairs')                               # takes no place
     good(server, 'list_pairs', document=paths[1])
+    assert len(os.listdir(server.snapshots)) == mcp_server.MAX_SNAPSHOTS        # and no logs
     server.close()
     assert not os.path.exists(server.snapshots)
 
@@ -444,13 +518,14 @@ def test_stdio(fake, tmp_path):
     out, err = process.communicate('\n'.join(lines).encode(), timeout=60)
     assert process.returncode == 0, err
     answers = [json.loads(line) for line in out.splitlines()]
-    assert [a['id'] for a in answers] == [7, None, 7]
+    assert [a.get('id') for a in answers] == [7, None, 7]
     assert answers[2]['result']['isError'] is False
     assert os.listdir(snapshots) == []                          # removed at the end
     assert [stdin for _, stdin in fake()] == ['']               # not the client's input
 
 
-def test_sigterm_during_a_call(fake, tmp_path, monkeypatch):
+@pytest.mark.parametrize('number', [signal.SIGTERM, signal.SIGHUP])
+def test_signal_during_a_call(fake, tmp_path, monkeypatch, number):
     monkeypatch.setenv('FAKE_SLEEP', '60')
     snapshots, process = start(tmp_path)
     process.stdin.write(json.dumps(request('tools/call', {'name': 'list_pairs'})).encode())
@@ -460,7 +535,9 @@ def test_sigterm_during_a_call(fake, tmp_path, monkeypatch):
         if (tmp_path / 'log').exists():
             break
         time.sleep(0.05)
-    process.send_signal(signal.SIGTERM)
+    assert (tmp_path / 'log').exists()
+    process.send_signal(number)
     out, err = process.communicate(timeout=20)
     assert (process.returncode, out) == (0, b''), err
     assert os.listdir(snapshots) == []
+    assert gone(tmp_path)

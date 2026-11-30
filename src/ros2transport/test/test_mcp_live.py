@@ -4,6 +4,7 @@
 import json
 import os
 import subprocess
+import threading
 import unittest
 
 import launch
@@ -47,6 +48,8 @@ class TestMcpLive(unittest.TestCase):
         self.server = subprocess.Popen(
             ['ros2', 'transport', 'mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             text=True, env=env)
+        watchdog = threading.Timer(120, self.server.kill)       # ends a readline() that hangs
+        watchdog.start()
         try:
             self.assertEqual(
                 self.ask('server/discover')['supportedVersions'], ['2026-07-28'])
@@ -72,6 +75,7 @@ class TestMcpLive(unittest.TestCase):
             self.server.stdin.close()
             self.assertEqual(self.server.wait(timeout=20), 0)
         finally:
+            watchdog.cancel()
             self.server.kill()
             self.server.wait()
 
