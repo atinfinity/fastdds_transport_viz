@@ -494,29 +494,30 @@ participant の数と、`--stats` ならそれらが送る metatraffic の量が
 | ネットワークに discovery を流さない (すべてのノードが 1 台のホストにあるとき) | Jazzy 以降 | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
 
 ツールもノードと同じ設定で実行してください。それぞれを、1 台のマシンで demo の talker と listener で
-実行しました (`RTPS_SENT` を有効にし、10 秒、各 1 回。何がどこへ移るかを示す数字で、ベンチマークではありません。
-ツール自身も測る対象に参加しています。`ROS_STATIC_PEERS` は自分のホストのアドレスです)。
+実行しました (`RTPS_SENT` を有効にし、同梱の `statistics.xml` は使わず)。2 つの数字は 10 秒の観測 2 回分で、1 回目は
+ノードの起動から数秒後、2 回目はその直後です。何がどこへ移るかを示す数字で、ベンチマークではありません。実行ごとに変わり、
+Lyrical の Discovery Server では 10 倍以上違いました。ツール自身も測る対象に参加しています。`ROS_STATIC_PEERS` は自分のホストのアドレスです。
 
-| ノード | Jazzy (2.14.6) | Lyrical (3.6.2) |
+| ノード | metatraffic、Jazzy (2.14.6) | metatraffic、Lyrical (3.6.2) |
 |---|---|---|
-| 既定 | participant 2、pairs 2、metatraffic 631 B/s (うちマルチキャスト 304 B/s) | この設定では未実行 |
-| 両方を 1 つのコンテナに compose | participant 1、pairs 0、152 B/s (すべてマルチキャスト) | participant 1、pairs 0、313 B/s (すべてマルチキャスト) |
-| Discovery Server | クライアント 2、サーバー 1、pairs 0、1.93 kB/s、マルチキャスト 0 | クライアント 2、サーバー 1、pairs 0、3.05 kB/s、マルチキャスト 0 |
-| Easy Mode | - | クライアント 2、サーバー 1、pairs 0、368 B/s 以上、マルチキャスト 0 (サーバーは報告しない) |
-| `LOCALHOST` | participant 2、pairs 2、912 B/s 以上、マルチキャスト 0、other 1.53 kB/s | participant 2、pairs 2、731 B/s 以上、マルチキャスト 0、other 21.3 kB/s |
-| `ROS_STATIC_PEERS` と `unicast_discovery.xml`、範囲はそのまま | participant 2、pairs 2、1.22 kB/s 以上、マルチキャストは 304 B/s のまま | participant 2、pairs 2、1.45 kB/s、マルチキャストは 313 B/s のまま |
+| 既定: participant 2、pairs 2 | 644、608 B/s (うちマルチキャスト 304、304) | 1.01 kB/s、418 B/s (うちマルチキャスト 313、209) |
+| 両方を 1 つのコンテナに compose: participant 1、pairs 0 | 152、152 B/s (すべてマルチキャスト) | 157、313 B/s (すべてマルチキャスト) |
+| Discovery Server: クライアント 2、サーバー 1、pairs 0 | 2.35、1.96 kB/s、マルチキャスト 0 | 490 B/s、7.76 kB/s、マルチキャスト 0 |
+| Easy Mode: クライアント 2、サーバー 1、pairs 0 | - | 246、393 B/s 以上 (サーバーは報告しない)、マルチキャスト 0 |
+| `LOCALHOST`: participant 2、pairs 2 | 633、912 B/s 以上、マルチキャスト 0、other 978 B/s、1.52 kB/s | 899、935 B/s 以上、マルチキャスト 0、other 9.13、19.8 kB/s |
+| `ROS_STATIC_PEERS` と `unicast_discovery.xml`、範囲はそのまま: participant 2、pairs 2 | 857 B/s、1.22 kB/s 以上、マルチキャストは 203、304 のまま | 977 B/s、1.27 kB/s、マルチキャストは 209、313 のまま |
 
 Humble でも Discovery Server、composition、initial peers で participant と pairs の数は同じでした。量は測れません
 (statistics モジュールが無い)。
 
-- **サーバーにするだけで metatraffic が小さくなるわけではありません。** 2 ノードではむしろ増えました。無くなるのは
+- **サーバーにするだけで metatraffic が小さくなるわけではありません。** 2 ノードでは、Jazzy ではどちらの観測でも、Lyrical では 2 回のうち 1 回で、むしろ増えました。無くなるのは
   マルチキャストと pairs です。
 - **相手を指定してもマルチキャストは残ります。** 最後の行では、範囲が既定のままなので、相手のユニキャストの
   ポートに加えて `239.255.0.1:7400` へのアナウンスが続いています。
 - **`LOCALHOST` には 1 台のマシンの中でのコストがあります。** ノードは、待ち受けがあってもなくても一連の
-  ループバックのポートに自分をアナウンスします。Lyrical の実行では 32 ポートでした。誰も
-  アナウンスしていないポートは **other** に入るので、先頭の数字ではなく行の合計を比べてください。(Jazzy のノードは同梱のプロファイルなしで
-  動かしたため、報告は最大 [10 個の locator](statistics.ja.md#instance-limit) で、「以上」の数字は実際より少ないことがあります。)
+  ループバックのポートに自分をアナウンスします。Lyrical では 2 回とも 33 のループバックのポートにパケットが送られました。誰も
+  アナウンスしていないポートは **other** に入るので、先頭の数字ではなく行の合計を比べてください。(`statistics.xml` を使わない Jazzy のノードの
+  報告は最大 [10 個の locator](statistics.ja.md#instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
 
 **詳細:** [ノードと同じ場所で実行する](how-it-works.ja.md#ノードと同じ場所で実行する)、
 [2 台の物理ホスト](development.md#two-physical-hosts)

@@ -526,30 +526,33 @@ every one of them tells every other one about its endpoints.
 | No discovery traffic on the network, when all nodes are on one host | Jazzy and later | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
 
 The tool has to run with the same settings as the nodes. On one machine, each of these
-was run with the demo talker and listener (`RTPS_SENT` enabled, 10 s, one run each, so these numbers
-show what moves where and are no benchmark; the tool takes part in what it measures, and `ROS_STATIC_PEERS` was the
-host's own address):
+was run with the demo talker and listener (`RTPS_SENT` enabled, without the shipped `statistics.xml`).
+The two numbers are two observations of 10 s, the first a few seconds after the nodes
+started and the second right after it. They show what moves where and are no benchmark: they
+differ from run to run, by more than ten times for the Discovery Server on Lyrical, and the
+tool takes part in what it measures. `ROS_STATIC_PEERS` was the host's own address.
 
-| Nodes | Jazzy (2.14.6) | Lyrical (3.6.2) |
+| Nodes | Metatraffic, Jazzy (2.14.6) | Metatraffic, Lyrical (3.6.2) |
 |---|---|---|
-| defaults | 2 participants, 2 pairs; metatraffic 631 B/s, of which multicast 304 B/s | not run with these settings |
-| both composed in one container | 1 participant, 0 pairs; 152 B/s, all multicast | 1 participant, 0 pairs; 313 B/s, all multicast |
-| Discovery Server | 2 clients, 1 server, 0 pairs; 1.93 kB/s, multicast 0 | 2 clients, 1 server, 0 pairs; 3.05 kB/s, multicast 0 |
-| Easy Mode | - | 2 clients, 1 server, 0 pairs; at least 368 B/s, multicast 0 (the server does not report) |
-| `LOCALHOST` | 2 participants, 2 pairs; at least 912 B/s, multicast 0; other 1.53 kB/s | 2 participants, 2 pairs; at least 731 B/s, multicast 0; other 21.3 kB/s |
-| `ROS_STATIC_PEERS` and `unicast_discovery.xml`, range unchanged | 2 participants, 2 pairs; at least 1.22 kB/s, multicast still 304 B/s | 2 participants, 2 pairs; 1.45 kB/s, multicast still 313 B/s |
+| defaults: 2 participants, 2 pairs | 644, 608 B/s, of which multicast 304, 304 | 1.01 kB/s, 418 B/s, of which multicast 313, 209 |
+| both composed in one container: 1 participant, 0 pairs | 152, 152 B/s, all multicast | 157, 313 B/s, all multicast |
+| Discovery Server: 2 clients, 1 server, 0 pairs | 2.35, 1.96 kB/s, multicast 0 | 490 B/s, 7.76 kB/s, multicast 0 |
+| Easy Mode: 2 clients, 1 server, 0 pairs | - | at least 246, 393 B/s (the server does not report), multicast 0 |
+| `LOCALHOST`: 2 participants, 2 pairs | at least 633, 912 B/s, multicast 0; other 978 B/s, 1.52 kB/s | at least 899, 935 B/s, multicast 0; other 9.13, 19.8 kB/s |
+| `ROS_STATIC_PEERS` and `unicast_discovery.xml`, range unchanged: 2 participants, 2 pairs | at least 857 B/s, 1.22 kB/s, multicast still 203, 304 | 977 B/s, 1.27 kB/s, multicast still 209, 313 |
 
 On Humble the Discovery Server, composition and initial peers gave the same participants and pairs,
 and the traffic cannot be measured there (no statistics module).
 
-- **A server does not make the metatraffic small by itself.** With two nodes there was more
-  of it. What goes away is the multicast and the pairs.
+- **A server does not make the metatraffic small by itself.** With two nodes on Jazzy there
+  was more of it, and on Lyrical in one observation of two. What goes away is the multicast and
+  the pairs.
 - **Multicast stays with named peers.** In the last row the announcements still go to
   `239.255.0.1:7400` with the default range, next to the peers' unicast ports.
 - **`LOCALHOST` has a cost of its own on one machine.** A node announces itself to a row
-  of loopback ports whether or not anybody listens there: 32 of them in the Lyrical
-  run. The ports nobody announced are in **other**, so add up the line instead of comparing its first
-  number. (The Jazzy nodes ran without the shipped profile and report
+  of loopback ports whether or not anybody listens there: packets went to 33 loopback ports in
+  both Lyrical observations. The ports nobody announced are in **other**, so add up the line instead of comparing its first
+  number. (Without `statistics.xml` the Jazzy nodes report
   [10 locators](statistics.md#pitfall-the-10-instance-limit) at most: their numbers marked `at least` may be too low.)
 
 **Read more.** [Run it where the nodes run](how-it-works.md#run-it-where-the-nodes-run),

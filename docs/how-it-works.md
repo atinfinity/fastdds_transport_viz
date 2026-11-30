@@ -661,7 +661,7 @@ The next line says how much there is to discover and, with `--stats`, the metatr
 costs ([#253](https://github.com/atinfinity/fastdds_transport_viz/issues/253)); in JSON it is the `discovery_load` object:
 
 ```
-discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 872 B/s (multicast 392 B/s), to this tool 929 B/s, other 473 B/s over 8.0 s
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 979 B/s (multicast 588 B/s), to this tool 783 B/s, other 242 B/s over 8.0 s
 ```
 
 - **What is counted** are the discovered participants, their processes and hosts (both from

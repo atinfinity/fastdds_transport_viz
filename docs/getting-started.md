@@ -147,7 +147,7 @@ What you are looking at:
 - the `shared memory:` line describes the `/dev/shm` of the environment the tool runs
   in ([how-it-works.md](how-it-works.md#shared-memory-of-the-environment));
 - the `host:` line is what the kernel of this machine counted while the tool observed
-  ([how-it-works.md](how-it-works.md#kernel-counters-of-the-host)).
+  ([how-it-works.md](how-it-works.md#kernel-counters-of-the-host));
 - the `discovery:` line counts what there is to discover and, with `--stats`, the metatraffic
   ([how-it-works.md](how-it-works.md#discovery-load)).
 

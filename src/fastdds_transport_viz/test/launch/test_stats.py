@@ -92,7 +92,8 @@ class TestStats(Base):
         for _ in range(4):
             doc = transport_viz_json(['--stats'], timeout=8.0)
             load = doc['discovery_load']
-            if load['participants'] == 5 and load['traffic']['participants_reporting'] == 4:
+            reporting = (load['traffic'] or {}).get('participants_reporting')
+            if load['participants'] == 5 and reporting == 4:
                 break
         self.assertEqual(load['participants'], 5, load)
         self.assertEqual(load['processes'], 5, load)
@@ -101,6 +102,7 @@ class TestStats(Base):
         self.assertEqual(load['protocols'], {'SIMPLE': 5}, load)
         self.assertEqual(load['participant_pairs'], 20, load)
         traffic = load['traffic']
+        self.assertIsNotNone(traffic, load)
         self.assertEqual(traffic['participants_reporting'], 4, load)   # not talker_nostats
         self.assertTrue(traffic['lower_bound'], load)
         for part in ('multicast', 'unicast', 'to_tool', 'other'):

@@ -612,7 +612,7 @@ JSON では同じデータが `host` オブジェクトになります。無い�
 `discovery_load` オブジェクトになります:
 
 ```
-discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 872 B/s (multicast 392 B/s), to this tool 929 B/s, other 473 B/s over 8.0 s
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints | metatraffic 979 B/s (multicast 588 B/s), to this tool 783 B/s, other 242 B/s over 8.0 s
 ```
 
 - **数えるもの** は、発見した participant、そのプロセスとホスト (どちらも GUID prefix から。独自の prefix や
