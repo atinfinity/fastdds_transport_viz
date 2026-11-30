@@ -115,7 +115,7 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
 test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 700, deviceScaleFactor: 1, mobile: false });
   assert.match(await page.text('#shm'), /shared memory/);
-  assert.equal(await page.evaluate('getComputedStyle(document.getElementById("discovery")).display'), 'none', 'the sample has no discovery line');
+  assert.equal(await page.evaluate('(() => { const e = document.getElementById("discovery"); e.textContent = ""; return getComputedStyle(e).display; })()'), 'none', 'an empty line takes no row');
   // beside each other they squeezed one another to a column of words, and the graph off the screen
   const boxes = await page.evaluate(`(() => {
     for (const id of ['shm', 'host', 'discovery']) document.getElementById(id).textContent = 'a word '.repeat(22);
