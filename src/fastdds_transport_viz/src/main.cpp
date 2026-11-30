@@ -200,9 +200,10 @@ void usage()
     "  --color <mode>     auto|always|never: ANSI colors for transports and warnings\n"
     "                     (default: auto = only when stdout is a terminal; honours NO_COLOR)\n"
     "  --wide             on a terminal, the rows of the table are shortened to its width:\n"
-    "                     errors and warnings stay, the other codes give way to '+N codes' or\n"
-    "                     go to a 'codes:' line below a pair. --wide prints the rows in full,\n"
-    "                     as without a terminal (--watch still cuts lines at the edge)\n"
+    "                     errors, warnings and codes with a '!' stay, the others give way to\n"
+    "                     '+N codes' or go to a 'codes:' line below a pair. --wide prints the\n"
+    "                     rows in full, as without a terminal (--watch still cuts lines at\n"
+    "                     the edge)\n"
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
     "                     q quit, p pause, v pairs, e legend, a all, l locators, f fixes,\n"
@@ -1425,7 +1426,6 @@ int observe(int argc, char ** argv, Options & o)
     ropt.advise = o.advise;
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
     ropt.color = use_color(o);
-    if (!o.watch && !o.wide) {ropt.fit_width = terminal_columns();}
 
     const auto start = std::chrono::steady_clock::now();
     fastdds_transport_viz::HostWindow host_window;
@@ -1574,6 +1574,7 @@ int observe(int argc, char ** argv, Options & o)
           fastdds_transport_viz::render_check(report, ropt.color);
         rc = report.exit_code();
       } else {
+        if (!o.wide) {ropt.fit_width = terminal_columns();}   // of now, not of the start
         out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
           o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
           fastdds_transport_viz::render_table(snap, ropt);

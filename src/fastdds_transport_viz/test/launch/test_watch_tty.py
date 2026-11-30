@@ -266,6 +266,33 @@ class TestWatchTty(Base):
         self.assertIsNone(self.position(lines))            # everything fits
         self.leave(t)
 
+    def test_codes_fit_the_window(self):                   # #281
+        def has_codes(lines):
+            return any(line.lstrip().startswith('codes: ') for line in lines)
+
+        def pair(lines):
+            return next(line for line in lines if '/talker@' in line and '/listener@' in line)
+
+        t = self.paused(60, 100, ['-v'])
+        lines = t.screen()
+        self.assertTrue(has_codes(lines), lines)
+        self.assertNotIn('same-host-guid', pair(lines))
+        t.resize(60, 250)
+        lines = t.until(lambda s: self.KEYS in s[-1] and not has_codes(s))
+        self.assertIn('same-host-guid', pair(lines))
+        t.resize(60, 100)
+        t.until(lambda s: self.KEYS in s[-1] and has_codes(s))
+        self.leave(t)
+
+        t = self.paused(60, 100, ['-v', '--wide'])
+        lines = t.screen()
+        self.assertFalse(has_codes(lines), lines)
+        self.assertTrue(pair(lines).endswith('…'), lines)
+        t.resize(60, 99)
+        lines = t.until(lambda s: max(len(x) for x in s) == 99)
+        self.assertFalse(has_codes(lines), lines)
+        self.leave(t)
+
     def test_help(self):
         t = self.paused(24, 80, ['-v', '--explain'])
         before = t.screen()

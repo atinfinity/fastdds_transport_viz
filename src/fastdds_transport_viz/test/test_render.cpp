@@ -1293,8 +1293,9 @@ TEST(RenderReason, ColorsFollowTheSeverity)
   const auto out = render_table(split_snapshot(), opt);
   EXPECT_NE(
     out.find(
-      std::string("  \033[31m!shm-ipc-namespace-split\033[0m,"
-      "\033[33mreader-no-shm-locator\033[0m,!no-traffic-observed,") + kPlain + "\n"),
+      std::string(
+        "  \033[31m!shm-ipc-namespace-split\033[0m,"
+        "\033[33mreader-no-shm-locator\033[0m,!no-traffic-observed,") + kPlain + "\n"),
     std::string::npos) << out;
 }
 
@@ -1327,6 +1328,38 @@ TEST(RenderReason, NoneIsRedWithAnErrorAndNeverDim)
   out = render_table(s, opt);
   EXPECT_NE(
     out.find("\033[31mNONE\033[0m x2, \033[32mSHM\033[0m x1"), std::string::npos) << out;
+}
+
+TEST(RenderReason, AnErrorThatADeliveryProofOverridesIsNone)   // as in doctor_codes()
+{
+  auto s = split_snapshot();
+  only_pair(s).verdict.warnings = {
+    "shm-ipc-namespace-split", "shm-ipc-namespace-split-but-delivered"};
+  RenderOptions opt;
+  opt.color = true;
+  opt.verbose = true;
+  auto out = render_table(s, opt);
+  const std::string codes = std::string(
+    "  \033[33mreader-no-shm-locator\033[0m,"
+    "\033[33m!shm-ipc-namespace-split-but-delivered\033[0m,!shm-ipc-namespace-split,") + kPlain;
+  auto lines = lines_of(out);
+  ASSERT_GE(lines.size(), 3u);
+  for (const size_t i : {1u, 2u}) {
+    EXPECT_NE(lines[i].find(codes), std::string::npos) << lines[i];
+    EXPECT_NE(lines[i].find("  NONE"), std::string::npos) << lines[i];
+  }
+
+  // in the topic row it is an error again when another pair has it without a proof
+  s.endpoints.push_back(ep(false, "R2", "/listener2", LocatorKind::SHM));
+  s.topics = summarize(s.endpoints);
+  auto & pairs = s.topics[0].pairs;
+  ASSERT_EQ(pairs.size(), 2u);
+  pairs[0].verdict.warnings = {
+    "shm-ipc-namespace-split", "shm-ipc-namespace-split-but-delivered"};
+  pairs[1].verdict.warnings = {"shm-ipc-namespace-split"};
+  opt.verbose = false;
+  out = render_table(s, opt);
+  EXPECT_NE(out.find("  \033[31m!shm-ipc-namespace-split\033[0m,"), std::string::npos) << out;
 }
 
 TEST(RenderReason, ATopicRowCountsTheCodesItHasNoRoomFor)

@@ -687,9 +687,9 @@ transport は web viewer と同じ配色、エラーは赤、警告は黄で、`
 
 ![colored table](images/example-table.svg)
 
-どちらの画像も実際の出力です (`scripts/render_examples.sh` が `--color always` で採取し、表は 155 桁の
-端末、フレームは端末なしです。フレームの長い行は画像の幅で切れています。
-`scripts/ansi2svg.py` が ANSI の色を SVG に変換します)。
+どちらの画像も実際の出力です (`scripts/render_examples.sh` が `--color always` で採取し、
+`scripts/ansi2svg.py` が ANSI の色を SVG に変換します)。表は 155 桁の端末で、フレームは端末なしで
+採取したので、フレームの長い行は画像の幅で切れています。
 
 ## 2 つのスナップショットの比較
 

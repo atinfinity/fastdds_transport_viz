@@ -73,16 +73,18 @@ The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table
 The codes of the column are ordered by what they say: the errors (the pair cannot communicate),
 the warnings, then the other codes with a `!`, which flags what is worth a look, then
 the rest, which is why the tool chose the transport. The severities are those of
-[`doctor`](#doctor-a-report-by-code). With colors, errors are red and warnings yellow, with a
+[`doctor`](#doctor-a-report-by-code): an error that a `*-but-delivered` code of the same pair
+contradicts is none. With colors, errors are red and warnings yellow, with a
 `!` or without, and `NONE` is red when the pair has an error.
 
 On a terminal the column is shortened to its width. Errors, warnings and the codes with a `!`
 always stay; the others are left out of the row of a topic or service, which then says how
 many (`,+2 codes`), and move from the row of a pair (`-v`) to a `codes:` line below it. A row
 is longer than the terminal only where what stays does not fit; with `--watch` it is then cut
-at the edge. The column header and the lines below the table (`shared memory:` and so on) are
-not shortened. `--wide` prints the rows in full; without a terminal (a pipe, a file) they always are. `--json` and `--csv` carry
-every code and are not ordered this way.
+at the edge. The column header, the `locators:` and `fix` lines below a pair and the lines below
+the table (`shared memory:` and so on) are not shortened. `--wide` prints the rows in full;
+without a terminal (a pipe, a file; for `--watch`, stdin too) they always are. `--json` and
+`--csv` carry every code and are not ordered this way.
 
 ### Features
 

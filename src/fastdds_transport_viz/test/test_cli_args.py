@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import pty
+import select
 import signal
 import struct
 import subprocess
@@ -360,7 +361,11 @@ def run_on_terminal(cols, *args):
                             stderr=subprocess.DEVNULL)
     os.close(slave)
     out = b''
+    end = time.monotonic() + 30
     while True:
+        if not select.select([master], [], [], max(0, end - time.monotonic()))[0]:
+            proc.kill()
+            break
         try:
             data = os.read(master, 65536)
         except OSError:      # EIO: the other side is closed

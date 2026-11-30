@@ -88,10 +88,10 @@ def add_list_arguments(parser, exclude=()):
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
     add(
         '--wide', action='store_true',
-        help='on a terminal, the rows of the table are shortened to its width: errors and '
-             "warnings stay, the other codes give way to '+N codes' or go to a 'codes:' line "
-             'below a pair. --wide prints the rows in full, as without a terminal (--watch '
-             'still cuts lines at the edge)')
+        help='on a terminal, the rows of the table are shortened to its width: errors, '
+             "warnings and codes with a '!' stay, the others give way to '+N codes' or go to a "
+             "'codes:' line below a pair. --wide prints the rows in full, as without a terminal "
+             '(--watch still cuts lines at the edge)')
     add(
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '

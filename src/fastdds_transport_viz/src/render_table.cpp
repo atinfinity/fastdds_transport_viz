@@ -118,6 +118,7 @@ struct CodeItem
 {
   std::string code;
   bool marked;
+  Severity severity;
   std::string text() const {return (marked ? "!" : "") + code;}
 };
 
@@ -126,7 +127,7 @@ const int kPlainRank = 3;
 /// Errors, warnings, marked info codes, and (kPlainRank) the rest.
 int code_rank(const CodeItem & item)
 {
-  switch (severity(item.code)) {
+  switch (item.severity) {
     case Severity::Error: return 0;
     case Severity::Warning: return 1;
     case Severity::Info: break;
@@ -134,21 +135,40 @@ int code_rank(const CodeItem & item)
   return item.marked ? 2 : kPlainRank;
 }
 
-/// The codes of a verdict at the end of `items`, those that are not there yet.
-void add_codes(std::vector<CodeItem> & items, const std::vector<std::string> & codes, bool marked)
+/// Adds `codes` to `items`; a code that is there already keeps the worse severity.
+/// `overridden`: an error among them is contradicted by a delivery proof, so it is an info.
+void add_codes(
+  std::vector<CodeItem> & items, const std::vector<std::string> & codes, bool marked,
+  bool overridden = false)
 {
   for (const auto & c : codes) {
-    const bool known = std::any_of(
+    Severity s = severity(c);
+    if (overridden && s == Severity::Error) {s = Severity::Info;}
+    const auto it = std::find_if(
       items.begin(), items.end(),
       [&](const CodeItem & i) {return i.marked == marked && i.code == c;});
-    if (!known) {items.push_back({c, marked});}
+    if (it == items.end()) {
+      items.push_back({c, marked, s});
+    } else if (s == Severity::Error) {
+      it->severity = s;
+    }
   }
+}
+
+/// As `doctor` says it: not with an error that a delivery proof overrides.
+bool has_error(const Verdict & v)
+{
+  const auto codes = doctor_codes(v);
+  return std::any_of(
+    codes.begin(), codes.end(),
+    [](const std::string & c) {return severity(c) == Severity::Error;});
 }
 
 void add_codes(std::vector<CodeItem> & items, const Verdict & v)
 {
-  add_codes(items, v.reasons, false);
-  add_codes(items, v.warnings, true);
+  const bool overridden = !has_error(v);
+  add_codes(items, v.reasons, false, overridden);
+  add_codes(items, v.warnings, true, overridden);
 }
 
 std::vector<CodeItem> ordered_codes(std::vector<CodeItem> items)
@@ -159,17 +179,10 @@ std::vector<CodeItem> ordered_codes(std::vector<CodeItem> items)
   return items;
 }
 
-bool has_error(const Verdict & v)
-{
-  const auto error = [](const std::string & c) {return severity(c) == Severity::Error;};
-  return std::any_of(v.reasons.begin(), v.reasons.end(), error) ||
-         std::any_of(v.warnings.begin(), v.warnings.end(), error);
-}
-
 std::string paint_code(const CodeItem & item, bool color)
 {
   const char * code = nullptr;
-  switch (severity(item.code)) {
+  switch (item.severity) {
     case Severity::Error: code = RED; break;
     case Severity::Warning: code = YELLOW; break;
     case Severity::Info: break;
@@ -840,7 +853,7 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   }
   os << "\n";
   for (const auto & w : h.warnings) {
-    os << "  " << paint_code({w, true}, color);
+    os << "  " << paint_code({w, true, severity(w)}, color);
     if (w == "udp-receive-buffer-overflow") {
       for (size_t i = 0; i < h.overflows.size(); ++i) {
         os << (i ? "; " : ": ") << overflow_text(h.overflows[i]);
@@ -1141,7 +1154,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     os << "\n";
     for (const auto & w : snap.stats.warnings) {
-      os << "  " << paint_code({w, true}, color);
+      os << "  " << paint_code({w, true, severity(w)}, color);
       if (w == "stats-samples-lost") {
         // A document written before #147 warns without naming the pairs.
         if (snap.stats.pairs_delivered_unmeasured > 0) {
@@ -1222,7 +1235,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     os << "\n";
     for (const auto & w : shm.warnings) {
-      os << "  " << paint_code({w, true}, color);
+      os << "  " << paint_code({w, true, severity(w)}, color);
       if (w == "shm-stale-files") {
         os << ": " << (shm.stale_segments + shm.stale_ports)
            << " file(s) without a living owner, run 'fastdds shm clean'";
