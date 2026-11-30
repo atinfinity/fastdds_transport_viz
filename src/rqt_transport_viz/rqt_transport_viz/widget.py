@@ -232,6 +232,8 @@ class TransportWidget(QWidget):
             items.append(self._item(
                 None, (f'{rows.hidden} more rows not shown: narrow the filter',), False))
         self._drawing = True
+        # choosing a pair would scroll to it and open the topic it is under
+        self.tree.setAutoScroll(False)
         try:
             self.tree.clear()
             self.tree.addTopLevelItems(items)
@@ -243,6 +245,7 @@ class TransportWidget(QWidget):
             self.tree.verticalScrollBar().setValue(vertical)
             self.tree.horizontalScrollBar().setValue(horizontal)
         finally:
+            self.tree.setAutoScroll(True)
             self._drawing = False
         self._detail()
         self._say(rows)

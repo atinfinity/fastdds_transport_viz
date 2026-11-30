@@ -412,8 +412,9 @@ larger `--shm-size`, and a new test that maps large segments joins the lock.
 - `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
   `web/sample`, values of the wrong type) needs no Qt. `test_runner.py` (fake `transport_viz`: its
   documents, its end, no child left behind) and `test_widget.py` need it; without Qt they are left
-  out with a skip that says so, with `FTV_REQUIRE_QT=1` that is a failure. CI installs Qt in two
-  jobs only, Humble (Qt 5) and Lyrical (Qt 6), because it takes about 90 s
+  out with a skip that says so, with `FTV_REQUIRE_QT=1` that is a failure. `ci.yml` installs Qt in
+  two jobs only, Humble (Qt 5) and Lyrical (Qt 6), because it takes about 90 s; so does the
+  x86_64 job of `rolling.yml`
   ([#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)). By hand, for Jazzy:
   `docker compose --profile gui build gui`, then, after a `colcon build` of the workspace,
   `docker compose run --rm gui colcon test --packages-select rqt_transport_viz`.

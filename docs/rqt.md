@@ -35,11 +35,13 @@ rqt saves the controls with its perspective. `Stats` needs the nodes to run with
 
 ## What it shows
 
-A row per topic with the pairs under it. The columns are those of the table of the command line:
-the predicted transport, its confidence and, with `Stats`, the transport that was measured (`-`: none).
+A row per topic with the pairs under it: the predicted transport, its confidence and, with `Stats`, the
+transport that was measured (`-`: none). A service or an action has a row for each of its topics; `All`
+shows them. An endpoint without a node name has its GUID and host, as on the command line.
 
 - **Codes** has the codes of the problems and `+N` for the other ones. A topic has the codes of why
-  its endpoints do not match. Select a row for every code, with its description and its remedy.
+  its endpoints do not match. Select a row for every code, with its description and its remedy; they stay
+  when the filter hides the row.
 - **The coloured rows** have a problem: a code that [`doctor`](cli.md#doctor-a-report-by-code) rates
   as a warning or an error, or the transport `NONE`.
 - **Change** marks for three updates what is new (`+`), changed (`~`, with the transports before and

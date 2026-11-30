@@ -239,6 +239,42 @@ def test_text():
     assert text(3) == '3'
 
 
+def test_text_is_what_a_text_widget_gives_back():
+    assert text('a\u00a0b\ufdd0c\u3000d') == 'a b c d'
+
+
+def test_an_endpoint_without_a_node_name():
+    nameless = pair('01.0f.2a.b7.c8', reader_guid='01.0f.99.00.11', writer_node='',
+                    reader_node=None)
+    m = model_of(topic(pairs=[nameless]))
+    name = 'guid:01.0f.2a.b7..@a -> guid:01.0f.99.00..@b'
+    assert m.rows().topics[0].pairs[0].name == name
+    assert len(m.rows('2a.b7').topics) == len(m.rows('@b$').topics) == 1
+    assert m.rows('listener').topics == []
+    assert 'writer: no node name on a (01.0f.2a.b7.c8)' in m.detail(
+        ('/chatter', '01.0f.2a.b7.c8', '01.0f.99.00.11'))
+    # a removed pair has no host
+    m.apply(document(changes=changes(removed_pairs=[
+        {k: v for k, v in nameless.items() if not k.endswith('host')} | {'topic': '/chatter'}])))
+    assert m.rows().topics[0].pairs[0].name == 'guid:01.0f.2a.b7.. -> guid:01.0f.99.00..'
+
+
+def test_the_mark_of_a_removed_pair_is_gone_with_it():
+    m = model_of(topic(pairs=[pair()]), changes=changes(added_pairs=[KEY]))
+    m.apply(document(changes=changes(removed_pairs=[KEY])))
+    m.apply(document(topic(pairs=[pair()]), changes=changes()))
+    assert '+' not in marks(m)
+
+
+def test_row_limit_of_the_removed_topics(monkeypatch):
+    keys = [{**KEY, 'topic': t, 'writer_guid': w} for t in ('/x', '/y') for w in ('w', 'w2')]
+    for limit, shown, hidden in ((6, 6, 0), (5, 5, 1), (3, 3, 3), (1, 1, 5)):
+        monkeypatch.setattr(model, 'MAX_ROWS', limit)
+        rows = model_of(changes=changes(removed_pairs=keys)).rows()
+        assert sum(1 + len(t.pairs) for t in rows.topics) == shown
+        assert rows.hidden == hidden
+
+
 def test_detail():
     m = model_of(topic(pairs=[pair(**BAD)]))
     words = m.detail(('/chatter', 'w', 'r'))

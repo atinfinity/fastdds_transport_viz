@@ -6,6 +6,7 @@ import pytest
 from python_qt_binding.QtCore import QObject
 from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtCore import Signal
+from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QWidget
 from rqt_transport_viz import plugin as plugin_module
 from rqt_transport_viz import widget as module
@@ -105,6 +106,21 @@ def test_the_state_outlives_a_frame(panel):
     assert all(t.isExpanded() for t in tops(panel))
 
 
+def test_a_collapsed_topic_stays_so_with_its_pair_chosen(panel):
+    show(panel, *two())
+    panel.tree.setCurrentItem(tops(panel)[0].child(0))
+    tops(panel)[0].setExpanded(False)
+    for _ in range(2):
+        show(panel, *two())
+        qt.APP.processEvents()
+        assert [t.isExpanded() for t in tops(panel)] == [False, True]
+        assert panel.tree.currentItem().data(0, module.KEY) == ('/a', 'w', 'r')
+    tops(panel)[0].setExpanded(True)
+    show(panel, *two())
+    assert tops(panel)[0].isExpanded()
+    assert panel.tree.hasAutoScroll()       # for the keyboard
+
+
 def test_details_keep_their_selection(panel):
     show(panel, *two())
     panel.tree.setCurrentItem(tops(panel)[0].child(0))
@@ -166,6 +182,10 @@ def test_stop_keeps_what_it_showed(panel):
     assert panel.start_button.text() == 'Start'
     assert panel.status.text().startswith('stopped | domain 0')
     assert len(tops(panel)) == 2
+    grey = panel.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text)
+    black = panel.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Text)
+    assert grey != black
+    assert panel.tree.palette().color(QPalette.ColorRole.Text) == grey
     panel.tree.setCurrentItem(tops(panel)[0])
     assert panel.details.toPlainText()
     panel.domain.setValue(3)
@@ -173,6 +193,7 @@ def test_stop_keeps_what_it_showed(panel):
     panel.start()
     assert panel.status.text() == 'waiting for the first document'
     assert panel.stop_button.isEnabled()
+    assert panel.tree.palette().color(QPalette.ColorRole.Text) == black
 
 
 def test_the_end_of_the_child(panel):
@@ -227,16 +248,23 @@ def test_settings(panel):
     panel.every.setChecked(True)
     panel.filter.setText('/x')
     panel.problems.setChecked(True)
+    panel.splitter.setSizes([100, 400])
     saved = Settings()
     panel.save(saved)
     other = TransportWidget(runner=FakeRunner())
+    other.resize(panel.size())
+    other.show()
     # as a settings file gives them back
     other.restore(Settings(
         {k: v if k == 'splitter' else str(v).lower() for k, v in saved.items()}))
     again = Settings()
     other.save(again)
+    qt.APP.processEvents()
+    above, below = other.splitter.sizes()
+    assert below > 3 * above
     del saved['splitter'], again['splitter']
     assert again == saved
+    other.close()
 
 
 def test_settings_of_nothing_and_of_junk(panel):

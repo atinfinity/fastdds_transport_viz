@@ -19,8 +19,8 @@ Kilted は 1.0.0 までの対応で、2026 年 12 月に EOL を迎えるため 
 
 ## 1. ビルド
 
-`src/` に 2 つのパッケージがあります: `fastdds_transport_viz` (C++ のツール本体) と
-`ros2transport` (`ros2 transport` コマンド)。他の ROS 2 パッケージと同じように colcon
+`src/` に 3 つのパッケージがあります: `fastdds_transport_viz` (C++ のツール本体)、
+`ros2transport` (`ros2 transport` コマンド) と `rqt_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
 ワークスペースでビルドします。
 
 ### ネイティブ環境 (推奨)
@@ -39,7 +39,7 @@ source install/setup.bash
 
 `rosdep` はビルド依存 (`rclcpp`、Fast DDS のヘッダ、`nlohmann-json`)、実行時依存
 (`rmw_fastrtps_cpp`、例で使う `demo_nodes_cpp`)、テスト依存を入れます。[rqt パネル](rqt.ja.md) の依存は、
-rqt が未導入なら約 450 MB です。使わないなら
+rqt が未導入なら 500 MB 以上です。使わないなら
 `--skip-keys "python_qt_binding rqt_gui rqt_gui_py"` を付けてください。ほかはすべて
 そのまま動きます。ツールを動かす
 シェルでは毎回 `source install/setup.bash` が必要で、これが `ros2 transport` コマンドも

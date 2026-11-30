@@ -16,6 +16,8 @@ MAX_NAME = 256                  # characters of a name of the observed system
 MAX_CODE = 80                   # characters of a reason code or another short value
 MAX_LONG = 1000                 # characters of a description or a remedy
 MAX_CODES = 40                  # codes of one pair
+# control, format, surrogate and unassigned characters, and the separators
+NOT_SHOWN = ('Cc', 'Cf', 'Cs', 'Cn', 'Zl', 'Zp', 'Zs')
 HOLD = 3                        # frames a change stays marked, as in the CLI
 
 ADDED, CHANGED, REMOVED = '+', '~', '-'
@@ -30,9 +32,8 @@ Rows = collections.namedtuple('Rows', 'topics hidden filter_error summary')
 def text(value, limit=MAX_NAME):
     """Return ``value`` as one line of at most ``limit`` characters."""
     value = '' if value is None else str(value)[:limit + 1]
-    # Cc, Cf: control and format characters, e.g. line feeds and bidirectional overrides
-    value = ''.join(
-        ' ' if unicodedata.category(c) in ('Cc', 'Cf', 'Cs', 'Zl', 'Zp') else c for c in value)
+    # e.g. line feeds and bidirectional overrides; a text widget alters Cn and Zs
+    value = ''.join(' ' if unicodedata.category(c) in NOT_SHOWN else c for c in value)
     return value if len(value) <= limit else value[:limit - 1] + '…'
 
 
@@ -71,8 +72,19 @@ def topic_key(topic):
     return (_id(topic.get('dds_topic')), _id(topic.get('type')))
 
 
+def _endpoint(pair, side):
+    """Return the node of a side or, where there is none, what the command line shows."""
+    node = _id(pair.get(f'{side}_node'))
+    if node:
+        return text(node)
+    # a removed pair has no host
+    host = _id(pair.get(f'{side}_host'))
+    guid = _id(pair.get(f'{side}_guid'))[:11]
+    return text(f'guid:{guid}..' + (f'@{host}' if host else ''))
+
+
 def _pair_name(pair):
-    return f"{text(pair.get('writer_node'))} -> {text(pair.get('reader_node'))}"
+    return f"{_endpoint(pair, 'writer')} -> {_endpoint(pair, 'reader')}"
 
 
 def _topic_name(topic):
@@ -235,15 +247,19 @@ class Model:
         for name, gone in removed.items():
             kept = [PairRow(k, n, '', '', '', '', False, REMOVED) for k, n in gone
                     if expression is None or expression.search(name) or expression.search(n)]
-            if kept and not problems_only and room > len(kept):
-                topics.append(TopicRow((name, None), text(name), '', '', False, kept))
-                room -= 1 + len(kept)
+            if kept and not problems_only:
+                shown = kept[:max(room - 1, 0)]
+                if room > 0:
+                    topics.append(TopicRow((name, None), text(name), '', '', False, shown))
+                hidden += len(kept) - len(shown) + (room <= 0)
+                room -= 1 + len(shown)
         return Rows(topics, hidden, error, self._summary(len(all_topics), counts))
 
     @staticmethod
     def _matches(expression, pair):
         return any(
-            expression.search(_id(pair.get(k))) for k in ('writer_node', 'reader_node'))
+            expression.search(_id(pair.get(f'{side}_node')) or _endpoint(pair, side))
+            for side in ('writer', 'reader'))
 
     def _summary(self, topics, counts):
         doc = self.document
@@ -307,8 +323,9 @@ class Model:
             f"type: {text(topic.get('type'))}",
         ]
         for side in ('writer', 'reader'):
+            node = text(pair.get(f'{side}_node')) or 'no node name'
             lines.append(
-                f"{side}: {text(pair.get(f'{side}_node'))} on {text(pair.get(f'{side}_host'))}"
+                f"{side}: {node} on {text(pair.get(f'{side}_host'))}"
                 f" ({text(pair.get(f'{side}_guid'), MAX_CODE)})")
         predicted = (f"predicted: {text(pair.get('transport'), MAX_CODE)}, "
                      f"{text(pair.get('confidence'), MAX_CODE)}")

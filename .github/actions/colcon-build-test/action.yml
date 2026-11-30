@@ -14,7 +14,7 @@ inputs:
     default: rmw_fastrtps_cpp
   gui:
     description: >-
-      'true' installs rqt (about 90 s and 450 MB) and runs the tests of rqt_transport_viz that
+      'true' installs rqt (about 90 s and 500 MB or more) and runs the tests of rqt_transport_viz that
       need Qt; otherwise they are left out (#258)
     required: false
     default: 'false'
