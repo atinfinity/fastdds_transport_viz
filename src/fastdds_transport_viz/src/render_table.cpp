@@ -1000,8 +1000,8 @@ bool other_side_elsewhere(const DisplayRow & r, const std::vector<DisplayRow> & 
 {
   for (const auto & other : rows) {
     if (other.topic != nullptr || other.kind != r.kind || other.name != r.name) {continue;}
-    const bool only_listens = other.kind == TopicKind::Action && other.to_server.empty() &&
-      !other.to_client.empty();
+    const bool only_listens = r.client == nullptr && other.kind == TopicKind::Action &&
+      other.to_server.empty() && !other.to_client.empty();
     const auto * side = r.server == nullptr ? other.server : other.client;
     if (side != nullptr && !only_listens) {return true;}
   }

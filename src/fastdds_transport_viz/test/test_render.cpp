@@ -1774,6 +1774,41 @@ TEST(RenderSimple, AServiceThatIsPairedOneWayIsNotOk)
   EXPECT_NE(server.find("  no client\n"), std::string::npos) << server;
 }
 
+TEST(RenderSimple, ListeningToTheFeedbackIsNoClientButProvesTheServer)
+{
+  constexpr char kGoal[] = "example_interfaces::action::dds_::Fibonacci_SendGoal_Request_";
+  constexpr char kFeedback[] = "example_interfaces::action::dds_::Fibonacci_FeedbackMessage_";
+  const auto goal = [&](bool writer, const char * node, const char * participant) {
+      return service_ep(
+        writer, writer ? "W1" : "R1", node, "rq/fibonacci/_action/send_goalRequest", kGoal,
+        participant);
+    };
+  const auto feedback = [&](bool writer, const char * node, const char * participant) {
+      return service_ep(
+        writer, writer ? "W2" : "R2", node, "rt/fibonacci/_action/feedback", kFeedback,
+        participant, LocatorKind::SHM, writer ? 7411 : 7412);
+    };
+  const auto render = [](const std::vector<Endpoint> & endpoints) {
+      Snapshot s;
+      s.local_host_id = {1, 2, 3, 4};
+      s.endpoints = endpoints;
+      s.topics = summarize(s.endpoints);
+      return render_table(s, simple_options());
+    };
+  // the server's goals have no writer; `ros2 topic echo` reads its feedback
+  const auto listened = render(
+    {goal(false, "/server", kServerPrefix), feedback(true, "/server", kServerPrefix),
+      feedback(false, "/echo", kClientPrefix)});
+  EXPECT_NE(listened.find("  no client\n"), std::string::npos) << listened;
+  EXPECT_EQ(listened.find("not matched"), std::string::npos) << listened;
+  // a client's goals have no reader yet, and a server sends feedback to another node
+  const auto partial = render(
+    {goal(true, "/client", "01.0f.00.00.03.00.2a.03.00.00.00.03"),
+      feedback(true, "/server", kServerPrefix), feedback(false, "/echo", kClientPrefix)});
+  EXPECT_NE(partial.find("  not matched\n"), std::string::npos) << partial;
+  EXPECT_EQ(partial.find("no server"), std::string::npos) << partial;
+}
+
 TEST(RenderSimple, WatchMarksGhostsAndSummary)
 {
   auto snap = snapshot();
