@@ -278,10 +278,11 @@ class TestStats(Base):
         The --watch --stats frames count their measured instances (#200).
 
         A watch runs no settle rule, so before #200 nothing ever handed it the destinations and
-        every frame read 0 while its pairs carried hundreds of packets. The first frame is drawn
-        after the 5 s counter window whether or not a destination was counted twice by then,
-        which on a loaded machine it may not be (#265): leading frames may read 0. The count
-        is cumulative over the run, so it stays above zero from the first one that does not.
+        every frame read 0 while its pairs carried hundreds of packets. The first frame waits
+        for the 5 s counter window, not for a destination whose counter grew between two
+        samples, which on a loaded machine may not exist by then (#265): leading frames may
+        read 0. The counters are cumulative and the readers stay, so the count stays above
+        zero from the first frame that has one; three such frames are due in the first ten.
         """
         # the binary itself, not `ros2 run`: SIGINT has to reach the watch loop
         binary = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib',
@@ -296,7 +297,7 @@ class TestStats(Base):
                 if line.startswith('{'):
                     frames.append(json.loads(line))
                 measured = [f for f in frames if f['stats']['measured_instances'] > 0]
-                if len(measured) >= 3 or time.monotonic() > deadline:
+                if len(measured) >= 3 or len(frames) >= 10 or time.monotonic() > deadline:
                     break
         finally:
             proc.send_signal(signal.SIGINT)   # rclcpp's handler ends the watch loop

@@ -528,8 +528,8 @@ selected scenarios on other images: Lyrical for the Easy Mode scenarios the Jazz
 and the split IPC namespace ones, Humble for the scenarios Fast DDS 2.6 can run there, and
 both for `intra_process` and `record_flip`. The `integration` matrix in `ci.yml` is the list,
 with a comment on why each scenario is in it. The matrix itself does not
-run again on `main`: each change is built once, in its pull request. The build-and-test,
-`integration` and `coverage` jobs have a 30-minute `timeout-minutes`, the `web viewer tests
+run again on `main`: each change is built once, in its pull request. The build-and-test
+(Rolling's included), `integration` and `coverage` jobs have a 30-minute `timeout-minutes`, the `web viewer tests
 (node)` job 10 minutes (queue time excluded). The `rosdep` / `colcon build` /
 `colcon test` steps live in the composite action `.github/actions/colcon-build-test`, which
 the Rolling workflow shares.
