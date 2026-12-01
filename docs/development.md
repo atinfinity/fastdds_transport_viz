@@ -245,12 +245,13 @@ Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fas
 is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
 `test_large_shm.py` (38 MB each) share the `RESOURCE_LOCK dev_shm`. The other launch tests
 take up to 7 MB each, which leaves room for four tests at a time in 64 MB. A higher level
-needs a larger `--shm-size` (eight tests: 38 + 7 x 7 = 87 MB), which is why CI sets one. The
-two limits are for the default 64 MB: `-DFTV_LARGE_DEV_SHM=ON` (off by default, set by CI,
-for 512 MB or more) lifts them, and a new test that maps large segments joins them. The
-longest tests have a `COST` in `CMakeLists.txt`, so that a parallel run starts them first
-([#277](https://github.com/atinfinity/fastdds_transport_viz/issues/277)); a new test of 25 s
-or more gets one.
+needs a larger `--shm-size` (eight tests: 38 + 7 x 7 = 87 MB), which is why CI sets one. CI
+also builds with `-DFTV_LARGE_DEV_SHM=ON`, which lifts the two limits: eight tests then take
+56 + 3 x 38 + 4 x 7 = 198 MB at worst, of the 512 MB there. It is off by default, and a build
+directory keeps the value it was configured with. A new test that maps large segments joins
+the limits. The tests of 15 s or more have a `COST` in `CMakeLists.txt`, so that a parallel
+run starts the longest first
+([#277](https://github.com/atinfinity/fastdds_transport_viz/issues/277)); a new one gets one.
 
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
   demangling.
@@ -377,7 +378,8 @@ or more gets one.
   `changes` object in `--watch --json`), `test_watch_tty.py` (`--watch` on a pseudo
   terminal: alternate screen, in-place painting, the `q`/`p`/`v`/`e`/`a` keys, width
   truncation, Ctrl-C), `test_watch_tty_scroll.py` (in a small window every row reachable with
-  the title and the footer in place, arrow keys, a resize, `?`, the terminal restored, #282),
+  the title and the footer in place, arrow keys, a resize, `?`, the terminal restored, #282; the
+  `codes:` lines and `--wide` fit its width, #281),
   `test_large_data_v6.py` (`LARGE_DATAv6`: TCPv6 announced, SHM
   chosen; skipped without an IPv6 interface), `test_multicast_locators.py` (endpoints
   announcing a multicast locator through `defaultMulticastLocatorList`),

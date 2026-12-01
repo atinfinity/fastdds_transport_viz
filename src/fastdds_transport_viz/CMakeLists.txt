@@ -274,8 +274,9 @@ if(BUILD_TESTING)
   # All domains share /dev/shm, 64 MB in a container by default (512 MB in CI); when it is
   # full, Fast DDS goes on without its SHM transport. Peaks on Lyrical: Easy Mode 46-56 MB,
   # the three below 38 MB each, any other launch test 7 MB at most (#265).
-  # -DFTV_LARGE_DEV_SHM=ON (CI) lifts the limits where it is larger.
-  option(FTV_LARGE_DEV_SHM "The tests run with a /dev/shm of 512 MB or more" OFF)
+  # -DFTV_LARGE_DEV_SHM=ON (CI) lifts the limits where it is larger: eight at a time then
+  # take 56 + 3 x 38 + 4 x 7 = 198 MB at worst.
+  option(FTV_LARGE_DEV_SHM "The tests run with a large /dev/shm, as CI's 512 MB" OFF)
   if(NOT FTV_LARGE_DEV_SHM)
     set_tests_properties(test_launch_test_easy_mode.py PROPERTIES RUN_SERIAL TRUE)
     set_tests_properties(
@@ -284,8 +285,8 @@ if(BUILD_TESTING)
       PROPERTIES RESOURCE_LOCK dev_shm)
   endif()
   # The longest tests first when several run at a time: a long one that starts late runs on
-  # alone (#277). Seconds on Lyrical in CI, eight at a time ("Passed ... sec" of CTest, run
-  # 46654591289); only their order matters. A test that has grown past these joins the list.
+  # alone (#277). Every test of 15 s or more, in seconds on Lyrical, eight at a time: CI run
+  # 46654591289, the two watch_tty tests from a local run. Only their order matters.
   function(ftv_test_cost seconds)
     set_tests_properties(${ARGN} PROPERTIES COST ${seconds})
   endfunction()
@@ -297,6 +298,13 @@ if(BUILD_TESTING)
   ftv_test_cost(40 test_cli_args test_launch_test_same_host_shm.py)
   ftv_test_cost(29 test_launch_test_diff.py)
   ftv_test_cost(24 test_launch_test_host_overflow.py test_launch_test_large_shm.py)
+  ftv_test_cost(20 test_launch_test_whatif.py)
+  ftv_test_cost(19 test_launch_test_json_schema_live.py)
+  ftv_test_cost(16
+    test_launch_test_easy_mode.py test_launch_test_qos_incompatible.py
+    test_launch_test_type_mismatch.py)
+  ftv_test_cost(15
+    test_launch_test_discovery_server.py test_launch_test_unbounded_vs_bounded.py)
 endif()
 
 ament_package()

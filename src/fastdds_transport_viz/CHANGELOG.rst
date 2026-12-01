@@ -129,9 +129,10 @@ Forthcoming
   apt prefers Azure's Ubuntu mirror. Each launch test runs on a ROS domain of its own, handed
   out by ``ftv_add_launch_test`` in ``CMakeLists.txt`` from 10 upward, so that parallel tests
   do not see each other's nodes.
-  The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``).
-  A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set. The longest
-  tests start first, and CI lifts those two limits with ``-DFTV_LARGE_DEV_SHM=ON`` (#277).
+  The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``);
+  CI, with its larger ``/dev/shm``, lifts that with ``-DFTV_LARGE_DEV_SHM=ON`` (#277).
+  A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set. A
+  parallel run starts the longest tests first (#277).
 * ``transport_viz check --expect POLICY.json`` (#249): checks a JSON policy of rules against
   what it observes, or against a saved ``--json`` document given after the options (nothing
   is observed then). A rule selects pairs by ``topic`` and / or ``node`` regex (ANDed, as

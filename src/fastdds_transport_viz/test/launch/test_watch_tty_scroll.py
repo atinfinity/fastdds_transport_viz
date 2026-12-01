@@ -1,6 +1,6 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""--watch on a pseudo terminal with more rows than lines: scrolling, resizing, help (#282)."""
+"""--watch on a small pseudo terminal: scrolling, resizing, help (#282), codes that fit (#281)."""
 import os
 import re
 import sys
