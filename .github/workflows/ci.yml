@@ -97,17 +97,20 @@ jobs:
       run:
         shell: bash
     steps:
-      # An alias in the other container jobs. Inline: the script of a checkout needs git.
+      # An alias in the other container jobs. Inline, not a script of the repository: that needs
+      # the checkout, which needs git.
       - &install-git
         name: Install git for checkout
         run: |
-          # x86_64: Azure's mirror, next to the runners, first. archive.ubuntu.com gave some jobs
-          # 0.4 MB/s, minutes for the 116 MB of the Qt packages (#265). curl first: a dead mirror
-          # costs 5 s there, but minutes of apt retries. After that every file falls back to the
-          # original host on an error; a slow mirror is not an error. Two lists, so that
-          # security.ubuntu.com is its own fallback. Signatures are checked as before;
-          # packages.ros.org is not touched.
-          if [ "$(dpkg --print-architecture)" = amd64 ] && curl -fsS -m 5 -o /dev/null \
+          # Azure's mirror, next to the runners, first where the image uses archive.ubuntu.com
+          # (x86_64, and arm64 on Lyrical). That host gave some jobs 0.4 MB/s, minutes for the
+          # 116 MB of the Qt packages (#265). curl first: a mirror that does not answer is not
+          # used. If it fails later, apt tries the original host, which may cost minutes and may
+          # leave an index out with a warning only; a re-run probes it again. Two lists, so that
+          # security.ubuntu.com is the second choice for its own files. Signatures are checked as
+          # before; packages.ros.org is not touched.
+          if grep -rqs 'http://archive\.ubuntu\.com/ubuntu/' /etc/apt/sources.list /etc/apt/sources.list.d &&
+              curl -fsS -m 5 -o /dev/null \
               "http://azure.archive.ubuntu.com/ubuntu/dists/$(. /etc/os-release; echo "$VERSION_CODENAME")/InRelease"; then
             for h in archive security; do
               printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://%s.ubuntu.com/ubuntu/\tpriority:2\n' \
@@ -116,12 +119,11 @@ jobs:
               find /etc/apt '(' -name sources.list -o -name ubuntu.sources ')' -exec sed -i \
                 "s|http://$h\.ubuntu\.com/ubuntu/|mirror+file:/etc/apt/mirrors-$h.list|" {} +
             done
-            echo 'Acquire::http::Timeout "10"; Acquire::Retries "3";' > /etc/apt/apt.conf.d/99ci-mirror
           fi
           apt-get update
           # The ros:<distro> image lags the apt repo: rosdep then installs freshly rebuilt
           # packages (example_interfaces) next to stale preinstalled ones (service_msgs) and
-          # demo_nodes_cpp dies with an undefined typesupport symbol. Upgrade first.
+          # demo_nodes_cpp dies with an undefined typesupport symbol. Upgrade first. (#171)
           apt-get upgrade -y --no-install-recommends
           apt-get install -y --no-install-recommends git iproute2   # iproute2: Easy Mode finds its server with `ss`
 

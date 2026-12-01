@@ -539,10 +539,11 @@ run again on `main`: each change is built once, in its pull request. The build-a
 (node)` job 10 minutes (queue time excluded). The `rosdep` / `colcon build` /
 `colcon test` steps live in the composite action `.github/actions/colcon-build-test`, which
 the Rolling workflow shares.
-On x86_64 the jobs let apt prefer Azure's Ubuntu mirror, with the original hosts as the
-fallback for a file the mirror does not serve; a mirror that does not answer at the start of
-the job is not used at all, and one that becomes slow later is waited for. Signatures are
-checked as before; arm64 and `packages.ros.org` are as the images set them
+Where the image's Ubuntu packages come from archive.ubuntu.com (x86_64, and arm64 on Lyrical),
+the container jobs (build-and-test, Rolling's, `coverage`) let apt prefer Azure's mirror of it.
+A mirror that does not answer at the start of the job is not used. If it fails later, apt tries
+the original host: that may take minutes, and an index may be left out with a warning only, so
+re-run the job. Signatures are checked as before; `packages.ros.org` is as the images set it
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)).
 
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
