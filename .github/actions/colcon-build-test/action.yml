@@ -33,7 +33,9 @@ runs:
       shell: bash
       run: |
         source /opt/ros/${{ inputs.distro }}/setup.bash
-        colcon build --symlink-install --event-handlers console_cohesion+
+        # the caller's container has a large /dev/shm: the tests that fill it need no lock (#277)
+        colcon build --symlink-install --event-handlers console_cohesion+ \
+          --cmake-args -DFTV_LARGE_DEV_SHM=ON
 
     - name: Test
       shell: bash

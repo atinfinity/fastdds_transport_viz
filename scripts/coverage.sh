@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 cov="build/${ROS_DISTRO:?source a ROS setup first}/coverage"
 command -v gcovr >/dev/null || { apt-get update -qq && apt-get install -y -qq gcovr; }
 colcon build --symlink-install --build-base "$cov/build" --install-base "$cov/install" \
-  --cmake-args -DCMAKE_CXX_FLAGS=--coverage -DCMAKE_EXE_LINKER_FLAGS=--coverage
+  --cmake-args -DCMAKE_CXX_FLAGS=--coverage -DCMAKE_EXE_LINKER_FLAGS=--coverage \
+    "-DFTV_LARGE_DEV_SHM=${FTV_LARGE_DEV_SHM:-OFF}"   # CI sets it (#277)
 # shellcheck disable=SC1091
 source "$cov/install/setup.bash"
 colcon test --build-base "$cov/build" --install-base "$cov/install" --packages-select fastdds_transport_viz
