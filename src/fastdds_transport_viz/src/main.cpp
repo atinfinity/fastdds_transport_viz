@@ -46,7 +46,9 @@
 #include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/fastdds_compat.hpp"
-#if FTV_LOCAL_READER_MAY_DANGLE
+#if FTV_FASTDDS_3
+#include <fastdds/LibrarySettings.hpp>
+#elif FTV_LOCAL_READER_MAY_DANGLE
 #include <fastrtps/xmlparser/XMLProfileManager.h>
 #endif
 #include "fastdds_transport_viz/fastdds_util.hpp"
@@ -1478,14 +1480,24 @@ void log_to_stderr()
 }
 
 // The participants of the tool match each other and Fast DDS delivers between them by calling
-// the reader of the other one, through a pointer that a version below 2.14.4 keeps after that
-// participant is deleted: at exit the next one to go, announcing the removal of its endpoints,
-// called a deleted reader and crashed after the output was written (#215). What the tool reads
-// about other processes never goes through this delivery, so it is off in this process, whatever
-// a profile says (the profiles are loaded first: they would set it again).
+// the reader of the other one. Two defects of Fast DDS are on that path:
+// - below 2.14.4 the pointer to that reader is kept after its participant is deleted: at exit the
+//   next participant to go, announcing the removal of its endpoints, called a deleted reader and
+//   crashed after the output was written (#215);
+// - on 3.x the type lookup services of two participants of one process can wait for each other's
+//   locks forever, and the tool with them when it deletes a reader (#327, eProsima/Fast-DDS#6193).
+// What the tool reads about other processes never goes through this delivery, so it is off in
+// this process, whatever a profile says (the profiles are loaded first: they would set it again).
 void disable_intraprocess_delivery()
 {
-#if FTV_LOCAL_READER_MAY_DANGLE
+#if FTV_FASTDDS_3
+  auto factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
+  factory->load_profiles();
+  eprosima::fastdds::LibrarySettings settings;
+  factory->get_library_settings(settings);
+  settings.intraprocess_delivery = eprosima::fastdds::INTRAPROCESS_OFF;
+  factory->set_library_settings(settings);
+#elif FTV_LOCAL_READER_MAY_DANGLE
   eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->load_profiles();
   using eprosima::fastrtps::xmlparser::XMLProfileManager;
   auto settings = XMLProfileManager::library_settings();
