@@ -55,6 +55,10 @@
   `shm-ipc-namespace-split` になります。それ以外では `SHM` または `DATA_SHARING` のままで、手がかりは
   共有メモリ行の `shm-not-visible` だけです
   ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101)、[#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110))。
+- **Fast DDS 3.6.2 での終了時のクラッシュ。** 出力がすべて終わった後に、ツールが SIGSEGV で終わることが
+  あります。Fast DDS の type lookup service のスレッドが動いているうちに、そのエンドポイントが
+  削除されるためです。負荷をかけた Lyrical で 3600 回中 1 回起きました。Fast DDS 3.6.3 は先にスレッドを
+  止めます ([#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215))。
 - **native buffer のコンパニオン。** Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]`
   フィールドを持つ型のサンプルをコンパニオントピック `<topic>/_buf_cpu` で送ります。ツールは
   コンパニオンのカウンタを親のペアに加算し (`buffer-companion-folded`)、コンパニオンのトピックは

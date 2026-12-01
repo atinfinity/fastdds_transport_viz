@@ -73,6 +73,16 @@
 #define FTV_SAME_HOST_LOCATORS_FILTERED 0
 #endif
 
+/// Fast DDS below 2.14.4 keeps a raw pointer to each reader it delivers to inside the process,
+/// also after the reader is deleted; newer ones guard it (LocalReaderPointer) (#215).
+#if !FTV_FASTDDS_3 && (FASTRTPS_VERSION_MAJOR < 2 || \
+  (FASTRTPS_VERSION_MAJOR == 2 && (FASTRTPS_VERSION_MINOR < 14 || \
+  (FASTRTPS_VERSION_MINOR == 14 && FASTRTPS_VERSION_MICRO < 4))))
+#define FTV_LOCAL_READER_MAY_DANGLE 1
+#else
+#define FTV_LOCAL_READER_MAY_DANGLE 0
+#endif
+
 namespace fastdds_transport_viz
 {
 
