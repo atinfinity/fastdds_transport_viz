@@ -442,7 +442,9 @@ with the `--node` semantics, edge bundling, number formatting, the shared-memory
 the comparison of two documents: `diffDocuments()` must reproduce `web/sample/diff.json`,
 what the binary printed for `diff --all --json` on the fixture pair, which `test_cli_args`
 asserts from the C++ side, and the decision path of a pair: `decisionPath()` must answer
-`web/test/fixtures/decision_path/cases.json` as `test_decision` does (#257); `web/scene.js`: the scene of the current filters, the column
+`web/test/fixtures/decision_path/cases.json` as `test_decision` does (#257), and the verdicts of the simple view: `web/verdicts.js` and
+`pairVerdict()` must answer `sentences.json` and `cases.json` of `web/test/fixtures/verdict/` as
+`test_verdict` does (#299); `web/scene.js`: the scene of the current filters, the column
 layout, the edge curves and the label midpoints; `web/replay.js`, tested by `replay.test.js`:
 a recording split into frames with their byte offsets, the per-pair series of the strip
 charts across restarts and gaps, the next change, the SSE id tracking of live mode and the
@@ -466,8 +468,9 @@ a pair row's card, a `?diff=` load (summary, `.added` / `.changed` marks, ghost 
 rows of `doctor --all`, selection, keyboard, marks, a document without severities, hostile
 strings, and `+` / `-` rows in live mode, #256), the decision path of a selected pair (its
 answers and end, a document without the rules, an answer that is not told, hostile strings,
-#257), drag and drop, a
-failed `?src=`, replay of `web/sample/recording.jsonl` (the timeline with a tick per change,
+#257), the simple view (what it folds, the verdicts, **Details** and **More**, the switch with
+the address and the storage, hostile strings, #299; the other tests run the detailed view), drag
+and drop, a failed `?src=`, replay of `web/sample/recording.jsonl` (the timeline with a tick per change,
 next / previous, the arrow keys, *change* and `?frame=`, a selected pair keeping its card and
 charts, a click on a chart, *Compare with…*, a dropped recording with foreign lines), and
 live mode through `web/serve.py` with a fake producer (`web/test/fake_transport_viz.js`,

@@ -5,7 +5,7 @@
 `web/index.html` は `transport_viz --json` の文書をグラフとして描画します。ホストが列、ROS ノードが
 箱 (文書が証明する範囲で、プロセスと IPC namespace の中に入れ子)、writer → reader の各ペアが transport ごとに色分けされた矢印です。静的ページ (素の HTML/JS と
 同梱の d3) なので、ビルドもサーバーも不要で、`file://` からオフラインで動きます。(`model.js` が文書の
-モデルと書式、`scene.js` がレイアウトと矢印の形状、`replay.js` が録画の読み込みとそのタイムライン、
+モデルと書式、`verdicts.js` が simple 表示の文言、`scene.js` がレイアウトと矢印の形状、`replay.js` が録画の読み込みとそのタイムライン、
 `app.js` が描画を受け持ちます。)
 
 ![graph view](images/web-viewer-graph.jpg)
@@ -30,6 +30,25 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 ページは最初に `web/sample/sample.json` を表示します。talker/listener ノードと、statistics を
 有効にした bounded 検証ノードの実際のキャプチャです。別の文書を開いた後は、ヘッダの
 **Load sample** でこれに戻れます。
+
+## simple 表示と detailed 表示 {#simple-and-detailed}
+
+[CLI の表](cli.ja.md#simple-and-detailed)と同じく、表示は 2 つあります。どちらも同じペアを出しますが、
+既定の simple 表示は 1 つのペアについて示す情報を絞ります
+([#299](https://github.com/atinfinity/fastdds_transport_viz/issues/299))。
+
+| | simple | detailed |
+|---|---|---|
+| 側面パネル | ペアごとに言葉での判定、問題とその対処、遅延と損失。ほかはすべて **Details** の中 | 理由コードを含むすべて |
+| 矢印 | 判定を示すツールチップ (ペアが 1 つなら最初の問題も) | ツールチップなし |
+| **Table** タブ | トピック、publisher、subscription、transport、(測れていれば) 遅延と損失、判定 | すべての列 |
+| ツールバー | トピックのフィルタと "hide ROS internal topics"。ほかのフィルタと操作、箱の凡例は **More** の中 (既定値でないものは常に表示) | すべてのフィルタと操作 |
+| ヘッダ | 共有メモリとホストの行は、警告があるときだけ。discovery の行はなし | すべての行 |
+
+ヘッダの **Simple** / **Detailed** で切り替えます。選択はブラウザが記憶し、アドレスにも入ります。
+`?view=simple` と `?view=detailed` は記憶された選択より優先されます。
+以降の節とほかのページの説明は detailed 表示のものです。ペアやエンドポイントのカードに
+出ると書かれている内容の大部分は、simple 表示では **Details** の中にあります。
 
 ## グラフの読み方
 

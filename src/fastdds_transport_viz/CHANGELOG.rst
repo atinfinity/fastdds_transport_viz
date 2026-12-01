@@ -11,6 +11,10 @@ Forthcoming
   or ``--advise``, or ``TRANSPORT_VIZ_VIEW=detailed`` to make it the default. Scripts that read the
   table text without one of these need ``--view detailed``. In ``--watch`` the key ``d`` switches.
   ``--json``, ``--csv``, ``doctor``, ``check``, ``advise`` and the exit statuses did not change.
+* The web viewer has the same two views (#299). The simple one is the default: a verdict in words
+  in the side panel and the table, the fixes of the problems, the latency and the loss, and the
+  rest folded. **Detailed** in
+  the header or ``?view=detailed`` in the address shows everything, as before.
 * New package ``rqt_transport_viz`` (#258): an rqt panel with the pairs, their transports and their
   problems. It is the only package that brings Qt, and it is not in the published image.
 * The card of a selected pair in the web viewer shows its decision path (#257): the questions

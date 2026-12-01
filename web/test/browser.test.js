@@ -86,7 +86,9 @@ const clickHeader = (page, label) => page.evaluate(`(() => {
 
 let browser = null;
 let server = null;
-const url = query => `${server.origin}/index.html${query}`;
+// the detailed view, which has everything; the simple one (#299) has its own tests
+const url = query => `${server.origin}/index.html${query}${query ? '&' : '?'}view=detailed`;
+const simpleUrl = query => `${server.origin}/index.html${query}`;
 
 test.before(async () => {
   if (skip) return;
@@ -1021,4 +1023,287 @@ test('replay: a dropped recording with foreign lines counts them, one document i
   })()`);
   await page.waitFor('document.title.endsWith("one.jsonl")', 'the single document');
   assert.equal(await page.evaluate(hidden('timeline')), true);
+}));
+
+// ------------------------------------------------------------------ simple and detailed (#299)
+
+const HEADERS = '[...document.querySelectorAll("#pairs-head th")].map(t => t.textContent.replace(/ [▲▼]$/, ""))';
+const shown = selector => `document.querySelector(${JSON.stringify(selector)}).getClientRects().length > 0`;
+/** Each test leaves the storage of the origin as it found it: the tabs share it. */
+const withSimple = (query, fn) => () => browser.withPage(simpleUrl(query), async (page) => {
+  try { await fn(page); } finally { await page.evaluate('(localStorage.clear(), true)'); }
+});
+
+test('simple: the default; everything is drawn, the controls are behind More', opts, withSimple('?src=sample/sample.json', async (page) => {
+  assert.equal(await page.evaluate('document.body.dataset.detail'), 'simple');
+  const want = expected(sample, filter());
+  assert.deepEqual(await page.evaluate(EDGE_IDS), want.edges);
+  assert.deepEqual(await page.evaluate(NODE_IDS), want.nodes);
+  for (const s of ['#filter-node', '#filter-transports', '#width-label']) {
+    assert.equal(await page.evaluate(shown(s)), false, s);
+  }
+  for (const s of ['#filter-topic', '#filter-internal', '#legend', '#meta', '.tab']) assert.equal(await page.evaluate(shown(s)), true, s);
+  await page.click('#more');
+  for (const s of ['#filter-node', '#filter-transports', '#width-label']) assert.equal(await page.evaluate(shown(s)), true, s);
+  // what is not at its default stays when More is closed
+  await setTransport(page, 'TCPv6', false);
+  await page.click('#more');
+  assert.equal(await page.evaluate(shown('#filter-transports')), true);
+  assert.equal(await page.evaluate(shown('#filter-node')), false);
+  assert.equal(await page.evaluate('document.querySelectorAll("#more[aria-expanded=false]").length'), 1);
+  // the discovery line has no warning to give; sample.json's shared memory is said by the same rule
+  assert.equal(await page.text('#discovery'), '');
+  assert.ok(sample.shm.warnings.length > 0 && (await page.text('#shm')) !== '');
+  assert.equal(await page.evaluate(`${shown('#legend .sw.warn')}`), true);
+  assert.equal(await page.evaluate(shown('#legend .fold')), false, 'the legend of the boxes');
+}));
+
+test('simple: ?width=bytes shows its checkbox and its legend', opts, withSimple('?src=sample/sample.json&width=bytes', async (page) => {
+  assert.equal(await page.evaluate(shown('#width-label')), true);
+  assert.equal(await page.evaluate(shown('#legend-width')), true);
+  assert.equal(await page.evaluate(shown('#filter-node')), false);
+}));
+
+test('simple: the table has the verdict in words, the worst first when sorted by it', opts, withSimple('?src=sample/shm_split.json', async (page) => {
+  const split = load('shm_split.json');
+  await page.click('[data-view=table]');
+  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Verdict']);
+  const cells = await page.evaluate('[...document.querySelectorAll("#pairs-body tr.topic")].map(r => [r.querySelector("b").textContent, r.lastChild.textContent])');
+  const of = name => M.topicVerdict(split.topics.filter(t => t.topic === name), split);
+  assert.ok(cells.length > 0);
+  for (const [name, text] of cells) assert.equal(text, of(name).text, name);
+  assert.ok(cells.some(([, text]) => text.startsWith('no communication')), JSON.stringify(cells));
+  await clickHeader(page, 'Verdict');
+  assert.match(await page.evaluate('document.querySelector("#pairs-body tr.topic").lastChild.textContent'), /^no communication/);
+  const pair = await page.evaluate('[...document.querySelectorAll("#pairs-body tr:not(.topic)")].map(r => r.lastChild.textContent)');
+  assert.ok(pair.includes('no communication: the two sides use different /dev/shm (IPC namespaces)'), JSON.stringify(pair));
+  // sorted by a column the other view has not: by the topic
+  await page.click('#detail [data-detail=detailed]');
+  assert.ok((await page.evaluate(HEADERS)).includes('Reasons'));
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body .level")].length'), 0);
+}));
+
+test('simple: the panel says what is wrong and how to fix it, Details has the rest and stays open', opts, withSimple('?src=sample/shm_split.json', async (page) => {
+  const split = load('shm_split.json');
+  const vp = M.buildModel(split).pairs.find(x => x.pair.transport === 'NONE' && !M.isInternalTopic(x.topic));
+  await page.click('[data-view=table]');
+  await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
+  const card = await page.text('#panel .pair');
+  assert.match(card, /no communication/);
+  const { findings } = M.pairVerdict(vp.pair, split);
+  assert.ok(findings.length > 0);
+  for (const f of findings) assert.ok(card.includes(f.sentence), f.sentence);
+  assert.ok(card.includes(`fix: ${split.reason_code_remedies[findings[0].code]}`));
+  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), false);
+  assert.equal(await page.count('#panel details.more ol.path'), 1);
+  assert.match(await page.text('#panel details.more'), /guid/);
+  assert.equal(await page.count('#panel .pair > h3'), 0, 'the endpoints are only in Details');
+  await page.evaluate('(() => { document.querySelector("#panel details.more").open = true; document.querySelector("#panel details.more summary").focus(); return true; })()');
+  const before = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(before);
+  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), true);
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.more summary")'), true);
+}));
+
+test('simple: an arrow has its verdict as a tooltip and in the panel; none in the detailed view', opts, withSimple('?src=sample/shm_split.json', async (page) => {
+  const split = load('shm_split.json');
+  const titles = await page.evaluate('d3.selectAll("#graph g.edge").nodes().map(g => [d3.select(g).datum().id, g.querySelector("title").textContent])');
+  const edges = new Map(S.sceneEdges(scene(split, filter())).map(e => [e.id, e]));
+  assert.equal(titles.length, edges.size);
+  for (const [id, title] of titles) {
+    const e = edges.get(id);
+    const text = e.pairs.length === 1 ? M.verdictText(M.pairVerdict(e.pairs[0].pair, split)) : M.pairsVerdict(e.pairs.map(vp => vp.pair), split).text;
+    assert.equal(title, `${text}\n${e.source} → ${e.target}`);
+  }
+  const [id, title] = titles.find(([, x]) => x.startsWith('no communication'));
+  await clickEdge(page, id);
+  assert.equal(title.split('\n')[0], 'no communication: the two sides use different /dev/shm (IPC namespaces)');
+  assert.equal(await page.text('#panel .pair .level'), 'no communication');
+  await page.click('#detail [data-detail=detailed]');
+  assert.equal(await page.count('#graph g.edge title'), 0);
+  assert.equal(await page.count('#panel details.more'), 0);
+}));
+
+test('simple: the marks, the ghosts and the summary of a comparison are there', opts, withSimple('?src=sample/diff_before.json&diff=sample/diff_after.json', async (page) => {
+  assert.ok(await page.count('#graph g.edge.added') > 0 && await page.count('#graph g.edge.changed') > 0);
+  assert.equal(await page.evaluate(shown('#changes-group')), true);
+  await page.click('[data-view=table]');
+  assert.deepEqual(await page.evaluate(HEADERS), ['', 'Topic', 'Pubs', 'Subs', 'Transport', 'Verdict']);
+  assert.ok(await page.count('#pairs-body tr.removed') > 0);
+  await page.evaluate('(() => { document.querySelector("#pairs-body tr.removed").click(); return true; })()');
+  assert.match(await page.text('#panel'), /removed/);
+  // the codes of a removed pair are in Details only, and it has no verdict
+  assert.equal(await page.count('#panel .pair > details.more'), 1);
+  assert.equal(await page.count('#panel .pair > .code, #panel .pair > dl, #panel .level'), 0);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body tr.removed")].every(r => r.lastChild.innerHTML === "")'), true);
+  // an arrow of a removed pair, between two nodes that are still there
+  const less = load('sample.json');
+  for (const x of less.topics) if (x.topic === '/bounded') x.pairs = [];
+  await page.goto(simpleUrl('?src=sample/sample.json'));
+  await page.evaluate(`(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([${JSON.stringify(JSON.stringify(less))}], 'less.json'));
+    const i = document.getElementById('file-diff');
+    i.files = dt.files;
+    i.dispatchEvent(new Event('change'));
+    return true;
+  })()`);
+  await page.waitFor('document.querySelector("#graph g.edge.removed") !== null');
+  const ghosts = await page.evaluate('d3.selectAll("#graph g.edge").filter(d => d.ghost).nodes().map(g => g.querySelector("title").textContent)');
+  assert.ok(ghosts.length > 0 && ghosts.every(x => x.startsWith('removed\n')), JSON.stringify(ghosts));
+}));
+
+test('simple: the Problems tab and its count are the detailed view\'s', opts, withSimple('?src=sample/shm_split.json', async (page) => {
+  const count = await page.text('#problems-tab');
+  assert.match(count, /^Problems \([1-9]/);
+  await page.click('[data-view=problems]');
+  const rows = '[...document.querySelectorAll("#problems-body tr")].map(r => r.textContent)';
+  const was = await page.evaluate(rows);
+  assert.equal(await page.evaluate(shown('#problems-tools')), false);
+  await page.click('#detail [data-detail=detailed]');
+  assert.equal(await page.text('#problems-tab'), count);
+  assert.deepEqual(await page.evaluate(rows), was);
+  assert.equal(await page.evaluate(shown('#problems-tools')), true);
+}));
+
+test('simple: the switch goes into the URL and the storage; the URL wins, nonsense is ignored', opts, withSimple('?src=sample/sample.json', async (page) => {
+  const view = () => page.evaluate('[document.body.dataset.detail, new URLSearchParams(location.search).get("view"), localStorage.getItem("transport_viz.view")]');
+  assert.deepEqual(await view(), ['simple', null, null]);
+  await clickEdge(page, expected(sample, filter()).edges[0]);
+  const heading = await page.text('#panel h2');
+  await page.click('#detail [data-detail=detailed]');
+  assert.deepEqual(await view(), ['detailed', 'detailed', 'detailed']);
+  assert.equal(await page.evaluate('new URLSearchParams(location.search).get("src")'), 'sample/sample.json');
+  assert.equal(await page.text('#panel h2'), heading, 'the selection stays');
+  assert.equal(await page.evaluate(shown('#more')), false);
+  // remembered without the parameter, which wins when it is there
+  await page.goto(simpleUrl('?src=sample/sample.json&x=1'));
+  assert.deepEqual(await view(), ['detailed', null, 'detailed']);
+  await page.goto(simpleUrl('?src=sample/sample.json&view=simple'));
+  assert.deepEqual(await view(), ['simple', 'simple', 'detailed']);
+  await page.goto(simpleUrl('?src=sample/sample.json&view=all'));
+  assert.equal((await view())[0], 'detailed', 'an unknown view is as none');
+  await page.evaluate('(localStorage.setItem("transport_viz.view", "nonsense"), true)');
+  await page.goto(simpleUrl('?src=sample/sample.json&x=2'));
+  assert.equal((await view())[0], 'simple');
+  // the arrow keys of the switch
+  await page.evaluate(`(() => {
+    const b = document.querySelector('#detail [aria-checked=true]');
+    b.focus();
+    b.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+    return true;
+  })()`);
+  assert.equal((await view())[0], 'detailed');
+  assert.equal(await page.evaluate('document.activeElement.dataset.detail'), 'detailed');
+}));
+
+test('simple: without a storage the switch still works', opts, () => browser.withPage('', async (page) => {
+  await page.send('Page.enable');
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(window, "localStorage", { get() { throw new DOMException("denied", "SecurityError"); } });' });
+  await page.goto(simpleUrl('?src=sample/sample.json'));
+  assert.equal(await page.evaluate('document.body.dataset.detail'), 'simple');
+  await page.click('#detail [data-detail=detailed]');
+  assert.equal(await page.evaluate('document.body.dataset.detail'), 'detailed');
+}));
+
+test('simple: the strings of a document are text', opts, withSimple('?src=sample/shm_split.json', async (page) => {
+  const hostile = load('shm_split.json');
+  const evil = '<img src=x onerror="window.pwned=1">';
+  const p = hostile.topics.flatMap(t => t.pairs)[0];
+  p.problem_codes = [evil];
+  hostile.reason_code_severities[evil] = 'error';
+  hostile.reason_code_descriptions[evil] = evil;
+  hostile.reason_code_remedies[evil] = evil;
+  const before = await page.render();
+  await page.evaluate(`(() => {
+    const data = new DataTransfer();
+    data.items.add(new File([${JSON.stringify(JSON.stringify(hostile))}], 'hostile.json'));
+    document.dispatchEvent(new DragEvent('drop', {dataTransfer: data, bubbles: true}));
+    return true;
+  })()`);
+  await page.waitForRender(before, 'the dropped document');
+  await setChecked(page, '#filter-internal', false);
+  await page.click('[data-view=table]');
+  await page.evaluate('(() => { const r = d3.selectAll("#pairs-body tr").filter(d => !d.group && d.pair.problem_codes.some(c => c.includes("pwned"))).node(); r.click(); return true; })()');
+  assert.ok((await page.text('#panel .finding')).includes(evil));
+  assert.ok((await page.text('#pairs-body')).includes(evil));
+  assert.equal(await page.count('#panel img, #pairs-body img'), 0);
+  assert.equal(await page.evaluate('window.pwned === undefined'), true);
+}));
+
+test('simple: the latency and the loss that were measured are in the table and on the card', opts, withSimple('?src=sample/sample.json', async (page) => {
+  await page.click('[data-view=table]');
+  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Latency', 'Loss', 'Verdict']);
+  const vp = M.buildModel(sample).pairs.find(x => M.latencyText(x.pair.measured) && M.lossText(x.pair.measured) && !M.isInternalTopic(x.topic));
+  await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
+  assert.equal(await page.text('#panel .pair > .numbers'), `latency ${M.latencyText(vp.pair.measured)} · loss ${M.lossText(vp.pair.measured)}`);
+}));
+
+test('simple: a quiet machine has no line; a note and a likely verdict are told', opts, withSimple('?src=sample/sample.json', async (page) => {
+  const doc = load('sample.json');
+  doc.shm.warnings = [];
+  doc.host = { available: true, warnings: [] };
+  const vp = M.buildModel(doc).pairs.find(x => x.topic.topic === '/bounded');
+  Object.assign(vp.pair, { confidence: 'likely', warnings: ['no-traffic-observed'], problem_codes: ['no-traffic-observed'] });
+  doc.reason_code_severities['no-traffic-observed'] = 'info';
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the dropped document');
+  assert.deepEqual([await page.text('#shm'), await page.text('#host')], ['', '']);
+  await page.click('[data-view=table]');
+  await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
+  assert.equal(await page.text('#panel .pair .level'), 'ok?: zero-copy (data sharing)');
+  const card = await page.text('#panel .pair');
+  assert.ok(card.includes('(likely, not certain)'), card);
+  assert.ok(card.includes('note: no packets seen while observing'), card);
+}));
+
+test('simple: the verdict sorts topics the worst first; another view without the column sorts by topic', opts, withSimple('?src=sample/sample.json', async (page) => {
+  const doc = load('sample.json');
+  const of = name => doc.topics.find(t => t.topic === name);
+  // the worst one is last by name
+  of('/chatter').pairs.forEach(p => Object.assign(p, { transport: 'NONE', problem_codes: [], warnings: [] }));
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the dropped document');
+  await page.click('[data-view=table]');
+  const names = '[...document.querySelectorAll("#pairs-body tr.topic b")].map(b => b.textContent)';
+  assert.deepEqual(await page.evaluate(names), ['/bounded', '/chatter']);
+  await clickHeader(page, 'Verdict');
+  assert.deepEqual(await page.evaluate(names), ['/chatter', '/bounded']);
+  await page.click('#detail [data-detail=detailed]');
+  assert.deepEqual(await page.evaluate(names), ['/bounded', '/chatter']);
+}));
+
+test('simple: a folded control that is not at its default is there', opts, withSimple('?src=sample/sample.json', async (page) => {
+  assert.equal(await page.evaluate(shown('#node-label')), false);
+  const before = await page.render();
+  await typeFilter(page, 'filter-node', 'talker');
+  await page.waitForRender(before);
+  assert.equal(await page.evaluate(shown('#node-label')), true);
+  await page.click('[data-view=table]');
+  assert.equal(await page.evaluate(shown('#table-tools')), false);
+  await page.evaluate('(document.querySelector("#pairs-body tr.topic").click(), true)');
+  assert.equal(await page.evaluate(shown('#table-tools')), true);
+  await page.click('[data-view=problems]');
+  assert.equal(await page.evaluate(shown('#problems-tools')), false);
+  await page.click('#more');
+  await page.evaluate('(document.querySelector("#problems-tools input").click(), true)');
+  await page.click('#more');
+  await page.evaluate('(document.activeElement.blur(), true)');
+  assert.equal(await page.evaluate(shown('#problems-tools')), true);
+}));
+
+test('simple: the arrow keys of the switch do not step a recording, and leave the keys of the browser', replayOpts, withSimple(`?src=${REC}&frame=2`, async (page) => {
+  const key = extra => page.evaluate(`(() => {
+    const b = document.querySelector('#detail [aria-checked=true]');
+    b.focus();
+    return b.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true, ...${JSON.stringify(extra)}}));
+  })()`);
+  assert.equal(await key({ altKey: true }), true, 'not prevented');
+  assert.equal(await page.evaluate('document.body.dataset.detail'), 'simple');
+  assert.equal(await key({}), false);
+  assert.equal(await page.evaluate('document.body.dataset.detail'), 'detailed');
+  assert.equal(await page.evaluate('new URLSearchParams(location.search).get("frame")'), '2');
 }));

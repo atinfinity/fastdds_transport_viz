@@ -926,3 +926,95 @@ test('pathFacts: what the endpoints announce, and what the document does not hav
   net.pair.locator = { ...far[7], multicast: false };
   assert.match(M.pathFacts('network_locators', net, doc)[1][1], /^UDPv4 10\.0\.0\.7:7411 \(selected by the rules\), .*, \+2 more$/);
 });
+
+// ------------------------------------------------------------------ verdicts (#299)
+
+const verdictFixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'verdict', name), 'utf8'));
+
+test('verdicts.js has the sentences of the binary', () => {
+  assert.deepEqual(require('../verdicts.js'), verdictFixture('sentences.json'));
+});
+
+test('pairVerdict: the shared cases, as pair_verdict() of the binary answers them', () => {
+  const cases = verdictFixture('cases.json');
+  assert.ok(cases.length >= 15);
+  for (const c of cases) {
+    for (const code of [...c.problem_codes, ...c.warnings]) assert.ok(Object.hasOwn(c.severities, code), code);
+    const v = M.pairVerdict(c, { reason_code_severities: c.severities });
+    assert.deepEqual([v.level, v.phrase, v.findings.map(f => f.code), v.notes], [c.level, c.phrase, c.findings, c.notes], c.name);
+  }
+});
+
+test('pairVerdict: a document without severities, a severity and a code it does not know', () => {
+  const pair = (over) => ({ transport: 'SHM', confidence: 'certain', reasons: [], warnings: [], ...over });
+  const legacy = {};
+  assert.equal(M.pairVerdict(pair(), legacy).level, 'ok');
+  assert.equal(M.pairVerdict(pair({ confidence: 'likely' }), legacy).level, 'likely');
+  assert.equal(M.pairVerdict(pair({ transport: 'NONE' }), legacy).level, 'error');
+  assert.equal(M.pairVerdict(pair({ transport: 'NONE', warnings: ['x'] }), legacy).level, 'error');
+  const w = M.pairVerdict(pair({ warnings: ['rtps-packets-lost'] }), legacy);
+  assert.deepEqual([w.level, w.findings.map(f => f.sentence)], ['warning', ['packets between the two participants were lost']]);
+  // the cause of a NONE pair may be in its reasons only; a delivery proof says it communicates
+  const q = M.pairVerdict(pair({ transport: 'NONE', reasons: ['same-host-guid', 'qos-incompatible-reliability'] }), legacy);
+  assert.deepEqual([q.level, q.findings.map(f => f.code)], ['error', ['qos-incompatible-reliability']]);
+  for (const [reasons, warnings, codes] of [
+    [['qos-incompatible-reliability'], ['rtps-packets-lost'], ['qos-incompatible-reliability', 'rtps-packets-lost']],
+    [['datasharing-domain-ids-mismatch'], ['shm-ipc-namespace-split'], ['shm-ipc-namespace-split', 'datasharing-domain-ids-mismatch']],
+    [['reader-no-shm-locator', 'no-common-transport'], [], ['no-common-transport', 'reader-no-shm-locator']]]) {
+    assert.deepEqual(M.pairVerdict(pair({ transport: 'NONE', reasons, warnings }), legacy).findings.map(f => f.code), codes);
+  }
+  for (const [bad, proof] of [['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], ['type-name-mismatch', 'type-name-mismatch-but-delivered'], ['shm-ipc-namespace-split', 'shm-ipc-namespace-split-but-delivered']]) {
+    const d = M.pairVerdict(pair({ transport: 'NONE', reasons: [bad], warnings: [bad, proof] }), legacy);
+    assert.deepEqual([d.level, d.findings.map(f => f.code)], ['warning', [proof]]);
+  }
+  const doc = { reason_code_severities: { a: 'fatal', b: 'error', __proto__: null }, reason_code_descriptions: { a: 'Something new. And more.', b: '' } };
+  const v = M.pairVerdict(pair({ problem_codes: ['b', 'a', 'a', 'constructor'] }), doc);
+  assert.deepEqual([v.level, v.findings], ['error', [
+    { severity: 'fatal', code: 'a', sentence: 'Something new' }, { severity: 'error', code: 'b', sentence: 'b' }]]);
+});
+
+test('pairsVerdict: the worst decides, with how many; one phrase or none', () => {
+  const p = (transport, over) => ({ transport, confidence: 'certain', reasons: [], warnings: [], problem_codes: [], ...over });
+  const doc = { reason_code_severities: { w: 'warning' } };
+  const text = (...pairs) => M.pairsVerdict(pairs, doc).text;
+  assert.equal(M.pairsVerdict([], doc), null);
+  assert.equal(text(p('SHM'), p('SHM')), 'ok: shared memory');
+  assert.equal(text(p('SHM'), p('UDPv4')), 'ok');
+  assert.equal(text(p('SHM', { confidence: 'likely' }), p('SHM')), 'ok?: shared memory');
+  assert.equal(text(p('SHM', { problem_codes: ['w'] })), 'warning');
+  assert.equal(text(p('NONE'), p('SHM', { problem_codes: ['w'] })), 'no communication: 1 of 2 pairs');
+});
+
+test('topicVerdict: topics without a match, and services and actions that go one way', () => {
+  const p = (w, r, over) => ({ transport: 'SHM', confidence: 'certain', reasons: [], warnings: [], problem_codes: [], writer_guid: `${w}|1`, reader_guid: `${r}|2`, ...over });
+  const doc = { reason_code_severities: {} };
+  const t = (kind, direction, pairs, codes = []) => ({ kind, group: kind === 'topic' ? '' : '/g', direction, pairs, unmatched_reasons: codes });
+  const text = (...members) => { const v = M.topicVerdict(members, doc); return v && v.text; };
+  assert.equal(text(t('topic', '', [], ['no-matching-reader'])), 'no subscriber');
+  assert.equal(text(t('topic', '', [], [])), null);
+  assert.equal(text(t('topic', '', [p('a', 'b')])), 'ok: shared memory');
+  const to = (c, s) => p(c, s);
+  const back = (c, s) => p(s, c);
+  assert.equal(text(t('service', 'to_server', [to('c', 's')]), t('service', 'to_client', [back('c', 's')])), 'ok: shared memory');
+  assert.equal(text(t('service', 'to_server', [to('c', 's')])), 'no way back');
+  assert.equal(text(t('service', 'to_client', [back('c', 's')])), 'no way to the server');
+  // two clients, one of which gets no answer
+  assert.equal(text(t('service', 'to_server', [to('c', 's'), to('d', 's')]), t('service', 'to_client', [back('c', 's')])), 'no way back');
+  // of an action only the feedback and the status are there without --all; who listens to them is no client
+  assert.equal(text(t('action', 'to_client', [back('c', 's')])), 'ok: shared memory');
+  assert.equal(text(t('action', 'to_server', [to('c', 's')]), t('action', 'to_client', [back('e', 's')])), 'no way back');
+  // what is wrong with a pair comes first
+  assert.equal(text(t('service', 'to_server', [p('c', 's', { transport: 'NONE' })])), 'no communication');
+});
+
+test('topicVerdict: every table group of the samples has one, and its members', () => {
+  for (const name of ['sample.json', 'services.json', 'shm_split.json', 'diff_after.json']) {
+    const doc = M.normalizeDocument(load(name)) || load(name);
+    for (const g of M.groupPairsByTopic(M.buildModel(doc).pairs, [], doc.topics)) {
+      assert.ok(g.members.length > 0, g.name);
+      const v = M.topicVerdict(g.members, doc);
+      assert.ok(v.level && v.text, `${name} ${g.name}`);
+      assert.equal(v.text.includes('undefined'), false);
+    }
+  }
+});

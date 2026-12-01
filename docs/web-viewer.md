@@ -5,7 +5,7 @@ ROS nodes are boxes, nested in their process and IPC namespace where the documen
 them, and every writer → reader pair is an arrow colored by transport.
 It is a static page (plain HTML/JS plus a vendored copy of d3) — no build step, no
 server, and it works offline from `file://`. (`model.js` holds the document model and
-formatting, `scene.js` the layout and edge geometry, `replay.js` the reading of recordings
+formatting, `verdicts.js` the sentences of the simple view, `scene.js` the layout and edge geometry, `replay.js` the reading of recordings
 and their timeline, `app.js` the rendering.)
 
 ![graph view](images/web-viewer-graph.jpg)
@@ -30,6 +30,25 @@ see [Recording and replaying](#recording-and-replaying)).
 The page starts with `web/sample/sample.json`, a real capture of talker/listener nodes
 plus the bounded verification nodes with statistics enabled. **Load sample** in
 the header brings it back after another document.
+
+## Simple and detailed
+
+The page has two views, as the [table of the CLI](cli.md#simple-and-detailed) does. They show the same
+pairs; the simple one, the default, says less about each of them
+([#299](https://github.com/atinfinity/fastdds_transport_viz/issues/299)).
+
+| | Simple | Detailed |
+|---|---|---|
+| Side panel | the verdict of each pair in words, its problems with their fixes, the latency and the loss; everything else under **Details** | everything, with the reason codes |
+| Arrow | a tooltip with the verdict, the first problem of a single pair included | no tooltip |
+| **Table** tab | topic, publishers, subscriptions, transport, latency and loss when measured, verdict | all columns |
+| Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls and the legend of the boxes under **More**, except those that are not at their default | all filters and controls |
+| Header | the lines about the shared memory and the host when they have a warning; no discovery line | all lines |
+
+The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
+address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
+The sections below describe the detailed view, and so do the other pages of this documentation:
+most of what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
 
 ## Reading the graph
 

@@ -127,7 +127,7 @@ test('live mode: frames, kept selection, the history timeline and the end of the
   const step = value => fs.writeFileSync(stepFile, String(value));
   const browser = await cdp.launch();
   const server = await startServer(stepFile);
-  const page = await browser.open(`${server.base}/index.html?live=1`);
+  const page = await browser.open(`${server.base}/index.html?view=detailed&live=1`);
   try {
     await t.test('connects and renders the first frame', async () => {
       step(0);
@@ -244,7 +244,7 @@ test('live mode: ?history= drops the oldest frames, the one on screen too', opts
   const browser = await cdp.launch();
   const server = await startServer(stepFile);
   // 0.05 MB: three frames of the sample documents (15-19 KB each)
-  const page = await browser.open(`${server.base}/index.html?live=1&history=0.05`);
+  const page = await browser.open(`${server.base}/index.html?view=detailed&live=1&history=0.05`);
   try {
     // one frame at a time: serve.py sends a client only the newest document
     step(0);
@@ -298,7 +298,7 @@ test('live mode: the arrow widths are a mean since the watch started, of a kept 
   const files = [first, second].map((doc, i) => { const p = path.join(dir, `${i}.json`); fs.writeFileSync(p, JSON.stringify(doc)); return p; });
   const browser = await cdp.launch();
   const server = await startServer(stepFile, files);
-  const page = await browser.open(`${server.base}/index.html?live=1&width=bytes`);
+  const page = await browser.open(`${server.base}/index.html?view=detailed&live=1&width=bytes`);
   const unit = s => `RTPS bytes/s between the two participants, mean over ${s}`;
   const UNIT = 'document.querySelector("#legend-width .unit")?.textContent';
   const widths = doc => S.sceneEdges(S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] }), doc)
@@ -339,7 +339,7 @@ test('live mode: the reconnect banner and the recovery after it', opts, async (t
   const server = await startServer(stepFile);
   // serve.py keeps listening throughout: only the browser's connection to it is severed
   const proxy = await startProxy(Number(new URL(server.base).port));
-  const page = await browser.open(`${proxy.base}/index.html?live=1`);
+  const page = await browser.open(`${proxy.base}/index.html?view=detailed&live=1`);
   const liveText = 'document.getElementById("live-text").textContent';
   const liveClass = 'document.getElementById("live").className';
   try {
@@ -399,7 +399,7 @@ test('live mode: a problem that appears or goes away is marked for three frames 
   });
   const browser = await cdp.launch();
   const server = await startServer(stepFile, files);
-  const page = await browser.open(`${server.base}/index.html?live=1`);
+  const page = await browser.open(`${server.base}/index.html?view=detailed&live=1`);
   const row = `[...document.querySelectorAll('#problems-body tr')].find(tr => tr.dataset.code === ${JSON.stringify(code)})`;
   const mark = `(() => { const tr = ${row}; return tr ? tr.querySelector('.c-mark').textContent : null; })()`;
   const frame = async (i) => {
@@ -453,7 +453,7 @@ test('live mode: a restarted server is not compared with the stream before it (#
       const before = await startServer(steps[0], [files[0]]);
       const after = await startServer(steps[1], [files[1]]);
       const proxy = await startProxy(Number(new URL(before.base).port));
-      const page = await browser.open(`${proxy.base}/index.html?live=1`);
+      const page = await browser.open(`${proxy.base}/index.html?view=detailed&live=1`);
       try {
         for (let i = 0; i < 3; ++i) {   // one at a time: a new connection gets the latest frame only
           fs.writeFileSync(steps[0], String(i));

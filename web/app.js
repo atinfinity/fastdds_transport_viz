@@ -13,7 +13,8 @@
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, participantTrafficText, IPC_TEXT, SPLIT_CODE,
-    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, pathFacts } = globalThis.TransportVizModel;
+    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, pathFacts,
+    LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -27,7 +28,9 @@
     doc: null,
     model: null,   // buildModel(doc), once per document (#136)
     scene: null,   // what the last render drew; selection changes reuse it (#136)
-    view: 'graph',
+    view: 'graph',     // the tab
+    detail: 'simple',  // 'simple' | 'detailed' (#299): what is said about a pair, not which pairs
+    more: false,       // the folded controls of the simple view are open
     filter: { topic: '', node: '', transports: new Set(TRANSPORTS), hideInternal: true },
     // {kind: 'node', id} | {kind: 'edge', id} | {kind: 'pair', id} | {kind: 'ghost', id} |
     // {kind: 'problem', code, ids: Set of the ids of its pairs in view} (#256); while
@@ -47,6 +50,7 @@
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
+  const simple = () => state.detail === 'simple';
 
   /** Marks (Map keyId -> {mark, from}) and ghosts (removed pairs) to draw for the current document. */
   function currentDecorations() {
@@ -95,6 +99,13 @@
   const locatorText = l => `${l.kind} ${l.address}:${l.port}`;
   const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''}`);
 
+  /** The tooltip of an arrow in the simple view: the verdict first (#299). */
+  function edgeTitle(d) {
+    const ends = `${d.source} → ${d.target}`;
+    if (d.ghost) return `removed\n${ends}`;
+    return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
+  }
+
   function renderGraph(scene) {
     const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
@@ -130,6 +141,8 @@
       .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client ? 'NONE' : d.transport})`)
       .style('stroke-width', lineWidth);
     edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
+    // no <title> in the detailed view, whose arrows have no tooltip
+    edgesAll.selectAll('title').data(d => (simple() && !d.client ? [d] : [])).join('title').text(edgeTitle);
     outlineSelected(edgesAll);
     edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle').text(edgeLabel);
 
@@ -229,6 +242,14 @@
     { key: 'measured', label: 'Measured', get: v => measuredText(meas(v), v.pair.reasons), group: () => '' },
     { key: 'reasons', label: 'Reasons', get: v => [...v.pair.reasons, ...v.pair.warnings.map(w => '!' + w)].join(', '), group: g => g.reasons },
   ];
+  // the simple view's (#299): some of them under shorter names, and the verdict in words
+  const SIMPLE_LABELS = { mark: '', topic: 'Topic', writer: 'Pubs', reader: 'Subs', transport: 'Transport', latency: 'Latency', loss: 'Loss' };
+  const levelSort = v => (v && v.level ? LEVEL_RANK.get('error') - LEVEL_RANK.get(v.level) : null);   // the worst first
+  const SIMPLE_COLUMNS = [
+    ...COLUMNS.filter(c => Object.hasOwn(SIMPLE_LABELS, c.key)).map(c => ({ ...c, label: SIMPLE_LABELS[c.key], ifAny: c.key === 'latency' || c.key === 'loss' })),
+    { key: 'verdict', label: 'Verdict', get: v => (v.ghost ? '' : verdictText(verdictOf(v.pair))), sort: v => (v.ghost ? null : levelSort(verdictOf(v.pair))),
+      group: g => { const v = topicVerdict(g.members, state.doc); return v ? v.text : ''; }, groupSort: g => levelSort(topicVerdict(g.members, state.doc)) },
+  ];
   const sortValue = (c, v) => (c.sort ? c.sort(v) : c.get(v));
   const groupSortValue = (c, g) => (c.groupSort ? c.groupSort(g) : c.group(g));
 
@@ -265,11 +286,14 @@
    */
   function renderTable(scene) {
     const hasChanges = !!(state.changes || state.hold);
-    const columns = COLUMNS.filter(c => !c.diff || hasChanges);
+    const all = simple() ? SIMPLE_COLUMNS : COLUMNS;
     const pairRows = scene.pairs.map(vp => ({ ...vp, mark: markOf(vp, scene.marks), from: (scene.marks.get(keyId(pairKey(vp.topic, vp.pair))) || {}).from }));
-    const col = COLUMNS.find(c => c.key === state.sort.key) || COLUMNS[1];
+    const col = all.find(c => c.key === state.sort.key) || all[1];
     const groups = groupPairsByTopic(pairRows, scene.ghosts.map(ghostRow), state.doc.topics)
       .sort((a, b) => compareCells(groupSortValue(col, a), groupSortValue(col, b), state.sort.asc) || a.name.localeCompare(b.name));
+    // the simple view has the latency and the loss when anything was measured, as the CLI
+    const anyOf = c => groups.some(g => c.group(g)) || pairRows.some(v => c.get(v));
+    const columns = all.filter(c => (!c.diff || hasChanges) && (!c.ifAny || anyOf(c)));
     renderCollapseButton(groups);
     const rows = [];
     for (const g of groups) {
@@ -305,6 +329,7 @@
           if (v.ghost) return v.pair.transport ? badge(v.pair) + ' <span class="muted">(removed)</span>' : '<span class="muted">(removed)</span>';
           return v.from && v.from.transport !== v.pair.transport ? `${badge(v.from)}<span class="arrow">→</span>${badge(v.pair)}` : badge(v.pair);
         }
+        if (c.key === 'verdict') return v.ghost ? '' : levelHtml({ level: verdictOf(v.pair).level, text: c.get(v) });
         if (v.ghost && !v.pair.transport && ['confidence', 'latency', 'rate', 'loss', 'measured', 'reasons'].includes(c.key)) return '';
         return escapeHtml(c.get(v));
       });
@@ -321,6 +346,7 @@
       return `<span class="chevron">${row.collapsed ? '▸' : '▾'}</span>${kind}<b>${escapeHtml(g.name)}</b>` +
         (row.collapsed ? ` <span class="muted">(${row.count} pair${row.count === 1 ? '' : 's'})</span>` : '');
     }
+    if (c.key === 'verdict') return levelHtml(topicVerdict(g.members, state.doc));
     if (c.key === 'transport') return g.transports.map(t => `<span class="badge" style="background:${COLORS[t]}">${t}</span>`).join(' ');
     return escapeHtml(c.group(g));
   }
@@ -482,8 +508,28 @@
       <div><b>${escapeHtml(k.topic)}</b>${g.topic ? ` <span class="muted">${escapeHtml(g.topic.type)}</span>` : ''}</div>
       ${p ? `<div style="margin:4px 0">${badge(p)} confidence ${p.confidence}</div>` : ''}
       <div>${escapeHtml(k.writer_node || 'guid:' + k.writer_guid)}${p ? '@' + escapeHtml(p.writer_host) : ''} → ${escapeHtml(k.reader_node || 'guid:' + k.reader_guid)}${p ? '@' + escapeHtml(p.reader_host) : ''}</div>
-      ${p ? codeList(p.reasons, false) + codeList(p.warnings, true) : '<div class="muted">as it was before: open the before document with "Compare with…" to see it</div>'}
+      ${p ? (simple() ? detailsHtml(`ghost|${g.id}`, codeList(p.reasons, false) + codeList(p.warnings, true)) : codeList(p.reasons, false) + codeList(p.warnings, true)) : '<div class="muted">as it was before: open the before document with "Compare with…" to see it</div>'}
     </div>`;
+  }
+
+  // the verdicts of the simple view (#299)
+  const verdictOf = pair => pairVerdict(pair, state.doc);
+  const edgeVerdict = e => pairsVerdict(e.pairs.map(vp => vp.pair), state.doc);
+  const levelHtml = v => (v ? `<span class="level ${v.level || 'info'}">${escapeHtml(v.text)}</span>` : '');
+  /** What the simple view folds of a card; renderPanel() keeps it open. */
+  const detailsHtml = (id, html) => `<details class="more" data-key="${escapeHtml(id)}"><summary>Details</summary>${html}</details>`;
+
+  /** The verdict of a pair, its transport, and each problem with its remedy. */
+  function verdictHtml(p) {
+    const v = verdictOf(p);
+    const ok = v.level === 'ok' || v.level === 'likely';
+    const note = v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : '';
+    return `<div style="margin:4px 0">${badge(p)} ${levelHtml({ level: v.level, text: ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] }) })}${note}</div>` +
+      v.findings.map(f => {
+        const fix = remedy(f.code);
+        return `<div class="finding"><span class="level ${SEVERITY_RANK.has(f.severity) ? f.severity : 'error'}">!</span> ${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}${fix ? `<span class="fix">fix: ${escapeHtml(fix)}</span>` : ''}</div>`;
+      }).join('') +
+      v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('');
   }
 
   function codeList(codes, warn) {
@@ -576,15 +622,19 @@
 
   function pairCard(vp, selected, marks) {
     const p = vp.pair;
+    const measured = `<div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
+      ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}`;
+    const numbers = [['latency', latencyText(p.measured)], ['loss', lossText(p.measured)]].filter(([, text]) => text).map(([k, text]) => `${k} ${text}`).join(' · ');
+    const ends = `<div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
+    const detail = () => `${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
+      ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}`;
     return `<div class="pair ${selected ? 'selected' : ''}">
       ${marks ? changeHtml(vp, marks) : ''}
       <div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div>
       ${replaying() ? replayCharts(identOf(vp), selected) : ''}
-      <div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
-      ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}
-      <div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>
-      ${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
-      ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}
+      ${simple() ? `${verdictHtml(p)}${numbers ? `<div class="numbers">${escapeHtml(numbers)}</div>` : ''}${ends}${detailsHtml(vp.id, measured + detail())}` : `${measured}
+      ${ends}
+      ${detail()}`}
     </div>`;
   }
 
@@ -597,7 +647,19 @@
       <div class="muted">${escapeHtml(widthUnit())}, shared by all arrows between these processes${t.multicast ? '; it includes a multicast locator, counted on the arrow of every reader in the group' : ''}</div>`;
   }
 
+  /** The panel keeps the open details of its cards, and the focus on one, when it is drawn again. */
   function renderPanel(scene) {
+    const open = new Set([...panel.node().querySelectorAll('details.more[open]')].map(d => d.dataset.key));
+    const at = document.activeElement && document.activeElement.closest('#panel details');
+    const focused = at && { ...at.dataset };
+    drawPanel(scene);
+    for (const d of panel.node().querySelectorAll('details.more')) if (open.has(d.dataset.key)) d.open = true;
+    if (!focused || (document.activeElement && document.activeElement !== document.body)) return;
+    const back = [...panel.node().querySelectorAll('details')].find(d => d.dataset.step === focused.step && d.dataset.key === focused.key);
+    if (back) back.querySelector('summary').focus({ preventScroll: true });
+  }
+
+  function drawPanel(scene) {
     const sel = state.selection;
     const model = state.model;
     if (!sel) { panel.html('<div class="panel-empty">Click a node, an edge, a table row or a problem for details.</div>'); return; }
@@ -613,7 +675,7 @@
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}</div>${trafficRow(e.traffic)}` +
+      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -628,10 +690,7 @@
         return;
       }
       if (!vp) { select(null); return; }
-      const at = document.activeElement && document.activeElement.closest('#panel .path details');
       panel.html(`<h2>Pair</h2>${pairCard(vp, true, scene.marks)}`);
-      const back = at && [...panel.node().querySelectorAll('.path details')].find(d => d.dataset.step === at.dataset.step);
-      if (back) back.querySelector('summary').focus({ preventScroll: true });
     } else if (sel.kind === 'node') {
       const n = model.nodes.get(sel.id);
       if (!n) { select(null); return; }
@@ -711,7 +770,7 @@
       TRANSPORTS.map(t => `<span class="item"><span class="sw" style="border-top-color:${COLORS[t]}"></span>${t}</span>`).join('') +
       '<span class="item"><span class="sw dashed" style="border-top-color:#8b949e"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
-      boxLegend() +
+      (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
     const stats = hasStats(state.doc);
     d3.select('#legend-width').attr('hidden', widthOn() ? null : true).html(widthOn() ? widthLegend() : '');
@@ -724,6 +783,18 @@
     d3.select('#diff-key-label').attr('hidden', state.before ? null : true);
     d3.select('#diff-key').property('value', state.key);
     d3.select('#filter-changes').property('checked', state.changesOnly);
+    // the simple view never folds a control that is not at its default (#299)
+    d3.select('#node-label').classed('kept', state.filter.node !== '');
+    d3.select('#filter-transports').classed('kept', TRANSPORTS.some(t => !state.filter.transports.has(t)));
+    d3.select('#width-group').classed('kept', widthOn());
+    d3.select('#table-tools').classed('kept', state.collapsed.size > 0);
+    const asSet = (set, values) => set.size === values.length && values.every(v => set.has(v));
+    d3.select('#problems-tools').classed('kept', !asSet(state.severities, ['error', 'warning']) || !asSet(state.kinds, ['warning', 'reason']));
+    d3.select('#more').attr('aria-expanded', String(state.more));
+    d3.selectAll('#detail button').attr('aria-checked', function () { return String(this.dataset.detail === state.detail); })
+      .attr('tabindex', function () { return this.dataset.detail === state.detail ? '0' : '-1'; });
+    document.body.dataset.detail = state.detail;
+    document.body.toggleAttribute('data-more', state.more);
   }
 
   function renderMeta() {
@@ -735,9 +806,11 @@
     d3.select('#meta').html(
       escapeHtml(`domain ${d.domain} · ${d.observed_at} · ${d.topics.length} topics, ${n} pairs · `) +
       statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
-    d3.select('#shm').html(shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies));
-    d3.select('#host').html(hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
-    d3.select('#discovery').text(discoveryText(d));
+    // in the simple view a line of the machine is there when it warns (the CLI's rule)
+    const warns = s => !simple() || !!(s && Array.isArray(s.warnings) && s.warnings.length);
+    d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies));
+    d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
+    d3.select('#discovery').text(simple() ? '' : discoveryText(d));
   }
 
   let renders = 0;
@@ -1456,7 +1529,35 @@
     else loadUrl('sample/sample.json');
   }
 
+  // simple or detailed (#299): ?view= > what was chosen here last > simple
+  const DETAILS = ['simple', 'detailed'];
+  const DETAIL_KEY = 'transport_viz.view';
+  function setDetail(detail) {
+    state.detail = detail;
+    const q = new URLSearchParams(location.search);
+    q.set('view', detail);
+    // neither must stop the switch: storage may be blocked
+    try { history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); } catch { /* keep the URL */ }
+    try { localStorage.setItem(DETAIL_KEY, detail); } catch { /* not remembered */ }
+    render();
+  }
+  function storedDetail() {
+    try { return localStorage.getItem(DETAIL_KEY); } catch { return null; }
+  }
+  d3.selectAll('#detail button')
+    .on('click', function () { setDetail(this.dataset.detail); })
+    .on('keydown', function (ev) {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();   // the timeline steps on the arrow keys
+      const other = DETAILS.find(d => d !== this.dataset.detail);
+      setDetail(other);
+      document.querySelector(`#detail button[data-detail=${other}]`).focus();
+    });
+  d3.select('#more').on('click', () => { state.more = !state.more; render(); });
+
   const params = new URLSearchParams(location.search);
+  state.detail = [params.get('view'), storedDetail()].find(d => DETAILS.includes(d)) || state.detail;
   if (params.get('width') === 'bytes') state.width = true;
   render();
   if (params.get('key') === 'guid') state.key = 'guid';
