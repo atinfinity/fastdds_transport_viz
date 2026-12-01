@@ -1658,7 +1658,7 @@ TEST(RenderSimple, MachineFindings)
     << "nothing to say about the machine";
 }
 
-TEST(RenderSimple, EveryCodeOfTheMachineShows)
+TEST(RenderSimple, EveryCodeWithASentenceShowsAsOneOfTheMachine)
 {
   for (const auto & code : known_codes()) {
     if (code_sentence(code).empty()) {continue;}
@@ -1745,7 +1745,27 @@ TEST(RenderSimple, AServiceThatIsPairedOneWayIsNotOk)
   EXPECT_EQ(out.find("  ok"), std::string::npos) << out;
   EXPECT_NE(out.find("  no way back\n"), std::string::npos) << out;
   // the replies have a row of their own, and the client is in the one above
+  EXPECT_NE(out.find("  not matched\n"), std::string::npos) << out;
   EXPECT_EQ(out.find("no client"), std::string::npos) << out;
+
+  Snapshot back;             // the replies only
+  back.local_host_id = {1, 2, 3, 4};
+  back.endpoints = {
+    service_ep(
+      true, "W2", "/add_two_ints_server", "rr/add_two_intsReply", kRes, kServerPrefix,
+      LocatorKind::SHM, 7411),
+    service_ep(
+      false, "R2", "/caller", "rr/add_two_intsReply", kRes, kClientPrefix,
+      LocatorKind::SHM, 7412)};
+  back.topics = summarize(back.endpoints);
+  const auto no_request = render_table(back, simple_options());
+  EXPECT_NE(no_request.find("  no way to the server\n"), std::string::npos) << no_request;
+
+  auto client = service_snapshot();
+  client.endpoints.resize(1);
+  client.topics = summarize(client.endpoints);
+  const auto alone = render_table(client, simple_options());
+  EXPECT_NE(alone.find("  no server\n"), std::string::npos) << alone;
 
   s.endpoints.resize(2);    // the client's request writer, the server's request reader
   s.endpoints.erase(s.endpoints.begin());

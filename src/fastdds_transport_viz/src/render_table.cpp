@@ -994,14 +994,18 @@ RowPairs row_pairs(const DisplayRow & r)
   return out;
 }
 
-/// Whether another row of the same service or action has the side that `r` lacks.
+/// Whether another row of the same service or action has the side that `r` lacks. A row of an
+/// action that only goes to the client is not a client: `ros2 topic echo` reads the feedback too.
 bool other_side_elsewhere(const DisplayRow & r, const std::vector<DisplayRow> & rows)
 {
-  return std::any_of(
-    rows.begin(), rows.end(), [&r](const DisplayRow & other) {
-      return other.topic == nullptr && other.kind == r.kind && other.name == r.name &&
-             (r.server == nullptr ? other.server : other.client) != nullptr;
-    });
+  for (const auto & other : rows) {
+    if (other.topic != nullptr || other.kind != r.kind || other.name != r.name) {continue;}
+    const bool only_listens = other.kind == TopicKind::Action && other.to_server.empty() &&
+      !other.to_client.empty();
+    const auto * side = r.server == nullptr ? other.server : other.client;
+    if (side != nullptr && !only_listens) {return true;}
+  }
+  return false;
 }
 
 /// The VERDICT cell: the worst pair decides.
@@ -1033,8 +1037,12 @@ std::string verdict_cell(
     one_phrase = one_phrase && v.phrase == rp.verdicts.front().phrase;
   }
   if (worst == Level::Ok || worst == Level::Likely) {
-    if (r.topic == nullptr && (r.to_server.empty() || r.to_client.empty())) {
-      return paint(r.to_client.empty() ? "no way back" : "no way to the server", YELLOW, color);
+    if (r.topic == nullptr && r.to_client.empty()) {
+      return paint("no way back", YELLOW, color);
+    }
+    // an action has feedback and status, the only members that are shown without --all
+    if (r.topic == nullptr && r.kind == TopicKind::Service && r.to_server.empty()) {
+      return paint("no way to the server", YELLOW, color);
     }
     std::string text = worst == Level::Ok ? "ok" : "ok?";
     if (one_phrase) {text += ": " + rp.verdicts.front().phrase;}
@@ -1120,7 +1128,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   std::vector<RowPairs> row_verdicts;
   std::vector<std::vector<std::string>> rows = {
     {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
-  bool any_latency = false, any_loss = false, any_likely = false, unmeasured = false;
+  bool any_latency = false, any_loss = false, any_likely = false, unmeasured = true;
   for (const auto & r : drows) {
     row_verdicts.push_back(row_pairs(r));
     const auto & rp = row_verdicts.back();
@@ -1151,8 +1159,9 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     any_loss = any_loss || loss != "-";
     for (const auto & m : rp.pairs) {
       const auto & v = m.second->verdict;
-      any_likely = any_likely || v.confidence == Confidence::Likely;
-      unmeasured = unmeasured || has_code(v.reasons, "datasharing-unverified-by-traffic");
+      if (v.confidence != Confidence::Likely) {continue;}
+      any_likely = true;
+      unmeasured = unmeasured && has_code(v.reasons, "datasharing-unverified-by-traffic");
     }
     row.insert(row.end(), {latency, loss, verdict_cell(r, rp, drows, color)});
     rows.push_back(row);

@@ -71,7 +71,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 | `warning` | 警告のあるペアがある。`1 of 2 pairs` はその数 |
 | `no communication` | エラーのあるペアがある。そのサンプルは届かない |
 | `no subscriber`、`no publisher` | ペアのないトピック。サービスとアクションでは `no server`、`no client`。欠けている側が別の行にあるときは `not matched` |
-| `no way back`、`no way to the server` | すべてのペアが片方向のサービスやアクション |
+| `no way back`、`no way to the server` | 順に、サービスやアクションのすべてのペアがサーバ行き、サービスのすべてのペアがクライアント行き |
 
 - 最も悪いペアで決まります。`!` の行は問題と理由コード (括弧内) で、エラーが先です。同じトピックで同じ問題のペアは
   数にまとめ (`(+2 more pairs)`)、`fix:` はそのコードが最初に出たところに 1 回だけ出します。深刻度は

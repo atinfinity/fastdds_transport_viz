@@ -447,11 +447,20 @@ def test_whatif_has_the_views_too():   # #299
     assert run_view('detailed', *args).stdout == detailed.stdout
 
 
+def test_an_action_is_ok_without_its_services():   # #299
+    # without --all only its feedback and status are shown, and both go to the client
+    services = str(SAMPLES / 'services.json')
+    for args in ((), ('--all',)):
+        out = run_view(None, 'diff', *args, services, services).stdout
+        rows = [line for line in out.splitlines() if 'ACTION /fibonacci ' in line]
+        assert any('  ok: shared memory' in row for row in rows), out
+        assert 'no way' not in out, out
+
+
 def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
     for path in (SAMPLE, SHM_SPLIT, AFTER):
         piped = run_view(None, 'diff', path, path).stdout
-        # the rows are not wrapped without a terminal, and `changes:` never is
-        # a row is the mark column, two spaces and the topic
+        # the rows (the mark column, two spaces and the topic) are not wrapped
         rest = [line for line in piped.splitlines() if not re.match(r'.  \S', line)]
         assert '  ! ' in '\n'.join(rest), piped
         assert all(len(line) <= 80 for line in rest), piped

@@ -72,7 +72,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 | `warning` | a pair has a warning; `1 of 2 pairs` says how many have one |
 | `no communication` | a pair has an error: its samples do not arrive |
 | `no subscriber`, `no publisher` | a topic without pairs; `no server`, `no client` for a service or action, `not matched` when another row has the side that is missing in this one |
-| `no way back`, `no way to the server` | a service or action whose pairs all go one way |
+| `no way back`, `no way to the server` | `no way back`: all pairs of a service or action go to the server. `no way to the server`: all pairs of a service go to the client |
 
 - The worst pair decides. A `!` line names a problem with its reason code in parentheses, errors
   first; pairs of a topic with the same one are counted (`(+2 more pairs)`), and the `fix:` is
@@ -83,7 +83,8 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 - `LATENCY` and `LOSS` are there when `--stats` measured one. Types, rates, the counters of the
   machine and the pairs without a problem are in the detailed view.
 - The lines are wrapped at the width of the terminal, at 80 columns without one. On a terminal a
-  long `TOPIC` is cut to make the rows fit; the other columns are not (with `--watch`, lines are still cut at the edge).
+  long `TOPIC` is cut to make the rows fit; the other columns are not (with `--watch`, lines are
+  still cut at the edge).
 
 The detailed view, the rest of this page, has every topic with its type, rates and reason codes.
 `--view detailed` selects it, and so do `-v`, `--explain`, `--locators` and `--advise`;
