@@ -7,7 +7,7 @@
 
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
 
-[web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印にはその理由を表示します。
+[web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には判定とその理由を表示します (図は detailed 表示)。
 用語は [用語集](glossary.ja.md) に 1 行ずつまとめています。
 
 ## 目的から探す

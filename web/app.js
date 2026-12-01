@@ -103,7 +103,7 @@
   function edgeTitle(d) {
     const ends = `${d.source} → ${d.target}`;
     if (d.ghost) return `removed\n${ends}`;
-    return `${edgeVerdict(d).text}\n${ends}`;
+    return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
   }
 
   function renderGraph(scene) {
@@ -242,11 +242,11 @@
     { key: 'measured', label: 'Measured', get: v => measuredText(meas(v), v.pair.reasons), group: () => '' },
     { key: 'reasons', label: 'Reasons', get: v => [...v.pair.reasons, ...v.pair.warnings.map(w => '!' + w)].join(', '), group: g => g.reasons },
   ];
-  // the simple view's (#299): five of them under shorter names, and the verdict in words
-  const SIMPLE_LABELS = { mark: '', topic: 'Topic', writer: 'Pubs', reader: 'Subs', transport: 'Transport' };
+  // the simple view's (#299): some of them under shorter names, and the verdict in words
+  const SIMPLE_LABELS = { mark: '', topic: 'Topic', writer: 'Pubs', reader: 'Subs', transport: 'Transport', latency: 'Latency', loss: 'Loss' };
   const levelSort = v => (v && v.level ? LEVEL_RANK.get('error') - LEVEL_RANK.get(v.level) : null);   // the worst first
   const SIMPLE_COLUMNS = [
-    ...COLUMNS.filter(c => Object.hasOwn(SIMPLE_LABELS, c.key)).map(c => ({ ...c, label: SIMPLE_LABELS[c.key] })),
+    ...COLUMNS.filter(c => Object.hasOwn(SIMPLE_LABELS, c.key)).map(c => ({ ...c, label: SIMPLE_LABELS[c.key], ifAny: c.key === 'latency' || c.key === 'loss' })),
     { key: 'verdict', label: 'Verdict', get: v => (v.ghost ? '' : verdictText(verdictOf(v.pair))), sort: v => (v.ghost ? null : levelSort(verdictOf(v.pair))),
       group: g => { const v = topicVerdict(g.members, state.doc); return v ? v.text : ''; }, groupSort: g => levelSort(topicVerdict(g.members, state.doc)) },
   ];
@@ -287,11 +287,13 @@
   function renderTable(scene) {
     const hasChanges = !!(state.changes || state.hold);
     const all = simple() ? SIMPLE_COLUMNS : COLUMNS;
-    const columns = all.filter(c => !c.diff || hasChanges);
     const pairRows = scene.pairs.map(vp => ({ ...vp, mark: markOf(vp, scene.marks), from: (scene.marks.get(keyId(pairKey(vp.topic, vp.pair))) || {}).from }));
     const col = all.find(c => c.key === state.sort.key) || all[1];
     const groups = groupPairsByTopic(pairRows, scene.ghosts.map(ghostRow), state.doc.topics)
       .sort((a, b) => compareCells(groupSortValue(col, a), groupSortValue(col, b), state.sort.asc) || a.name.localeCompare(b.name));
+    // the simple view has the latency and the loss when anything was measured, as the CLI
+    const anyOf = c => groups.some(g => c.group(g)) || pairRows.some(v => c.get(v));
+    const columns = all.filter(c => (!c.diff || hasChanges) && (!c.ifAny || anyOf(c)));
     renderCollapseButton(groups);
     const rows = [];
     for (const g of groups) {
@@ -622,6 +624,7 @@
     const p = vp.pair;
     const measured = `<div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
       ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}`;
+    const numbers = [['latency', latencyText(p.measured)], ['loss', lossText(p.measured)]].filter(([, text]) => text).map(([k, text]) => `${k} ${text}`).join(' · ');
     const ends = `<div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
     const detail = () => `${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
       ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}`;
@@ -629,7 +632,7 @@
       ${marks ? changeHtml(vp, marks) : ''}
       <div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div>
       ${replaying() ? replayCharts(identOf(vp), selected) : ''}
-      ${simple() ? `${verdictHtml(p)}${ends}${detailsHtml(vp.id, measured + detail())}` : `${measured}
+      ${simple() ? `${verdictHtml(p)}${numbers ? `<div class="numbers">${escapeHtml(numbers)}</div>` : ''}${ends}${detailsHtml(vp.id, measured + detail())}` : `${measured}
       ${ends}
       ${detail()}`}
     </div>`;
@@ -1534,7 +1537,7 @@
     const q = new URLSearchParams(location.search);
     q.set('view', detail);
     // neither must stop the switch: storage may be blocked
-    try { history.replaceState(null, '', `${location.pathname}?${q}`); } catch { /* keep the URL */ }
+    try { history.replaceState(null, '', `${location.pathname}?${q}${location.hash}`); } catch { /* keep the URL */ }
     try { localStorage.setItem(DETAIL_KEY, detail); } catch { /* not remembered */ }
     render();
   }
@@ -1544,7 +1547,7 @@
   d3.selectAll('#detail button')
     .on('click', function () { setDetail(this.dataset.detail); })
     .on('keydown', function (ev) {
-      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
       ev.preventDefault();
       ev.stopPropagation();   // the timeline steps on the arrow keys
       const other = DETAILS.find(d => d !== this.dataset.detail);

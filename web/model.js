@@ -1084,7 +1084,7 @@
     const known = own(VERDICTS, code);
     if (known) return known;
     const text = own(doc && doc.reason_code_descriptions, code);
-    const first = typeof text === 'string' ? text.split(/(?<=[.;])\s/)[0].replace(/[.;]$/, '') : '';
+    const first = typeof text === 'string' ? text.split(/[.;]\s/)[0].replace(/[.;]$/, '') : '';
     return first || code;
   }
 
@@ -1103,15 +1103,30 @@
     }
   }
 
+  // what contradicted_by_delivery() of the binary does, for a document without `problem_codes`
+  const isProof = code => code.endsWith('-but-delivered');
+  function contradicted(code, codes) {
+    const has = proof => codes.includes(proof);
+    if (isProof(code)) return false;
+    if (code.startsWith('qos-incompatible')) return has('qos-incompatible-but-delivered');
+    if (/^type-(name|information|hash)-mismatch$/.test(code)) return has('type-name-mismatch-but-delivered') || has('type-information-mismatch-but-delivered');
+    return code === 'shm-ipc-namespace-split' && has('shm-ipc-namespace-split-but-delivered');
+  }
+
   /**
    * {level: 'ok' | 'likely' | 'warning' | 'error', phrase, findings: [{severity, code, sentence}],
    * notes: [code]}: the findings are what is wrong with the pair, errors first, the notes its
    * `!` codes that are only an info. A document of before severities has no `problem_codes`:
-   * its warnings are the findings, and what a NONE pair's reasons say cannot be told apart.
+   * its warnings are the findings, and of a NONE pair the reasons that have a sentence.
    */
   function pairVerdict(pair, doc) {
     const legacy = !own(doc, 'reason_code_severities') || !Array.isArray(pair.problem_codes);
-    const codes = [...new Set(list(legacy ? pair.warnings : pair.problem_codes).map(String))];
+    const none = pair.transport === 'NONE';
+    const legacyCodes = () => {
+      const all = [...list(pair.warnings), ...(none ? list(pair.reasons).filter(code => own(VERDICTS, code)) : [])].map(String);
+      return all.filter(code => !contradicted(code, all));
+    };
+    const codes = [...new Set(legacy ? legacyCodes() : list(pair.problem_codes).map(String))];
     const severity = code => (legacy ? 'warning' : severityOf(doc, code));
     // a severity this viewer does not know is never dropped
     const rank = s => SEVERITY_RANK.get(s) || 4;
@@ -1120,9 +1135,8 @@
       .sort((a, b) => rank(b.severity) - rank(a.severity));
     const notes = legacy ? [] : [...new Set(list(pair.warnings).map(String))].filter(code => severity(code) === 'info');
     let level;
-    // NONE with a delivery proof only has the warning that says so; without severities the
-    // code that contradicts it is one of `warnings` too, but so is any other
-    if (pair.transport === 'NONE' && (legacy || !findings.length)) level = 'error';
+    // NONE with a delivery proof only has the warning that says so
+    if (none && (legacy ? !codes.some(isProof) : !findings.length)) level = 'error';
     else if (findings.length) level = findings[0].severity === 'warning' ? 'warning' : 'error';
     else level = pair.confidence === 'likely' ? 'likely' : 'ok';
     return { level, phrase: transportPhrase(pair), findings, notes };

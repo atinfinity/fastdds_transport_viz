@@ -39,15 +39,16 @@ pairs; the simple one, the default, says less about each of them
 
 | | Simple | Detailed |
 |---|---|---|
-| Side panel | the verdict of each pair in words, its problems with their fixes; everything else under **Details** | everything, with the reason codes |
-| Arrow | a tooltip with the verdict | no tooltip |
-| **Table** tab | topic, publishers, subscriptions, transport, verdict | all columns |
-| Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls under **More**, except those that are not at their default | all filters and controls |
-| Header | the lines about the shared memory and the host when they have a warning | all lines |
+| Side panel | the verdict of each pair in words, its problems with their fixes, the latency and the loss; everything else under **Details** | everything, with the reason codes |
+| Arrow | a tooltip with the verdict, the first problem of a single pair included | no tooltip |
+| **Table** tab | topic, publishers, subscriptions, transport, latency and loss when measured, verdict | all columns |
+| Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls and the legend of the boxes under **More**, except those that are not at their default | all filters and controls |
+| Header | the lines about the shared memory and the host when they have a warning; no discovery line | all lines |
 
 The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
 address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
-The sections below describe the detailed view.
+The sections below describe the detailed view, and so do the other pages of this documentation:
+what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
 
 ## Reading the graph
 

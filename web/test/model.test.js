@@ -954,6 +954,13 @@ test('pairVerdict: a document without severities, a severity and a code it does 
   assert.equal(M.pairVerdict(pair({ transport: 'NONE', warnings: ['x'] }), legacy).level, 'error');
   const w = M.pairVerdict(pair({ warnings: ['rtps-packets-lost'] }), legacy);
   assert.deepEqual([w.level, w.findings.map(f => f.sentence)], ['warning', ['packets between the two participants were lost']]);
+  // the cause of a NONE pair may be in its reasons only; a delivery proof says it communicates
+  const q = M.pairVerdict(pair({ transport: 'NONE', reasons: ['same-host-guid', 'qos-incompatible-reliability'] }), legacy);
+  assert.deepEqual([q.level, q.findings.map(f => f.code)], ['error', ['qos-incompatible-reliability']]);
+  for (const [bad, proof] of [['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], ['type-name-mismatch', 'type-name-mismatch-but-delivered'], ['shm-ipc-namespace-split', 'shm-ipc-namespace-split-but-delivered']]) {
+    const d = M.pairVerdict(pair({ transport: 'NONE', reasons: [bad], warnings: [bad, proof] }), legacy);
+    assert.deepEqual([d.level, d.findings.map(f => f.code)], ['warning', [proof]]);
+  }
   const doc = { reason_code_severities: { a: 'fatal', b: 'error', __proto__: null }, reason_code_descriptions: { a: 'Something new. And more.', b: '' } };
   const v = M.pairVerdict(pair({ problem_codes: ['b', 'a', 'a', 'constructor'] }), doc);
   assert.deepEqual([v.level, v.findings], ['error', [
