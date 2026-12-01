@@ -1123,7 +1123,8 @@
     const legacy = !own(doc, 'reason_code_severities') || !Array.isArray(pair.problem_codes);
     const none = pair.transport === 'NONE';
     const legacyCodes = () => {
-      const all = [...list(pair.warnings), ...(none ? list(pair.reasons).filter(code => own(VERDICTS, code)) : [])].map(String);
+      // the reasons first: they are why there is no communication
+      const all = [...(none ? list(pair.reasons).filter(code => own(VERDICTS, code)) : []), ...list(pair.warnings)].map(String);
       return all.filter(code => !contradicted(code, all));
     };
     const codes = [...new Set(legacy ? legacyCodes() : list(pair.problem_codes).map(String))];

@@ -14,7 +14,7 @@
 
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](docs/images/web-viewer-graph.jpg)
 
-[web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には判定とその理由を表示します (図は detailed 表示)。
+[web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示)。
 
 - *このトピックは本当に共有メモリか?* writer → reader のペアごとの transport を示します。
 - *なぜ違うのか?* すべての判定に [理由コード](docs/glossary.ja.md) が付きます。

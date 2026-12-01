@@ -48,7 +48,7 @@ pairs; the simple one, the default, says less about each of them
 The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
 address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
 The sections below describe the detailed view, and so do the other pages of this documentation:
-what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
+most of what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
 
 ## Reading the graph
 

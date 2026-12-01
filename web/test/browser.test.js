@@ -1136,7 +1136,7 @@ test('simple: the marks, the ghosts and the summary of a comparison are there', 
   // the codes of a removed pair are in Details only, and it has no verdict
   assert.equal(await page.count('#panel .pair > details.more'), 1);
   assert.equal(await page.count('#panel .pair > .code, #panel .pair > dl, #panel .level'), 0);
-  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body tr.removed")].every(r => r.lastChild.textContent === "")'), true);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body tr.removed")].every(r => r.lastChild.innerHTML === "")'), true);
   // an arrow of a removed pair, between two nodes that are still there
   const less = load('sample.json');
   for (const x of less.topics) if (x.topic === '/bounded') x.pairs = [];
