@@ -74,7 +74,8 @@
 #endif
 
 /// Fast DDS below 2.14.4 keeps a raw pointer to each reader it delivers to inside the process,
-/// also after the reader is deleted; newer ones guard it (LocalReaderPointer) (#215).
+/// also after the reader is deleted; 2.14.4 guards it (LocalReaderPointer), and so do the 3.x of
+/// the supported distributions (#215).
 #if !FTV_FASTDDS_3 && (FASTRTPS_VERSION_MAJOR < 2 || \
   (FASTRTPS_VERSION_MAJOR == 2 && (FASTRTPS_VERSION_MINOR < 14 || \
   (FASTRTPS_VERSION_MINOR == 14 && FASTRTPS_VERSION_MICRO < 4))))

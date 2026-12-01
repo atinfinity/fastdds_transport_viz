@@ -32,8 +32,8 @@ Forthcoming
   ``changes`` object (``schema_version`` stays 1). Exit status 0 when no pair moves, 1 when
   one does, 2 on an error.
 * On Humble ``transport_viz`` no longer crashes at exit now and then, after its output was written
-  (#215): the delivery inside the process, through which Fast DDS 2.6 may call a reader that is
-  already deleted, is off in the tool.
+  (#215): Fast DDS below 2.14.4 can call a reader that is already deleted when it delivers inside
+  one process, so the tool turns that delivery off for itself.
 * The table puts errors and warnings first in ``REASON`` (#281), then the other codes with a
   ``!``, then the rest. The order changed in every text output, pipes included; which codes there
   are did not. On a terminal the rows are shortened to its width: errors, warnings and codes
