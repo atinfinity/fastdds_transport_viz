@@ -46,6 +46,9 @@
 #include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/fastdds_compat.hpp"
+#if FTV_LOCAL_READER_MAY_DANGLE
+#include <fastrtps/xmlparser/XMLProfileManager.h>
+#endif
 #include "fastdds_transport_viz/fastdds_util.hpp"
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/expect.hpp"
@@ -1474,6 +1477,23 @@ void log_to_stderr()
   Log::RegisterConsumer(std::move(consumer));
 }
 
+// The participants of the tool match each other and Fast DDS delivers between them by calling
+// the reader of the other one, through a pointer that a version below 2.14.4 keeps after that
+// participant is deleted: at exit the next one to go, announcing the removal of its endpoints,
+// called a deleted reader and crashed after the output was written (#215). What the tool reads
+// about other processes never goes through this delivery, so it is off in this process, whatever
+// a profile says (the profiles are loaded first: they would set it again).
+void disable_intraprocess_delivery()
+{
+#if FTV_LOCAL_READER_MAY_DANGLE
+  eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->load_profiles();
+  using eprosima::fastrtps::xmlparser::XMLProfileManager;
+  auto settings = XMLProfileManager::library_settings();
+  settings.intraprocess_delivery = eprosima::fastrtps::INTRAPROCESS_OFF;
+  XMLProfileManager::library_settings(settings);
+#endif
+}
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -1562,6 +1582,7 @@ int observe(int argc, char ** argv, Options & o)
     std::cerr << "warning: ROS_AUTOMATIC_DISCOVERY_RANGE=OFF disables discovery entirely "
       "(rmw_fastrtps allows a single participant); nothing can be observed in this mode\n";
   }
+  disable_intraprocess_delivery();
   rclcpp::init(argc, argv, init_opts);
   int rc = 0;
   {
