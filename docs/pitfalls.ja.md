@@ -154,7 +154,7 @@ pkill -f unbounded_pub
 ros2 run fastdds_transport_viz unbounded_pub > /dev/null &
 sleep 4
 ros2 transport list --json > after.json
-ros2 transport diff before.json after.json
+ros2 transport diff --view detailed before.json after.json
 pkill -f unbounded_
 ```
 
@@ -391,7 +391,7 @@ ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
 ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
 sleep 4
 ros2 transport list --json --topic '^/(un)?bounded$' > after.json
-ros2 transport diff before.json after.json
+ros2 transport diff --view detailed before.json after.json
 pkill -f bounded_
 ```
 

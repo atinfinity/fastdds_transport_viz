@@ -1335,6 +1335,7 @@ int run_diff(const Options & o)
   ropt.locators = o.locators;
   ropt.advise = o.advise;
   ropt.simple = simple_view(o);
+  ropt.live = false;
   ropt.color = use_color(o);
   set_width(ropt, o, terminal_columns());
 
@@ -1381,6 +1382,7 @@ int run_whatif(const Options & o)
   ropt.locators = o.locators;
   ropt.advise = o.advise;
   ropt.simple = simple_view(o);
+  ropt.live = false;
   ropt.color = use_color(o);
   set_width(ropt, o, terminal_columns());
 

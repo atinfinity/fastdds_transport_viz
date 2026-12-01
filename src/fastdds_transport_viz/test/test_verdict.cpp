@@ -5,10 +5,10 @@
 
 #include <algorithm>
 #include <fstream>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 #include <vector>
+#include <nlohmann/json.hpp>
 
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/verdict.hpp"

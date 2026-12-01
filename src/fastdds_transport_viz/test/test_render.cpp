@@ -10,6 +10,7 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/model.hpp"
 #include "fastdds_transport_viz/render.hpp"
+#include "fastdds_transport_viz/verdict.hpp"
 
 using namespace fastdds_transport_viz;  // NOLINT
 
@@ -1528,8 +1529,19 @@ TEST(RenderSimple, ALikelyVerdictSaysSo)
   const auto out = render_table(s, simple_options());
   EXPECT_NE(out.find("  ok?: zero-copy (data sharing)\n"), std::string::npos) << out;
   EXPECT_NE(
-    out.find("\n?: likely; only a measurement (--stats) can confirm it\n"), std::string::npos)
-    << out;
+    out.find("\n?: likely, not certain; a measurement (--stats) can confirm it\n"),
+    std::string::npos) << out;
+  // no measurement to advise: measured already, a document, or not what --stats can tell
+  const std::string why = "\n?: likely, not certain; --explain says why\n";
+  auto measured = s;
+  measured.stats.enabled = true;
+  EXPECT_NE(render_table(measured, simple_options()).find(why), std::string::npos);
+  auto document = simple_options();
+  document.live = false;
+  EXPECT_NE(render_table(s, document).find(why), std::string::npos);
+  const auto hidden = with_verdict(
+    Transport::UDPv4, Confidence::Likely, {"same-host-locators-hidden"}, {});
+  EXPECT_NE(render_table(hidden, simple_options()).find(why), std::string::npos);
   EXPECT_EQ(render_table(snapshot(), simple_options()).find("?:"), std::string::npos);
 }
 
@@ -1642,8 +1654,43 @@ TEST(RenderSimple, MachineFindings)
       "  (shm-not-visible)\n"), std::string::npos) << out;
   expect_width(out, 80);
   s.shm.warnings.clear();
-  EXPECT_EQ(render_table(s, simple_options()).find("shared memory:", 120), std::string::npos)
+  EXPECT_EQ(render_table(s, simple_options()).find("shared memory:"), std::string::npos)
     << "nothing to say about the machine";
+}
+
+TEST(RenderSimple, EveryCodeOfTheMachineShows)
+{
+  for (const auto & code : known_codes()) {
+    if (code_sentence(code).empty()) {continue;}
+    for (const std::string block : {"statistics", "shared memory", "host"}) {
+      auto s = snapshot();
+      s.stats.enabled = s.shm.available = s.host.present = true;
+      auto & warnings = block == "host" ? s.host.warnings :
+        block == "statistics" ? s.stats.warnings : s.shm.warnings;
+      warnings = {code};
+      auto opt = simple_options();
+      opt.wrap_width = 0;
+      const auto out = render_table(s, opt);
+      const std::string mark = severity(code) == Severity::Info ? "\nnote: " : "\n! ";
+      EXPECT_NE(
+        out.find(mark + block + ": " + code_sentence(code) + " (" + code + ")"),
+        std::string::npos) << out;
+    }
+  }
+}
+
+TEST(RenderSimple, AnOverflowNamesTheSocket)
+{
+  auto s = snapshot();
+  s.host.present = true;
+  s.host.warnings = {"udp-receive-buffer-overflow"};
+  HostCounters::Overflow overflow;
+  overflow.port = 7411;
+  overflow.drops = 3;
+  s.host.overflows.push_back(overflow);
+  const auto out = render_table(s, simple_options());
+  EXPECT_NE(out.find("(udp-receive-buffer-overflow):"), std::string::npos) << out;
+  EXPECT_NE(out.find("7411"), std::string::npos) << out;
 }
 
 TEST(RenderSimple, ATopicWithoutPairs)
@@ -1669,6 +1716,9 @@ TEST(RenderSimple, NothingDiscovered)
     render_table(s, simple_options()),
     "(no endpoints discovered in domain 7)\n"
     "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes\n");
+  auto document = simple_options();
+  document.live = false;
+  EXPECT_EQ(render_table(s, document), "(no endpoints discovered in domain 7)\n");
   s.endpoints = snapshot().endpoints;   // filtered out
   EXPECT_EQ(
     render_table(s, simple_options()), "(no endpoints discovered in domain 7)\n");
@@ -1684,6 +1734,24 @@ TEST(RenderSimple, AServiceIsOneRow)
     << lines[1];
   EXPECT_EQ(lines[2].find("  ! reply /add_two_ints_server@local -> /caller@local: "), 0u)
     << lines[2];
+}
+
+TEST(RenderSimple, AServiceThatIsPairedOneWayIsNotOk)
+{
+  auto s = service_snapshot();
+  s.endpoints.pop_back();   // no reader of the replies
+  s.topics = summarize(s.endpoints);
+  const auto out = render_table(s, simple_options());
+  EXPECT_EQ(out.find("  ok"), std::string::npos) << out;
+  EXPECT_NE(out.find("  no way back\n"), std::string::npos) << out;
+  // the replies have a row of their own, and the client is in the one above
+  EXPECT_EQ(out.find("no client"), std::string::npos) << out;
+
+  s.endpoints.resize(2);    // the client's request writer, the server's request reader
+  s.endpoints.erase(s.endpoints.begin());
+  s.topics = summarize(s.endpoints);
+  const auto server = render_table(s, simple_options());
+  EXPECT_NE(server.find("  no client\n"), std::string::npos) << server;
 }
 
 TEST(RenderSimple, WatchMarksGhostsAndSummary)

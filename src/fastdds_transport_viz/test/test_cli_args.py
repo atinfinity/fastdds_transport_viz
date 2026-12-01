@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import pty
+import re
 import select
 import signal
 import struct
@@ -449,13 +450,18 @@ def test_whatif_has_the_views_too():   # #299
 def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
     for path in (SAMPLE, SHM_SPLIT, AFTER):
         piped = run_view(None, 'diff', path, path).stdout
-        table = [line for line in piped.splitlines() if ' x' in line]
-        wrapped = [line for line in piped.splitlines() if line not in table]
-        assert all(len(line) <= 80 for line in wrapped if line.lstrip()[:1] in '!fn'), piped
+        # the rows are not wrapped without a terminal, and `changes:` never is
+        # a row is the mark column, two spaces and the topic
+        rest = [line for line in piped.splitlines() if not re.match(r'.  \S', line)]
+        assert '  ! ' in '\n'.join(rest), piped
+        assert all(len(line) <= 80 for line in rest), piped
         for cols in (60, 80, 100):
             shown = run_on_terminal(cols, 'diff', '--color', 'never', path, path)
-            problems = [x for x in shown.splitlines() if x.lstrip().startswith(('! ', 'fix: '))]
-            assert problems and all(len(x) <= cols for x in problems), shown
+            assert '  ! ' in shown and 'fix: ' in shown, shown
+            # at 60 and 80 the rows do not fit even with the shortest TOPIC
+            assert all(len(x) <= cols for x in shown.splitlines()
+                       if not x.startswith(('details:', 'changes:', '?:')) and
+                       (cols == 100 or not re.match(r'.  \S', x))), shown
         # --wide: no wrapping, and one line for each problem and each fix
         wide = run_on_terminal(60, 'diff', '--wide', '--color', 'never', path, path)
         assert wide == run_view(None, 'diff', '--wide', path, path).stdout

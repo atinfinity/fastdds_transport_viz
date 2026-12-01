@@ -150,19 +150,25 @@ class TestWatchTty(Base):
         t = Tty(30, 120)
         self.addCleanup(t.kill)
 
+        def header(lines, column):
+            return any(line.startswith('   TOPIC') and column in line for line in lines)
+
         def simple(lines):
-            return ('VERDICT' in lines[1] and '[detailed]' not in lines[0] and
+            return (header(lines, 'VERDICT') and '[detailed]' not in lines[0] and
                     lines[-1] == ' q quit   p pause   d details   a all   ? help')
 
         def detailed(lines):
-            return 'REASON' in lines[1] and '[detailed]' in lines[0] and 'v pairs' in lines[-1]
+            return (header(lines, 'REASON') and '[detailed]' in lines[0] and
+                    'v pairs' in lines[-1])
 
         def pairs(lines):
             return any('/talker@local -> /listener@local' in line for line in lines)
 
-        lines = t.until(lambda s: simple(s) and any('/chatter' in line for line in s))
-        row = next(line for line in lines if '/chatter' in line)
-        self.assertIn('  ok', row)
+        def rows(lines):                           # not the title, which has the --topic
+            return [line for line in lines[1:] if '/chatter ' in line]
+
+        lines = t.until(lambda s: simple(s) and any('  ok: ' in row for row in rows(s)))
+        self.assertEqual(len(rows(lines)), 1, lines)
         self.assertFalse(any(line.startswith('details: ') for line in lines), lines)
         t.key('d')
         t.until(lambda s: detailed(s) and not pairs(s))

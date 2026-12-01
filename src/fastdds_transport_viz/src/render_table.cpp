@@ -994,13 +994,25 @@ RowPairs row_pairs(const DisplayRow & r)
   return out;
 }
 
+/// Whether another row of the same service or action has the side that `r` lacks.
+bool other_side_elsewhere(const DisplayRow & r, const std::vector<DisplayRow> & rows)
+{
+  return std::any_of(
+    rows.begin(), rows.end(), [&r](const DisplayRow & other) {
+      return other.topic == nullptr && other.kind == r.kind && other.name == r.name &&
+             (r.server == nullptr ? other.server : other.client) != nullptr;
+    });
+}
+
 /// The VERDICT cell: the worst pair decides.
-std::string verdict_cell(const DisplayRow & r, const RowPairs & rp, bool color)
+std::string verdict_cell(
+  const DisplayRow & r, const RowPairs & rp, const std::vector<DisplayRow> & rows, bool color)
 {
   if (rp.pairs.empty()) {
     std::string text;
     if (r.topic == nullptr) {
-      text = r.server == nullptr ? "no server" : "no client";
+      text = other_side_elsewhere(r, rows) ? "not matched" :
+        r.server == nullptr ? "no server" : "no client";
     } else {
       for (const char * code : {"no-matching-writer", "no-matching-reader"}) {
         if (text.empty() && has_code(r.topic->unmatched_reasons, code)) {
@@ -1021,6 +1033,9 @@ std::string verdict_cell(const DisplayRow & r, const RowPairs & rp, bool color)
     one_phrase = one_phrase && v.phrase == rp.verdicts.front().phrase;
   }
   if (worst == Level::Ok || worst == Level::Likely) {
+    if (r.topic == nullptr && (r.to_server.empty() || r.to_client.empty())) {
+      return paint(r.to_client.empty() ? "no way back" : "no way to the server", YELLOW, color);
+    }
     std::string text = worst == Level::Ok ? "ok" : "ok?";
     if (one_phrase) {text += ": " + rp.verdicts.front().phrase;}
     return paint(text, worst == Level::Ok ? GREEN : nullptr, color);
@@ -1105,7 +1120,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   std::vector<RowPairs> row_verdicts;
   std::vector<std::vector<std::string>> rows = {
     {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
-  bool any_latency = false, any_loss = false, any_likely = false;
+  bool any_latency = false, any_loss = false, any_likely = false, unmeasured = false;
   for (const auto & r : drows) {
     row_verdicts.push_back(row_pairs(r));
     const auto & rp = row_verdicts.back();
@@ -1135,17 +1150,19 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     any_latency = any_latency || latency != "-";
     any_loss = any_loss || loss != "-";
     for (const auto & m : rp.pairs) {
-      any_likely = any_likely || m.second->verdict.confidence == Confidence::Likely;
+      const auto & v = m.second->verdict;
+      any_likely = any_likely || v.confidence == Confidence::Likely;
+      unmeasured = unmeasured || has_code(v.reasons, "datasharing-unverified-by-traffic");
     }
-    row.insert(row.end(), {latency, loss, verdict_cell(r, rp, color)});
+    row.insert(row.end(), {latency, loss, verdict_cell(r, rp, drows, color)});
     rows.push_back(row);
   }
   const auto orphans = orphan_ghosts(snap, watch);
   for (const auto * g : orphans) {
-    rows.push_back(
-      {
-        paint(g->key.topic, DIM, color), "-", "-", paint(g->transport_label, DIM, color), "-", "-",
-        paint("(removed)", DIM, color)});
+    const std::vector<std::string> row = {
+      paint(g->key.topic, DIM, color), "-", "-", paint(g->transport_label, DIM, color), "-", "-",
+      paint("(removed)", DIM, color)};
+    rows.push_back(row);
   }
   for (size_t i = 0; i < rows.size(); ++i) {
     auto & row = rows[i];
@@ -1229,7 +1246,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
       truncate_visible(
         "(no endpoints discovered in domain " + std::to_string(snap.domain) + ")",
         opt.max_width));
-    if (snap.endpoints.empty()) {
+    if (opt.live && snap.endpoints.empty()) {
       foot.push_back(
         truncate_visible(
           "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes",
@@ -1278,7 +1295,9 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   if (any_likely) {
     end.push_back(
       truncate_visible(
-        "?: likely; only a measurement (--stats) can confirm it", opt.max_width));
+        opt.live && unmeasured && !snap.stats.enabled ?
+        "?: likely, not certain; a measurement (--stats) can confirm it" :
+        "?: likely, not certain; --explain says why", opt.max_width));
   }
   if (opt.hint && !snap.topics.empty()) {
     end.push_back(

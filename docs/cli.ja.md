@@ -67,10 +67,11 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 | `VERDICT` | 意味 |
 |---|---|
 | `ok: …` | すべてのペアが通信できる。経路は `shared memory`、`zero-copy (data sharing)`、`inside one process`、`UDP`、`UDP between hosts`、`TCP`、`TCP between hosts` のいずれか。トピックのペアで経路が異なるときは `ok` だけ |
-| `ok?` | 同じだが、実測 (`--stats`) で確かめられる予測 (ペアの確信度が `likely`) |
+| `ok?` | 同じだが、ペアの確信度が `likely`。理由は `--explain` で分かる。実測 (`--stats`) で確かめられるときは末尾の行に出る |
 | `warning` | 警告のあるペアがある。`1 of 2 pairs` はその数 |
 | `no communication` | エラーのあるペアがある。そのサンプルは届かない |
-| `no subscriber`、`no publisher` | ペアのないトピック。サービスとアクションでは `no server`、`no client` |
+| `no subscriber`、`no publisher` | ペアのないトピック。サービスとアクションでは `no server`、`no client`。欠けている側が別の行にあるときは `not matched` |
+| `no way back`、`no way to the server` | すべてのペアが片方向のサービスやアクション |
 
 - 最も悪いペアで決まります。`!` の行は問題と理由コード (括弧内) で、エラーが先です。同じトピックで同じ問題のペアは
   数にまとめ (`(+2 more pairs)`)、`fix:` はそのコードが最初に出たところに 1 回だけ出します。深刻度は
@@ -80,7 +81,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 - `LATENCY` と `LOSS` は、`--stats` で測れたときだけ出ます。型、レート、マシンのカウンタ、問題のないペアは
   detailed 表示にあります。
 - 行は端末の幅で、端末でなければ 80 桁で折り返します。端末では、行が収まるように長い `TOPIC` を切り詰めます。
-  ほかの列は切り詰めません。
+  ほかの列は切り詰めません (`--watch` では行は端末の右端で切れます)。
 
 detailed 表示 (このページの以下の説明) は、すべてのトピックを型、レート、理由コードとともに示します。
 `--view detailed` のほか、`-v`、`--explain`、`--locators`、`--advise` でも detailed 表示になります。

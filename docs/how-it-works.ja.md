@@ -209,7 +209,8 @@ JSON では結び付いたコンパニオンの endpoint が `buffer_parent_guid
 エンドポイント 16 個になります。
 
 `--all` はこれらをグループごと・クライアントとサーバの組ごとに 1 行へまとめます
-([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84))。
+([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84))。次は detailed 表示
+(`--view detailed`) です。
 
 ```
 TOPIC                                                    TYPE                               PUBS  SUBS  TRANSPORT
@@ -716,8 +717,9 @@ ros2 transport diff before.json after.json
 消えたペアは `-` (以前のラベルを持つ薄い行。トピックごと消えた場合は薄いトピック行) です。
 表の後に `changes:` の要約行が続きます。一回きりの実行の表示オプションは比較の前に両方の文書へ
 適用されます: `--topic`、`--node`、`--all` (無ければ観測時と同じくサービスと生の DDS トピックは
-除外)、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--wide`。`--changes-only` は印か削除された
-ペアのあるトピックだけを残します。
+除外)、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--view`、`--wide`。ペアの行は
+[detailed 表示](cli.ja.md#simple-and-detailed) のもので、simple 表示ではトピックの行に印が付きます。
+`--changes-only` は印か削除されたペアのあるトピックだけを残します。
 
 **ペアの対応付け。** `--watch` はフレーム間でペアを `(トピック, writer GUID, reader GUID)` で
 対応付けます。2 回の実行の間にはたいていノードを再起動し、再起動のたびにエンドポイントの GUID
@@ -804,7 +806,7 @@ participant のすべてのノードが対象になります。2 つの設定が
 しれないとき (Fast DDS < 2.10 の文書。そのホストに SHM とネットワークの locator の両方を示すエンドポイントが 1 つも無い) も警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
 
 **出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`-v`、`--explain`、`--locators`、
-`--advise`、`--changes-only`、`--color`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
+`--advise`、`--changes-only`、`--color`、`--view`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
 表示して数えるペアで、設定を当てるエンドポイントではありません。`--json` では、予測した判定を持つ文書に `diff` の `changes` オブジェクト (`key` は `guid`) を加えて
 出し、最初の数行は stderr に出ます。スキーマに適合し、
 [web viewer](web-viewer.ja.md#2-つの文書の比較) は強調表示し、`check` と `doctor` で読めます。設定そのものは文書に
