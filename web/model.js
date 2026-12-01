@@ -1103,7 +1103,9 @@
     }
   }
 
-  // what contradicted_by_delivery() of the binary does, for a document without `problem_codes`
+  // the codes that stop a pair from communicating, for a document without `problem_codes`
+  const STOPS = /^(no-common-transport|qos-incompatible.*|type-.*-mismatch|shm-ipc-namespace-split)$/;
+  // what contradicted_by_delivery() of the binary does, for such a document
   const isProof = code => code.endsWith('-but-delivered');
   function contradicted(code, codes) {
     const has = proof => codes.includes(proof);
@@ -1123,9 +1125,10 @@
     const legacy = !own(doc, 'reason_code_severities') || !Array.isArray(pair.problem_codes);
     const none = pair.transport === 'NONE';
     const legacyCodes = () => {
-      // the reasons first: they are why there is no communication
       const all = [...(none ? list(pair.reasons).filter(code => own(VERDICTS, code)) : []), ...list(pair.warnings)].map(String);
-      return all.filter(code => !contradicted(code, all));
+      // what stops a NONE pair first, the rest is beside it
+      const left = all.filter(code => !contradicted(code, all));
+      return none ? [...left.filter(code => STOPS.test(code)), ...left.filter(code => !STOPS.test(code))] : left;
     };
     const codes = [...new Set(legacy ? legacyCodes() : list(pair.problem_codes).map(String))];
     const severity = code => (legacy ? 'warning' : severityOf(doc, code));

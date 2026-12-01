@@ -957,8 +957,12 @@ test('pairVerdict: a document without severities, a severity and a code it does 
   // the cause of a NONE pair may be in its reasons only; a delivery proof says it communicates
   const q = M.pairVerdict(pair({ transport: 'NONE', reasons: ['same-host-guid', 'qos-incompatible-reliability'] }), legacy);
   assert.deepEqual([q.level, q.findings.map(f => f.code)], ['error', ['qos-incompatible-reliability']]);
-  const both = M.pairVerdict(pair({ transport: 'NONE', reasons: ['qos-incompatible-reliability'], warnings: ['rtps-packets-lost'] }), legacy);
-  assert.deepEqual(both.findings.map(f => f.code), ['qos-incompatible-reliability', 'rtps-packets-lost']);
+  for (const [reasons, warnings, codes] of [
+    [['qos-incompatible-reliability'], ['rtps-packets-lost'], ['qos-incompatible-reliability', 'rtps-packets-lost']],
+    [['datasharing-domain-ids-mismatch'], ['shm-ipc-namespace-split'], ['shm-ipc-namespace-split', 'datasharing-domain-ids-mismatch']],
+    [['reader-no-shm-locator', 'no-common-transport'], [], ['no-common-transport', 'reader-no-shm-locator']]]) {
+    assert.deepEqual(M.pairVerdict(pair({ transport: 'NONE', reasons, warnings }), legacy).findings.map(f => f.code), codes);
+  }
   for (const [bad, proof] of [['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], ['type-name-mismatch', 'type-name-mismatch-but-delivered'], ['shm-ipc-namespace-split', 'shm-ipc-namespace-split-but-delivered']]) {
     const d = M.pairVerdict(pair({ transport: 'NONE', reasons: [bad], warnings: [bad, proof] }), legacy);
     assert.deepEqual([d.level, d.findings.map(f => f.code)], ['warning', [proof]]);
