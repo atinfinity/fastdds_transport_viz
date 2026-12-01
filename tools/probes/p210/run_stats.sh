@@ -22,7 +22,7 @@ else
 ros2 run demo_nodes_cpp talker > out/$T.talker.log 2>&1 &
 sleep 8
 env -u FASTDDS_STATISTICS -u FASTRTPS_DEFAULT_PROFILES_FILE ros2 run fastdds_transport_viz transport_viz --json --all --stats --quiet 6 > out/$T.json 2> out/$T.tool.err
-env -u FASTDDS_STATISTICS -u FASTRTPS_DEFAULT_PROFILES_FILE ros2 run fastdds_transport_viz transport_viz --all --stats --quiet 6 > out/$T.table.txt 2>> out/$T.tool.err
+env -u FASTDDS_STATISTICS -u FASTRTPS_DEFAULT_PROFILES_FILE ros2 run fastdds_transport_viz transport_viz --all --view detailed --stats --quiet 6 > out/$T.table.txt 2>> out/$T.tool.err
 fi
 wait $N
 pkill -f demo_nodes_cpp

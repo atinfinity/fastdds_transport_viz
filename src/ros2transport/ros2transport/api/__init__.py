@@ -87,18 +87,25 @@ def add_list_arguments(parser, exclude=()):
         help='auto|always|never: ANSI colors for transports and warnings '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
     add(
+        '--view', choices=['simple', 'detailed'], metavar='MODE',
+        help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
+             'what is wrong; detailed has the types, rates and reason codes of every topic '
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
+             'mean detailed; ignored with --json and --csv)')
+    add(
         '--wide', action='store_true',
         help='on a terminal, the rows of the table are shortened to its width: errors, '
              "warnings and codes with a '!' stay, the others give way to '+N codes' or go to a "
-             "'codes:' line below a pair. --wide prints the rows in full, as without a terminal "
+             "'codes:' line below a pair; the simple view shortens TOPIC and wraps its problem "
+             'lines. --wide prints the rows in full, as without a terminal '
              '(--watch still cuts lines at the edge)')
     add(
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '
              'changed (~) and removed (-) pairs; on a terminal, keys: q quit, p pause, '
-             'v pairs, e legend, a all, l locators, f fixes, arrows or j/k, PgUp/PgDn or '
-             'b/Space, Home/End or g/G scroll, ? help. With --json, emits one compact '
-             'document per line '
+             'd simple or detailed view, v pairs, e legend, a all, l locators, f fixes, '
+             'arrows or j/k, PgUp/PgDn or b/Space, Home/End or g/G scroll, ? help. With --json, '
+             'emits one compact document per line '
              '(JSON Lines) with a `changes` object')
     add(
         '--interval', type=float, metavar='SEC',
@@ -121,6 +128,7 @@ _LIST_OPTIONS = (
     ('csv', '--csv', False),
     ('stats', '--stats', False),
     ('color', '--color', True),
+    ('view', '--view', True),
     ('wide', '--wide', False),
     ('watch', '--watch', False),
     ('interval', '--interval', True),
@@ -203,6 +211,12 @@ def add_diff_arguments(parser):
         help='auto|always|never: ANSI colors for transports, warnings and marks '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
     parser.add_argument(
+        '--view', choices=['simple', 'detailed'], metavar='MODE',
+        help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
+             'what is wrong; detailed has the types, rates and reason codes of every topic '
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
+             'mean detailed; ignored with --json)')
+    parser.add_argument(
         '--wide', action='store_true',
         help='do not shorten the rows of the table to the width of the terminal')
 
@@ -274,6 +288,12 @@ def add_whatif_arguments(parser):
         help='auto|always|never: ANSI colors for transports, warnings and marks '
              '(default: auto = only when stdout is a terminal; honours NO_COLOR)')
     parser.add_argument(
+        '--view', choices=['simple', 'detailed'], metavar='MODE',
+        help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
+             'what is wrong; detailed has the types, rates and reason codes of every topic '
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
+             'mean detailed; ignored with --json)')
+    parser.add_argument(
         '--wide', action='store_true',
         help='do not shorten the rows of the table to the width of the terminal')
 
@@ -296,11 +316,12 @@ def whatif_argv(args):
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
 _DOCTOR_REJECTED = ('-v', '--verbose', '--explain', '--locators', '--advise', '--csv',
-                    '--wide', '--watch', '--interval')
+                    '--view', '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
-        'verbose', 'explain', 'locators', 'advise', 'csv', 'wide', 'watch', 'interval')) + (
+        'verbose', 'explain', 'locators', 'advise', 'csv', 'view', 'wide', 'watch',
+        'interval')) + (
     ('top', '--top', True),
 )
 

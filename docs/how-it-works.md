@@ -228,7 +228,8 @@ identical text. `rcl_action` builds an action out of five members under `<action
 topics -- so an action is eight DDS topics and sixteen endpoints.
 
 `--all` collects them into one row per group per client-server pair
-([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84)):
+([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84); here the detailed view,
+`--view detailed`):
 
 ```
 TOPIC                                                    TYPE                               PUBS  SUBS  TRANSPORT
@@ -786,8 +787,9 @@ ghost row with the labels it had before; a topic that disappeared entirely gets 
 topic row). The `changes:` summary line follows the table, and the view options of a
 one-shot run apply to both documents before the comparison: `--topic`, `--node`, `--all`
 (without it services and raw DDS topics are left out, as when observing), `-v`,
-`--explain`, `--locators`, `--advise`, `--color`, `--wide`. `--changes-only` keeps only the topics with
-a marked or removed pair.
+`--explain`, `--locators`, `--advise`, `--color`, `--view`, `--wide`. The pair rows are part of the
+[detailed view](cli.md#simple-and-detailed); the simple one marks the topic rows. `--changes-only`
+keeps only the topics with a marked or removed pair.
 
 **Matching pairs.** `--watch` matches a pair from one frame to the next by
 `(topic, writer GUID, reader GUID)`. Between two runs the nodes are usually restarted, and
@@ -882,7 +884,7 @@ Fast DDS < 2.10; none of the endpoints of that host shows SHM and a network loca
 `discovery:`) and their warnings stay as observed.
 
 **Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `-v`, `--explain`,
-`--locators`, `--advise`, `--changes-only`, `--color`, `--wide`. `--topic`, `--node` and `--all`
+`--locators`, `--advise`, `--changes-only`, `--color`, `--view`, `--wide`. `--topic`, `--node` and `--all`
 choose the pairs shown and counted, not the endpoints that get a setting. With `--json` the output is the document with the
 predicted verdicts and the `changes` object of `diff` (`key` is `guid`), and the first lines go to
 stderr. It validates against the schema, the [web viewer](web-viewer.md#comparing-two-documents)

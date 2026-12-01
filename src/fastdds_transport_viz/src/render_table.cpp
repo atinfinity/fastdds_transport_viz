@@ -12,6 +12,7 @@
 
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/render.hpp"
+#include "fastdds_transport_viz/verdict.hpp"
 
 namespace fastdds_transport_viz
 {
@@ -818,6 +819,20 @@ char row_mark(const DisplayRow & r, const WatchDecorations & w)
   return best;
 }
 
+/// The removed pairs whose topic is gone too: each gets a topic row of its own.
+std::vector<const GhostPair *> orphan_ghosts(const Snapshot & snap, const WatchDecorations * watch)
+{
+  std::vector<const GhostPair *> out;
+  if (!watch) {return out;}
+  for (const auto & g : watch->ghosts) {
+    const bool found = std::any_of(
+      snap.topics.begin(), snap.topics.end(),
+      [&](const TopicSummary & t) {return t.display_topic == g.key.topic;});
+    if (!found) {out.push_back(&g);}
+  }
+  return out;
+}
+
 }  // namespace
 
 namespace
@@ -926,8 +941,391 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
   return render_table_parts(snap, opt).text();
 }
 
+namespace
+{
+
+// ---- the simple view (#299) ----------------------------------------------------
+
+/// `text` broken at spaces into lines of at most `width` columns (0 = one line); the lines
+/// after the first are indented by `hang`. A word is never broken.
+std::vector<std::string> wrapped(
+  const std::string & indent, const std::string & text, const std::string & hang, size_t width)
+{
+  std::vector<std::string> out;
+  std::string line = indent;
+  bool empty = true;
+  std::istringstream in(text);
+  std::string word;
+  while (in >> word) {
+    if (!empty && width > 0 && visible_width(line) + 1 + visible_width(word) > width) {
+      out.push_back(line);
+      line = hang;
+      empty = true;
+    }
+    line += (empty ? "" : " ") + word;
+    empty = false;
+  }
+  out.push_back(line);
+  return out;
+}
+
+/// The transports and the pairs of one row of the simple view.
+struct RowPairs
+{
+  std::vector<std::pair<const TopicSummary *, const Pair *>> pairs;
+  std::vector<PairVerdict> verdicts;   // parallel to pairs
+};
+
+RowPairs row_pairs(const DisplayRow & r)
+{
+  RowPairs out;
+  if (r.topic != nullptr) {
+    for (const auto & p : r.topic->pairs) {
+      out.pairs.push_back({r.topic, &p});
+    }
+  } else {
+    for (const auto * dir : {&r.to_server, &r.to_client}) {
+      out.pairs.insert(out.pairs.end(), dir->begin(), dir->end());
+    }
+  }
+  for (const auto & m : out.pairs) {
+    out.verdicts.push_back(pair_verdict(m.second->verdict));
+  }
+  return out;
+}
+
+/// Whether another row of the same service or action has the side that `r` lacks. A row of an
+/// action that only goes to the client is not a client: `ros2 topic echo` reads the feedback too.
+bool other_side_elsewhere(const DisplayRow & r, const std::vector<DisplayRow> & rows)
+{
+  for (const auto & other : rows) {
+    if (other.topic != nullptr || other.kind != r.kind || other.name != r.name) {continue;}
+    const bool only_listens = r.client == nullptr && other.kind == TopicKind::Action &&
+      other.to_server.empty() && !other.to_client.empty();
+    const auto * side = r.server == nullptr ? other.server : other.client;
+    if (side != nullptr && !only_listens) {return true;}
+  }
+  return false;
+}
+
+/// The VERDICT cell: the worst pair decides.
+std::string verdict_cell(
+  const DisplayRow & r, const RowPairs & rp, const std::vector<DisplayRow> & rows, bool color)
+{
+  if (rp.pairs.empty()) {
+    std::string text;
+    if (r.topic == nullptr) {
+      text = other_side_elsewhere(r, rows) ? "not matched" :
+        r.server == nullptr ? "no server" : "no client";
+    } else {
+      for (const char * code : {"no-matching-writer", "no-matching-reader"}) {
+        if (text.empty() && has_code(r.topic->unmatched_reasons, code)) {
+          text = code_sentence(code);
+        }
+      }
+    }
+    return text.empty() ? "-" : text;
+  }
+  Level worst = Level::Ok;
+  for (const auto & v : rp.verdicts) {
+    worst = std::max(worst, v.level);
+  }
+  size_t count = 0;
+  bool one_phrase = true;
+  for (const auto & v : rp.verdicts) {
+    if (v.level == worst) {++count;}
+    one_phrase = one_phrase && v.phrase == rp.verdicts.front().phrase;
+  }
+  if (worst == Level::Ok || worst == Level::Likely) {
+    if (r.topic == nullptr && r.to_client.empty()) {
+      return paint("no way back", YELLOW, color);
+    }
+    // an action has feedback and status, the only members that are shown without --all
+    if (r.topic == nullptr && r.kind == TopicKind::Service && r.to_server.empty()) {
+      return paint("no way to the server", YELLOW, color);
+    }
+    std::string text = worst == Level::Ok ? "ok" : "ok?";
+    if (one_phrase) {text += ": " + rp.verdicts.front().phrase;}
+    return paint(text, worst == Level::Ok ? GREEN : nullptr, color);
+  }
+  std::string text = worst == Level::Error ? "no communication" : "warning";
+  if (count < rp.verdicts.size()) {
+    text += ": " + std::to_string(count) + " of " + std::to_string(rp.verdicts.size()) + " pairs";
+  }
+  return paint(text, worst == Level::Error ? RED : YELLOW, color);
+}
+
+class SimpleLines
+{
+public:
+  explicit SimpleLines(const RenderOptions & opt)
+  : opt_(opt) {}
+
+  /// "! text (code)" and, the first time the code comes up, its remedy.
+  void problem(
+    std::vector<std::string> & lines, const std::string & indent, const std::string & text,
+    const std::string & code)
+  {
+    const std::string hang = indent + "  ";
+    auto out = wrapped(indent, "! " + text, hang, opt_.wrap_width);
+    out.front().replace(
+      indent.size(), 1, paint("!", severity(code) == Severity::Error ? RED : YELLOW, opt_.color));
+    const auto fix = remedy(code);
+    if (fix && fixed_.insert(code).second) {
+      const auto more = wrapped(hang, "fix: " + *fix, hang + "  ", opt_.wrap_width);
+      out.insert(out.end(), more.begin(), more.end());
+    }
+    for (const auto & line : out) {
+      lines.push_back(truncate_visible(line, opt_.max_width));
+    }
+  }
+
+  void note(std::vector<std::string> & lines, const std::string & text)
+  {
+    for (const auto & line : wrapped("", "note: " + text, "  ", opt_.wrap_width)) {
+      lines.push_back(truncate_visible(line, opt_.max_width));
+    }
+  }
+
+private:
+  const RenderOptions & opt_;
+  std::set<std::string> fixed_;   // the codes whose remedy was printed
+};
+
+std::string sentence_with_code(const std::string & code)
+{
+  const std::string sentence = code_sentence(code);
+  return sentence.empty() ? code : sentence + " (" + code + ")";
+}
+
+/// Cuts the cells of column `column` so that the rows fit `width`, down to 12 columns.
+void fit_column(std::vector<std::vector<std::string>> & rows, size_t column, size_t width)
+{
+  const size_t kMin = 12;
+  const auto widths = column_widths(rows);
+  size_t total = 0;
+  for (size_t i = 0; i < widths.size(); ++i) {
+    total += widths[i] + (i + 1 < widths.size() ? 2 : 0);
+  }
+  if (width == 0 || total <= width || widths[column] <= kMin) {return;}
+  const size_t excess = total - width;
+  const size_t room = widths[column] > excess + kMin ? widths[column] - excess : kMin;
+  for (auto & row : rows) {
+    if (visible_width(row[column]) <= room) {continue;}
+    const bool painted = row[column].find('\033') != std::string::npos;
+    row[column] = truncate_visible(row[column], room);
+    if (!painted) {row[column].resize(row[column].rfind('\033'));}   // a reset was appended
+  }
+}
+
+TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
+{
+  TableParts parts;
+  const bool color = opt.color;
+  const WatchDecorations * watch = opt.watch;
+
+  const auto drows = display_rows(snap.topics);
+  std::vector<RowPairs> row_verdicts;
+  std::vector<std::vector<std::string>> rows = {
+    {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
+  bool any_latency = false, any_loss = false, any_likely = false, unmeasured = true;
+  for (const auto & r : drows) {
+    row_verdicts.push_back(row_pairs(r));
+    const auto & rp = row_verdicts.back();
+    std::string latency, loss;
+    std::vector<std::string> row;
+    if (r.topic != nullptr) {
+      const auto & t = *r.topic;
+      latency = latency_label(
+        snap.stats.enabled && t.latency_available, t.latency, t.latency, false);
+      loss = loss_label(
+        snap.stats.enabled && t.reliability_available, t.lost_available, t.lost_packets,
+        t.resent);
+      row = {
+        t.display_topic, std::to_string(t.writers.size()), std::to_string(t.readers.size()),
+        aggregate_transports(t, color)};
+    } else {
+      const GroupStats g = group_stats(r);
+      latency = latency_label(
+        snap.stats.enabled && g.latency_available, g.latency, g.latency, false);
+      loss = loss_label(
+        snap.stats.enabled && g.reliability_available, g.lost_available, g.lost_packets,
+        g.resent);
+      row = {
+        group_topic_cell(r), std::to_string(r.to_server.size()),
+        std::to_string(r.to_client.size()), group_transports(r, color)};
+    }
+    any_latency = any_latency || latency != "-";
+    any_loss = any_loss || loss != "-";
+    for (const auto & m : rp.pairs) {
+      const auto & v = m.second->verdict;
+      if (v.confidence != Confidence::Likely) {continue;}
+      any_likely = true;
+      unmeasured = unmeasured && has_code(v.reasons, "datasharing-unverified-by-traffic");
+    }
+    row.insert(row.end(), {latency, loss, verdict_cell(r, rp, drows, color)});
+    rows.push_back(row);
+  }
+  const auto orphans = orphan_ghosts(snap, watch);
+  for (const auto * g : orphans) {
+    const std::vector<std::string> row = {
+      paint(g->key.topic, DIM, color), "-", "-", paint(g->transport_label, DIM, color), "-", "-",
+      paint("(removed)", DIM, color)};
+    rows.push_back(row);
+  }
+  for (size_t i = 0; i < rows.size(); ++i) {
+    auto & row = rows[i];
+    if (!any_loss) {row.erase(row.begin() + 5);}
+    if (!any_latency) {row.erase(row.begin() + 4);}
+    if (!watch) {continue;}
+    char mark = ' ';
+    if (i > drows.size()) {
+      mark = '-';
+    } else if (i > 0) {
+      mark = row_mark(drows[i - 1], *watch);
+    }
+    row.insert(row.begin(), mark_cell(mark, color));
+  }
+  fit_column(rows, watch ? 1 : 0, opt.fit_width);
+  const auto widths = column_widths(rows);
+
+  const auto emit_body_row = [&](const std::vector<std::string> & row) {
+      if (watch && row[0] != mark_cell(' ', color)) {parts.marked.push_back(parts.body.size());}
+      emit_row(parts.body, row, widths, opt.max_width);
+    };
+  if (rows.size() > 1) {emit_row(parts.head, rows[0], widths, opt.max_width);}
+  SimpleLines simple(opt);
+  std::map<std::string, size_t> notes;   // code -> pairs
+  const std::string indent(watch ? 5 : 2, ' ');
+  for (size_t i = 0; i < drows.size(); ++i) {
+    parts.anchors.push_back({parts.body.size(), anchor_key(drows[i]), false});
+    emit_body_row(rows[i + 1]);
+    const auto & rp = row_verdicts[i];
+    // one line for each code: its first pair, the others counted
+    struct Problem
+    {
+      const Finding * finding;
+      size_t first;
+      size_t pairs;
+    };
+    std::vector<Problem> problems;
+    for (size_t k = 0; k < rp.pairs.size(); ++k) {
+      for (const auto & f : rp.verdicts[k].findings) {
+        const auto it = std::find_if(
+          problems.begin(), problems.end(),
+          [&f](const Problem & p) {return p.finding->code == f.code;});
+        if (it == problems.end()) {problems.push_back({&f, k, 1});} else {++it->pairs;}
+      }
+      for (const auto & code : rp.verdicts[k].notes) {
+        ++notes[code];
+      }
+    }
+    std::stable_sort(
+      problems.begin(), problems.end(), [](const Problem & a, const Problem & b) {
+        return a.finding->severity > b.finding->severity;
+      });
+    for (const auto & p : problems) {
+      const auto & [topic, pair] = rp.pairs[p.first];
+      const std::string member = member_label(*topic);
+      std::string text = (member.empty() ? "" : member + " ") +
+        endpoint_label(snap, *pair->writer, opt) + " -> " +
+        endpoint_label(snap, *pair->reader, opt);
+      if (p.pairs > 1) {
+        text += " (+" + std::to_string(p.pairs - 1) + (p.pairs == 2 ? " more pair)" :
+          " more pairs)");
+      }
+      text += ": " + p.finding->sentence;
+      if (p.finding->sentence != p.finding->code) {text += " (" + p.finding->code + ")";}
+      simple.problem(parts.body, indent, text, p.finding->code);
+    }
+  }
+  for (size_t i = 0; i < orphans.size(); ++i) {
+    parts.anchors.push_back({parts.body.size(), orphans[i]->key.topic, true});
+    emit_body_row(rows[drows.size() + 1 + i]);
+  }
+
+  auto & foot = parts.foot;
+  if (watch && !watch->summary.empty()) {
+    foot.push_back("");
+    foot.push_back(
+      truncate_visible(paint("changes: ", BOLD, color) + watch->summary, opt.max_width));
+  }
+  if (snap.topics.empty()) {
+    foot.push_back(
+      truncate_visible(
+        "(no endpoints discovered in domain " + std::to_string(snap.domain) + ")",
+        opt.max_width));
+    if (opt.live && snap.endpoints.empty()) {
+      foot.push_back(
+        truncate_visible(
+          "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes",
+          opt.max_width));
+    }
+  }
+
+  std::vector<std::string> end;
+  std::vector<std::string> machine_notes;
+  const auto machine = [&](const char * block, const std::string & code) {
+      if (severity(code) == Severity::Info) {
+        machine_notes.push_back(block + (": " + sentence_with_code(code)));
+        return;
+      }
+      std::string text = block + (": " + sentence_with_code(code));
+      if (code == "udp-receive-buffer-overflow") {
+        for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
+          text += (i ? "; " : ": ") + overflow_text(snap.host.overflows[i]);
+        }
+      }
+      simple.problem(end, "", text, code);
+    };
+  if (snap.stats.enabled) {
+    for (const auto & w : snap.stats.warnings) {
+      machine("statistics", w);
+    }
+  }
+  if (snap.shm.available) {
+    for (const auto & w : snap.shm.warnings) {
+      machine("shared memory", w);
+    }
+  }
+  if (snap.host.present) {
+    for (const auto & w : snap.host.warnings) {
+      machine("host", w);
+    }
+  }
+  for (const auto & [code, pairs] : notes) {
+    simple.note(
+      end, std::to_string(pairs) + (pairs == 1 ? " pair: " : " pairs: ") +
+      sentence_with_code(code));
+  }
+  for (const auto & text : machine_notes) {
+    simple.note(end, text);
+  }
+  if (any_likely) {
+    end.push_back(
+      truncate_visible(
+        opt.live && unmeasured && !snap.stats.enabled ?
+        "?: likely, not certain; a measurement (--stats) can confirm it" :
+        "?: likely, not certain; --explain says why", opt.max_width));
+  }
+  if (opt.hint && !snap.topics.empty()) {
+    end.push_back(
+      truncate_visible(
+        "details: -v  (pairs, types, reason codes; --explain says what they mean)",
+        opt.max_width));
+  }
+  if (!end.empty()) {
+    foot.push_back("");
+    foot.insert(foot.end(), end.begin(), end.end());
+  }
+  return parts;
+}
+
+}  // namespace
+
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 {
+  if (opt.simple) {return render_simple_parts(snap, opt);}
   TableParts parts;
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
@@ -979,20 +1377,12 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     rows.push_back(row);
   }
   // ghosts whose topic disappeared entirely get a topic row of their own
-  std::vector<const GhostPair *> orphan_ghosts;
-  if (watch) {
-    for (const auto & g : watch->ghosts) {
-      bool found = std::any_of(
-        snap.topics.begin(), snap.topics.end(),
-        [&](const TopicSummary & t) {return t.display_topic == g.key.topic;});
-      if (!found) {orphan_ghosts.push_back(&g);}
-    }
-    for (const auto * g : orphan_ghosts) {
-      rows.push_back(
-        {
-          mark_cell('-', color), paint(g->key.topic, DIM, color), paint(g->type, DIM, color),
-          "-", "-", paint(g->transport_label, DIM, color), paint("(removed)", DIM, color)});
-    }
+  const auto orphans = orphan_ghosts(snap, watch);
+  for (const auto * g : orphans) {
+    rows.push_back(
+      {
+        mark_cell('-', color), paint(g->key.topic, DIM, color), paint(g->type, DIM, color),
+        "-", "-", paint(g->transport_label, DIM, color), paint("(removed)", DIM, color)});
   }
 
   auto ghost_rows_for = [&](const std::string & topic) {
@@ -1120,7 +1510,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       }
     }
   }
-  for (const auto * g : orphan_ghosts) {
+  for (const auto * g : orphans) {
     parts.anchors.push_back({parts.body.size(), g->key.topic, true});
     emit_body_row(rows[idx++], widths);
   }

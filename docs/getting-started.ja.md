@@ -131,7 +131,23 @@ colcon build --symlink-install && source build/$ROS_DISTRO/install/setup.bash
 ```
 ros2 run demo_nodes_cpp talker &
 ros2 run demo_nodes_cpp listener &
-ros2 transport list -v --explain
+ros2 transport list
+```
+
+```
+TOPIC              PUBS  SUBS  TRANSPORT  VERDICT
+/chatter           1     1     SHM x1     ok: shared memory
+/parameter_events  2     2     SHM x4     ok
+/rosout            2     0     -          no subscriber
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
+```
+
+トピックごとに 1 行で、判定を言葉で示します。`/chatter` のサンプルは共有メモリを通っています。問題のあるトピックでは、
+その行の下に問題と対処が出ます ([cli.ja.md](cli.ja.md#simple-and-detailed))。次に、同じノードを詳しく見ます:
+
+```
+ros2 transport list -v --explain --topic '^/chatter$'
 ```
 
 ```
@@ -163,7 +179,20 @@ Reason codes:
 
 ```
 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &
-ros2 transport list -v                 # second pair: UDPv4, reader-no-shm-locator
+ros2 transport list --topic '^/chatter$'
+```
+
+```
+TOPIC     PUBS  SUBS  TRANSPORT         VERDICT
+/chatter  1     2     SHM x1, UDPv4 x1  warning: 1 of 2 pairs
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+      2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+      <transport_descriptor> to its XML participant profile.
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
 ```
 
 ここまで、観測対象のノードには何も要求していません。判定はどの Fast DDS participant も
@@ -202,7 +231,7 @@ ros2 transport list --watch --stats --interval 2
 ```
 
 2 秒ごとに再観測し、前のフレームからの変化に印を付けます (`+` 現れた、`~` 変わった、`-`
-消えた)。キー: `q` 終了、`p` 一時停止、`v` ペア表示、`e` 凡例、`a` 全トピック、`l` locator、`f` 対処 (`--advise`)。
+消えた)。キー: `q` 終了、`p` 一時停止、`d` simple/detailed の切り替え、`v` ペア表示、`e` 凡例、`a` 全トピック、`l` locator、`f` 対処 (`--advise`)。
 端末に収まらない表は矢印キー、PgUp、PgDn、Home、End でスクロールします。`?` はヘルプです。
 
 ## 5. ブラウザで見る

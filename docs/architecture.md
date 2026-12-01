@@ -61,7 +61,7 @@ Inside the C++ package the sources are split into two libraries:
 
 | Library | Sources | Depends on |
 |---|---|---|
-| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp` | nothing but the C++ standard library and POSIX |
+| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp`, `verdict.cpp` | nothing but the C++ standard library and POSIX |
 | `fastdds_transport_viz_lib` | `discovery_observer.cpp`, `ros_discovery_info_observer.cpp`, `ros_graph_resolver.cpp`, `stats_observer.cpp`, `render_table.cpp`, `render_json.cpp`, `render_csv.cpp`, `parse_json.cpp`, `watch_view.cpp` | core, rclcpp, Fast DDS, nlohmann_json, the vendored statistics types, the `rosidl_typesupport_fastrtps_cpp` type support of `rmw_dds_common` |
 
 The split is the point: the decision logic never sees a Fast DDS type, so `test_decision`

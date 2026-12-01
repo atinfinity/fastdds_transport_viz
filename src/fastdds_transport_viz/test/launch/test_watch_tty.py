@@ -114,7 +114,7 @@ class TestWatchTty(Base):
 
     def test_keys_and_alternate_screen(self):
         self.wait_for_topic('/chatter')
-        t = Tty(50, 200)
+        t = Tty(50, 200, ['--view', 'detailed'])
         out = t.read(4)
         self.assertIn('\033[?1049h', out)          # alternate screen
         self.assertIn('\033[?25l', out)            # cursor hidden
@@ -144,6 +144,45 @@ class TestWatchTty(Base):
         out = t.read(0.5)
         self.assertIn('\033[?1049l', out)          # back to the main screen
         self.assertIn('\033[?25h', out)
+
+    def test_simple_view_and_the_keys_that_leave_it(self):   # #299
+        self.wait_for_topic('/chatter')
+        t = Tty(30, 120)
+        self.addCleanup(t.kill)
+
+        def header(lines, column):
+            return any(line.startswith('   TOPIC') and column in line for line in lines)
+
+        def simple(lines):
+            return (header(lines, 'VERDICT') and '[detailed]' not in lines[0] and
+                    lines[-1] == ' q quit   p pause   d details   a all   ? help')
+
+        def detailed(lines):
+            return (header(lines, 'REASON') and '[detailed]' in lines[0] and
+                    'v pairs' in lines[-1])
+
+        def pairs(lines):
+            return any('/talker@local -> /listener@local' in line for line in lines)
+
+        def rows(lines):                           # not the title, which has the --topic
+            return [line for line in lines[1:] if '/chatter ' in line]
+
+        lines = t.until(lambda s: simple(s) and any('  ok: ' in row for row in rows(s)))
+        self.assertEqual(len(rows(lines)), 1, lines)
+        self.assertFalse(any(line.startswith('details: ') for line in lines), lines)
+        t.key('d')
+        t.until(lambda s: detailed(s) and not pairs(s))
+        t.key('d')
+        t.until(simple)
+        t.key('v')                                 # a detail key leaves it with that detail on
+        t.until(lambda s: detailed(s) and pairs(s))
+        t.key('d')
+        t.until(simple)
+        t.key('v')                                 # on, not toggled, when it comes from there
+        t.until(lambda s: detailed(s) and pairs(s))
+        t.key('v')
+        t.until(lambda s: detailed(s) and not pairs(s))
+        self.leave(t)
 
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):
         self.wait_for_topic('/chatter')

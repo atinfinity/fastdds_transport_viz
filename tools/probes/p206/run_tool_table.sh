@@ -17,7 +17,7 @@ T=$!
 ros2 run demo_nodes_cpp listener > out/listener.log 2>&1 &
 L=$!
 sleep 6
-ros2 run fastdds_transport_viz transport_viz --all > "$OUT" 2>out/tool.err
+ros2 run fastdds_transport_viz transport_viz --all --view detailed > "$OUT" 2>out/tool.err
 echo "--- tool stderr ---"; cat out/tool.err
 kill $N $T $L 2>/dev/null
 wait 2>/dev/null

@@ -133,6 +133,7 @@ struct Options
   std::vector<std::string> files;
   KeyMode key{KeyMode::Node};
   bool changes_only{false};
+  std::string view;                 // "simple", "detailed" or "" (not given)
   bool wide{false};                 // never shorten the rows of the table
   size_t top{10};                   // doctor: error and warning entries shown
   std::string expect_file;          // check: the policy
@@ -154,6 +155,12 @@ bool changes_command(const Options & o)
 bool verdict_command(const Options & o)
 {
   return o.command == "doctor" || o.command == "check" || o.command == "advise";
+}
+
+/// An option only the detailed view can follow.
+bool detail_flag(const Options & o)
+{
+  return o.verbose || o.explain || o.locators || o.advise;
 }
 
 void usage()
@@ -209,16 +216,22 @@ void usage()
     "GAP_COUNT_TOPIC\"\n"
     "  --color <mode>     auto|always|never: ANSI colors for transports and warnings\n"
     "                     (default: auto = only when stdout is a terminal; honours NO_COLOR)\n"
+    "  --view <mode>      simple|detailed: simple says in words whether the pairs of a topic\n"
+    "                     communicate and what is wrong; detailed has the types, rates and\n"
+    "                     reason codes of every topic (default: $TRANSPORT_VIZ_VIEW, else\n"
+    "                     simple; -v, --explain, --locators and --advise mean detailed;\n"
+    "                     ignored with --json and --csv)\n"
     "  --wide             on a terminal, the rows of the table are shortened to its width:\n"
     "                     errors, warnings and codes with a '!' stay, the others give way to\n"
-    "                     '+N codes' or go to a 'codes:' line below a pair. --wide prints the\n"
+    "                     '+N codes' or go to a 'codes:' line below a pair; the simple view\n"
+    "                     shortens TOPIC and wraps its problem lines. --wide prints the\n"
     "                     rows in full, as without a terminal (--watch still cuts lines at\n"
     "                     the edge)\n"
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
-    "                     q quit, p pause, v pairs, e legend, a all, l locators, f fixes,\n"
-    "                     arrows or j/k, PgUp/PgDn or b/Space, Home/End or g/G scroll, ? help.\n"
-    "                     With --json, emits one\n"
+    "                     q quit, p pause, d simple or detailed view, v pairs, e legend,\n"
+    "                     a all, l locators, f fixes, arrows or j/k, PgUp/PgDn or b/Space,\n"
+    "                     Home/End or g/G scroll, ? help. With --json, emits one\n"
     "                     compact document per line (JSON Lines) with a `changes` object\n"
     "  --interval <sec>   refresh period for --watch (default: 2)\n"
     "  --list-codes       list all reason codes with descriptions and remedies and exit\n"
@@ -228,8 +241,8 @@ void usage()
     "--watch --json counts by its last document; '-' reads one of them from stdin). It\n"
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
-    "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --topic,\n"
-    "--node, --all, -v, --explain, --locators, --advise and:\n"
+    "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
+    "--topic, --node, --all, -v, --explain, --locators, --advise and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -241,7 +254,7 @@ void usage()
     "or changing anything: the decision rules run on the endpoints of the document as they\n"
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
-    "--color, --wide, --topic, --node, --all, -v, --explain, --locators, --advise,\n"
+    "--color, --wide, --view, --topic, --node, --all, -v, --explain, --locators, --advise,\n"
     "--changes-only and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
@@ -350,6 +363,12 @@ bool parse(int argc, char ** argv, Options & o)
       o.node_regex = need(i, "--node");
     } else if (a == "--interval") {
       o.interval = std::atof(need(i, "--interval"));
+    } else if (a == "--view") {
+      o.view = need(i, "--view");
+      if (o.view != "simple" && o.view != "detailed") {
+        std::cerr << "--view expects simple or detailed\n";
+        return false;
+      }
     } else if (a == "--color") {
       std::string m = need(i, "--color");
       if (m == "auto") {o.color = Options::Color::Auto;} else if (m == "always") {
@@ -509,7 +528,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -526,7 +545,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -548,7 +567,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -579,6 +598,10 @@ bool parse(int argc, char ** argv, Options & o)
         return false;
       }
     }
+  }
+  if (!o.json && !o.csv && o.view == "simple" && detail_flag(o)) {
+    std::cerr << "--view simple cannot show -v, --explain, --locators or --advise\n";
+    return false;
   }
   return true;
 }
@@ -648,6 +671,30 @@ size_t terminal_columns()
 {
   winsize ws{};
   return isatty(STDOUT_FILENO) && ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 ? ws.ws_col : 0;
+}
+
+/// Rows fitted to a terminal of `columns` (0 = no terminal), the lines of the simple view
+/// wrapped at it, or at 80 without one; with --wide neither.
+void set_width(RenderOptions & ropt, const Options & o, size_t columns)
+{
+  ropt.fit_width = o.wide ? 0 : columns;
+  ropt.wrap_width = o.wide ? 0 : columns > 0 ? columns : 80;
+}
+
+/// Whether the table is the simple one (#299): an option that asks for details, --view,
+/// $TRANSPORT_VIZ_VIEW, or simple. The variable is not read for an output without views.
+bool simple_view(const Options & o)
+{
+  if (o.json || o.csv || verdict_command(o) || detail_flag(o)) {return false;}
+  if (!o.view.empty()) {return o.view == "simple";}
+  const char * env = std::getenv("TRANSPORT_VIZ_VIEW");
+  const std::string value = env ? env : "";
+  if (value == "detailed") {return false;}
+  if (!value.empty() && value != "simple") {
+    std::cerr << "transport_viz: TRANSPORT_VIZ_VIEW='" << value
+              << "' is not simple or detailed; using simple\n";
+  }
+  return true;
 }
 
 std::string now_iso8601()
@@ -1287,8 +1334,10 @@ int run_diff(const Options & o)
   ropt.explain = o.explain;
   ropt.locators = o.locators;
   ropt.advise = o.advise;
+  ropt.simple = simple_view(o);
+  ropt.live = false;
   ropt.color = use_color(o);
-  ropt.fit_width = o.wide ? 0 : terminal_columns();
+  set_width(ropt, o, terminal_columns());
 
   Snapshot before, after;
   if (!load_document(o.files[0], "diff", "comparing", before) ||
@@ -1332,8 +1381,10 @@ int run_whatif(const Options & o)
   ropt.explain = o.explain;
   ropt.locators = o.locators;
   ropt.advise = o.advise;
+  ropt.simple = simple_view(o);
+  ropt.live = false;
   ropt.color = use_color(o);
-  ropt.fit_width = o.wide ? 0 : terminal_columns();
+  set_width(ropt, o, terminal_columns());
 
   const std::string & path = o.files[0];
   const std::string name = path == "-" ? "stdin" : path;
@@ -1548,6 +1599,7 @@ int observe(int argc, char ** argv, Options & o)
     ropt.explain = o.explain;
     ropt.locators = o.locators;
     ropt.advise = o.advise;
+    ropt.simple = simple_view(o);
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
     ropt.color = use_color(o);
 
@@ -1698,7 +1750,7 @@ int observe(int argc, char ** argv, Options & o)
           fastdds_transport_viz::render_check(report, ropt.color);
         rc = report.exit_code();
       } else {
-        if (!o.wide) {ropt.fit_width = terminal_columns();}   // of now, not of the start
+        set_width(ropt, o, terminal_columns());   // of now, not of the start
         out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
           o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
           fastdds_transport_viz::render_table(snap, ropt);
@@ -1723,7 +1775,8 @@ int observe(int argc, char ** argv, Options & o)
       const auto repaint = [&]() {
           const std::string keys = std::string(" q quit   p ") +
             (paused ? "resume" : "pause") +
-            "   v pairs   e legend   a all   l locators   f fixes   ? help";
+            (ropt.simple ? "   d details   a all   ? help" :
+            "   v pairs   e legend   a all   l locators   f fixes   ? help");
           term.paint(
             fastdds_transport_viz::compose(title, parts, keys, view, rows, cols));
         };
@@ -1759,12 +1812,14 @@ int observe(int argc, char ** argv, Options & o)
           } else {
             term.size(rows, cols);
             ropt.max_width = cols;
-            ropt.fit_width = o.wide ? 0 : cols;
+            set_width(ropt, o, cols);
             ropt.watch = &ws.deco;
+            ropt.hint = !term.enabled();   // the key line says it
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
                    << (o.all ? "  [all]" : "")
+                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "")
                    << (o.topic_regex.empty() ? "" : "  [topic: " + o.topic_regex + "]")
                    << (o.node_regex.empty() ? "" : "  [node: " + o.node_regex + "]");
             title = header.str();
@@ -1803,7 +1858,7 @@ int observe(int argc, char ** argv, Options & o)
             rows = now_rows;
             cols = now_cols;
             ropt.max_width = cols;
-            ropt.fit_width = o.wide ? 0 : cols;
+            set_width(ropt, o, cols);
             parts = fastdds_transport_viz::render_table_parts(ws.last_snapshot, ropt);
             fastdds_transport_viz::reanchor(view, parts, rows);
             repaint();
@@ -1822,22 +1877,28 @@ int observe(int argc, char ** argv, Options & o)
           continue;
         }
         if (!is_char) {continue;}
+        const auto detail = [&]() {
+            ropt.simple = false;
+            force = true;
+          };
         switch (event.ch) {
           case '?': view.help = true; repaint(); break;
           case 'q': case 'Q': case 3: quit = true; break;     // 3 = Ctrl-C in raw mode
           case 'p': case 'P': paused = !paused; force = true; break;
-          case 'v': case 'V': o.verbose = !o.verbose; force = true; break;
-          case 'e': case 'E': o.explain = !o.explain; force = true; break;
+          case 'd': case 'D': ropt.simple = !ropt.simple; force = true; break;
+          // in the simple view a detail key leaves it, with that detail on
+          case 'v': case 'V': o.verbose = ropt.simple || !o.verbose; detail(); break;
+          case 'e': case 'E': o.explain = ropt.simple || !o.explain; detail(); break;
           case 'a': case 'A': o.all = !o.all; force = true; break;
           case 'l': case 'L':
-            o.locators = !o.locators;
+            o.locators = ropt.simple || !o.locators;
             if (o.locators) {o.verbose = true;}
-            force = true;
+            detail();
             break;
           case 'f': case 'F':
-            o.advise = !o.advise;
+            o.advise = ropt.simple || !o.advise;
             if (o.advise) {o.verbose = true; o.explain = true;}
-            force = true;
+            detail();
             break;
           default: break;
         }

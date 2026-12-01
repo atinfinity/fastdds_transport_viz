@@ -11,4 +11,5 @@
 | locator | participant が受信先として広告する [アドレス](how-it-works.ja.md#ホストとアドレス)。例: `UDPv4 127.0.0.1:7411`、`SHM port 7415`。 |
 | 理由コード | 判定の根拠 1 つに付けた名前。例: `reader-no-shm-locator`。警告 (`!…`) もコードです。説明は [`--explain`](how-it-works.ja.md#理由コード) で出ます。 |
 | 予測 / 実測 | discovery データから求めた、Fast DDS が使うはずの transport / `--stats` の [statistics](statistics.ja.md) から得た、実際に使われたと観測した transport。 |
+| simple / detailed | 表の 2 つの[表示](cli.ja.md#simple-and-detailed)。トピックごとの判定を言葉で示す既定の表示 / すべてのトピックの型、レート、理由コードを示す表示 (`-v` または `--view detailed`)。 |
 | `?` | transport の後ろに付き、判定の確度 (confidence) が `certain` ではなく `likely` であることを示します。理由は [理由コード](how-it-works.ja.md#理由コード) で分かります。 |

@@ -10,14 +10,15 @@ exit statuses. `--help` prints the options too. The first steps are in
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--wide] [--watch [--interval S]]
+                    [--color auto|always|never] [--view simple|detailed] [--wide]
+                    [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never] [--wide]
+                    [--advise] [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
                       [--all] [-v] [--explain] [--locators] [--advise]
-                      [--color auto|always|never] [--wide]
+                      [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
@@ -42,6 +43,55 @@ a server for assistants, described in [MCP server](mcp.md), and the
 [conversion of a recording](#bag-a-recording-as-a-rosbag2-bag).
 
 ## What it prints
+
+### Simple and detailed
+
+The table has two views. The simple one is the default: a verdict per topic in words, and below a
+topic what is wrong with its pairs and how to fix it.
+
+```
+$ ros2 transport list
+TOPIC              PUBS  SUBS  TRANSPORT         VERDICT
+/chatter           1     2     SHM x1, UDPv4 x1  warning: 1 of 2 pairs
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+      2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+      <transport_descriptor> to its XML participant profile.
+…
+/rosout            3     0     -                 no subscriber
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)
+```
+
+| `VERDICT` | Meaning |
+|---|---|
+| `ok: …` | every pair communicates, and how: `shared memory`, `zero-copy (data sharing)`, `inside one process`, `UDP`, `UDP between hosts`, `TCP`, `TCP between hosts`. Only `ok` when the pairs of the topic differ in that |
+| `ok?` | the same, but the confidence of a pair is `likely`: `--explain` says why, and a line at the end whether a measurement (`--stats`) can confirm it |
+| `warning` | a pair has a warning; `1 of 2 pairs` says how many have one |
+| `no communication` | a pair has an error: its samples do not arrive |
+| `no subscriber`, `no publisher` | a topic without pairs; `no server`, `no client` for a service or action, `not matched` when another row has the side that is missing in this one |
+| `no way back`, `no way to the server` | `no way back`: all pairs of a service or action go to the server. `no way to the server`: all pairs of a service go to the client |
+
+- The worst pair decides. A `!` line names a problem with its reason code in parentheses, errors
+  first; pairs of a topic with the same one are counted (`(+2 more pairs)`), and the `fix:` is
+  printed the first time a code comes up. The severities are those of
+  [`doctor`](#doctor-a-report-by-code).
+- Problems of the machine come below the table (`! shared memory: …`, `! host: …`,
+  `! statistics: …`); without one there is no line. A `note:` is worth knowing and is no problem.
+- `LATENCY` and `LOSS` are there when `--stats` measured one. Types, rates, the counters of the
+  machine and the pairs without a problem are in the detailed view.
+- The lines are wrapped at the width of the terminal, at 80 columns without one. On a terminal a
+  long `TOPIC` is cut to make the rows fit; the other columns are not (with `--watch`, lines are
+  still cut at the edge).
+
+The detailed view, the rest of this page, has every topic with its type, rates and reason codes.
+`--view detailed` selects it, and so do `-v`, `--explain`, `--locators` and `--advise`;
+`TRANSPORT_VIZ_VIEW=detailed` makes it the default (`--view` wins over the variable). In `--watch`
+the key `d` switches between the two. `diff` and `whatif` have both views. `--json`, `--csv`,
+`doctor`, `check` and `advise` have none, and for them nothing depends on this; a script that reads
+the text of the table should say which view it reads.
 
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
@@ -141,9 +191,10 @@ the other commands are in `ros2 transport <command> --help`.
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
-| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p v e a l f`, arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
+| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f`, arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
-| `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column); with `--watch`, lines are still cut at the edge |
+| `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators` or `--advise` when it is `simple`, ignored with `--json` and `--csv` |
+| `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
 
 ## Exit statuses
 

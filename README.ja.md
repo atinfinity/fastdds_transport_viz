@@ -21,33 +21,30 @@
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
 
 同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです。
-`doctor` が原因と対処を示し、この環境変数なしで起動し直すとペアは SHM になります:
+表が原因と対処を示し、この環境変数なしで起動し直すとペアは SHM になります:
 
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list -v --topic '^/chatter$'
-…
-    /talker@local -> /listener@local  UDPv4  -    -  …,reader-no-shm-locator,common-udpv4-locator
-…
-$ ros2 transport doctor --topic '^/chatter$'
-transport_viz doctor: 0 errors, 1 warning (1 pair, 1 topic)
-
-warning  reader-no-shm-locator  1 pair on 1 topic
-         /chatter
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set …
+$ ros2 transport list --topic '^/chatter$'
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     UDPv4 x1   warning
+  ! /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA …
 …
 $ pkill listener
 $ ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list -v --topic '^/chatter$'
-…
-    /talker@local -> /listener@local  SHM  -    -  …,both-shm-locators
+$ ros2 transport list --topic '^/chatter$'
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     SHM x1     ok: shared memory
 …
 ```
 
-ほかのノードがない Jazzy での実行結果を短縮したもので、`…` は省略した部分です。ここでの `doctor` の終了
-コードは 1、最後にもう一度実行すると警告はなく 0 になります。`doctor` は
-[クイックスタート](#クイックスタート) のイメージより新しい機能です。用語は
+ほかのノードがない Jazzy での実行結果を短縮したもので、`…` は省略した部分です。この simple 表示は
+[クイックスタート](#クイックスタート) のイメージより新しい機能です。詳細は `-v`、問題ごとの報告は
+[`doctor`](docs/cli.ja.md#doctor-コードごとの報告) で見られます。用語は
 [用語集](docs/glossary.ja.md) に 1 行ずつ。[ほかの出力](docs/cli.ja.md#出力)。
 
 ## クイックスタート

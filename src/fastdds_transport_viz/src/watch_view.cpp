@@ -143,6 +143,7 @@ const std::vector<std::string> & help_lines()
     "Keys",
     "  q                   quit (Ctrl-C too)",
     "  p                   pause, resume",
+    "  d                   simple view, detailed view",
     "  v                   writer -> reader pairs",
     "  e                   legend: the reason codes explained",
     "  a                   all topics (services, actions, raw DDS topics)",

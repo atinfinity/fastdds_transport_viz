@@ -164,7 +164,7 @@ pkill -f unbounded_pub
 ros2 run fastdds_transport_viz unbounded_pub > /dev/null &
 sleep 4
 ros2 transport list --json > after.json
-ros2 transport diff before.json after.json
+ros2 transport diff --view detailed before.json after.json
 pkill -f unbounded_
 ```
 
@@ -242,7 +242,7 @@ $P/large_array_sub > /dev/null 2>&1 &
 SUB=$!
 sleep 3
 (sleep 3; kill -STOP $SUB; sleep 4; kill -CONT $SUB) &
-ros2 transport list --timeout 6 --quiet 0
+ros2 transport list --view detailed --timeout 6 --quiet 0
 ```
 
 **What the tool says.** The drops, and the socket's owner; `doctor` reports it and exits 1:
@@ -421,7 +421,7 @@ ros2 run fastdds_transport_viz unbounded_pub > /dev/null 2>&1 &
 ros2 run fastdds_transport_viz unbounded_sub > /dev/null 2>&1 &
 sleep 4
 ros2 transport list --json --topic '^/(un)?bounded$' > after.json
-ros2 transport diff before.json after.json
+ros2 transport diff --view detailed before.json after.json
 pkill -f bounded_
 ```
 
@@ -456,7 +456,7 @@ pkill -9 -f demo_nodes_cpp/talker
 ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
 ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
 sleep 4
-ros2 transport list
+ros2 transport list --view detailed
 ros2 transport doctor
 ```
 
@@ -497,7 +497,7 @@ shm.clean:
 
 ```
 fastdds shm clean
-ros2 transport list
+ros2 transport list --view detailed
 pkill -f demo_nodes_cpp
 ```
 

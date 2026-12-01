@@ -4,6 +4,13 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The default text output of ``transport_viz``, ``diff`` and ``whatif`` changed (#299): it is now a
+  simple view with a verdict per topic in words, and below it what is wrong with its pairs and how
+  to fix it. The table of before, unchanged (on a terminal the title of ``--watch`` says
+  ``[detailed]``), is the detailed view: ``--view detailed``, ``-v``, ``--explain``, ``--locators``
+  or ``--advise``, or ``TRANSPORT_VIZ_VIEW=detailed`` to make it the default. Scripts that read the
+  table text without one of these need ``--view detailed``. In ``--watch`` the key ``d`` switches.
+  ``--json``, ``--csv``, ``doctor``, ``check``, ``advise`` and the exit statuses did not change.
 * New package ``rqt_transport_viz`` (#258): an rqt panel with the pairs, their transports and their
   problems. It is the only package that brings Qt, and it is not in the published image.
 * The card of a selected pair in the web viewer shows its decision path (#257): the questions
