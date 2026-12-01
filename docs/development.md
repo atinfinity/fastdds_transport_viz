@@ -234,6 +234,12 @@ different one for each of two `colcon test` runs on one network (two containers 
 Docker network) does not isolate them from each other: run them on separate Docker networks,
 or one after the other.
 
+The tests need a network. In a container started with `--network none`, `ament_xmllint`
+cannot load the schema of `package.xml` from download.ros.org: the `xmllint` test fails on
+Humble and Jazzy (on Lyrical, `ament_xmllint` 0.20.6 reports only the last file it checks,
+which hides the error). `test_host_overflow.py` skips itself there, since the tool lays no
+drops to a participant where there is nothing but the loopback address.
+
 `/dev/shm` is shared by all domains and is 64 MB in a container by default; when it is full,
 Fast DDS goes on without its SHM transport. `test_easy_mode.py` (46-56 MB on Fast DDS 3.x)
 is therefore `RUN_SERIAL`, and `test_large_data_same_host.py`, `test_large_data_v6.py` and
