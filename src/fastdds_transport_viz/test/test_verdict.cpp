@@ -91,6 +91,9 @@ TEST(Verdict, CasesMatchTheSharedFixture)
     const auto problem_codes = doctor_codes(v);
     EXPECT_EQ(c["problem_codes"].get<std::set<std::string>>(), problem_codes)
       << json(problem_codes).dump();
+    for (const auto & s : c["severities"].items()) {
+      EXPECT_EQ(to_string(severity(s.key())), s.value()) << s.key();
+    }
     const auto got = pair_verdict(v);
     EXPECT_EQ(to_string(got.level), c["level"]);
     EXPECT_EQ(got.phrase, c["phrase"]);

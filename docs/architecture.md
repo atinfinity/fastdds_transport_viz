@@ -393,7 +393,7 @@ src/fastdds_transport_viz/
                                    schema and diff tests), launch/ (launch tests, _common.py,
                                    large_shm_stats.xml.in -> share/<pkg>/test/large_shm_stats.xml
                                    when BUILD_TESTING)
-web/                               static viewer (index.html, app.js, model.js, scene.js,
+web/                               static viewer (index.html, app.js, model.js, verdicts.js, scene.js,
                                    replay.js (recording timeline, #82), style.css, vendor/d3),
                                    serve.py (transport_viz_web; --record FILE tees the JSON Lines
                                    for replay), sample/, test/ (Node unit tests of model, scene

@@ -6,10 +6,12 @@
 // app.js reads them from globalThis.TransportVizModel.
 
 (function (root, factory) {
-  const api = factory();
+  // the sentences of the simple view (#299): the page loads verdicts.js before this file
+  const verdicts = typeof module !== 'undefined' && module.exports ? require('./verdicts.js') : root.TRANSPORT_VIZ_VERDICTS;
+  const api = factory(verdicts || {});
   root.TransportVizModel = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+})(typeof globalThis !== 'undefined' ? globalThis : this, (VERDICTS) => {
   'use strict';
 
   const TRANSPORTS = ['UDPv4', 'UDPv6', 'TCPv4', 'TCPv6', 'SHM', 'DATA_SHARING', 'NONE'];
@@ -422,7 +424,7 @@
           id: `topic|${key}`, key, name, kind, aggregates: !!t,
           topic: t || { topic: name, type: row.topic.type || '' },
           pubs: null, subs: null, transports: [], latency: '', latencyValue: null,
-          loss: '', lostValue: null, reasons: '', pairs: [], ghosts: [],
+          loss: '', lostValue: null, reasons: '', pairs: [], ghosts: [], members: gk ? members.get(gk) : t ? [t] : [],
         };
         if (gk) {
           Object.assign(base, groupAggregates(members.get(gk), kind));
@@ -1069,8 +1071,118 @@
     }
   }
 
+  // ---------------------------------------------------------------- verdicts (#299)
+  //
+  // The simple view's words for a pair: pair_verdict() and the VERDICT cell of the CLI
+  // (verdict.cpp, render_table.cpp; web/test/fixtures/verdict/cases.json is checked by both).
+  // Which codes count and how bad they are is read from the document, as in problemsOf().
+
+  const LEVEL_RANK = new Map([['ok', 0], ['likely', 1], ['warning', 2], ['error', 3]]);
+
+  /** The short sentence of a code; of one newer than this viewer what the document says, else the code. */
+  function codeSentence(code, doc) {
+    const known = own(VERDICTS, code);
+    if (known) return known;
+    const text = own(doc && doc.reason_code_descriptions, code);
+    const first = typeof text === 'string' ? text.split(/(?<=[.;])\s/)[0].replace(/[.;]$/, '') : '';
+    return first || code;
+  }
+
+  /** How a pair's data travels, in words; '' for NONE. */
+  function transportPhrase(pair) {
+    const has = code => list(pair.reasons).includes(code);
+    if (pair.transport === 'NONE') return '';
+    if (has('intra-process')) return 'inside one process';   // the transport is never used
+    const between = has('different-host') ? ' between hosts' : '';
+    switch (pair.transport) {
+      case 'SHM': return 'shared memory';
+      case 'DATA_SHARING': return 'zero-copy (data sharing)';
+      case 'UDPv4': case 'UDPv6': return `UDP${between}`;
+      case 'TCPv4': case 'TCPv6': return `TCP${between}`;
+      default: return String(pair.transport);
+    }
+  }
+
+  /**
+   * {level: 'ok' | 'likely' | 'warning' | 'error', phrase, findings: [{severity, code, sentence}],
+   * notes: [code]}: the findings are what is wrong with the pair, errors first, the notes its
+   * `!` codes that are only an info. A document of before severities has no `problem_codes`:
+   * its warnings are the findings, and what a NONE pair's reasons say cannot be told apart.
+   */
+  function pairVerdict(pair, doc) {
+    const legacy = !own(doc, 'reason_code_severities') || !Array.isArray(pair.problem_codes);
+    const codes = [...new Set(list(legacy ? pair.warnings : pair.problem_codes).map(String))];
+    const severity = code => (legacy ? 'warning' : severityOf(doc, code));
+    // a severity this viewer does not know is never dropped
+    const rank = s => SEVERITY_RANK.get(s) || 4;
+    const findings = codes.map(code => ({ severity: severity(code), code, sentence: codeSentence(code, doc) }))
+      .filter(f => f.severity !== 'info')
+      .sort((a, b) => rank(b.severity) - rank(a.severity));
+    const notes = legacy ? [] : [...new Set(list(pair.warnings).map(String))].filter(code => severity(code) === 'info');
+    let level;
+    // NONE with a delivery proof only has the warning that says so; without severities the
+    // code that contradicts it is one of `warnings` too, but so is any other
+    if (pair.transport === 'NONE' && (legacy || !findings.length)) level = 'error';
+    else if (findings.length) level = findings[0].severity === 'warning' ? 'warning' : 'error';
+    else level = pair.confidence === 'likely' ? 'likely' : 'ok';
+    return { level, phrase: transportPhrase(pair), findings, notes };
+  }
+
+  const LEVEL_TEXT = { ok: 'ok', likely: 'ok?', warning: 'warning', error: 'no communication' };
+
+  /** The verdict of several pairs: the worst decides, with how many of them are as bad. */
+  function pairsVerdict(pairs, doc) {
+    const verdicts = pairs.map(p => pairVerdict(p, doc));
+    if (!verdicts.length) return null;
+    const level = verdicts.map(v => v.level).sort((a, b) => LEVEL_RANK.get(b) - LEVEL_RANK.get(a))[0];
+    const count = verdicts.filter(v => v.level === level).length;
+    let text = LEVEL_TEXT[level];
+    if (level === 'ok' || level === 'likely') {
+      if (verdicts.every(v => v.phrase === verdicts[0].phrase)) text += `: ${verdicts[0].phrase}`;
+    } else if (count < verdicts.length) text += `: ${count} of ${plural(verdicts.length, 'pair')}`;
+    return { level, text };
+  }
+
+  /** "ok: shared memory", "warning: <its first finding>", … of one pair. */
+  function verdictText(v) {
+    if (v.level === 'ok' || v.level === 'likely') return `${LEVEL_TEXT[v.level]}: ${v.phrase}`;
+    return LEVEL_TEXT[v.level] + (v.findings.length ? `: ${v.findings[0].sentence}` : '');
+  }
+
+  /** The side of a pair, by the participant of its GUID: what tells a service's clients apart. */
+  const guidPrefix = guid => String(guid).split('|')[0];
+
+  /**
+   * The verdict of a table header: of the topic, or of every member of the service or action
+   * its group key names. A service whose pairs between a client and a server go one way only
+   * is not ok, as in the CLI; of an action the members to the server are only there with --all.
+   */
+  function topicVerdict(members, doc) {
+    const pairs = members.flatMap(t => t.pairs);
+    if (!pairs.length) {
+      const codes = members.flatMap(t => list(t.unmatched_reasons));
+      const code = groupKeyOf(members[0]) ? null : ['no-matching-writer', 'no-matching-reader'].find(c => codes.includes(c));
+      return code ? { level: null, text: codeSentence(code, doc) } : null;
+    }
+    const v = pairsVerdict(pairs, doc);
+    if (v.level === 'warning' || v.level === 'error' || !groupKeyOf(members[0])) return v;
+    const ways = new Map();   // client and server -> the directions paired between them
+    for (const t of members) {
+      for (const p of t.pairs) {
+        const [client, server] = t.direction === 'to_server' ? [p.writer_guid, p.reader_guid] : [p.reader_guid, p.writer_guid];
+        const key = `${guidPrefix(client)}|${guidPrefix(server)}`;
+        ways.set(key, (ways.get(key) || new Set()).add(t.direction));
+      }
+    }
+    const lacks = direction => [...ways.values()].some(w => !w.has(direction));
+    if (lacks('to_client')) return { level: 'warning', text: 'no way back' };
+    if (members[0].kind === 'service' && lacks('to_server')) return { level: 'warning', text: 'no way to the server' };
+    return v;
+  }
+
   return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems,
-    decisionPath, pathFacts };
+    decisionPath, pathFacts,
+    LEVEL_RANK, codeSentence, transportPhrase, pairVerdict, pairsVerdict, verdictText, topicVerdict };
 });

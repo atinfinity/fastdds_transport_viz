@@ -3,7 +3,8 @@
 // root, e.g. http://localhost:8000/web/index.html, after setting SRC:
 //
 //   const SRC = '/build/jazzy/scale/large.viz.json';
-//   const QUERY = 'width=bytes';   // optional, more of the page's parameters (#255)
+//   const QUERY = 'width=bytes';   // optional, more of the page's parameters (#255); the figures
+//                                  // in the documentation are of 'view=detailed' (#299)
 //
 // The viewer is loaded RUNS times in a same-origin iframe (1400x900): first render is the time
 // from creating the iframe until its graph holds edges (page, scripts, fetch, JSON parse, model
