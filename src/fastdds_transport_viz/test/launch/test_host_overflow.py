@@ -21,6 +21,15 @@ from ament_index_python.packages import get_package_prefix  # noqa: E402
 UDP = {'FASTDDS_BUILTIN_TRANSPORTS': 'UDPv4'}
 
 
+def ipv4_beyond_loopback():
+    """Whether this network namespace has an IPv4 address outside 127.0.0.0/8."""
+    with open('/proc/net/fib_trie') as f:
+        lines = f.read().splitlines()
+    # an own address is a leaf ("|-- 172.17.0.2") followed by its "/32 host LOCAL"
+    return any('/32 host LOCAL' in line and not leaf.split()[-1].startswith('127.')
+               for leaf, line in zip(lines, lines[1:]))
+
+
 def generate_test_description():
     # 1 MB of datagrams every 50 ms: more than the buffer (net.core.rmem_default unless a
     # profile sets another) holds in the seconds the subscriber sleeps
@@ -52,6 +61,10 @@ class TestHostOverflow(Base):
         return proc.returncode, out, err
 
     def test_drops_belong_to_the_stopped_subscriber(self, sub):
+        if not ipv4_beyond_loopback():
+            # `docker run --network none`: the tool lays no drops to a participant then, as
+            # every namespace has the loopback address
+            self.skipTest('needs an IPv4 address besides the loopback one')
         time.sleep(3)
         pid = sub.process_details['pid']
         code, out, err = self.observe_stopped(['--json'], pid)
