@@ -234,7 +234,7 @@ different one for each of two `colcon test` runs on one network (two containers 
 Docker network) does not isolate them from each other: run them on separate Docker networks,
 or one after the other.
 
-The tests need a network. In a container started with `--network none`, `ament_xmllint`
+Two tests need a network. In a container started with `--network none`, `ament_xmllint`
 cannot load the schema of `package.xml` from download.ros.org: the `xmllint` test fails on
 Humble and Jazzy (on Lyrical, `ament_xmllint` 0.20.6 reports only the last file it checks,
 which hides the error). `test_host_overflow.py` skips itself there, since the tool lays no
@@ -539,6 +539,11 @@ run again on `main`: each change is built once, in its pull request. The build-a
 (node)` job 10 minutes (queue time excluded). The `rosdep` / `colcon build` /
 `colcon test` steps live in the composite action `.github/actions/colcon-build-test`, which
 the Rolling workflow shares.
+On x86_64 the jobs let apt prefer Azure's Ubuntu mirror, with the original hosts as the
+fallback for a file the mirror does not serve; a mirror that does not answer at the start of
+the job is not used at all, and one that becomes slow later is waited for. Signatures are
+checked as before; arm64 and `packages.ros.org` are as the images set them
+([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)).
 
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
 on the `run:` scripts) over every workflow when a change touches `.github/workflows/**` or

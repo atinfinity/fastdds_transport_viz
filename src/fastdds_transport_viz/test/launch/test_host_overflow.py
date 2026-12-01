@@ -62,8 +62,8 @@ class TestHostOverflow(Base):
 
     def test_drops_belong_to_the_stopped_subscriber(self, sub):
         if not ipv4_beyond_loopback():
-            # `docker run --network none`: the tool lays no drops to a participant then, as
-            # every namespace has the loopback address
+            # `docker run --network none`: the tool lays no drops to a participant where there is
+            # no address but the loopback one, which every namespace has
             self.skipTest('needs an IPv4 address besides the loopback one')
         time.sleep(3)
         pid = sub.process_details['pid']

@@ -36,6 +36,18 @@ jobs:
     steps:
       - name: Install git for checkout
         run: |
+          # the mirror of ci.yml, see there (#265)
+          if [ "$(dpkg --print-architecture)" = amd64 ] && curl -fsS -m 5 -o /dev/null \
+              "http://azure.archive.ubuntu.com/ubuntu/dists/$(. /etc/os-release; echo "$VERSION_CODENAME")/InRelease"; then
+            for h in archive security; do
+              printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://%s.ubuntu.com/ubuntu/\tpriority:2\n' \
+                "$h" > "/etc/apt/mirrors-$h.list"
+              # sources.list up to jammy, deb822 ubuntu.sources since noble
+              find /etc/apt '(' -name sources.list -o -name ubuntu.sources ')' -exec sed -i \
+                "s|http://$h\.ubuntu\.com/ubuntu/|mirror+file:/etc/apt/mirrors-$h.list|" {} +
+            done
+            echo 'Acquire::http::Timeout "10"; Acquire::Retries "3";' > /etc/apt/apt.conf.d/99ci-mirror
+          fi
           apt-get update
           # as in ci.yml: the image lags the apt repo, upgrade before rosdep installs (#171)
           apt-get upgrade -y --no-install-recommends

@@ -125,10 +125,10 @@ Forthcoming
   ``*-no-shm-locator`` say that ``FASTDDS_BUILTIN_TRANSPORTS`` needs Fast DDS 2.6.7+,
   2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, not 2.11: Humble's binaries have it (#248).
 * CI runs the package's CTest tests eight at a time in containers with a 512 MB ``/dev/shm``,
-  and ``CI result`` no longer waits for the Rolling job, which never counted (#265).
-* CI runs the package's CTest tests in parallel (``CTEST_PARALLEL_LEVEL``, #265). Each
-  launch test runs on a ROS domain of its own, handed out by ``ftv_add_launch_test`` in
-  ``CMakeLists.txt`` from 10 upward, so that parallel tests do not see each other's nodes.
+  and ``CI result`` no longer waits for the Rolling job, which never counted (#265). On x86_64
+  apt prefers Azure's Ubuntu mirror. Each launch test runs on a ROS domain of its own, handed
+  out by ``ftv_add_launch_test`` in ``CMakeLists.txt`` from 10 upward, so that parallel tests
+  do not see each other's nodes.
   The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``).
   A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set.
 * ``transport_viz check --expect POLICY.json`` (#249): checks a JSON policy of rules against
