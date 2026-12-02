@@ -1429,7 +1429,8 @@ int run_whatif(const Options & o)
   header << "what-if on " << name << " (observed " << viz::printable(snap.observed_at)
          << ", domain " << snap.domain << "): predicted, not observed\n";
   for (const auto & e : effects) {
-    header << "  " << viz::printable(e.text) << ": " << count(e.endpoints, "endpoint") << " of "
+    // e.text is the --set argument as the user gave it (as for the --watch title)
+    header << "  " << e.text << ": " << count(e.endpoints, "endpoint") << " of "
            << count(e.participants, "participant") << "\n";
   }
   header << "measurements of the document are left out\n";

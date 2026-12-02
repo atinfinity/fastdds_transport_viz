@@ -1920,6 +1920,8 @@ void expect_printable(const std::string & out)
   }
   EXPECT_EQ(printable(rest), rest) << out;
   EXPECT_EQ(out.find("\nfix: forged"), std::string::npos) << out;
+  // kHostile has no backslash: a doubled one means a value was escaped twice
+  EXPECT_EQ(out.find("\\\\x1b"), std::string::npos) << out;
 }
 
 /// The snapshot of snapshot() with `name` in every name, code and text it can carry.
