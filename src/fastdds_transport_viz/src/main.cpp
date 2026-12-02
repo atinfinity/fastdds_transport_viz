@@ -1484,10 +1484,11 @@ void log_to_stderr()
 // - below 2.14.4 the pointer to that reader is kept after its participant is deleted: at exit the
 //   next participant to go, announcing the removal of its endpoints, called a deleted reader and
 //   crashed after the output was written (#215);
-// - on 3.x before 3.2.6 / 3.6.3 the type lookup services of two participants of one process can
-//   wait for each other's locks forever, which stalls discovery on their threads and hangs the
-//   tool when it deletes a reader (#327, eProsima/Fast-DDS#6193). It stays off on later 3.x as
-//   well: the library found at run time can be older than the headers.
+// - on 3.x the type lookup services of two participants of one process can wait for each other's
+//   locks forever, which stalls discovery on their threads and hangs the tool when it deletes a
+//   reader (#327, eProsima/Fast-DDS#6193; seen on 3.6.2, and by the sources 3.2.6 and 3.6.3 no
+//   longer hold the lock involved). It stays off on every 3.x: the library found at run time can
+//   be older than the headers.
 // What the tool reads about other processes never goes through this delivery, so it is off in
 // this process, whatever a profile says (the profiles are loaded first: they would set it again).
 void disable_intraprocess_delivery()
@@ -1496,9 +1497,11 @@ void disable_intraprocess_delivery()
   auto factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
   // rmw_fastrtps on Fast DDS 3.x loads FASTRTPS_DEFAULT_PROFILES_FILE and then calls
   // load_profiles(), which takes the default participant profile and runs once only; the one
-  // here comes first, so that file is loaded here, in the same order (Rolling's rmw drops the
-  // variable after 9.6.2, ros2/rmw_fastrtps#986). The variable is then dropped: the rmw would
-  // parse the file again, and a <library_settings> in it would turn the delivery back on.
+  // here comes first, so that file is loaded here, in the same order (Rolling's rmw ignores the
+  // variable after 9.6.2, ros2/rmw_fastrtps#986, and there the tool and the nodes differ: #329).
+  // The variable is then dropped: Fast DDS skips a file it already parsed only if that file had
+  // profiles, so a file with just a <library_settings> would be parsed again by the rmw and
+  // turn the delivery back on.
   const char * legacy = std::getenv("FASTRTPS_DEFAULT_PROFILES_FILE");
   if (legacy != nullptr && *legacy != '\0') {
     std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is used for participant "
