@@ -385,8 +385,13 @@ def test_problems_transport_and_code_choose_the_pairs_shown():   # #283
         return {t['topic']: len(t['pairs']) for t in topics}, topics
 
     everything, _ = shown()
-    assert everything == {'/chatter': 2, '/parameter_events': 25, '/rosout': 0}
-    assert shown('--transport', 'shm')[0] == {'/chatter': 1, '/parameter_events': 16}
+    assert everything == {
+        '/bounded': 1, '/chatter': 2, '/parameter_events': 25, '/rosout': 0}
+    shm, topics = shown('--transport', 'shm')
+    assert shm == {'/chatter': 1, '/parameter_events': 16}
+    fast = topics[0]['pairs'][0]['measured']['latency_s']['mean']
+    assert topics[0]['latency_s'] == fast
+    assert shown('--transport', 'data_sharing')[0] == {'/bounded': 1}
     # any of a list, in any case; a topic without pairs has no transport
     assert shown('--transport', 'SHM,udpv4')[0] == {'/chatter': 2, '/parameter_events': 25}
     assert shown('--transport', 'TCPv4')[0] == {}
@@ -394,9 +399,12 @@ def test_problems_transport_and_code_choose_the_pairs_shown():   # #283
     assert problems == {'/chatter': 1, '/parameter_events': 9}
     # the topic is what is shown of it: the endpoints of the pairs, and their numbers
     chatter = topics[0]
-    assert chatter['pairs'][0]['verdict']['transport'] == 'UDPv4'
+    assert chatter['pairs'][0]['transport'] == 'UDPv4'
+    assert chatter['pairs'][0]['reader_node'] == '/listener_udp'
     assert len(chatter['writers']) == 1 and len(chatter['readers']) == 1
-    assert chatter['readers'][0] == chatter['pairs'][0]['reader']
+    assert chatter['readers'][0]['node'] == '/listener_udp', chatter['readers']
+    slow = chatter['pairs'][0]['measured']['latency_s']['mean']
+    assert chatter['latency_s'] == slow and slow > fast
     # a code of a pair, or of a topic without pairs
     assert shown('--code', 'reader-no-shm-locator')[0] == {
         '/chatter': 1, '/parameter_events': 5}
@@ -469,7 +477,7 @@ def test_the_filter_is_of_what_is_shown_not_of_what_is_compared():   # #283
     r = run('whatif', SAMPLE, '--set', UDPV4, '--transport', 'UDPv4', '--json')
     assert r.returncode == 1, r
     doc = json.loads(r.stdout)
-    assert len(doc['changes']['changed']) == 17
+    assert len(doc['changes']['changed_pairs']) == 17
     assert sum(len(t['pairs']) for t in doc['topics']) == 27
 
 

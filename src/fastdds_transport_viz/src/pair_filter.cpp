@@ -38,7 +38,8 @@ std::vector<std::string> entries(const std::string & list, const char * option)
   size_t start = 0;
   for (;; ) {
     const size_t comma = list.find(',', start);
-    const std::string entry = list.substr(start, comma == std::string::npos ? comma : comma - start);
+    const size_t length = comma == std::string::npos ? comma : comma - start;
+    const std::string entry = list.substr(start, length);
     if (entry.empty()) {
       throw PairFilterError(std::string(option) + " expects a comma separated list without "
               "empty entries");

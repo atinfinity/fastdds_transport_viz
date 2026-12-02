@@ -155,7 +155,9 @@ TEST_F(PairFilterTest, TheConditionsAreAnded)
   filter.problems = true;
   filter.transports = {Transport::UDPv4};
   filter.codes = {"rtps-packets-lost", "no-matching-reader"};
-  EXPECT_EQ(filter.text(), "--problems --transport UDPv4 --code rtps-packets-lost,no-matching-reader");
+  EXPECT_EQ(
+    filter.text(),
+    "--problems --transport UDPv4 --code rtps-packets-lost,no-matching-reader");
   filter_pairs(topics, filter);
   EXPECT_EQ(names(), (Names{"/a:1"}));
   EXPECT_EQ(topics[0].pairs[0].verdict.transport, Transport::UDPv4);
@@ -174,7 +176,7 @@ TEST_F(PairFilterTest, ATopicSumsUpThePairsThatRemain)
 {
   auto & a = topic("/a");
   const auto measured = [&](Transport transport, double latency, uint64_t resent, uint64_t lost,
-      const std::string & participant) {
+    const std::string & participant) {
       Pair & p = pair(a, transport, {}, {}, participant);
       p.measured.latency_available = true;
       p.measured.latency.add(latency);
