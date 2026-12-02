@@ -255,7 +255,8 @@ def make_handler(web_dir, stream, verbose):
             # 200 before the first document too: the state series say why nothing else is
             # there, and a scrape that fails would read as the server being down
             seq, latest, ended = stream.wait(stream.seq, 0)
-            body = metrics_text(latest, seq, ended).encode()
+            # 'replace': a lone surrogate (a \udc00 escape in a name) is no UTF-8 (#280)
+            body = metrics_text(latest, seq, ended).encode('utf-8', 'replace')
             self.send_response(200)
             self.send_header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))

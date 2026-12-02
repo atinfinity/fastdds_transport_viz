@@ -1303,7 +1303,9 @@ bool load_document(const std::string & path, const char * verb, const char * use
     }
     out = fastdds_transport_viz::parse_json(text, &documents);
   } catch (const std::exception & e) {   // the read too: a directory opens and then throws
-    std::cerr << "transport_viz " << verb << ": " << path << ": " << e.what() << "\n";
+    // a parse error can quote the document
+    std::cerr << "transport_viz " << verb << ": " << path << ": "
+              << fastdds_transport_viz::printable(e.what()) << "\n";
     return false;
   }
   if (documents > 1) {
@@ -1403,15 +1405,15 @@ int run_whatif(const Options & o)
   std::vector<viz::SettingEffect> effects;
   try {
     effects = viz::what_if(snap, o.settings);
-  } catch (const viz::WhatIfError & e) {
-    std::cerr << "transport_viz whatif: " << e.what() << "\n";
+  } catch (const viz::WhatIfError & e) {   // it names endpoints of the document
+    std::cerr << "transport_viz whatif: " << viz::printable(e.what()) << "\n";
     return 2;
   }
   warn_if_document_incomplete(snap, path, "prediction");
   if (mismatches > 0) {
     std::cerr << "warning: this version predicts " << mismatches << " pair"
               << (mismatches == 1 ? "" : "s") << " of " << name
-              << " differently even without the setting (first: " << first
+              << " differently even without the setting (first: " << viz::printable(first)
               << "); the comparison is with its own prediction\n";
   }
   if (const size_t doubts = viz::hidden_locator_doubts(snap, before)) {
@@ -1424,9 +1426,10 @@ int run_whatif(const Options & o)
       return std::to_string(n) + " " + what + (n == 1 ? "" : "s");
     };
   std::ostream & header = o.json ? std::cerr : std::cout;
-  header << "what-if on " << name << " (observed " << snap.observed_at << ", domain "
-         << snap.domain << "): predicted, not observed\n";
+  header << "what-if on " << name << " (observed " << viz::printable(snap.observed_at)
+         << ", domain " << snap.domain << "): predicted, not observed\n";
   for (const auto & e : effects) {
+    // e.text is the --set argument as the user gave it (as for the --watch title)
     header << "  " << e.text << ": " << count(e.endpoints, "endpoint") << " of "
            << count(e.participants, "participant") << "\n";
   }
@@ -1772,7 +1775,8 @@ int observe(int argc, char ** argv, Options & o)
                     << " statistics RTPS_SENT writers not heard from";
           const size_t shown = std::min<size_t>(settle.unheard.size(), 5);
           for (size_t i = 0; i < shown; ++i) {
-            std::cerr << (i == 0 ? ": " : ", ") << settle.unheard[i];
+            std::cerr << (i == 0 ? ": " : ", ")
+                      << fastdds_transport_viz::printable(settle.unheard[i]);
           }
           if (settle.unheard.size() > shown) {std::cerr << ", ...";}
         }
@@ -1895,9 +1899,13 @@ int observe(int argc, char ** argv, Options & o)
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
                    << (o.all ? "  [all]" : "")
-                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "")
-                   << (o.topic_regex.empty() ? "" : "  [topic: " + o.topic_regex + "]")
-                   << (o.node_regex.empty() ? "" : "  [node: " + o.node_regex + "]");
+                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
+            if (!o.topic_regex.empty()) {
+              header << "  [topic: " << o.topic_regex << "]";   // the user's own argument
+            }
+            if (!o.node_regex.empty()) {
+              header << "  [node: " << o.node_regex << "]";
+            }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);
             const auto text = [&]() {
@@ -2000,7 +2008,8 @@ int run_check(int argc, char ** argv, Options & o)
     o.policy = fastdds_transport_viz::parse_expect(
       std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
   } catch (const std::exception & e) {   // ExpectError, or the read (a directory)
-    std::cerr << "transport_viz check: " << o.expect_file << ": " << e.what() << "\n";
+    std::cerr << "transport_viz check: " << o.expect_file << ": "
+              << fastdds_transport_viz::printable(e.what()) << "\n";
     return 3;
   }
   if (o.files.empty()) {
@@ -2080,7 +2089,8 @@ int main(int argc, char ** argv)
     return o.command == "check" ? run_check(argc, argv, o) :
            o.command == "advise" ? run_advise(argc, argv, o) : run_doctor(argc, argv, o);
   } catch (const std::exception & e) {
-    std::cerr << "transport_viz " << o.command << ": " << e.what() << "\n";
+    std::cerr << "transport_viz " << o.command << ": " << fastdds_transport_viz::printable(e.what())
+              << "\n";
     return 3;
   }
 }

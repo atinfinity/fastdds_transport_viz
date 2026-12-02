@@ -33,6 +33,16 @@ std::string joined(const std::set<std::string> & items)
   return out;
 }
 
+/// joined() for the text output: names off the network or out of a document printable().
+std::string shown(const std::set<std::string> & items)
+{
+  std::string out;
+  for (const auto & i : items) {
+    out += (out.empty() ? "" : ", ") + printable(i);
+  }
+  return out;
+}
+
 /// `text` with `prefix` before every line; nothing after an empty one but the prefix itself.
 std::string prefixed(const std::string & text, const std::string & prefix)
 {
@@ -78,7 +88,7 @@ std::string render_advice(const Advice & advice, bool color)
   size_t n = 0;
   for (const auto & a : advice.actions) {
     os << "\n[" << ++n << "] " << (color ? kBold : "") << to_string(a.kind)
-       << (color ? kReset : "") << "  " << joined(a.codes);
+       << (color ? kReset : "") << "  " << shown(a.codes);
     if (!a.alternative_group.empty()) {
       const int options = options_of(advice, a.alternative_group);
       if (options > 1) {
@@ -86,9 +96,9 @@ std::string render_advice(const Advice & advice, bool color)
       }
     }
     os << "\n";
-    if (!a.topics.empty()) {os << indent << "topics: " << joined(a.topics) << "\n";}
+    if (!a.topics.empty()) {os << indent << "topics: " << shown(a.topics) << "\n";}
     if (!a.nodes.empty()) {
-      os << indent << "nodes:  " << joined(a.nodes);
+      os << indent << "nodes:  " << shown(a.nodes);
       if (!a.side.empty()) {os << " (" << a.side << ")";}
       os << "\n";
     }
@@ -98,12 +108,12 @@ std::string render_advice(const Advice & advice, bool color)
   }
   if (!advice.prose.empty()) {os << "\nno action:\n";}
   for (const auto & p : advice.prose) {
-    os << indent << p.code;
-    if (!p.topics.empty()) {os << "  " << joined(p.topics);}
+    os << indent << printable(p.code);
+    if (!p.topics.empty()) {os << "  " << shown(p.topics);}
     os << "\n";
     if (p.overflow) {
       for (const auto & o : p.overflow->overflows) {
-        os << indent << indent << overflow_text(o, p.overflow->window_s) << "\n";
+        os << indent << indent << overflow_text(printable(o), p.overflow->window_s) << "\n";
       }
     }
     if (!p.remedy.empty()) {os << indent << indent << "fix: " << p.remedy << "\n";}

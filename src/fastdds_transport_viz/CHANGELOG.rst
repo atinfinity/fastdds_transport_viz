@@ -43,6 +43,15 @@ Forthcoming
   on a loaded host (#331): discovery could go quiet before the nodes' ``ros_discovery_info``
   samples were read. The run now waits for them up to 2 s past ``--quiet``; ``--watch`` is
   unchanged.
+* The text output shows control characters in names visibly (#280): a node, topic, type, host,
+  code or path from the network or a document that holds C0, DEL or C1 controls, Unicode
+  bidirectional controls, U+2028 / U+2029 or bytes that are not UTF-8 prints them as ``\n``,
+  ``\x1b``, ``\u202e`` and so on, and a backslash as ``\\``. Such a name can no longer color the
+  terminal, start a line that looks like the tool's own or reorder a line. The table,
+  ``--watch``, ``diff``, ``whatif``, ``doctor``, ``check``, ``advise`` and the stderr messages
+  that quote a document or a policy are covered; ``--json``, ``--csv`` and the matching of
+  ``--topic`` and ``--node`` are unchanged. ``transport_viz_web``'s ``/metrics`` no longer fails
+  on a name that is a lone surrogate (``\udc00``) in the document.
 * The table puts errors and warnings first in ``REASON`` (#281), then the other codes with a
   ``!``, then the rest. The order changed in every text output, pipes included; which codes there
   are did not. On a terminal the rows are shortened to its width: errors, warnings and codes

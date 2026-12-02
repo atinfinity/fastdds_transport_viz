@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -77,6 +78,103 @@ std::string truncate_visible(const std::string & s, size_t width)
 
 namespace
 {
+/// The length of the valid UTF-8 sequence of more than one byte at `i`, 0 when there is none
+/// (a stray continuation byte, an overlong form, a surrogate, above U+10FFFF, cut short).
+size_t utf8_sequence(const std::string & s, size_t i, uint32_t & code_point)
+{
+  const auto byte = [&s](size_t k) {return static_cast<unsigned char>(s[k]);};
+  const unsigned char lead = byte(i);
+  size_t n = 0;
+  unsigned char low = 0x80, high = 0xBF;   // the range of the second byte
+  if (lead >= 0xC2 && lead <= 0xDF) {
+    n = 2;
+    code_point = lead & 0x1F;
+  } else if (lead >= 0xE0 && lead <= 0xEF) {
+    n = 3;
+    code_point = lead & 0x0F;
+    if (lead == 0xE0) {low = 0xA0;}
+    if (lead == 0xED) {high = 0x9F;}
+  } else if (lead >= 0xF0 && lead <= 0xF4) {
+    n = 4;
+    code_point = lead & 0x07;
+    if (lead == 0xF0) {low = 0x90;}
+    if (lead == 0xF4) {high = 0x8F;}
+  } else {
+    return 0;
+  }
+  if (i + n > s.size() || byte(i + 1) < low || byte(i + 1) > high) {return 0;}
+  for (size_t k = 1; k < n; ++k) {
+    if ((byte(i + k) & 0xC0) != 0x80) {return 0;}
+    code_point = (code_point << 6) | (byte(i + k) & 0x3F);
+  }
+  return n;
+}
+
+/// C1 controls, the bidirectional controls and the line and paragraph separators.
+bool hidden_code_point(uint32_t c)
+{
+  return (c >= 0x80 && c <= 0x9F) || (c >= 0x202A && c <= 0x202E) ||
+         (c >= 0x2066 && c <= 0x2069) || c == 0x200E || c == 0x200F || c == 0x061C ||
+         c == 0x2028 || c == 0x2029;
+}
+}  // namespace
+
+std::string printable(const std::string & s)
+{
+  std::string out;
+  out.reserve(s.size());
+  char buf[8];
+  for (size_t i = 0; i < s.size(); ) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c >= 0x20 && c < 0x7F) {
+      out += c == '\\' ? "\\\\" : std::string(1, s[i]);
+      ++i;
+      continue;
+    }
+    if (c < 0x80) {
+      if (c == '\n') {
+        out += "\\n";
+      } else if (c == '\t') {
+        out += "\\t";
+      } else if (c == '\r') {
+        out += "\\r";
+      } else {
+        std::snprintf(buf, sizeof(buf), "\\x%02x", c);
+        out += buf;
+      }
+      ++i;
+      continue;
+    }
+    uint32_t code_point = 0;
+    const size_t n = utf8_sequence(s, i, code_point);
+    if (n == 0) {
+      std::snprintf(buf, sizeof(buf), "\\x%02x", c);
+      out += buf;
+      ++i;
+    } else if (hidden_code_point(code_point)) {
+      std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(code_point));
+      out += buf;
+      i += n;
+    } else {
+      out.append(s, i, n);
+      i += n;
+    }
+  }
+  return out;
+}
+
+HostCounters::Overflow printable(const HostCounters::Overflow & overflow)
+{
+  HostCounters::Overflow out = overflow;
+  out.guid_prefix = printable(overflow.guid_prefix);
+  for (auto & node : out.nodes) {
+    node = printable(node);
+  }
+  return out;
+}
+
+namespace
+{
 
 const char * const RED = "\033[31m";
 const char * const GREEN = "\033[32m";
@@ -120,7 +218,7 @@ struct CodeItem
   std::string code;
   bool marked;
   Severity severity;
-  std::string text() const {return (marked ? "!" : "") + code;}
+  std::string text() const {return (marked ? "!" : "") + printable(code);}
 };
 
 const int kPlainRank = 3;
@@ -305,9 +403,9 @@ std::vector<CodeItem> aggregate_reasons(const TopicSummary & t)
 std::string endpoint_label(const Snapshot & snap, const Endpoint & e, const RenderOptions & opt)
 {
   std::string who = e.node_name.empty() ? ("guid:" + e.guid.substr(0, 11) + "..") : e.node_name;
-  std::string label = who + "@" + host_label(snap, e, opt);
+  std::string label = printable(who) + "@" + printable(host_label(snap, e, opt));
   if (!e.process.empty()) {
-    label += "(" + e.process + ")";
+    label += "(" + printable(e.process) + ")";
   }
   return label;
 }
@@ -548,7 +646,7 @@ std::string locator_text(const Locator & l, bool multicast = false)
   std::string s = to_string(l.kind);
   s += l.kind == LocatorKind::SHM ?
     " port " + std::to_string(l.port) :
-    " " + l.address + ":" + std::to_string(l.port);
+    " " + printable(l.address) + ":" + std::to_string(l.port);
   if (multicast) {s += " (multicast)";}
   return s;
 }
@@ -561,7 +659,7 @@ std::vector<std::string> fix_lines_for(const Pair & p)
   for (const auto * codes : {&p.verdict.reasons, &p.verdict.warnings}) {
     for (const auto & c : *codes) {
       if (auto r = remedy(c)) {
-        out.push_back("fix " + c + ": " + *r);
+        out.push_back("fix " + printable(c) + ": " + *r);
       }
     }
   }
@@ -697,15 +795,16 @@ std::string side_label(const Endpoint * e)
     return "-";
   }
   if (!e->node_name.empty()) {
-    return e->node_name;
+    return printable(e->node_name);
   }
-  return "prefix:" + e->participant_guid_prefix.substr(0, 11) + "..";
+  return "prefix:" + printable(e->participant_guid_prefix.substr(0, 11)) + "..";
 }
 
 std::string group_topic_cell(const DisplayRow & r)
 {
   const std::string kind = r.kind == TopicKind::Action ? "ACTION " : "SERVICE ";
-  return kind + r.name + "  " + side_label(r.client) + " -> " + side_label(r.server);
+  return kind + printable(r.name) + "  " + side_label(r.client) + " -> " +
+         side_label(r.server);
 }
 
 std::string direction_transports(const GroupMembers & members, bool likely, bool color)
@@ -869,7 +968,7 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
     os << "  " << paint_code({w, true, severity(w)}, color);
     if (w == "udp-receive-buffer-overflow") {
       for (size_t i = 0; i < h.overflows.size(); ++i) {
-        os << (i ? "; " : ": ") << overflow_text(h.overflows[i]);
+        os << (i ? "; " : ": ") << overflow_text(printable(h.overflows[i]));
       }
     } else if (w == "ip-reassembly-failed") {
       os << ": may not be DDS traffic";
@@ -895,7 +994,7 @@ void render_discovery_load(
       if (!first) {os << ", ";}
       first = false;
       if (d.protocols.size() > 1) {os << kv.second << " ";}
-      os << (kv.first.empty() ? "type not announced" : kv.first);
+      os << (kv.first.empty() ? "type not announced" : printable(kv.first));
     }
     os << ")";
   }
@@ -1095,7 +1194,7 @@ private:
 std::string sentence_with_code(const std::string & code)
 {
   const std::string sentence = code_sentence(code);
-  return sentence.empty() ? code : sentence + " (" + code + ")";
+  return sentence.empty() ? printable(code) : sentence + " (" + printable(code) + ")";
 }
 
 /// Cuts the cells of column `column` so that the rows fit `width`, down to 12 columns.
@@ -1142,8 +1241,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
         snap.stats.enabled && t.reliability_available, t.lost_available, t.lost_packets,
         t.resent);
       row = {
-        t.display_topic, std::to_string(t.writers.size()), std::to_string(t.readers.size()),
-        aggregate_transports(t, color)};
+        printable(t.display_topic), std::to_string(t.writers.size()),
+        std::to_string(t.readers.size()), aggregate_transports(t, color)};
     } else {
       const GroupStats g = group_stats(r);
       latency = latency_label(
@@ -1169,7 +1268,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   const auto orphans = orphan_ghosts(snap, watch);
   for (const auto * g : orphans) {
     const std::vector<std::string> row = {
-      paint(g->key.topic, DIM, color), "-", "-", paint(g->transport_label, DIM, color), "-", "-",
+      paint(printable(g->key.topic), DIM, color), "-", "-", paint(g->transport_label, DIM, color),
+      "-", "-",
       paint("(removed)", DIM, color)};
     rows.push_back(row);
   }
@@ -1226,7 +1326,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
       });
     for (const auto & p : problems) {
       const auto & [topic, pair] = rp.pairs[p.first];
-      const std::string member = member_label(*topic);
+      const std::string member = printable(member_label(*topic));
       std::string text = (member.empty() ? "" : member + " ") +
         endpoint_label(snap, *pair->writer, opt) + " -> " +
         endpoint_label(snap, *pair->reader, opt);
@@ -1234,8 +1334,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
         text += " (+" + std::to_string(p.pairs - 1) + (p.pairs == 2 ? " more pair)" :
           " more pairs)");
       }
-      text += ": " + p.finding->sentence;
-      if (p.finding->sentence != p.finding->code) {text += " (" + p.finding->code + ")";}
+      text += ": " + printable(p.finding->sentence);
+      if (p.finding->sentence != p.finding->code) {text += " (" + printable(p.finding->code) + ")";}
       simple.problem(parts.body, indent, text, p.finding->code);
     }
   }
@@ -1273,7 +1373,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
       std::string text = block + (": " + sentence_with_code(code));
       if (code == "udp-receive-buffer-overflow") {
         for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
-          text += (i ? "; " : ": ") + overflow_text(snap.host.overflows[i]);
+          text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
         }
       }
       simple.problem(end, "", text, code);
@@ -1348,7 +1448,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     if (r.topic != nullptr) {
       const auto & t = *r.topic;
       row = {
-        t.display_topic, t.display_type,
+        printable(t.display_topic), printable(t.display_type),
         std::to_string(t.writers.size()), std::to_string(t.readers.size()),
         aggregate_transports(t, color),
         latency_label(snap.stats.enabled && t.latency_available, t.latency, t.latency, false),
@@ -1361,7 +1461,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     } else {
       const GroupStats g = group_stats(r);
       row = {
-        group_topic_cell(r), r.type,
+        group_topic_cell(r), printable(r.type),
         // member pairs each way, so a complete service reads 1/1 and a complete action 3/5
         std::to_string(r.to_server.size()), std::to_string(r.to_client.size()),
         group_transports(r, color),
@@ -1381,7 +1481,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   for (const auto * g : orphans) {
     rows.push_back(
       {
-        mark_cell('-', color), paint(g->key.topic, DIM, color), paint(g->type, DIM, color),
+        mark_cell('-', color), paint(printable(g->key.topic), DIM, color),
+        paint(printable(g->type), DIM, color),
         "-", "-", paint(g->transport_label, DIM, color), paint("(removed)", DIM, color)});
   }
 
@@ -1432,7 +1533,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             auto it = watch->marks.find(pair_key(t, p));
             row.push_back(mark_cell(it == watch->marks.end() ? ' ' : it->second, color));
           }
-          const std::string member = member_label(t);
+          const std::string member = printable(member_label(t));
           row.push_back(
             indent.substr(watch ? 1 : 0) + (member.empty() ? "" : member + " ") +
             endpoint_label(snap, *p.writer, opt) + " -> " +
@@ -1577,9 +1678,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       if (p.discovery_server) {++served[*p.discovery_server];}
     }
     if (!servers.empty() || snap.discovery.observer_protocol != "SIMPLE") {
-      os << "\n" << paint("discovery: ", BOLD, color) << snap.discovery.observer_protocol;
+      os << "\n" << paint("discovery: ", BOLD, color)
+         << printable(snap.discovery.observer_protocol);
       if (!snap.discovery.easy_mode.empty()) {
-        os << " (Easy Mode, ROS2_EASY_MODE=" << snap.discovery.easy_mode << ")";
+        os << " (Easy Mode, ROS2_EASY_MODE=" << printable(snap.discovery.easy_mode) << ")";
       } else if (!snap.discovery.discovery_servers.empty()) {
         os << " of ";
         for (size_t i = 0; i < snap.discovery.discovery_servers.size(); ++i) {
@@ -1592,8 +1694,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         os << "; servers: ";
         for (size_t i = 0; i < servers.size(); ++i) {
           const auto & p = *servers[i];
-          os << (i ? ", " : "") << (p.name.empty() ? "Discovery Server" : p.name)
-             << " (" << p.guid_prefix;
+          os << (i ? ", " : "") << (p.name.empty() ? "Discovery Server" : printable(p.name))
+             << " (" << printable(p.guid_prefix);
           for (const auto & l : p.metatraffic_locators) {
             os << ", " << locator_text(l);
           }
@@ -1606,7 +1708,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 
   if (snap.shm.available) {
     const auto & shm = snap.shm;
-    os << "\n" << paint("shared memory: ", BOLD, color) << shm.path << " "
+    os << "\n" << paint("shared memory: ", BOLD, color) << printable(shm.path) << " "
        << human_bytes(static_cast<double>(shm.used_bytes), "B") << " used of "
        << human_bytes(static_cast<double>(shm.total_bytes), "B") << " ("
        << human_bytes(static_cast<double>(shm.free_bytes), "B") << " free)"
@@ -1638,7 +1740,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
              << " participant(s) on another host id";
         }
       } else if (w == "shm-nearly-full") {
-        os << ": Fast DDS cannot create segments when " << shm.path << " is full";
+        os << ": Fast DDS cannot create segments when " << printable(shm.path) << " is full";
       }
       os << "\n";
     }
@@ -1683,7 +1785,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     if (!used.empty()) {
       os << "\nReason codes:\n";
       for (const auto & code : used) {
-        os << "  " << code << "\n      " << explain(code) << "\n";
+        os << "  " << printable(code) << "\n      " << explain(code) << "\n";
         if (opt.advise) {
           if (auto r = remedy(code)) {
             os << "      fix: " << *r << "\n";
@@ -1731,16 +1833,17 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
   const std::string indent(9, ' ');
   size_t code_width = 0, number_width = 0;
   for (const auto * p : shown) {
-    code_width = std::max(code_width, p->code.size());
+    code_width = std::max(code_width, visible_width(printable(p->code)));
     const size_t n = p->pairs > 0 ? p->pairs : p->topics.size();
     if (n > 0) {number_width = std::max(number_width, std::to_string(n).size());}
   }
   if (errors + warnings + infos > 0) {os << "\n";}
   for (const auto * p : shown) {
     const std::string label = to_string(p->severity);
+    const std::string code = printable(p->code);
     os << paint(label, p->severity == Severity::Error ? RED : YELLOW, color)
-       << std::string(indent.size() - label.size(), ' ') << p->code
-       << std::string(code_width - p->code.size() + 2, ' ');
+       << std::string(indent.size() - label.size(), ' ') << code
+       << std::string(code_width - visible_width(code) + 2, ' ');
     std::string count;
     size_t n = 0;
     if (p->pairs > 0) {
@@ -1761,14 +1864,14 @@ std::string render_doctor(const DoctorReport & report, size_t top, bool color)
       os << indent;
       const size_t listed = std::min<size_t>(p->topics.size(), 3);
       for (size_t i = 0; i < listed; ++i) {
-        os << (i == 0 ? "" : ", ") << p->topics[i];
+        os << (i == 0 ? "" : ", ") << printable(p->topics[i]);
       }
       if (p->topics.size() > listed) {os << ", +" << (p->topics.size() - listed) << " more";}
       os << "\n";
     }
     if (p->overflow) {
       for (const auto & o : p->overflow->overflows) {
-        os << indent << overflow_text(o, p->overflow->window_s) << "\n";
+        os << indent << overflow_text(printable(o), p->overflow->window_s) << "\n";
       }
     }
     if (auto r = remedy(p->code)) {
@@ -1801,13 +1904,13 @@ std::string render_check(const CheckReport & report, bool color)
   os << "transport_viz check: " << verdict << " (" << plural(report.rules, "rule", "rules") << ", "
      << plural(report.pairs, "pair", "pairs") << ")\n";
   if (!report.ok()) {os << "\n";}
-  const auto node = [](const std::string & name) {return name.empty() ? "-" : name;};
+  const auto node = [](const std::string & name) {return name.empty() ? "-" : printable(name);};
   for (const auto & v : report.violations) {
-    os << "rule " << v.rule << " (" << v.selector << ")";
-    if (!v.topic.empty()) {os << " " << v.topic;}
+    os << "rule " << v.rule << " (" << printable(v.selector) << ")";
+    if (!v.topic.empty()) {os << " " << printable(v.topic);}
     if (v.has_pair) {os << " " << node(v.writer_node) << " -> " << node(v.reader_node);}
-    os << ": " << paint(v.kind, RED, color) << " expected " << v.expected << ", got "
-       << v.actual << "\n";
+    os << ": " << paint(v.kind, RED, color) << " expected " << printable(v.expected) << ", got "
+       << printable(v.actual) << "\n";
   }
   return os.str();
 }

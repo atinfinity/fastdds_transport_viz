@@ -105,6 +105,16 @@ size_t visible_width(const std::string & s);
 /// Cut a string to `width` visible columns (appending "…"); escapes are preserved and reset.
 std::string truncate_visible(const std::string & s, size_t width);
 
+/// A name or text from the network or a document as the text output shows it (#280): control
+/// characters (C0, DEL, C1), Unicode bidirectional controls and line / paragraph separators in
+/// a visible form ("\n", "\t", "\r", "\x1b", "\u0085", "\u202e"), each byte of invalid UTF-8
+/// as "\xNN", and a backslash doubled. Any other UTF-8 is kept. Applied to values before they
+/// are painted, never to finished lines: the tool's own colors stay.
+std::string printable(const std::string & s);
+
+/// The overflow with its node names and participant printable(), for overflow_text().
+HostCounters::Overflow printable(const HostCounters::Overflow & overflow);
+
 std::string host_label(const Snapshot & snap, const Endpoint & e, const RenderOptions & opt);
 std::string host_label(
   const Snapshot & snap, const HostId & host_id, const std::string & host_name,
