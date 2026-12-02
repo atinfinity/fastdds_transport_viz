@@ -42,6 +42,9 @@ DOCTOR_GOLDENS = sorted((SAMPLES.parent / 'test' / 'fixtures' / 'doctor').glob('
 POLICIES = pathlib.Path(__file__).resolve().parent / 'fixtures' / 'expect'
 PASS = str(POLICIES / 'sample_pass.json')
 FAIL = str(POLICIES / 'sample_fail.json')
+# the summary line (#285) of web/sample/sample.json
+SUMMARY_OF_SAMPLE = ('4 topics, 28 pairs: SHM 17, UDPv4 10, DATA_SHARING 1 | '
+                     '0 errors, 3 warnings | 1 host, 5 nodes')
 
 
 def run(*args):
@@ -705,6 +708,7 @@ def test_all_lists_the_kinds_under_headings():   # #286
 
 
 def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
+    # --no-summary: the line a terminal gets on top (#285) is not fitted, and not in a pipe
     for path in (SAMPLE, SHM_SPLIT, AFTER):
         piped = run_view(None, 'diff', path, path).stdout
         # the rows (the mark column, two spaces and the topic) are not wrapped
@@ -712,14 +716,16 @@ def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
         assert '  ! ' in '\n'.join(rest), piped
         assert all(len(line) <= 80 for line in rest), piped
         for cols in (60, 80, 100):
-            shown = run_on_terminal(cols, 'diff', '--color', 'never', path, path)
+            shown = run_on_terminal(
+                cols, 'diff', '--no-summary', '--color', 'never', path, path)
             assert '  ! ' in shown and 'fix: ' in shown, shown
             # at 60 and 80 the rows do not fit even with the shortest TOPIC
             assert all(len(x) <= cols for x in shown.splitlines()
                        if not x.startswith(('details:', 'changes:', '?:')) and
                        (cols == 100 or not re.match(r'.  \S', x))), shown
         # --wide: no wrapping, and one line for each problem and each fix
-        wide = run_on_terminal(60, 'diff', '--wide', '--color', 'never', path, path)
+        wide = run_on_terminal(
+            60, 'diff', '--no-summary', '--wide', '--color', 'never', path, path)
         assert wide == run_view(None, 'diff', '--wide', path, path).stdout
         assert ' '.join(wide.split()) == ' '.join(piped.split())
 
@@ -741,7 +747,9 @@ def test_warnings_come_first_without_a_terminal_too():   # #281
 
 def test_rows_fit_the_terminal_unless_wide():   # #281
     piped = run('diff', '--view', 'detailed', SHM_SPLIT, SHM_SPLIT).stdout
-    args = ('diff', '--view', 'detailed', '--color', 'never', SHM_SPLIT, SHM_SPLIT)
+    # --no-summary: a terminal has a line on top that a pipe has not (#285)
+    args = ('diff', '--view', 'detailed', '--color', 'never', '--no-summary', SHM_SPLIT,
+            SHM_SPLIT)
     rows = run_on_terminal(145, *args).split('\nchanges:')[0].splitlines()
     assert all(len(row) <= 145 for row in rows), rows
     assert sum('  !shm-ipc-namespace-split,' in row and ' codes' in row for row in rows) == 2, rows
@@ -757,6 +765,83 @@ def test_rows_fit_the_terminal_unless_wide():   # #281
     assert all(len(line) <= 100 for line in lines if '@' in line or 'codes: ' in line), lines
     assert run_on_terminal(100, 'diff', '-v', '--wide', *args[1:]) == \
         run('diff', '-v', SHM_SPLIT, SHM_SPLIT).stdout
+
+
+def test_summary_line_on_a_terminal_or_when_asked():   # #285
+    args = ('diff', SAMPLE, SAMPLE, '--color', 'never')
+    piped = run(*args)
+    asked = run(*args, '--summary')
+    assert (piped.returncode, asked.returncode) == (0, 0), (piped, asked)
+    # what the line counts, from the documents the other commands print
+    doc = json.loads(run('diff', SAMPLE, SAMPLE, '--json').stdout)
+    pairs = [p for t in doc['topics'] for p in t['pairs']]
+    count = {}
+    for p in pairs:
+        count[p['transport']] = count.get(p['transport'], 0) + 1
+    assert set(count) == {'SHM', 'UDPv4', 'DATA_SHARING'}, count
+    transports = ', '.join(f'{t} {n}' for t, n in sorted(count.items(), key=lambda x: -x[1]))
+    problems = json.loads(run('doctor', SAMPLE, '--json').stdout)['problems']
+    errors = sum(p['severity'] == 'error' for p in problems)
+    warnings = sum(p['severity'] == 'warning' for p in problems)
+    assert (errors, warnings) == (0, 3), problems
+    ends = [e for t in doc['topics'] for e in t['writers'] + t['readers']]
+    assert all(e['node'] for e in ends)
+    hosts, nodes = ({e[key] for e in ends} for key in ('host', 'node'))
+    summary = (f'{len(doc["topics"])} topics, {len(pairs)} pairs: {transports} | '
+               f'{errors} errors, {warnings} warnings | {len(hosts)} host, {len(nodes)} nodes')
+    assert summary == SUMMARY_OF_SAMPLE
+    # a pipe has no line more than before; --summary puts it on top, a blank line under it
+    assert not piped.stdout.startswith(summary)
+    assert asked.stdout == summary + '\n\n' + piped.stdout
+    assert run(*args, '--no-summary').stdout == piped.stdout
+    # a terminal has it unless --no-summary; of the two options the last one counts
+    # (the detailed view: on a terminal as wide as this its rows are those of a pipe)
+    detailed = run(*args, '--view', 'detailed').stdout
+    on_terminal = run_on_terminal(1000, *args, '--view', 'detailed')
+    assert on_terminal == summary + '\n\n' + detailed
+    assert run_on_terminal(1000, *args, '--view', 'detailed', '--no-summary') == detailed
+    assert run_on_terminal(
+        1000, *args, '--view', 'detailed', '--no-summary', '--summary') == on_terminal
+    assert run_on_terminal(80, *args).startswith(summary + '\n\n   TOPIC')   # the simple view
+    assert run(*args, '--summary', '--no-summary').stdout == piped.stdout
+    # with the colors the bar of the shares, the widest for the most pairs
+    colored = run('diff', SAMPLE, SAMPLE, '--color', 'always', '--summary').stdout.splitlines()
+    assert re.sub(r'\033\[\d+m', '', colored[0]) == summary, colored[0]
+    bar = re.sub(r'\033\[\d+m', '', colored[1])
+    assert re.fullmatch(r'SHM █+  UDPv4 █+  DATA_SHARING █', bar), bar
+    assert sum(c == '█' for c in bar) == 24 + 14 + 1 and colored[2] == '', colored[:3]
+    assert '\033[32mSHM ' in colored[1], colored[1]
+    # both views, -v, whatif; and the view filters change what it counts
+    for flags in (['--view', 'detailed'], ['-v'], ['--group']):
+        r = run(*args, '--summary', *flags)
+        assert r.stdout == summary + '\n\n' + run(*args, *flags).stdout, flags
+    r = run('whatif', SAMPLE, '--set', 'datasharing=off', '--summary', '--color', 'never')
+    # under the lines that say what was predicted, on top of the table
+    assert r.returncode == 1, r
+    assert '\n\n4 topics, 28 pairs: SHM 18, UDPv4 10 | 0 errors, 3 warnings | 1 host, 5 nodes' \
+        '\n\n   TOPIC ' in r.stdout, r.stdout
+    r = run(*args, '--summary', '--topic', '^/chatter$')
+    assert r.stdout.startswith('1 topic, '), r.stdout
+    # a document of all topics: the services are counted only with --all, as DDS topics
+    everything = str(SAMPLES / 'sample_all.json')
+    first = [run('diff', everything, everything, '--summary', *more).stdout.split(',')[0]
+             for more in ([], ['--all'])]
+    assert first[0] == '4 topics' and re.fullmatch(r'\d+ topics', first[1]), first
+    assert int(first[1].split()[0]) > 4, first
+    assert run(*args, '--summary', '--topic', '^/nothing$').stdout == \
+        run(*args, '--topic', '^/nothing$').stdout       # no topic, no summary
+    # nothing to put it on
+    want = run('diff', SAMPLE, SAMPLE, '--json').stdout
+    for flag in ('--summary', '--no-summary'):
+        assert run('diff', SAMPLE, SAMPLE, '--json', flag).stdout == want, flag
+        for command in (['doctor'], ['check', '--expect', PASS], ['advise']):
+            r = run(*command, SAMPLE, flag)
+            assert r.returncode == 3 and f'{flag} does not apply to {command[0]}' in r.stderr, r
+        # live runs, accepted: only the exit code (see the --group test); under a network
+        # without nodes they have no topic, so no summary either
+        for more in ([], ['--csv'], ['--json'], ['-v']):
+            r = run(flag, *more, '--timeout', '0.5', '--quiet', '0')
+            assert r.returncode == 0, (flag, more, r)
 
 
 def test_wide_is_ignored_where_there_is_no_table():

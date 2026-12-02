@@ -3148,3 +3148,190 @@ TEST(RenderPairGroup, AnIdleTopicGroupsUnderStats)
   }
   EXPECT_EQ(body[6].find("    2 pairs, local -> host:09090909  "), 0u) << body[6];
 }
+
+// ---- the summary line (#285) ------------------------------------------------------
+
+namespace
+{
+/// /talker and three readers: /a on this host, /b on another one, and one without a name.
+Snapshot summary_snapshot()
+{
+  Snapshot s;
+  s.local_host_id = {1, 2, 3, 4};
+  s.endpoints.push_back(ep(true, "W1", "/talker", LocatorKind::SHM));
+  s.endpoints.push_back(ep(false, "R1", "/a", LocatorKind::SHM));
+  s.endpoints.push_back(ep(false, "R2", "/b", LocatorKind::UDPv4));
+  s.endpoints.push_back(ep(false, "R3", "", LocatorKind::UDPv4));
+  s.endpoints[0].participant_guid_prefix = "p.talker";
+  s.endpoints[1].participant_guid_prefix = "p.a";
+  s.endpoints[2].participant_guid_prefix = "p.b";
+  s.endpoints[2].host_id = {9, 9, 9, 9};
+  s.endpoints[3].participant_guid_prefix = "p.b";   // of the participant of /b: no node more
+  s.endpoints[3].host_id = {9, 9, 9, 9};
+  s.topics = summarize(s.endpoints);
+  // the verdicts of the test, whatever the rules say of these endpoints
+  const Transport transports[] = {Transport::None, Transport::UDPv4, Transport::UDPv4};
+  for (size_t i = 0; i < 3; ++i) {
+    auto & v = s.topics[0].pairs[i].verdict;
+    v.transport = transports[i];
+    v.confidence = i == 2 ? Confidence::Likely : Confidence::Certain;
+    v.reasons = {"same-host-guid"};
+    v.warnings.clear();
+  }
+  return s;
+}
+}  // namespace
+
+TEST(RenderSummary, CountsThePairsOfATransportAndTheHostsAndNodes)
+{
+  auto s = summary_snapshot();
+  ASSERT_EQ(s.topics.size(), 1u);
+  ASSERT_EQ(s.topics[0].pairs.size(), 3u);
+  const RenderOptions opt;
+  auto v = view_summary(s, opt);
+  EXPECT_EQ(v.topics, 1u);
+  EXPECT_EQ(v.pairs, 3u);
+  ASSERT_EQ(v.transports.size(), 2u);
+  EXPECT_EQ(v.transports[0].transport, Transport::UDPv4);   // a likely one counts with it
+  EXPECT_EQ(v.transports[0].pairs, 2u);
+  EXPECT_EQ(v.transports[1].transport, Transport::None);
+  EXPECT_EQ(v.transports[1].pairs, 1u);
+  EXPECT_EQ(v.hosts, 2u);
+  EXPECT_EQ(v.nodes, 3u);    // /talker, /a, /b: the reader without a name is of /b's participant
+  EXPECT_EQ(v.errors + v.warnings, 0u);
+  EXPECT_EQ(
+    summary_lines(v, opt), std::vector<std::string>{
+    "1 topic, 3 pairs: UDPv4 2, NONE 1 | no errors or warnings | 2 hosts, 3 nodes"});
+
+  // a participant without any name is a node of its own
+  s.endpoints[3].participant_guid_prefix = "p.nameless";
+  EXPECT_EQ(view_summary(s, opt).nodes, 4u);
+  // NONE stays last however many pairs it has; among the others the most pairs first
+  s.topics[0].pairs[1].verdict.transport = Transport::None;
+  v = view_summary(s, opt);
+  ASSERT_EQ(v.transports.size(), 2u);
+  EXPECT_EQ(v.transports[0].transport, Transport::UDPv4);
+  EXPECT_EQ(v.transports[1].pairs, 2u);
+  s.topics[0].pairs[0].verdict.transport = Transport::SHM;
+  s.topics[0].pairs[1].verdict.transport = Transport::SHM;
+  v = view_summary(s, opt);
+  EXPECT_EQ(v.transports[0].transport, Transport::SHM);
+  EXPECT_EQ(v.transports[1].transport, Transport::UDPv4);
+}
+
+TEST(RenderSummary, ErrorsAndWarningsAreTheCodesOfDoctor)
+{
+  auto s = summary_snapshot();
+  auto & pairs = s.topics[0].pairs;
+  pairs[0].verdict.reasons = {"qos-incompatible-reliability"};
+  pairs[1].verdict.warnings = {"reader-no-shm-locator"};
+  pairs[2].verdict.warnings = {"reader-no-shm-locator", "writer-no-shm-locator"};
+  const auto report = doctor_report(s, false);
+  size_t errors = 0, warnings = 0;
+  for (const auto & p : report.problems) {
+    errors += p.severity == Severity::Error ? 1 : 0;
+    warnings += p.severity == Severity::Warning ? 1 : 0;
+  }
+  ASSERT_EQ(errors, 1u);
+  ASSERT_EQ(warnings, 2u);   // two codes, on two pairs and on one
+  RenderOptions opt;
+  const auto v = view_summary(s, opt);
+  EXPECT_EQ(v.errors, 1u);
+  EXPECT_EQ(v.warnings, 2u);
+  EXPECT_TRUE(v.transports.back().error);
+  EXPECT_EQ(
+    summary_lines(v, opt)[0],
+    "1 topic, 3 pairs: UDPv4 2, NONE 1 | 1 error, 2 warnings | 2 hosts, 3 nodes");
+  opt.color = true;
+  EXPECT_EQ(
+    summary_lines(v, opt)[0],
+    "1 topic, 3 pairs: \033[34mUDPv4\033[0m 2, \033[31mNONE\033[0m 1 | "
+    "\033[31m1 error\033[0m, \033[33m2 warnings\033[0m | 2 hosts, 3 nodes");
+  // a document-level code counts, as in doctor
+  s.shm.warnings = {"shm-stale-files"};
+  const auto more = doctor_report(s, false);
+  ASSERT_EQ(more.problems.size(), report.problems.size() + 1);
+  const auto with = view_summary(s, opt);
+  EXPECT_EQ(
+    with.errors + with.warnings, static_cast<size_t>(
+      std::count_if(
+        more.problems.begin(), more.problems.end(), [](const DoctorProblem & p) {
+          return p.severity != Severity::Info;
+        })));
+}
+
+TEST(RenderSummary, TheBarComesWithTheColors)
+{
+  ViewSummary v;
+  v.topics = 7;
+  v.pairs = 400;
+  v.transports = {
+    {Transport::SHM, 300, false}, {Transport::UDPv4, 99, false}, {Transport::None, 1, false}};
+  v.warnings = 1;
+  v.hosts = 1;
+  v.nodes = 1;
+  RenderOptions opt;
+  EXPECT_EQ(
+    summary_lines(v, opt), std::vector<std::string>{
+    "7 topics, 400 pairs: SHM 300, UDPv4 99, NONE 1 | 0 errors, 1 warning | 1 host, 1 node"});
+  opt.color = true;
+  auto lines = summary_lines(v, opt);
+  ASSERT_EQ(lines.size(), 2u);
+  const auto blocks = [](size_t n) {
+      std::string out;
+      for (size_t i = 0; i < n; ++i) {
+        out += "█";
+      }
+      return out;
+    };
+  // a block per 1/40 of the pairs, and one for a transport with fewer; NONE has no color
+  EXPECT_EQ(
+    lines[1], "\033[32mSHM " + blocks(30) + "\033[0m  \033[34mUDPv4 " + blocks(10) +
+    "\033[0m  NONE █");
+  EXPECT_NE(lines[0].find("0 errors, \033[33m1 warning\033[0m"), std::string::npos) << lines[0];
+  // cut like every line of --watch
+  opt.max_width = 20;
+  lines = summary_lines(v, opt);
+  EXPECT_EQ(visible_width(lines[0]), 20u);
+  EXPECT_EQ(visible_width(lines[1]), 20u);
+  // no pairs: no transports and no bar
+  ViewSummary none;
+  none.topics = 2;
+  none.hosts = none.nodes = 1;
+  opt.max_width = 0;
+  EXPECT_EQ(
+    summary_lines(none, opt), std::vector<std::string>{
+    "2 topics, 0 pairs | no errors or warnings | 1 host, 1 node"});
+}
+
+TEST(RenderSummary, IsTheTopOfTheHeadOfBothViewsWhenAsked)
+{
+  const auto s = summary_snapshot();
+  for (const bool simple : {false, true}) {
+    for (const bool verbose : {false, true}) {
+      if (simple && verbose) {continue;}
+      RenderOptions opt;
+      opt.simple = simple;
+      opt.verbose = verbose;
+      const auto without = render_table_parts(s, opt);
+      opt.summary = true;
+      const auto with = render_table_parts(s, opt);
+      ASSERT_EQ(with.head.size(), without.head.size() + 2);
+      EXPECT_EQ(
+        with.head[0],
+        "1 topic, 3 pairs: UDPv4 2, NONE 1 | no errors or warnings | 2 hosts, 3 nodes");
+      EXPECT_EQ(with.head[1], "");
+      EXPECT_EQ(with.summary, 2u);
+      EXPECT_EQ(without.summary, 0u);
+      EXPECT_EQ(
+        std::vector<std::string>(with.head.begin() + 2, with.head.end()), without.head);
+      EXPECT_EQ(with.body, without.body);
+      EXPECT_EQ(with.foot, without.foot);
+      EXPECT_EQ(with.text(), with.head[0] + "\n\n" + without.text());
+      // a view without a topic has none
+      RenderOptions plain;
+      plain.simple = simple;
+      EXPECT_EQ(render_table(Snapshot{}, opt), render_table(Snapshot{}, plain));
+    }
+  }
+}
