@@ -3,13 +3,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/model.hpp"
+#include "fastdds_transport_viz/parse_json.hpp"
 #include "fastdds_transport_viz/render.hpp"
 #include "fastdds_transport_viz/verdict.hpp"
 
@@ -2085,5 +2089,283 @@ TEST(RenderAdvice, NamesArePrintable)   // #280
     const std::string out = render_advice(advice, color);
     expect_printable(out);
     EXPECT_NE(out.find("\\nfix: forged"), std::string::npos) << out;
+  }
+}
+
+// ---- the services of a node folded into one row (#286) ------------------------------
+
+namespace
+{
+struct NodeService
+{
+  const char * name;
+  const char * package;
+  const char * type;
+};
+
+// what rclcpp offers on every node: Humble has the first six
+const std::vector<NodeService> kNodeServices = {
+  {"describe_parameters", "rcl_interfaces", "DescribeParameters"},
+  {"get_parameter_types", "rcl_interfaces", "GetParameterTypes"},
+  {"get_parameters", "rcl_interfaces", "GetParameters"},
+  {"list_parameters", "rcl_interfaces", "ListParameters"},
+  {"set_parameters", "rcl_interfaces", "SetParameters"},
+  {"set_parameters_atomically", "rcl_interfaces", "SetParametersAtomically"},
+  {"get_type_description", "type_description_interfaces", "GetTypeDescription"}};
+
+/// The request reader and reply writer of `services` on `node`, offered on `participant`.
+void offer(
+  std::vector<Endpoint> & out, const std::string & node, const std::string & participant,
+  const std::vector<NodeService> & services)
+{
+  for (const auto & s : services) {
+    const std::string topic = node.substr(1) + "/" + s.name;
+    const std::string type = std::string(s.package) + "::srv::dds_::" + s.type;
+    const std::string guid = participant + node + s.name;
+    out.push_back(
+      service_ep(
+        false, guid + "R", node, "rq/" + topic + "Request", type + "_Request_", participant));
+    out.push_back(
+      service_ep(
+        true, guid + "W", node, "rr/" + topic + "Reply", type + "_Response_", participant));
+  }
+}
+
+constexpr char kOtherServer[] = "01.0f.00.00.03.00.2a.03.00.00.00.03";
+
+/// /listener and /talker with all seven, on participants of their own, and /chatter.
+Snapshot node_services_snapshot()
+{
+  Snapshot s = snapshot();
+  offer(s.endpoints, "/listener", kServerPrefix, kNodeServices);
+  offer(s.endpoints, "/talker", kOtherServer, kNodeServices);
+  s.topics = summarize(s.endpoints);
+  return s;
+}
+
+size_t count_of(const std::string & text, const std::string & what)
+{
+  size_t n = 0;
+  for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+    ++n;
+  }
+  return n;
+}
+}  // namespace
+
+TEST(RenderFold, TheServicesOfANodeAreOneRowInBothViews)
+{
+  const auto snap = node_services_snapshot();
+  const auto detailed = lines_of(render_table(snap, RenderOptions{}));
+  ASSERT_EQ(detailed.size(), 4u) << render_table(snap, RenderOptions{});
+  EXPECT_EQ(detailed[1].find("/chatter "), 0u) << detailed[1];
+  EXPECT_EQ(detailed[2].find("SERVICE /listener/*  - -> /listener  "), 0u) << detailed[2];
+  EXPECT_NE(
+    detailed[2].find("  [7 parameter / type description services]  0     0     - -> -  "),
+    std::string::npos) << detailed[2];
+  // what the seven had in REASON
+  EXPECT_NE(detailed[2].find("no-matching-"), std::string::npos) << detailed[2];
+  EXPECT_EQ(detailed[3].find("SERVICE /talker/*  - -> /talker  "), 0u) << detailed[3];
+
+  const auto out = render_table(snap, simple_options());
+  const auto simple = lines_of(out);
+  ASSERT_GE(simple.size(), 4u) << out;
+  EXPECT_EQ(
+    simple[2].find(
+      "SERVICE /listener/*  - -> /listener  [7 parameter / type description services]  0  "),
+    0u) << simple[2];
+  EXPECT_EQ(simple[2].substr(simple[2].size() - 11), "  no client") << simple[2];
+  EXPECT_EQ(simple[3].find("SERVICE /talker/*  - -> /talker  [7 "), 0u) << simple[3];
+  EXPECT_EQ(out.find("get_parameters"), std::string::npos) << out;
+}
+
+TEST(RenderFold, NoFoldAndVerboseShowEveryService)
+{
+  const auto snap = node_services_snapshot();
+  RenderOptions opt;
+  opt.fold = false;
+  const auto unfolded = render_table(snap, opt);
+  EXPECT_EQ(lines_of(unfolded).size(), 16u) << unfolded;
+  EXPECT_EQ(unfolded.find("/*"), std::string::npos) << unfolded;
+  EXPECT_EQ(count_of(unfolded, "SERVICE /listener/"), 7u) << unfolded;
+  opt.simple = true;
+  const auto simple = render_table(snap, opt);
+  EXPECT_EQ(count_of(simple, "SERVICE /"), 14u) << simple;
+
+  opt = RenderOptions{};
+  opt.verbose = true;
+  const auto verbose = render_table(snap, opt);
+  EXPECT_EQ(verbose.find("/*"), std::string::npos) << verbose;
+  EXPECT_EQ(count_of(verbose, "SERVICE /"), 14u) << verbose;
+  // the simple view has no -v: a verbose left over from the detailed one does not unfold
+  opt.simple = true;
+  EXPECT_EQ(count_of(render_table(snap, opt), "SERVICE /"), 2u);
+}
+
+TEST(RenderFold, OnlyTheTypesOfRclcppFold)
+{
+  Snapshot s = snapshot();
+  // a service of the user that has the name of one of them, and another type
+  offer(s.endpoints, "/listener", kServerPrefix, {kNodeServices[0], kNodeServices[3]});
+  s.endpoints.push_back(
+    service_ep(false, "U1", "/listener", "rq/listener/get_parametersRequest", kReq, kServerPrefix));
+  s.endpoints.push_back(
+    service_ep(true, "U2", "/listener", "rr/listener/get_parametersReply", kRes, kServerPrefix));
+  s.topics = summarize(s.endpoints);
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find("SERVICE /listener/*  "), std::string::npos) << out;
+  EXPECT_NE(out.find("[2 parameter / type description services]"), std::string::npos) << out;
+  EXPECT_NE(
+    out.find("SERVICE /listener/get_parameters  - -> /listener  example_interfaces/srv/AddTwoInts"),
+    std::string::npos) << out;
+}
+
+TEST(RenderFold, AServiceWithAClientIsNotFolded)
+{
+  auto s = node_services_snapshot();
+  // /caller calls /listener/get_parameters
+  s.endpoints.push_back(
+    service_ep(
+      true, "C1", "/caller", "rq/listener/get_parametersRequest",
+      "rcl_interfaces::srv::dds_::GetParameters_Request_", kClientPrefix));
+  s.endpoints.push_back(
+    service_ep(
+      false, "C2", "/caller", "rr/listener/get_parametersReply",
+      "rcl_interfaces::srv::dds_::GetParameters_Response_", kClientPrefix));
+  s.topics = summarize(s.endpoints);
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find("SERVICE /listener/get_parameters  /caller -> /listener"), std::string::npos)
+    << out;
+  EXPECT_NE(out.find("[6 parameter / type description services]"), std::string::npos) << out;
+  EXPECT_NE(out.find("[7 parameter / type description services]"), std::string::npos) << out;
+
+  // a client whose pairs did not match keeps the server's row in sight ("not matched")
+  const auto rows = display_rows(node_services_snapshot().topics);
+  auto with_client = rows;
+  DisplayRow client;
+  client.kind = TopicKind::Service;
+  client.name = "/listener/set_parameters";
+  client.type = "rcl_interfaces/srv/SetParameters";
+  client.client = &s.endpoints.back();
+  client.requester = kClientPrefix;
+  with_client.push_back(client);
+  size_t servers = 0, folded = 0;
+  for (const auto & r : fold_infrastructure_services(with_client)) {
+    if (r.name == "/listener/set_parameters" && r.server != nullptr) {++servers;}
+    if (r.name == "/listener/*") {folded = r.folded;}
+  }
+  EXPECT_EQ(servers, 1u);
+  EXPECT_EQ(folded, 6u);
+}
+
+TEST(RenderFold, ASingleServiceKeepsItsRow)
+{
+  Snapshot s = snapshot();
+  offer(s.endpoints, "/listener", kServerPrefix, {kNodeServices[2]});
+  // two nodes in one participant are two rows, one service each
+  offer(s.endpoints, "/a", kOtherServer, {kNodeServices[0]});
+  offer(s.endpoints, "/b", kOtherServer, {kNodeServices[1]});
+  s.topics = summarize(s.endpoints);
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_EQ(out.find("/*"), std::string::npos) << out;
+  EXPECT_NE(out.find("SERVICE /listener/get_parameters  - -> /listener"), std::string::npos)
+    << out;
+  EXPECT_EQ(count_of(out, "SERVICE /"), 3u) << out;
+}
+
+TEST(RenderFold, HumbleHasSix)
+{
+  Snapshot s = snapshot();
+  offer(
+    s.endpoints, "/listener", kServerPrefix,
+    std::vector<NodeService>(kNodeServices.begin(), kNodeServices.end() - 1));
+  s.topics = summarize(s.endpoints);
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find("[6 parameter / type description services]"), std::string::npos) << out;
+  EXPECT_EQ(count_of(out, "SERVICE /"), 1u) << out;
+}
+
+TEST(RenderFold, TheFiltersComeFirst)
+{
+  auto s = node_services_snapshot();
+  filter_by_node(s.topics, [](const Endpoint & e) {return e.node_name == "/talker";});
+  const auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find("SERVICE /talker/*  - -> /talker"), std::string::npos) << out;
+  EXPECT_EQ(out.find("/listener/"), std::string::npos) << out;
+
+  // what a --topic filter leaves of a node is folded when it is two or more
+  s = node_services_snapshot();
+  s.topics.erase(
+    std::remove_if(
+      s.topics.begin(), s.topics.end(), [](const TopicSummary & t) {
+        return t.display_topic.find("/listener/get_param") != 0;
+      }),
+    s.topics.end());
+  const auto kept = render_table(s, RenderOptions{});
+  EXPECT_NE(kept.find("[2 parameter / type description services]"), std::string::npos) << kept;
+  EXPECT_EQ(count_of(kept, "SERVICE /"), 1u) << kept;
+}
+
+TEST(RenderFold, TheWatchAnchorAndNoMark)
+{
+  const auto snap = node_services_snapshot();
+  WatchDecorations w;
+  RenderOptions opt;
+  opt.watch = &w;
+  const auto parts = render_table_parts(snap, opt);
+  ASSERT_EQ(parts.anchors.size(), 3u);
+  EXPECT_EQ(parts.anchors[1].key, std::string("/listener/* ") + kServerPrefix);
+  EXPECT_EQ(parts.anchors[2].key, std::string("/talker/* ") + kOtherServer);
+  EXPECT_TRUE(parts.marked.empty());
+  opt.simple = true;
+  const auto simple = render_table_parts(snap, opt);
+  ASSERT_EQ(simple.anchors.size(), 3u);
+  EXPECT_EQ(simple.anchors[1].key, std::string("/listener/* ") + kServerPrefix);
+  EXPECT_TRUE(simple.marked.empty());
+}
+
+TEST(RenderFold, JsonAndCsvAreUnchanged)
+{
+  const auto snap = node_services_snapshot();
+  RenderOptions unfolded;
+  unfolded.fold = false;
+  EXPECT_EQ(render_json(snap, RenderOptions{}), render_json(snap, unfolded));
+  EXPECT_EQ(render_csv(snap, RenderOptions{}), render_csv(snap, unfolded));
+  EXPECT_NE(render_json(snap, RenderOptions{}).find("/listener/get_parameters"), std::string::npos);
+}
+
+TEST(RenderFold, TheNodeNameIsPrintable)   // #280
+{
+  Snapshot s;
+  s.local_host_id = {1, 2, 3, 4};
+  offer(s.endpoints, "/a\x1b[31m", kServerPrefix, kNodeServices);
+  s.topics = summarize(s.endpoints);
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    const auto out = render_table(s, opt);
+    expect_printable(out);
+    EXPECT_NE(out.find("SERVICE /a\\x1b[31m/*  "), std::string::npos) << out;
+  }
+}
+
+TEST(RenderFold, TheSampleOfAllTopics)
+{
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/sample/sample_all.json");
+  ASSERT_TRUE(in);
+  const auto snap = parse_json(
+    std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+  RenderOptions unfolded;
+  unfolded.fold = false;
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = unfolded.simple = simple;
+    const auto out = render_table(snap, opt);
+    const auto all = render_table(snap, unfolded);
+    // five nodes, seven services each: 35 rows become 5
+    EXPECT_EQ(lines_of(all).size() - lines_of(out).size(), 30u) << out;
+    EXPECT_EQ(count_of(out, "SERVICE "), 5u) << out;
+    EXPECT_EQ(count_of(out, "[7 parameter / type description services]"), 5u) << out;
+    EXPECT_EQ(count_of(all, "SERVICE "), 35u) << all;
   }
 }
