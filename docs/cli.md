@@ -34,14 +34,17 @@ ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS]
+ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
+                     [--max-edges N]
 ```
 
 `ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
 `transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
 `ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
-(and `transport_viz diff` for `ros2 transport diff`). `mcp` and `bag` are only in the extension:
-a server for assistants, described in [MCP server](mcp.md), and the
-[conversion of a recording](#bag-a-recording-as-a-rosbag2-bag).
+(and `transport_viz diff` for `ros2 transport diff`). `mcp`, `bag` and `graph` are only in the extension:
+a server for assistants, described in [MCP server](mcp.md), the
+[conversion of a recording](#bag-a-recording-as-a-rosbag2-bag) and the
+[drawing of a document](#graph-a-document-as-mermaid-or-dot).
 
 ## What it prints
 
@@ -229,6 +232,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `check` | every rule holds | a violation | | usage, policy or runtime failure |
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
 | `bag` | the bag is written | no bag, or not all of the recording | | |
+| `graph` | the graph is written | no graph: no document, no pair, or more edges than the limit | | |
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes`,
 `diff` and `whatif` and 3 for the others. Two statuses are not of this tool: what the argument parser
@@ -326,3 +330,96 @@ after writing.
 It needs `rosbag2_py`, which `ros-base` and the desktop have and the published Docker image does not
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`).
 How to play the bag is in [Next to a bag](web-viewer.md#next-to-a-bag).
+
+## `graph`: a document as Mermaid or DOT
+
+`ros2 transport graph DOCUMENT.json` writes the graph of a saved `--json` document as text that
+becomes a picture in an issue, a design document or a review: [Mermaid](https://mermaid.js.org/),
+which GitHub and many documentation sites render, or DOT of [Graphviz](https://graphviz.org/) for
+larger graphs and for SVG or PDF. Nothing is observed and `transport_viz` is not run; `-` reads the
+document from stdin.
+
+```bash
+ros2 transport list --json > now.json
+ros2 transport graph now.json --topic '^/(chatter|bounded)$'      # Mermaid
+ros2 transport graph now.json --format dot | dot -Tsvg -o now.svg
+ros2 transport list --json | ros2 transport graph -
+```
+
+The first command, for `web/sample/sample_all.json`, writes
+
+```mermaid
+flowchart LR
+    subgraph h0["6dfc8fe8f981"]
+        n0["/bounded_pub"]
+        n1["/bounded_sub"]
+        n2["/listener"]
+        n3["/listener_udp"]
+        n4["/talker"]
+    end
+    n0 -->|"DATA_SHARING, 1 topic"| n1
+    n4 -->|"SHM, 1 topic"| n2
+    n4 -->|"UDPv4, 1 topic"| n3
+    linkStyle 0 stroke:#ff7f0e
+    linkStyle 1 stroke:#2ca02c
+    linkStyle 2 stroke:#1f77b4
+```
+
+and with `--format dot`
+
+```dot
+digraph transport {
+    rankdir=LR;
+    node [shape=box, style=rounded];
+    subgraph cluster_h0 {
+        label="6dfc8fe8f981";
+        n0 [label="/bounded_pub"];
+        n1 [label="/bounded_sub"];
+        n2 [label="/listener"];
+        n3 [label="/listener_udp"];
+        n4 [label="/talker"];
+    }
+    n0 -> n1 [label="DATA_SHARING, 1 topic", color="#ff7f0e"];
+    n4 -> n2 [label="SHM, 1 topic", color="#2ca02c"];
+    n4 -> n3 [label="UDPv4, 1 topic", color="#1f77b4"];
+}
+```
+
+- **Nodes** are in a box per host. An endpoint without a node name belongs to the node of its
+  participant, or is drawn as `participant <GUID prefix>`, as in the [web viewer](web-viewer.md). Only
+  nodes with a pair are drawn. The boxes are hosts only: the document does not say which IPC namespace
+  a process is in, so a split shows as its warning.
+- **An edge** is drawn per writer node, reader node and transport, labelled with the transport and the
+  number of topics it stands for (entries of `topics`, so a service counts by its DDS topics), in the
+  colour that the web viewer gives the transport. `SHM?` has a pair that is only `likely`. A native-buffer
+  companion topic (`<topic>/_buf_cpu`) that is folded into its parent topic is not counted.
+- **A warning** of a pair makes its edge dashed and adds a line `! code, ...` with the label in red.
+  `ros2 transport codes` explains a code.
+
+| Option | Meaning |
+|---|---|
+| `--format mermaid\|dot` | the format; default `mermaid` |
+| `--topic REGEX` | only the pairs of topics whose name matches |
+| `--node REGEX` | only the pairs whose writer or reader is of a node whose name matches |
+| `--max-edges N` | no graph of more edges; `0` for no limit. Default: 200 for `mermaid`, no limit for `dot` |
+
+`--topic` and `--node` are regular expressions of Python, searched in the name as it is drawn, i.e.
+with control characters in their visible form. What else is in the graph is decided where the document
+is made, e.g. by `--all`.
+
+Mermaid refuses a large graph (by default 500 edges or 50,000 characters). Above `--max-edges` nothing
+is written and the message names the ways out: `--topic` or `--node`, `--format dot`, or a higher limit.
+`--max-edges` counts edges only: with very long names Mermaid may still refuse a text of more than its
+50,000 characters, and then `--topic`, `--node` or `--format dot` help as well.
+
+The graph differs from that of the web viewer in three ways:
+
+- a node is identified by its host and its name, so one name on two hosts is two nodes, where the
+  viewer draws one;
+- a `likely` pair marks its edge with `?` and does not get an edge of its own, as it does in the viewer;
+- `--topic` and `--node` match the name in its visible form, the filters of the viewer the name as
+  it is.
+
+Names come from the network or from a document of somebody else. They are written only inside quoted
+labels, with control characters in the visible form of the [text output](#names-with-control-characters) and what
+the format could read as syntax escaped (in Mermaid as `#34;`), and no identifier is made of a name.

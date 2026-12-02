@@ -4,6 +4,10 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport graph DOCUMENT.json --format mermaid|dot`` draws a ``--json`` document as a graph
+  (#287): nodes in a box per host, an edge per node pair and transport in the colour of the web
+  viewer, dashed with its codes where a pair has a warning. ``--topic`` and ``--node`` narrow it, and
+  above ``--max-edges`` (200 for Mermaid) nothing is written.
 * ``ros2 transport list``, ``diff`` and ``whatif`` have ``--no-fold`` (#286): with ``--all``, every
   parameter and type description service of a node on a row of its own, as before.
 * The text of ``ros2 transport list``, ``diff`` and ``whatif`` with ``--all`` lists topics, actions,

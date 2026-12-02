@@ -41,6 +41,7 @@ setup(
             'check = ros2transport.verb.check:CheckVerb',
             'advise = ros2transport.verb.advise:AdviseVerb',
             'bag = ros2transport.verb.bag:BagVerb',
+            'graph = ros2transport.verb.graph:GraphVerb',
             'mcp = ros2transport.verb.mcp:McpVerb',
         ],
     },
