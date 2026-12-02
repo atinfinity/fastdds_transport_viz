@@ -1997,8 +1997,8 @@ TEST(RenderTable, NamesArePrintableAndRowsStayOneLine)   // #280
         const std::string out = render_table(hostile, opt);
         SCOPED_TRACE(out);
         expect_printable(out);
-        EXPECT_NE(out.find("\\x1b[31m\\nfix: forged\\r\\x7f\\u0085\\u202e\\xff\\xc0\\xaf"),
-          std::string::npos);
+        const char shown[] = "\\x1b[31m\\nfix: forged\\r\\x7f\\u0085\\u202e\\xff\\xc0\\xaf";
+        EXPECT_NE(out.find(shown), std::string::npos);
         opt.watch = watch ? &plain_w : nullptr;
         EXPECT_EQ(lines_of(out).size(), lines_of(render_table(plain, opt)).size());
       }
