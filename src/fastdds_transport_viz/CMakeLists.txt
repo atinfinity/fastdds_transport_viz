@@ -38,6 +38,7 @@ add_library(${PROJECT_NAME}_core
   src/model.cpp
   src/decision.cpp
   src/host_info.cpp
+  src/pair_filter.cpp
   src/ros_names.cpp
   src/rmw_check.cpp
   src/shm_info.cpp
@@ -175,6 +176,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_verdict ${PROJECT_NAME}_core nlohmann_json::nlohmann_json)
   target_compile_definitions(test_verdict PRIVATE
     FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  ament_add_gtest(test_pair_filter test/test_pair_filter.cpp)
+  target_link_libraries(test_pair_filter ${PROJECT_NAME}_core)
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
   ament_add_gtest(test_host_info test/test_host_info.cpp)
