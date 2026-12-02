@@ -283,6 +283,7 @@ jobs:
       - name: Build with --coverage, test, gcovr
         env:
           CTEST_PARALLEL_LEVEL: 8   # as in build-and-test (#265)
+          FTV_LARGE_DEV_SHM: 'ON'   # (#277)
         run: |
           source /opt/ros/jazzy/setup.bash
           mkdir -p coverage

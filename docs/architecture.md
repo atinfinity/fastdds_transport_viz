@@ -390,7 +390,7 @@ src/fastdds_transport_viz/
                                    arguments and diff, json schema, installed statistics
                                    profiles, web serve, scale_measure, overhead_measure,
                                    multicast stamping report, launch helpers), fixtures/ (JSON documents for the
-                                   schema and diff tests), launch/ (launch tests, _common.py,
+                                   schema and diff tests), launch/ (launch tests, _common.py, _tty.py,
                                    large_shm_stats.xml.in -> share/<pkg>/test/large_shm_stats.xml
                                    when BUILD_TESTING)
 web/                               static viewer (index.html, app.js, model.js, verdicts.js, scene.js,

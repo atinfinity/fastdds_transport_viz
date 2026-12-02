@@ -3,8 +3,8 @@ description: >-
   rosdep install, colcon build and colcon test of the workspace inside a ros:<distro>
   container, as ci.yml runs it for pull requests and rolling.yml on its schedule (#79).
   The caller checks the repository out and gives the container --shm-size=512m, which the
-  parallel tests need (#265); the test results and launch logs are left under
-  build/ and log/ for its upload step.
+  parallel tests need (#265) and the build assumes (FTV_LARGE_DEV_SHM, #277); the test
+  results and launch logs are left under build/ and log/ for its upload step.
 inputs:
   distro:
     description: ROS 2 distribution of the container (humble, jazzy, lyrical, rolling)
@@ -33,7 +33,9 @@ runs:
       shell: bash
       run: |
         source /opt/ros/${{ inputs.distro }}/setup.bash
-        colcon build --symlink-install --event-handlers console_cohesion+
+        # the caller's container has a large /dev/shm: the tests that fill it need no lock (#277)
+        colcon build --symlink-install --event-handlers console_cohesion+ \
+          --cmake-args -DFTV_LARGE_DEV_SHM=ON
 
     - name: Test
       shell: bash
