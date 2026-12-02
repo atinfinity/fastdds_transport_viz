@@ -230,7 +230,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `check` | every rule holds | a violation | | usage, policy or runtime failure |
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
 | `bag` | the bag is written | no bag, or not all of the recording | | |
-| `graph` | the graph is written | no graph: no document, no pair, or more edges than the limit | usage error | |
+| `graph` | the graph is written | no graph: no document, no pair, or more edges than the limit | | |
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes`,
 `diff` and `whatif` and 3 for the others. Two statuses are not of this tool: what the argument parser
@@ -389,7 +389,8 @@ digraph transport {
   a process is in, so a split shows as its warning.
 - **An edge** is drawn per writer node, reader node and transport, labelled with the transport and the
   number of topics it stands for (entries of `topics`, so a service counts by its DDS topics), in the
-  colour that the web viewer gives the transport. `SHM?` has a pair that is only `likely`.
+  colour that the web viewer gives the transport. `SHM?` has a pair that is only `likely`. A native-buffer
+  companion topic (`<topic>/_buf_cpu`) that is folded into its parent topic is not counted.
 - **A warning** of a pair makes its edge dashed and adds a line `! code, ...` with the label in red.
   `ros2 transport codes` explains a code.
 
@@ -400,11 +401,22 @@ digraph transport {
 | `--node REGEX` | only the pairs whose writer or reader is of a node whose name matches |
 | `--max-edges N` | no graph of more edges; `0` for no limit. Default: 200 for `mermaid`, no limit for `dot` |
 
-`--topic` and `--node` are regular expressions of Python, searched in the name. What else is in the
-graph is decided where the document is made, e.g. by `--all`.
+`--topic` and `--node` are regular expressions of Python, searched in the name as it is drawn, i.e.
+with control characters in their visible form. What else is in the graph is decided where the document
+is made, e.g. by `--all`.
 
 Mermaid refuses a large graph (by default 500 edges or 50,000 characters). Above `--max-edges` nothing
 is written and the message names the ways out: `--topic` or `--node`, `--format dot`, or a higher limit.
+`--max-edges` counts edges only: with very long names Mermaid may still refuse a text of more than its
+50,000 characters, and then `--topic`, `--node` or `--format dot` help as well.
+
+The graph differs from that of the web viewer in three ways:
+
+- a node is identified by its host and its name, so one name on two hosts is two nodes, where the
+  viewer draws one;
+- a `likely` pair marks its edge with `?` and does not get an edge of its own, as it does in the viewer;
+- `--topic` and `--node` match the name in its visible form, the filters of the viewer the name as
+  it is.
 
 Names come from the network or from a document of somebody else. They are written only inside quoted
 labels, with control characters in the visible form of the [text output](#names-with-control-characters) and what

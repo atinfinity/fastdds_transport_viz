@@ -9,6 +9,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import xml.etree.ElementTree
 
 import pytest
@@ -183,6 +184,25 @@ def test_a_host_without_a_name_is_its_id():
     hosts, _ = graph.build(document(topic(
         '/chatter', [writer], [endpoint('2|r', '/listener', host=None)], [pair('1|w', '2|r')])))
     assert hosts == {'010f40ec': ['/talker'], '?': ['/listener']}
+
+
+def test_a_folded_buffer_companion_topic_is_not_counted():
+    # <topic>/_buf_cpu of rmw_fastrtps_cpp: its counters are in the pairs of the parent
+    fixture = find('src', 'fastdds_transport_viz', 'test', 'fixtures', 'buffer_companion.json')
+    hosts, edges = graph.build(json.loads(fixture.read_text()))
+    assert list(hosts.values()) == [['/large_array_pub', '/large_array_sub']]
+    assert [(key[2], edge['topics']) for key, edge in edges.items()] == [('SHM', 1)]
+
+
+def test_a_companion_topic_with_an_endpoint_of_its_own_is_counted():
+    writer = endpoint('1|w', '/talker')
+    folded = {**endpoint('1|x', '/talker'), 'buffer_parent_guid': '1|w'}
+    reader, own = endpoint('2|r', '/listener'), endpoint('2|s', '/listener')
+    _, edges = graph.build(document(
+        topic('/a', [writer], [reader], [pair('1|w', '2|r')]),
+        topic('/a/_buf_cpu', [folded], [own], [pair('1|x', '2|s')]),
+        topic('/b/_buf_cpu', [], [], [pair('1|w', '2|r')])))
+    assert [e['topics'] for e in edges.values()] == [3]
 
 
 def test_filters():
@@ -383,6 +403,23 @@ def test_stdin(capsys, monkeypatch):
     monkeypatch.setattr('sys.stdin', None)
     assert run('-') == 1
     assert 'stdin is closed' in capsys.readouterr().err
+
+
+def test_a_reader_that_left(saved):
+    # more than a pipe holds, into a pipe that nobody reads: exit 1 and no traceback
+    path = saved(many(5000))
+    code = ('import sys; from ros2transport.graph import run; '
+            f'sys.exit(run({str(path)!r}, "dot"))')
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        done = subprocess.run(
+            [sys.executable, '-c', code], stdout=write_end, stderr=subprocess.PIPE, timeout=60,
+            env={**os.environ, 'PYTHONPATH': os.pathsep.join(p for p in sys.path if p)})
+    finally:
+        os.close(write_end)
+    assert done.returncode == 1
+    assert done.stderr == b''
 
 
 @pytest.mark.parametrize('argv', [

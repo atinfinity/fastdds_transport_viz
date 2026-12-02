@@ -9,6 +9,7 @@ is never made of one, and a name is only ever written inside a quoted label, esc
 format.
 """
 import json
+import os
 import sys
 
 FORMATS = ('mermaid', 'dot')
@@ -78,6 +79,12 @@ def _endpoints(topic):
     return _dicts(topic.get('writers')) + _dicts(topic.get('readers'))
 
 
+def _folded_buffer_companion(topic):
+    """Whether every endpoint of a topic is folded into one of the parent topic (the viewer)."""
+    endpoints = _endpoints(topic)
+    return bool(endpoints) and all(e.get('buffer_parent_guid') for e in endpoints)
+
+
 def build(document, topic=None, node=None):
     """
     Return the hosts and the edges of a document.
@@ -111,6 +118,8 @@ def build(document, topic=None, node=None):
 
     edges = {}
     for index, entry in enumerate(topics):
+        if _folded_buffer_companion(entry):       # <topic>/_buf_cpu: its pairs are the parent's
+            continue
         if topic and not topic.search(_text(entry.get('topic'))):
             continue
         for pair in _dicts(entry.get('pairs')):
@@ -242,5 +251,10 @@ def run(path, fmt, topic=None, node=None, max_edges=None):
         sys.stdout.buffer.write(text.encode('utf-8'))
         sys.stdout.flush()
     except BrokenPipeError:
+        # the reader left, e.g. head: nothing is flushed again when Python exits
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
         return 1
     return 0
