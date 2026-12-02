@@ -192,7 +192,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する。rclcpp がどのノードにも用意するパラメータと型記述のサービス (`rcl_interfaces/srv/*Parameters*` と `type_description_interfaces/srv/GetTypeDescription`。名前と型の両方で判定) は、呼ぶクライアントがなく 2 つ以上あるとき、ノードごとに 1 行に畳む: `SERVICE /listener/*  - -> /listener`、TYPE は `[7 parameter / type description services]` (simple ビューでは名前の後ろ。Humble では 6)。クライアントのあるサービスは自分の行に残る |
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
-| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
+| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |

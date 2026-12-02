@@ -917,7 +917,7 @@ def test_doctor_json_is_a_document_of_its_own():
 
 def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'],
+                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to check' in r.stderr, (flag, r)
@@ -1145,7 +1145,7 @@ def advise_json(*args):
 
 def test_advise_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'],
+                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)

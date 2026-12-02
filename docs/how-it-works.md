@@ -811,7 +811,7 @@ locator, measured locators or warnings changed, `-` for a pair that disappeared 
 ghost row with the labels it had before; a topic that disappeared entirely gets a ghost
 topic row). The `changes:` summary line follows the table, and the view options of a
 one-shot run apply to both documents before the comparison: `--topic`, `--node`, `--all`
-(without it services and raw DDS topics are left out, as when observing), `-v`,
+(without it services and raw DDS topics are left out, as when observing), `--no-fold`, `-v`,
 `--explain`, `--locators`, `--advise`, `--color`, `--view`, `--wide`. The pair rows are part of the
 [detailed view](cli.md#simple-and-detailed); the simple one marks the topic rows. `--changes-only`
 keeps only the topics with a marked or removed pair.
@@ -908,7 +908,7 @@ when a pair of one host moves to `NONE` and the UDPv4 locators of one side may b
 Fast DDS < 2.10; none of the endpoints of that host shows SHM and a network locator). The lines below the table (`shared memory:`, `host:`,
 `discovery:`) and their warnings stay as observed.
 
-**Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `-v`, `--explain`,
+**Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `--no-fold`, `-v`, `--explain`,
 `--locators`, `--advise`, `--changes-only`, `--color`, `--view`, `--wide`. `--topic`, `--node` and `--all`
 choose the pairs shown and counted, not the endpoints that get a setting. With `--json` the output is the document with the
 predicted verdicts and the `changes` object of `diff` (`key` is `guid`), and the first lines go to

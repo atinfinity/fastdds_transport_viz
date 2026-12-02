@@ -2369,3 +2369,42 @@ TEST(RenderFold, TheSampleOfAllTopics)
     EXPECT_EQ(count_of(all, "SERVICE "), 35u) << all;
   }
 }
+
+TEST(RenderFold, AServiceThatGainsAClientLeavesTheFold)
+{
+  // before: /listener/* folds seven; after: /caller calls /listener/get_parameters
+  auto after = node_services_snapshot();
+  after.endpoints.push_back(
+    service_ep(
+      true, "C1", "/caller", "rq/listener/get_parametersRequest",
+      "rcl_interfaces::srv::dds_::GetParameters_Request_", kClientPrefix));
+  after.endpoints.push_back(
+    service_ep(
+      false, "C2", "/caller", "rr/listener/get_parametersReply",
+      "rcl_interfaces::srv::dds_::GetParameters_Response_", kClientPrefix));
+  after.topics = summarize(after.endpoints);
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    WatchState ws;
+    auto before = node_services_snapshot();
+    ws.diff(before, opt);
+    ws.keep(std::move(before));
+    auto now = after;
+    now.topics = summarize(now.endpoints);
+    ws.diff(now, opt);
+    opt.watch = &ws.deco;
+    const auto out = render_table(now, opt);
+    std::string moved, folded;
+    for (const auto & line : lines_of(out)) {
+      if (line.find("SERVICE /listener/get_parameters ") != std::string::npos) {moved = line;}
+      if (line.find("SERVICE /listener/* ") != std::string::npos) {folded = line;}
+    }
+    EXPECT_EQ(moved.find("+  SERVICE /listener/get_parameters  /caller -> /listener"), 0u)
+      << out;
+    EXPECT_EQ(folded.find("   SERVICE /listener/*  - -> /listener"), 0u) << out;  // no mark
+    EXPECT_NE(folded.find("[6 parameter / type description services]"), std::string::npos)
+      << out;
+    EXPECT_EQ(count_of(out, "[7 parameter / type description services]"), 1u) << out;   // /talker
+  }
+}

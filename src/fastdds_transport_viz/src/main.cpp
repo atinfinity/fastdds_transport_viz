@@ -1871,6 +1871,7 @@ int observe(int argc, char ** argv, Options & o)
       bool paused = false;
       bool quit = false;
       bool force = true;
+      bool unfolded_by_key = false;   // the a key's third state; a --no-fold given stays (#286)
       // the last frame, for a repaint that observes nothing: a scroll key, `?`, a resize
       std::string title;
       fastdds_transport_viz::TableParts parts;
@@ -1898,7 +1899,7 @@ int observe(int argc, char ** argv, Options & o)
             observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
             host_window, profile);
           ropt.verbose = o.verbose;
-          ropt.fold = !o.no_fold;
+          ropt.fold = !o.no_fold && !unfolded_by_key;
           ropt.explain = o.explain;
           ropt.locators = o.locators;
           ropt.advise = o.advise;
@@ -1921,7 +1922,7 @@ int observe(int argc, char ** argv, Options & o)
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
             // -v unfolds the services of a node as --no-fold does, the simple view has no -v
-            const bool unfolded = o.no_fold || (o.verbose && !ropt.simple);
+            const bool unfolded = !ropt.fold || (o.verbose && !ropt.simple);
             const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
@@ -2001,15 +2002,17 @@ int observe(int argc, char ** argv, Options & o)
           // in the simple view a detail key leaves it, with that detail on
           case 'v': case 'V': o.verbose = ropt.simple || !o.verbose; detail(); break;
           case 'e': case 'E': o.explain = ropt.simple || !o.explain; detail(); break;
-          case 'a': case 'A':   // off, all and folded, all and unfolded (#286)
+          case 'a': case 'A':
+            // off, all, all unfolded (#286); the last is skipped where the rows are unfolded
+            // anyway: after --no-fold, or with -v in the detailed view
             if (!o.all) {
               o.all = true;
-              o.no_fold = false;
-            } else if (!o.no_fold) {
-              o.no_fold = true;
+              unfolded_by_key = false;
+            } else if (!unfolded_by_key && !o.no_fold && (ropt.simple || !o.verbose)) {
+              unfolded_by_key = true;
             } else {
               o.all = false;
-              o.no_fold = false;
+              unfolded_by_key = false;
             }
             force = true;
             break;

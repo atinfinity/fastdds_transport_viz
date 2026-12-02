@@ -221,7 +221,7 @@ def test_check_argv():
         'check', '--expect', 'p.json', '--expect', 'q.json']
     for rejected in ([], ['doc.json'], ['--expect', 'p', '-v'], ['--expect', 'p', '--csv'],
                      ['--expect', 'p', '--watch'], ['--expect', 'p', '--wide'],
-                     ['--expect', 'p', '--view', 'simple'],
+                     ['--expect', 'p', '--view', 'simple'], ['--expect', 'p', '--no-fold'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
