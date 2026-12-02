@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list``, ``diff`` and ``whatif`` have ``--no-fold`` (#286): with ``--all``, every
+  parameter and type description service of a node on a row of its own, as before.
 * ``ros2 transport bag`` stamps a document with its ``observed_at_ns`` (#319), so the documents of
   one second are placed among the data of that second; a recording of an earlier version keeps the
   whole second of ``observed_at``.

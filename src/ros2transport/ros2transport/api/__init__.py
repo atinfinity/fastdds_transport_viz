@@ -49,10 +49,16 @@ def add_list_arguments(parser, exclude=()):
     add(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
-             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics)')
+             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
+             'the parameter and type description services of a node that no client calls '
+             "are folded into one 'SERVICE <node>/*' row)")
+    add(
+        '--no-fold', action='store_true',
+        help='do not fold the services of a node (see --all)')
     add(
         '-v', '--verbose', action='store_true',
-        help='expand writer -> reader pairs under each topic')
+        help='expand writer -> reader pairs under each topic (and do not fold the '
+             'services of a node)')
     add(
         '--explain', action='store_true',
         help='print a legend for every reason code used')
@@ -120,6 +126,7 @@ _LIST_OPTIONS = (
     ('topic', '--topic', True),
     ('node', '--node', True),
     ('all', '--all', False),
+    ('no_fold', '--no-fold', False),
     ('verbose', '-v', False),
     ('explain', '--explain', False),
     ('locators', '--locators', False),
@@ -184,10 +191,16 @@ def add_diff_arguments(parser):
     parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
-             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics)')
+             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
+             'the parameter and type description services of a node that no client calls '
+             "are folded into one 'SERVICE <node>/*' row)")
+    parser.add_argument(
+        '--no-fold', action='store_true',
+        help='do not fold the services of a node (see --all)')
     parser.add_argument(
         '-v', '--verbose', action='store_true',
-        help='expand writer -> reader pairs under each topic')
+        help='expand writer -> reader pairs under each topic (and do not fold the '
+             'services of a node)')
     parser.add_argument(
         '--explain', action='store_true',
         help='print a legend for every reason code used')
@@ -265,10 +278,16 @@ def add_whatif_arguments(parser):
     parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
-             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics)')
+             'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
+             'the parameter and type description services of a node that no client calls '
+             "are folded into one 'SERVICE <node>/*' row)")
+    parser.add_argument(
+        '--no-fold', action='store_true',
+        help='do not fold the services of a node (see --all)')
     parser.add_argument(
         '-v', '--verbose', action='store_true',
-        help='expand writer -> reader pairs under each topic')
+        help='expand writer -> reader pairs under each topic (and do not fold the '
+             'services of a node)')
     parser.add_argument(
         '--explain', action='store_true',
         help='print a legend for every reason code used')
@@ -315,12 +334,12 @@ def whatif_argv(args):
 
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
-_DOCTOR_REJECTED = ('-v', '--verbose', '--explain', '--locators', '--advise', '--csv',
-                    '--view', '--wide', '--watch', '--interval')
+_DOCTOR_REJECTED = ('--no-fold', '-v', '--verbose', '--explain', '--locators', '--advise',
+                    '--csv', '--view', '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
-        'verbose', 'explain', 'locators', 'advise', 'csv', 'view', 'wide', 'watch',
+        'no_fold', 'verbose', 'explain', 'locators', 'advise', 'csv', 'view', 'wide', 'watch',
         'interval')) + (
     ('top', '--top', True),
 )
