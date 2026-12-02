@@ -35,13 +35,16 @@ ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS]
+ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
+                     [--max-edges N]
 ```
 
 `ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
 `transport_viz` バイナリを実行します。バイナリは
 `ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
-`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp` と `bag` は拡張だけにあります。`mcp` は
-アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))、`bag` は[録画の変換](#bag-a-recording-as-a-rosbag2-bag)です。
+`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp`、`bag`、`graph` は拡張だけにあります。`mcp` は
+アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))、`bag` は[録画の変換](#bag-a-recording-as-a-rosbag2-bag)、
+`graph` は[文書の図](#graph-a-document-as-mermaid-or-dot)です。
 
 ## 出力
 
@@ -210,6 +213,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `check` | すべてのルールが成り立つ | 違反あり | | 使い方・ポリシー・実行時の失敗 |
 | `advise` | 実行できた (対処の有無によらない) | | | 使い方の誤りや実行時の失敗 |
 | `bag` | bag を書いた | bag が無い、または録画の一部だけ | | |
+| `graph` | 図を書いた | 図が無い: 文書でない、ペアが無い、エッジが上限より多い | 使い方の誤り | |
 
 バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff`、`whatif` では 1、ほかでは 3 で
 終了します。次の 2 つはこのツールの終了コードではありません: `ros2` の引数解析が拒否するもの
@@ -298,3 +302,83 @@ bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/docu
 `rosbag2_py` が必要です。`ros-base` と desktop にはあり、公開している Docker イメージにはありません
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`)。
 再生の方法は [bag と並べる](web-viewer.ja.md#next-to-a-bag) にあります。
+
+## `graph`: 文書を Mermaid か DOT にする {#graph-a-document-as-mermaid-or-dot}
+
+`ros2 transport graph DOCUMENT.json` は、保存した `--json` の文書のグラフを、issue や設計文書、レビューで
+図になるテキストとして書きます。形式は GitHub や多くのドキュメントサイトが描画する
+[Mermaid](https://mermaid.js.org/) か、大きなグラフや SVG・PDF 向けの [Graphviz](https://graphviz.org/) の
+DOT です。観測はせず、`transport_viz` も実行しません。`-` は文書を標準入力から読みます。
+
+```bash
+ros2 transport list --json > now.json
+ros2 transport graph now.json --topic '^/(chatter|bounded)$'      # Mermaid
+ros2 transport graph now.json --format dot | dot -Tsvg -o now.svg
+ros2 transport list --json | ros2 transport graph -
+```
+
+1 つ目のコマンドは、`web/sample/sample_all.json` に対して次を書きます。
+
+```mermaid
+flowchart LR
+    subgraph h0["6dfc8fe8f981"]
+        n0["/bounded_pub"]
+        n1["/bounded_sub"]
+        n2["/listener"]
+        n3["/listener_udp"]
+        n4["/talker"]
+    end
+    n0 -->|"DATA_SHARING, 1 topic"| n1
+    n4 -->|"SHM, 1 topic"| n2
+    n4 -->|"UDPv4, 1 topic"| n3
+    linkStyle 0 stroke:#ff7f0e
+    linkStyle 1 stroke:#2ca02c
+    linkStyle 2 stroke:#1f77b4
+```
+
+`--format dot` では次のとおりです。
+
+```dot
+digraph transport {
+    rankdir=LR;
+    node [shape=box, style=rounded];
+    subgraph cluster_h0 {
+        label="6dfc8fe8f981";
+        n0 [label="/bounded_pub"];
+        n1 [label="/bounded_sub"];
+        n2 [label="/listener"];
+        n3 [label="/listener_udp"];
+        n4 [label="/talker"];
+    }
+    n0 -> n1 [label="DATA_SHARING, 1 topic", color="#ff7f0e"];
+    n4 -> n2 [label="SHM, 1 topic", color="#2ca02c"];
+    n4 -> n3 [label="UDPv4, 1 topic", color="#1f77b4"];
+}
+```
+
+- **ノード**はホストごとの箱に入ります。ノード名の無いエンドポイントは、同じ participant のノードのものとし、
+  それも無ければ `participant <GUID プレフィックス>` として描きます ([Web ビューア](web-viewer.ja.md) と同じ)。
+  描くのはペアのあるノードだけです。箱はホストだけです。プロセスがどの IPC 名前空間にあるかは文書に無いので、
+  名前空間の分断はその警告として現れます。
+- **エッジ**は、書き手のノード・読み手のノード・トランスポートの組ごとに 1 本です。ラベルはトランスポートと、
+  まとめたトピックの数 (`topics` の要素の数。サービスは DDS トピックごとに数えます) で、色は Web ビューアが
+  そのトランスポートに付ける色です。`SHM?` は `likely` のペアを含みます。
+- ペアに**警告**があると、エッジは破線になり、`! コード, ...` の行が加わってラベルが赤になります。コードの意味は
+  `ros2 transport codes` で分かります。
+
+| オプション | 意味 |
+|---|---|
+| `--format mermaid\|dot` | 形式。既定は `mermaid` |
+| `--topic REGEX` | 名前が一致するトピックのペアだけ |
+| `--node REGEX` | 書き手か読み手が、名前の一致するノードのものであるペアだけ |
+| `--max-edges N` | エッジがこれより多いグラフは書かない。`0` は上限なし。既定は `mermaid` で 200、`dot` は上限なし |
+
+`--topic` と `--node` は Python の正規表現で、名前の中を探します。それ以外に何がグラフに入るかは、文書を作る側
+(たとえば `--all`) で決まります。
+
+Mermaid は大きなグラフを拒否します (既定で 500 エッジまたは 50,000 文字)。`--max-edges` を超えると何も書かず、
+メッセージが対処を示します: `--topic` か `--node`、`--format dot`、または上限を上げる。
+
+名前はネットワークや他人の文書から来ます。名前は引用符で囲んだラベルの中にだけ書き、制御文字は
+[テキスト出力](#names-with-control-characters)と同じ見える形にし、その形式が構文として読みうる文字はエスケープします
+(Mermaid では `#34;` の形)。識別子を名前から作ることはありません。
