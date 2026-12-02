@@ -102,6 +102,11 @@ std::string render_advice(const Advice & advice, bool color)
       if (!a.side.empty()) {os << " (" << a.side << ")";}
       os << "\n";
     }
+    if (a.overflow) {
+      for (const auto & o : a.overflow->overflows) {
+        os << indent << "lost:   " << overflow_text(printable(o), a.overflow->window_s) << "\n";
+      }
+    }
     os << "\n" << prefixed(a.content, indent + indent) << "\n";
     os << indent << "apply: " << a.apply << "\n";
     os << indent << "note:  " << a.caveat << "\n";
@@ -144,6 +149,10 @@ std::string render_advice_json(const Advice & advice)
     entry["option"] = grouped ? json(a.option) : json(nullptr);
     entry["placeholders"] = a.placeholders;
     entry["caveat"] = a.caveat;
+    if (a.overflow) {
+      entry["overflows"] = overflows_json(a.overflow->overflows);
+      entry["window_s"] = a.overflow->window_s;
+    }
     actions.push_back(std::move(entry));
   }
   root["actions"] = std::move(actions);

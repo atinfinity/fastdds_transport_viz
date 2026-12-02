@@ -77,6 +77,7 @@ struct Scene
     e.node_name = node;
     e.participant_guid_prefix = "01.0f.00.01.00.00.00." + std::string(writer ? "0a" : "0b") +
       ".00.00.00.0" + std::to_string(snap.endpoints.size());
+    e.guid = e.participant_guid_prefix + (writer ? "|00.00.10.03" : "|00.00.10.04");
     e.qos.reliability = "RELIABLE";
     e.qos.durability = "VOLATILE";
     e.qos.data_sharing = DataSharingKind::Off;
@@ -88,6 +89,43 @@ struct Scene
     return remedy_actions(snap, target, advice_facts(snap));
   }
 };
+
+/// Makes the pair `i` of `s` one whose datagrams leave in `fragments` IP fragments at `mtu`,
+/// from a writer that announces `kinds`.
+void fragment(
+  Scene & s, size_t i = 0, uint64_t mtu = 1500, uint64_t fragments = 41,
+  const std::vector<LocatorKind> & kinds = {LocatorKind::SHM, LocatorKind::UDPv4})
+{
+  Endpoint & w = s.endpoint(2 * i);
+  for (const auto kind : kinds) {
+    w.unicast.push_back({kind, kind == LocatorKind::SHM ? "" : "192.168.1.5", 7410});
+  }
+  if (!s.snap.host.fragmentation) {s.snap.host.fragmentation.emplace();}
+  s.snap.host.fragmentation->push_back(
+    {w.guid, s.endpoint(2 * i + 1).guid, mtu, 60000, fragments});
+  s.snap.host.warnings = {"udp-fragmentation-heavy"};
+}
+
+/// An overflowed socket of /slow on a host whose sockets can have `rmem_max` at most.
+void overflow(Scene & s, std::optional<uint64_t> rmem_max, const std::string & node = "/slow")
+{
+  s.snap.host.warnings.push_back("udp-receive-buffer-overflow");
+  s.snap.host.window_s = 6.5;
+  s.snap.host.rmem_max = rmem_max;
+  s.snap.host.rmem_default = 212992;
+  s.snap.host.overflows.push_back({"P1", {node}, LocatorKind::UDPv4, 7411, 12});
+}
+
+/// A profile that asks for `receive` and `send` on a host that allows 4 MiB of each.
+void too_small(Scene & s, uint64_t receive, uint64_t send)
+{
+  s.snap.host.warnings.push_back("socket-buffer-too-small");
+  s.snap.host.rmem_max = 4194304;
+  s.snap.host.wmem_max = 4194304;
+  s.snap.host.profile.emplace();
+  s.snap.host.profile->receive_buffer_bytes = receive;
+  s.snap.host.profile->send_buffer_bytes = send;
+}
 
 std::vector<AdviceAction> of_kind(const Advice & advice, AdviceKind kind)
 {
@@ -172,6 +210,13 @@ std::vector<Advice> every_advice(AdviceTarget target, const std::string & name)
   Scene full = with({}, Transport::SHM);
   full.snap.shm.warnings = {"shm-nearly-full", "shm-stale-files"};
   out.push_back(full.advise(target));
+  Scene heavy = with({"different-host"}, Transport::UDPv4);
+  fragment(heavy);
+  out.push_back(heavy.advise(target));
+  Scene buffers = with({}, Transport::SHM);
+  overflow(buffers, 4194304, name);
+  too_small(buffers, 8388608, 8388608);
+  out.push_back(buffers.advise(target));
   return out;
 }
 }  // namespace
@@ -292,7 +337,7 @@ TEST(AdviceXml, EveryDocumentLoadsInFastDds)
           documents.insert(a.content);
         }
       }
-      EXPECT_EQ(documents.size(), 1u);
+      EXPECT_EQ(documents.size(), 2u);   // SHM brought back; a message size
       int n = 0;
       for (const auto & d : documents) {
         // one process keeps every profile it loaded, and a name may be loaded once
@@ -774,7 +819,7 @@ TEST(AdviceShm, AProcessGetsOneProfilesFile)
 
 // ---- /dev/shm, kernel counters, statistics
 
-TEST(AdviceHost, OnlyTheOverflowIsProse)
+TEST(AdviceHost, AnOverflowWithoutTheSysctlIsProse)
 {
   Scene s({}, Transport::SHM);
   s.snap.host.warnings = {
@@ -800,6 +845,310 @@ TEST(AdviceHost, OnlyTheOverflowIsProse)
   ASSERT_EQ(advice.prose.size(), 1u);
   EXPECT_EQ(advice.prose[0].code, "udp-receive-buffer-overflow");
   EXPECT_NE(advice.prose[0].remedy.find("net.core.rmem_max"), std::string::npos);
+}
+
+TEST(AdviceHost, TheSysctlIsWhatTheProfileRequests)
+{
+  Scene s({}, Transport::SHM);
+  too_small(s, 8388608, 4194304);   // the send request is the maximum: not capped
+  Advice a = s.advise();
+  ASSERT_EQ(a.actions.size(), 1u);
+  EXPECT_TRUE(a.prose.empty());
+  EXPECT_EQ(a.actions[0].kind, AdviceKind::Command);
+  EXPECT_EQ(a.actions[0].codes, std::set<std::string>{"socket-buffer-too-small"});
+  EXPECT_EQ(a.actions[0].content, "sysctl -w net.core.rmem_max=8388608\n");
+  EXPECT_TRUE(a.actions[0].nodes.empty());
+  EXPECT_EQ(a.actions[0].side, "");
+  EXPECT_FALSE(a.actions[0].overflow);
+  for (const char * part : {"as root", "/etc/sysctl.d (net.core.rmem_max = 8388608)"}) {
+    EXPECT_NE(a.actions[0].apply.find(part), std::string::npos) << a.actions[0].apply;
+  }
+  for (const char * part : {"whole host", "needs root", "tool's own participant"}) {
+    EXPECT_NE(a.actions[0].caveat.find(part), std::string::npos) << a.actions[0].caveat;
+  }
+  EXPECT_EQ(a.actions[0].caveat.find("twice"), std::string::npos);
+
+  s.snap.host.profile->send_buffer_bytes = 4194305;
+  s.snap.host.profile->receive_buffer_bytes = 0;   // the kernel's default: never capped
+  a = s.advise();
+  ASSERT_EQ(a.actions.size(), 1u);
+  EXPECT_EQ(a.actions[0].content, "sysctl -w net.core.wmem_max=4194305\n");
+  s.snap.host.profile->receive_buffer_bytes = 4194305;
+  EXPECT_EQ(
+    s.advise().actions[0].content,
+    "sysctl -w net.core.rmem_max=4194305\nsysctl -w net.core.wmem_max=4194305\n");
+  // every line is the command the kernel's documentation names, with a number
+  const auto r = shell(
+    replaced(s.advise().actions[0].content, "sysctl -w ", "echo ") + "echo end");
+  EXPECT_EQ(r.second, "net.core.rmem_max=4194305\nnet.core.wmem_max=4194305\nend\n");
+}
+
+TEST(AdviceHost, AnOverflowGetsTwiceTheLargestBufferUpToAWholeMiB)
+{
+  const std::vector<std::pair<uint64_t, std::string>> cases{
+    {212992, "1048576"},       // the kernel's default: 425984, up to 1 MiB
+    {4194304, "8388608"},      // already whole
+    {4194305, "9437184"},      // 8388610, up to 9 MiB
+    {100000, "1048576"},       // below rmem_default (212992), which a socket can have
+    {1073741823, "2147483647"},   // placeholder, replaced below
+  };
+  for (const auto & c : cases) {
+    Scene s({}, Transport::SHM);
+    overflow(s, c.first);
+    const Advice a = s.advise();
+    if (c.first == 1073741823) {
+      // 2 GiB less 2 bytes is whole at 2048 MiB, more than the sysctl holds
+      EXPECT_TRUE(a.actions.empty());
+      ASSERT_EQ(a.prose.size(), 1u);
+      EXPECT_NE(a.prose[0].withheld.find("already have 1073741823"), std::string::npos);
+      continue;
+    }
+    ASSERT_EQ(a.actions.size(), 1u) << c.first;
+    EXPECT_TRUE(a.prose.empty());
+    EXPECT_EQ(a.actions[0].content, "sysctl -w net.core.rmem_max=" + c.second + "\n");
+    EXPECT_EQ(a.actions[0].nodes, std::set<std::string>{"/slow"});
+    EXPECT_NE(
+      a.actions[0].apply.find("<listenSocketBufferSize>" + c.second), std::string::npos);
+    EXPECT_NE(a.actions[0].caveat.find("twice the largest buffer"), std::string::npos);
+    EXPECT_NE(
+      a.actions[0].caveat.find("(" + std::to_string(std::max<uint64_t>(c.first, 212992)) + ","),
+      std::string::npos) << a.actions[0].caveat;
+    ASSERT_TRUE(a.actions[0].overflow);
+    EXPECT_EQ(a.actions[0].overflow->overflows.size(), 1u);
+  }
+  // who lost what stays beside the command, in the text and in the JSON
+  Scene s({}, Transport::SHM);
+  overflow(s, 4194304);
+  s.snap.host.overflows.push_back({"P2", {}, LocatorKind::UDPv6, 7413, 3});
+  const Advice a = s.advise();
+  EXPECT_EQ(a.actions[0].nodes, (std::set<std::string>{"/slow", "participant P2"}));
+  const std::string text = render_advice(a, false);
+  EXPECT_NE(
+    text.find(
+      "[1] command  udp-receive-buffer-overflow\n"
+      "    nodes:  /slow, participant P2\n"
+      "    lost:   /slow lost at least 12 datagram(s) on UDPv4 port 7411 (over 6.5 s)\n"
+      "    lost:   participant P2 lost at least 3 datagram(s) on UDPv6 port 7413 (over 6.5 s)\n"
+      "\n"
+      "        sysctl -w net.core.rmem_max=8388608\n"), std::string::npos) << text;
+  const std::string json = render_advice_json(a);
+  for (const char * part : {"\"window_s\": 6.5", "\"port\": 7411", "\"drops\": 12",
+      "\"guid_prefix\": \"P2\"", "\"side\": null"})
+  {
+    EXPECT_NE(json.find(part), std::string::npos) << part << json;
+  }
+  const std::string raw = render_advice_kind(a, AdviceKind::Command);
+  EXPECT_NE(raw.find("\nsysctl -w net.core.rmem_max=8388608\n"), std::string::npos) << raw;
+}
+
+TEST(AdviceHost, BothCodesShareOneLineForRmemMax)
+{
+  Scene s({}, Transport::SHM);
+  overflow(s, 4194304);
+  too_small(s, 16777216, 8388608);
+  Advice a = s.advise();
+  ASSERT_EQ(a.actions.size(), 1u);
+  EXPECT_EQ(
+    a.actions[0].codes,
+    (std::set<std::string>{"socket-buffer-too-small", "udp-receive-buffer-overflow"}));
+  // the request (16 MiB) is above twice the maximum (8 MiB)
+  EXPECT_EQ(
+    a.actions[0].content,
+    "sysctl -w net.core.rmem_max=16777216\nsysctl -w net.core.wmem_max=8388608\n");
+  EXPECT_NE(a.actions[0].caveat.find("the larger of the two"), std::string::npos);
+  s.snap.host.profile->receive_buffer_bytes = 4194305;
+  a = s.advise();
+  EXPECT_EQ(
+    a.actions[0].content,
+    "sysctl -w net.core.rmem_max=8388608\nsysctl -w net.core.wmem_max=8388608\n");
+}
+
+TEST(AdviceHost, NoCommandWithoutTheFigures)
+{
+  // a document whose host could not read the sysctl, or from before the profile was in it
+  Scene s({}, Transport::SHM);
+  overflow(s, std::nullopt);
+  s.snap.host.warnings.push_back("socket-buffer-too-small");
+  Advice a = s.advise();
+  EXPECT_TRUE(a.actions.empty());
+  ASSERT_EQ(a.prose.size(), 2u);
+  EXPECT_EQ(a.prose[0].code, "socket-buffer-too-small");
+  EXPECT_EQ(a.prose[0].remedy, *remedy("socket-buffer-too-small"));
+  EXPECT_NE(a.prose[0].withheld.find("not in the document"), std::string::npos);
+  EXPECT_FALSE(a.prose[0].overflow);
+  EXPECT_EQ(a.prose[1].code, "udp-receive-buffer-overflow");
+  EXPECT_NE(a.prose[1].withheld.find("net.core.rmem_max of this host is not known"),
+    std::string::npos);
+  ASSERT_TRUE(a.prose[1].overflow);
+  // a request no sysctl can hold
+  Scene huge({}, Transport::SHM);
+  too_small(huge, 4294967295, 0);
+  a = huge.advise();
+  EXPECT_TRUE(a.actions.empty());
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_NE(a.prose[0].withheld.find("(2147483647)"), std::string::npos);
+}
+
+// ---- IP fragmentation
+
+/// The largest maxMessageSize among the UDP transports of the profile `xml` gives a participant.
+uint64_t loaded_message_size(const std::string & xml, const std::string & prefix)
+{
+  const std::string fresh = replaced(
+    replaced(xml, "\"advise_", "\"" + prefix), ">advise_", ">" + prefix);
+  EXPECT_TRUE(load_xml(fresh)) << fresh;
+  eprosima::fastdds::dds::DomainParticipantQos qos;
+  auto * factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
+  EXPECT_TRUE(
+    retcode_ok(factory->get_participant_qos_from_profile(prefix + "participant", qos)));
+  EXPECT_FALSE(qos.transport().use_builtin_transports);
+  return profile_limits(qos).max_message_bytes.value_or(0);
+}
+
+TEST(AdviceFragmentation, TheMessageSizeIsOnePacketOfTheMtu)
+{
+  Scene s({"different-host"}, Transport::UDPv4);
+  fragment(s);
+  for (const auto target : kTargets) {
+    const Advice a = s.advise(target);
+    ASSERT_EQ(a.actions.size(), 2u);
+    EXPECT_TRUE(a.prose.empty());
+    const AdviceAction & x = a.actions[0];
+    EXPECT_EQ(x.kind, AdviceKind::Xml);
+    EXPECT_EQ(x.codes, std::set<std::string>{"udp-fragmentation-heavy"});
+    EXPECT_EQ(x.nodes, std::set<std::string>{"/w"});
+    EXPECT_EQ(x.topics, std::set<std::string>{"/t"});
+    EXPECT_EQ(x.side, "writer");
+    EXPECT_NE(x.content.find("<type>SHM</type>"), std::string::npos);
+    EXPECT_NE(
+      x.content.find(
+        "        <type>UDPv4</type>\n"
+        "        <maxMessageSize>1472</maxMessageSize>\n"), std::string::npos) << x.content;
+    EXPECT_EQ(x.content.find("UDPv6"), std::string::npos);
+    for (const char * part : {"BEST_EFFORT", "largest datagram these nodes then receive"}) {
+      EXPECT_NE(x.caveat.find(part), std::string::npos) << x.caveat;
+    }
+    EXPECT_EQ(
+      loaded_message_size(x.content, "f" + std::to_string(static_cast<int>(target)) + "_"),
+      1472u);
+    // the environment that loads it has no condition
+    EXPECT_EQ(a.actions[1].kind, AdviceKind::Env);
+    EXPECT_EQ(a.actions[1].content.compare(0, 13, "ftv_profiles="), 0) << a.actions[1].content;
+    EXPECT_EQ(a.actions[1].apply.compare(0, 6, "Run it"), 0);
+    EXPECT_EQ(a.actions[1].placeholders, std::vector<std::string>{"<FILE>"});
+  }
+}
+
+TEST(AdviceFragmentation, Ipv6LeavesRoomForItsLargerHeader)
+{
+  Scene s({"different-host"}, Transport::UDPv6);
+  fragment(s, 0, 1280, 50, {LocatorKind::UDPv4, LocatorKind::UDPv6});
+  const auto xml = of_kind(s.advise(), AdviceKind::Xml);
+  ASSERT_EQ(xml.size(), 1u);
+  EXPECT_EQ(xml[0].content.find("SHM"), std::string::npos);   // the writer announces none
+  EXPECT_NE(
+    xml[0].content.find("<type>UDPv4</type>\n        <maxMessageSize>1252</maxMessageSize>"),
+    std::string::npos) << xml[0].content;
+  EXPECT_NE(
+    xml[0].content.find("<type>UDPv6</type>\n        <maxMessageSize>1232</maxMessageSize>"),
+    std::string::npos) << xml[0].content;
+  EXPECT_EQ(loaded_message_size(xml[0].content, "f6_"), 1252u);
+}
+
+TEST(AdviceFragmentation, TheSmallestMtuAmongThePairsAndOnlyTheHeavyOnes)
+{
+  Scene s({"different-host"}, Transport::UDPv4);
+  s.add({"different-host"}, Transport::UDPv4, "/t2", "/w2", "/r2");
+  s.add({"different-host"}, Transport::UDPv4, "/t3", "/w3", "/r3");
+  fragment(s, 0, 9000, 8);
+  fragment(s, 1, 1400, 44);
+  fragment(s, 2, 576, 7);    // not heavy: it does not count
+  const auto xml = of_kind(s.advise(), AdviceKind::Xml);
+  ASSERT_EQ(xml.size(), 1u);
+  EXPECT_EQ(xml[0].nodes, (std::set<std::string>{"/w", "/w2"}));
+  EXPECT_NE(xml[0].content.find("<maxMessageSize>1372</maxMessageSize>"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("the MTU 1400 of the route less 28 bytes"), std::string::npos);
+  // a document from before the rows, or a view without their pairs: nothing to compute from
+  Scene bare({"different-host"}, Transport::UDPv4);
+  bare.snap.host.warnings = {"udp-fragmentation-heavy"};
+  for (int i = 0; i < 2; ++i) {
+    const Advice a = bare.advise();
+    EXPECT_TRUE(a.actions.empty());
+    ASSERT_EQ(a.prose.size(), 1u);
+    EXPECT_EQ(a.prose[0].remedy, *remedy("udp-fragmentation-heavy"));
+    EXPECT_NE(a.prose[0].withheld.find("nothing to compute the size from"), std::string::npos);
+    bare.snap.host.fragmentation.emplace();
+    bare.snap.host.fragmentation->push_back({"other|w", "other|r", 1500, 60000, 41});
+  }
+  // without the code in the document, the rows are no finding
+  s.snap.host.warnings.clear();
+  EXPECT_TRUE(s.advise().actions.empty());
+}
+
+TEST(AdviceFragmentation, WithheldWhereOneProfileWouldBeWrong)
+{
+  const auto withheld = [](const Scene & s) {
+      const Advice a = s.advise();
+      EXPECT_TRUE(of_kind(a, AdviceKind::Xml).empty());
+      for (const auto & p : a.prose) {
+        if (p.code == "udp-fragmentation-heavy") {
+          EXPECT_EQ(p.remedy, *remedy("udp-fragmentation-heavy"));   // its other ways hold
+          return p.withheld;
+        }
+      }
+      return std::string("no prose");
+    };
+  Scene tcp({"different-host"}, Transport::UDPv4);
+  fragment(tcp, 0, 1500, 41, {LocatorKind::UDPv4, LocatorKind::TCPv4});
+  EXPECT_NE(withheld(tcp).find("uses TCP"), std::string::npos);
+
+  Scene vendor({"different-host"}, Transport::UDPv4);
+  fragment(vendor);
+  vendor.endpoint(0).guid_bytes = {0x01, 0x10};
+  EXPECT_EQ(withheld(vendor), "not a Fast DDS participant");
+
+  Scene none({"different-host"}, Transport::UDPv4);
+  fragment(none, 0, 1500, 41, {LocatorKind::SHM});
+  EXPECT_NE(withheld(none).find("no UDP locator"), std::string::npos);
+
+  Scene tiny({"different-host"}, Transport::UDPv4);
+  fragment(tiny, 0, 575, 110);
+  EXPECT_NE(withheld(tiny).find("below 576"), std::string::npos);
+  Scene small({"different-host"}, Transport::UDPv4);
+  fragment(small, 0, 576, 110);
+  EXPECT_NE(
+    of_kind(small.advise(), AdviceKind::Xml).at(0).content.find(
+      "<maxMessageSize>548</maxMessageSize>"), std::string::npos);
+
+  Scene mixed({"different-host"}, Transport::UDPv4);
+  mixed.add({"different-host"}, Transport::UDPv4, "/t2", "/w2", "/r2");
+  fragment(mixed, 0);
+  fragment(mixed, 1, 1500, 41, {LocatorKind::UDPv4});
+  EXPECT_NE(withheld(mixed).find("different transports"), std::string::npos);
+  EXPECT_EQ(mixed.advise().prose.size(), 1u);
+  EXPECT_EQ(mixed.advise().prose[0].topics, (std::set<std::string>{"/t", "/t2"}));
+}
+
+TEST(AdviceFragmentation, AdviseWritesOneProfilesFile)
+{
+  // the profile that brings SHM back comes first; --kind xml prints one file
+  Scene s({"different-host"}, Transport::UDPv4);
+  s.add({"reader-no-shm-locator"}, Transport::UDPv4, "/t2", "/w2", "/r2");
+  fragment(s);
+  Advice a = s.advise();
+  ASSERT_EQ(of_kind(a, AdviceKind::Xml).size(), 1u);
+  EXPECT_EQ(of_kind(a, AdviceKind::Xml)[0].codes, std::set<std::string>{"reader-no-shm-locator"});
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_EQ(a.prose[0].code, "udp-fragmentation-heavy");
+  EXPECT_NE(a.prose[0].withheld.find("already writes the profiles file"), std::string::npos);
+  // and its own comes before the file of the statistics writers of the same process
+  Scene limit({"different-host", "stats-writer-instance-limit-suspected"}, Transport::UDPv4);
+  fragment(limit);
+  a = limit.advise();
+  ASSERT_EQ(of_kind(a, AdviceKind::Xml).size(), 1u);
+  ASSERT_EQ(a.prose.size(), 1u);
+  EXPECT_EQ(a.prose[0].code, "stats-writer-instance-limit-suspected");
+  EXPECT_NE(a.prose[0].withheld.find("profiles file"), std::string::npos);
 }
 
 TEST(AdviceShm, CleanNeverForces)
