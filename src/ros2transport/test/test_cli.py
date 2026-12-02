@@ -110,6 +110,13 @@ def test_list_argv_all_options():
     assert list_argv(parse(['--no-summary'])) == ['--no-summary']
     assert list_argv(parse(['--summary', '--no-summary'])) == ['--no-summary']
     assert list_argv(parse(['--no-summary', '--summary'])) == ['--summary']
+    # #283: --sort and --top
+    assert list_argv(parse(['--top', '5', '--watch', '--sort', 'latency', '--problems'])) == [
+        '--problems', '--sort', 'latency', '--top', '5', '--watch']
+    assert list_argv(parse(['--top', '0'])) == ['--top', '0']
+    assert list_argv(parse(['--sort', 'anything'])) == ['--sort', 'anything']
+    with pytest.raises(SystemExit):
+        parse(['--top', 'x'])
 
 
 def test_color_rejects_unknown():
@@ -129,7 +136,7 @@ def test_find_binary_override(fake_binary, monkeypatch):
 
 DIFF_ONLY = {'--key', '--changes-only'}
 WHATIF_ONLY = {'--set'}
-DOCTOR_ONLY = {'--top'}
+DOCTOR_ONLY = set()      # --top is of `list` too since #283, with another meaning
 CHECK_ONLY = {'--expect'}
 ADVISE_ONLY = {'--kind', '--target'}
 
@@ -157,10 +164,10 @@ def test_options_match_binary_help():
 
 
 def test_doctor_options_match_binary_help():
-    """`doctor` mirrors `list` without the table and watch options, plus --top."""
+    """`doctor` mirrors `list` without the table and watch options; --top is its own."""
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
-        '--problems', '--transport', '--code', '--no-fold', '--verbose', '--explain',
+        '--problems', '--transport', '--code', '--sort', '--no-fold', '--verbose', '--explain',
         '--locators', '--advise', '--group', '--group-all', '--summary', '--no-summary', '--csv',
         '--view', '--wide', '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
@@ -169,14 +176,14 @@ def test_doctor_options_match_binary_help():
 def test_check_options_match_binary_help():
     """`check` mirrors `doctor` without --top, plus --expect."""
     assert CHECK_ONLY <= binary_help_options()
-    expected = mirrored_options(add_doctor_arguments) - DOCTOR_ONLY | CHECK_ONLY
+    expected = mirrored_options(add_doctor_arguments) - {'--top'} | CHECK_ONLY
     assert mirrored_options(add_check_arguments) == expected
 
 
 def test_advise_options_match_binary_help():
     """`advise` mirrors `doctor` without --top, plus its own."""
     assert ADVISE_ONLY <= binary_help_options()
-    expected = mirrored_options(add_doctor_arguments) - DOCTOR_ONLY | ADVISE_ONLY
+    expected = mirrored_options(add_doctor_arguments) - {'--top'} | ADVISE_ONLY
     assert mirrored_options(add_advise_arguments) == expected
 
 
@@ -191,7 +198,7 @@ def test_advise_argv():
     assert advise_argv(parse_advise(['-'])) == ['advise', '-']
     for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['--no-fold'],
                      ['a.json', 'b.json'], ['--problems'], ['--code', 'same-host-guid'],
-                     ['--view', 'simple'],
+                     ['--view', 'simple'], ['--sort', 'name'],
                      ['--kind', 'yaml'], ['--target', 'foxy']):
         with pytest.raises(SystemExit):
             parse_advise(rejected)
@@ -234,6 +241,7 @@ def test_check_argv():
                      ['--expect', 'p', '--watch'], ['--expect', 'p', '--wide'],
                      ['--expect', 'p', '--view', 'simple'], ['--expect', 'p', '--no-fold'],
                      ['--expect', 'p', '--problems'], ['--expect', 'p', '--transport', 'SHM'],
+                     ['--expect', 'p', '--sort', 'name'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
@@ -255,7 +263,7 @@ def test_doctor_argv():
                      ['--group'], ['--group-all'], ['--summary'], ['--no-summary'],
                      ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json'], ['--problems'],
-                     ['--transport', 'SHM'], ['--code', 'same-host-guid']):
+                     ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--sort', 'name']):
         with pytest.raises(SystemExit):
             parse_doctor(rejected)
 
@@ -275,10 +283,11 @@ def test_diff_argv_positionals_first_then_options():
     args = parse_diff(['--key', 'guid', '--changes-only', '--json', '--color', 'never',
                        '--topic', '^/ch', '-v', '--view', 'detailed', '--wide', '--no-fold',
                        '--problems', '--transport', 'SHM', '--code', 'same-host-guid',
-                       'a.json', '-'])
+                       '--top', '5', '--sort', 'severity', 'a.json', '-'])
     assert diff_argv(args) == [
         'diff', 'a.json', '-', '--topic', '^/ch', '--problems', '--transport', 'SHM', '--code',
-        'same-host-guid', '--no-fold', '-v', '--json', '--color',
+        'same-host-guid', '--sort', 'severity', '--top', '5', '--no-fold', '-v', '--json',
+        '--color',
         'never', '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
     assert diff_argv(parse_diff(['a.json', 'b.json', '--summary', '-v'])) == [
         'diff', 'a.json', 'b.json', '-v', '--summary']     # #285
@@ -298,11 +307,12 @@ def test_whatif_options_match_binary_help():
 def test_whatif_argv_keeps_the_order_of_the_settings():
     args = parse_whatif(['--set', 'datasharing=off', '--json', 'a.json', '--set',
                          'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--changes-only',
-                         '--topic', '^/ch', '-v', '--view', 'detailed', '--transport', 'NONE'])
+                         '--topic', '^/ch', '-v', '--view', 'detailed', '--transport', 'NONE',
+                         '--sort', 'transport', '--top', '3'])
     assert whatif_argv(args) == [
         'whatif', 'a.json', '--set', 'datasharing=off', '--set',
         'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--topic', '^/ch', '--transport',
-        'NONE', '-v', '--json',
+        'NONE', '--sort', 'transport', '--top', '3', '-v', '--json',
         '--view', 'detailed', '--changes-only']
     assert whatif_argv(parse_whatif(['a.json', '--set', 'datasharing=off', '--no-summary'])) == [
         'whatif', 'a.json', '--set', 'datasharing=off', '--no-summary']     # #285
