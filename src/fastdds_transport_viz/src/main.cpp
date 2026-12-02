@@ -46,7 +46,9 @@
 #include "fastdds_transport_viz/advice.hpp"
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/fastdds_compat.hpp"
-#if FTV_LOCAL_READER_MAY_DANGLE
+#if FTV_FASTDDS_3
+#include <fastdds/LibrarySettings.hpp>
+#elif FTV_LOCAL_READER_MAY_DANGLE
 #include <fastrtps/xmlparser/XMLProfileManager.h>
 #endif
 #include "fastdds_transport_viz/fastdds_util.hpp"
@@ -1478,14 +1480,44 @@ void log_to_stderr()
 }
 
 // The participants of the tool match each other and Fast DDS delivers between them by calling
-// the reader of the other one, through a pointer that a version below 2.14.4 keeps after that
-// participant is deleted: at exit the next one to go, announcing the removal of its endpoints,
-// called a deleted reader and crashed after the output was written (#215). What the tool reads
-// about other processes never goes through this delivery, so it is off in this process, whatever
-// a profile says (the profiles are loaded first: they would set it again).
+// the reader of the other one. Two defects of Fast DDS are on that path:
+// - below 2.14.4 the pointer to that reader is kept after its participant is deleted: at exit the
+//   next participant to go, announcing the removal of its endpoints, called a deleted reader and
+//   crashed after the output was written (#215);
+// - on 3.x the type lookup services of two participants of one process can wait for each other's
+//   locks forever, which stalls discovery on their threads and hangs the tool when it deletes a
+//   reader (#327, eProsima/Fast-DDS#6193; seen on 3.6.2, and by the sources 3.2.6 and 3.6.3 no
+//   longer hold the lock involved). It stays off on every 3.x: the library found at run time can
+//   be older than the headers.
+// What the tool reads about other processes never goes through this delivery, so it is off in
+// this process, whatever a profile says (the profiles are loaded first: they would set it again).
 void disable_intraprocess_delivery()
 {
-#if FTV_LOCAL_READER_MAY_DANGLE
+#if FTV_FASTDDS_3
+  auto factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
+  // rmw_fastrtps on Fast DDS 3.x loads FASTRTPS_DEFAULT_PROFILES_FILE and then calls
+  // load_profiles(), which takes the default participant profile and runs once only; the one
+  // here comes first, so that file is loaded here, in the same order (Rolling's rmw ignores the
+  // variable after 9.6.2, ros2/rmw_fastrtps#986, and there the tool and the nodes differ: #329).
+  // The variable is then dropped: Fast DDS skips a file it already parsed only if that file had
+  // profiles, so a file with just a <library_settings> would be parsed again by the rmw and
+  // turn the delivery back on.
+  const char * legacy = std::getenv("FASTRTPS_DEFAULT_PROFILES_FILE");
+  if (legacy != nullptr && *legacy != '\0') {
+    std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is used for participant "
+      "configuration, but it is deprecated; use FASTDDS_DEFAULT_PROFILES_FILE instead\n";
+    factory->load_XML_profiles_file(legacy);
+    ::unsetenv("FASTRTPS_DEFAULT_PROFILES_FILE");
+  }
+  factory->load_profiles();
+  eprosima::fastdds::LibrarySettings settings;
+  factory->get_library_settings(settings);
+  settings.intraprocess_delivery = eprosima::fastdds::INTRAPROCESS_OFF;
+  if (!fastdds_transport_viz::retcode_ok(factory->set_library_settings(settings))) {
+    std::cerr << "warning: could not turn off the intra-process delivery of Fast DDS; "
+      "transport_viz may hang at exit (#327)\n";
+  }
+#elif FTV_LOCAL_READER_MAY_DANGLE
   eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->load_profiles();
   using eprosima::fastrtps::xmlparser::XMLProfileManager;
   auto settings = XMLProfileManager::library_settings();

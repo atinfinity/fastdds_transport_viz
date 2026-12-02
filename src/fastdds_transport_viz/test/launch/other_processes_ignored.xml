@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Test profile: the participant ignores every participant of another process, so
+     transport_viz started with it sees no node at all (#327: the tool has to apply a
+     FASTRTPS_DEFAULT_PROFILES_FILE given to it). -->
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <participant profile_name="other_processes_ignored" is_default_profile="true">
+      <rtps>
+        <builtin>
+          <discovery_config>
+            <ignoreParticipantFlags>FILTER_DIFFERENT_PROCESS</ignoreParticipantFlags>
+          </discovery_config>
+        </builtin>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>
