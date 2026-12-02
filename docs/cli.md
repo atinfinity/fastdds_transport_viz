@@ -145,6 +145,20 @@ the table (`shared memory:` and so on) are not shortened. `--wide` prints the ro
 without a terminal (a pipe, a file; for `--watch`, stdin too) they always are. `--json` and
 `--csv` carry every code and are not ordered this way.
 
+### Names with control characters
+
+A name comes from the observed nodes or from a document, and the tool does not choose it. The
+text output shows the control characters in it (C0, DEL and C1), the Unicode bidirectional
+controls, the line and paragraph separators (U+2028, U+2029) and bytes that are not UTF-8 in a
+visible form: `\n`, `\t` and `\r`, `\x1b` and other bytes as `\xNN`, and `\u0085` or
+`\u202e` for a character. A backslash is doubled, so `\x1b` in the output was an escape character
+and `\\x1b` was the four characters. A name therefore cannot color the terminal, start a line of
+its own or reorder the characters of a line. This applies to the table, `--watch`, `diff`,
+`whatif`, `doctor`, `check` and `advise`, and to the messages on stderr that quote a document
+or a policy. The width of a row is that of the escaped name. `--json` and `--csv` carry the names
+as they are, with the escaping of their format, and `--topic` and `--node` match the names as
+they are.
+
 ### Features
 
 - **Transport per pair, from discovery alone.** Every writer → reader pair gets a
