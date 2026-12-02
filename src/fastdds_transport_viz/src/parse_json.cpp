@@ -469,6 +469,33 @@ HostCounters host_counters(const json & j)
       }
     }
   }
+  // absent in documents of earlier versions, null without --stats
+  const auto fragmentation = j.find("fragmentation");
+  if (fragmentation != j.end() && !fragmentation->is_null()) {
+    if (!fragmentation->is_array()) {throw ParseError("'fragmentation' is not an array");}
+    h.fragmentation.emplace();
+    for (const auto & f : *fragmentation) {
+      HostCounters::Fragmentation row;
+      row.writer_guid = at(f, "writer_guid", "fragmentation").get<std::string>();
+      row.reader_guid = at(f, "reader_guid", "fragmentation").get<std::string>();
+      if (row.writer_guid.empty() || row.reader_guid.empty()) {
+        throw ParseError("a GUID of 'fragmentation' is empty");
+      }
+      row.mtu = count(at(f, "mtu", "fragmentation"), "mtu");
+      row.sample_bytes = count(at(f, "sample_bytes", "fragmentation"), "sample_bytes");
+      row.ip_fragments = count(at(f, "ip_fragments", "fragmentation"), "ip_fragments");
+      // IPv4 needs an MTU of 68; a row is a datagram that left in two fragments or more
+      if (row.mtu < 68 || row.sample_bytes == 0 || row.ip_fragments < 2) {
+        throw ParseError("'mtu', 'sample_bytes' or 'ip_fragments' is out of range");
+      }
+      for (const auto & seen : *h.fragmentation) {
+        if (seen.writer_guid == row.writer_guid && seen.reader_guid == row.reader_guid) {
+          throw ParseError("a pair of 'fragmentation' is repeated");
+        }
+      }
+      h.fragmentation->push_back(std::move(row));
+    }
+  }
   h.warnings = at(j, "warnings", "host").get<std::vector<std::string>>();
   return h;
 }

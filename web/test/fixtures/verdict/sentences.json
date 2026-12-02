@@ -40,6 +40,7 @@
  "type-information-mismatch-but-delivered": "the message definitions look different, yet samples arrived",
  "type-name-mismatch": "the two sides use different message types",
  "type-name-mismatch-but-delivered": "the message types differ, yet samples arrived",
+ "udp-fragmentation-heavy": "UDP datagrams leave in many IP fragments",
  "udp-receive-buffer-overflow": "a UDP receive buffer was full and dropped datagrams",
  "writer-no-shm-locator": "same host, but the writer has no shared memory transport"
 }

@@ -63,6 +63,7 @@ const std::map<std::string, std::string> & sentences()
     {"stats-not-enabled-on-writer", "no statistics received from the writer's node"},
     {"stats-samples-lost", "some traffic counters were lost"},
     {"stats-writer-instance-limit-suspected", "the writer's statistics may be incomplete"},
+    {"udp-fragmentation-heavy", "UDP datagrams leave in many IP fragments"},
     // topics without pairs
     {"no-matching-reader", "no subscriber"},
     {"no-matching-writer", "no publisher"},

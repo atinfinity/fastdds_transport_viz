@@ -1737,6 +1737,21 @@ TEST(RenderSimple, AnUnknownWhitelistEntrySaysAnAddressAndThePositionOfAName)   
     out.find("(interface-whitelist-unknown): 10.9.9.9, entry 3 of 3"), std::string::npos) << out;
 }
 
+TEST(RenderSimple, HeavyFragmentationIsANoteWithTheWorstPair)   // #252
+{
+  auto s = snapshot();
+  s.host.present = true;
+  s.host.fragmentation = std::vector<HostCounters::Fragmentation>{
+    {"W1", "R1", 1500, 64000, 44}, {"W2", "R2", 1500, 4000, 3}};
+  s.host.warnings = {"udp-fragmentation-heavy"};
+  const auto out = render_table(s, simple_options());
+  // a note may be wrapped
+  EXPECT_NE(out.find("(udp-fragmentation-heavy):"), std::string::npos) << out;
+  EXPECT_NE(
+    out.find("1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500"),
+    std::string::npos) << out;
+}
+
 TEST(RenderSimple, ATopicWithoutPairs)
 {
   Snapshot s;

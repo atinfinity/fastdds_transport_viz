@@ -1050,6 +1050,9 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   if (const auto unknown = whitelist_unknown_text(h); !unknown.empty()) {
     os << " | unknown in the profile's interface whitelist: " << printable(unknown);
   }
+  if (const auto fragments = fragmentation_text(h); !fragments.empty()) {
+    os << " | UDP datagrams in many IP fragments: " << printable(fragments);
+  }
   os << " | sockets of " << h.participants_checked << " of "
      << h.participants_checked + h.participants_unchecked << " participant(s) checked";
   if (h.other_host_participants) {
@@ -1070,6 +1073,8 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
       os << ": the kernel caps the request, the sockets get less";
     } else if (w == "interface-whitelist-unknown") {
       os << ": no interface here has the entry, Fast DDS leaves it out";
+    } else if (w == "udp-fragmentation-heavy") {
+      os << ": one lost fragment loses the whole datagram";
     }
     os << "\n";
   }
@@ -1467,7 +1472,12 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   std::vector<std::string> machine_notes;
   const auto machine = [&](const char * block, const std::string & code) {
       if (severity(code) == Severity::Info) {
-        machine_notes.push_back(block + (": " + sentence_with_code(code)));
+        std::string note = block + (": " + sentence_with_code(code));
+        if (code == "udp-fragmentation-heavy") {
+          const auto fragments = fragmentation_text(snap.host);
+          if (!fragments.empty()) {note += ": " + printable(fragments);}
+        }
+        machine_notes.push_back(std::move(note));
         return;
       }
       std::string text = block + (": " + sentence_with_code(code));
