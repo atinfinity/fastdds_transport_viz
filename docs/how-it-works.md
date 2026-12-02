@@ -741,9 +741,11 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   on another host (run the tool there) is not looked at. The fragments are Linux's: one
   datagram up to the MTU less 28 bytes (IPv4; 48 over IPv6), else 1480 bytes of the UDP
   datagram per fragment at MTU 1500 (1448 over IPv6). It never changes the exit code of
-  `doctor`. The fix: let Fast DDS fragment instead of IP, a `maxMessageSize` of the UDP
-  transport of the writer's participant of at most the MTU less 28 bytes (48 over IPv6); or
-  `RELIABLE`; or one larger MTU along the whole path.
+  `doctor`. The fix: let Fast DDS fragment instead of IP, the property
+  `fastdds.max_message_size` of the writer's participant of at most the MTU less 28 bytes (48
+  over IPv6); or `RELIABLE`; or one larger MTU along the whole path. The property bounds what
+  the participant sends only; a `maxMessageSize` of a transport descriptor also sizes the
+  receive buffers, so datagrams larger than it are cut short on arrival.
 - **`multicast-unavailable`** (information): the tool discovers by `SIMPLE` discovery, which
   finds the participants of other hosts by multicast (239.255.0.1); it sees no participant
   with another host id; and of the network interfaces of this host that are up and running,
@@ -782,7 +784,8 @@ In JSON the same data is the `host` object; a document without it says nothing (
 version). It names no network interface. Its `profile` is what the profile of the tool's
 environment asks of the transports (`receive_buffer_bytes`, `send_buffer_bytes`,
 `max_message_bytes`, `shm_segment_bytes`, each the largest among the profile's transports of
-that kind, null without one; `whitelist_entries`, the number of distinct whitelist entries
+that kind, null without one; `max_message_bytes` is the property `fastdds.max_message_size`
+where the profile sets one that is smaller, as that is what the participant then sends; `whitelist_entries`, the number of distinct whitelist entries
 (per family) of its UDP transports, null without one; `whitelist_unknown`, the entries on no interface
 here as `{"position": 3, "address": null}`, the address of an address entry and null for a
 name, null when the interfaces could not be listed), and null without a profile, or with one
@@ -1366,10 +1369,10 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 
 | Kind | What it is | For |
 |---|---|---|
-| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile) |
+| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile), `udp-fragmentation-heavy` (the property `fastdds.max_message_size` of the participant) |
 | `env` | shell lines to run where the node starts | the line that loads the file above, `unset FASTDDS_BUILTIN_TRANSPORTS` (commented out, see below), `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` for a split IPC namespace, `FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`), the shipped `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | an option of `docker run`, or a key of a compose service | `shm-ipc-namespace-split`, `host-id-match-but-ip-differs` (`ipc: host`), `shm-nearly-full` (`shm_size`) |
-| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`) |
+| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`), `socket-buffer-too-small`, `udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
 | `code` | the rclcpp and the rclpy line that changes a QoS policy | `qos-incompatible-reliability`, `qos-incompatible-durability` |
 
 An error or warning code with a remedy but without an artifact is listed under `no action`
@@ -1387,6 +1390,48 @@ way, so an artifact is a proposal:
   side, makes that node one without SHM: later runs list the first point for it. Do not apply
   it while the namespaces are separate.
 
+**The findings on the host.** Three codes of
+[the kernel counters](#kernel-counters-of-the-host) get an artifact with a number in it, taken
+from `host` of the observation or of the saved document:
+
+```
+[3] command  socket-buffer-too-small, udp-receive-buffer-overflow
+    nodes:  /large_array_sub
+    lost:   /large_array_sub lost at least 978 datagram(s) on UDPv4 port 7411 (over 6.0 s)
+
+        sysctl -w net.core.rmem_max=8388608
+        sysctl -w net.core.wmem_max=8388608
+```
+
+- `socket-buffer-too-small`: `net.core.rmem_max` and `net.core.wmem_max`, each only when the
+  profile asks for more than it, set to exactly what the profile asks for
+  (`host.profile.receive_buffer_bytes`, `send_buffer_bytes`). Nothing is rounded: that value
+  is the one the kernel no longer caps;
+- `udp-receive-buffer-overflow`: `net.core.rmem_max` set to twice the largest buffer a socket
+  can have now (the larger of `net.core.rmem_max` and `net.core.rmem_default`), rounded up to a
+  whole MiB (1048576 bytes): 4194304 gives 8388608, the kernel's 212992 gives 1048576. The
+  drops say that the buffer was too small, not by how much, so the value is a step to observe
+  again after, not a computed need. The command only raises the limit: the participant has to
+  ask for the buffer (`<listenSocketBufferSize>` of its profile, or `<receiveBufferSize>` of its
+  UDP transport descriptor), which `apply` says with the value. With both codes the line for
+  `rmem_max` has the larger of the two values;
+- both commands change one setting of the whole host, not of the nodes listed, and need root
+  (`sudo`); in a container that cannot write the sysctl, it is set on the host. They hold
+  until the reboot unless written into a file of `/etc/sysctl.d`. The note of the action says
+  all of this. A value above 2147483647, the most the sysctl holds, is not printed;
+- `udp-fragmentation-heavy`: one profiles file for the nodes of the writers whose row of
+  `host.fragmentation` has 8 or more IP fragments, with the participant property
+  `fastdds.max_message_size` (`<rtps><propertiesPolicy><properties><property>`): the MTU of
+  the row less 28 bytes (20 of IPv4, 8 of UDP), or less 48 (40 of IPv6 and 8) when one of the
+  writers announces a UDPv6 locator: 1472 or 1452 at an MTU of 1500. With several rows it is
+  the smallest MTU. Fast DDS then splits a sample into datagrams of one IP packet each. The
+  property is the largest RTPS message the participant sends, on every topic and transport of
+  it (`RTPSParticipantImpl::setup_output_traffic` of Fast DDS 2.6, 2.14 and 3.x). It names no
+  transport and leaves what the node receives as it is, so only the writers' nodes need it.
+  advise does not print a `<maxMessageSize>` of a transport descriptor: Fast DDS sizes the
+  receive buffers of the transport by it too, and a node with it loses every larger datagram
+  of a participant that still sends at the default size.
+
 **What is not printed.**
 
 - nothing for a code that is a normal state (`different-host`, ...), for a pair whose samples
@@ -1399,6 +1444,11 @@ way, so an artifact is a proposal:
   tool's `/dev/shm`: they share it already;
 - no SHM profile for a node that uses UDPv6 or TCP, whose transports were chosen, and no
   second profiles file for a node that another action gives one: Fast DDS reads one per process;
+- no message size profile for an MTU below 576, or when another action already writes the
+  profiles file; and none from a document without `host.fragmentation` (saved without
+  `--stats`, or by an earlier version);
+- no `sysctl` line from a document without `host.sysctl` or, for `socket-buffer-too-small`,
+  without `host.profile`: the remedy stays prose, with the reason;
 - no data-sharing profile. It is an optimization of a pair that already has SHM, and once in
   the tests a publisher started with a generated one (Jazzy, Fast DDS 2.14.6) aborted on
   "cannot publish data". It could not be reproduced and the cause is not known, so nothing is
@@ -1430,8 +1480,10 @@ $ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml
 ```
 
 With no action of that kind stdout is empty and stderr says so. There is no merging with a
-profiles file the nodes already have: copy the elements into it by hand. The profile replaces
-the transports `FASTDDS_BUILTIN_TRANSPORTS` or another profile chose.
+profiles file the nodes already have: copy the elements into it by hand. The profile that
+names transports (the SHM one) replaces
+the transports `FASTDDS_BUILTIN_TRANSPORTS` or another profile chose; the message size profile
+names none.
 `ROS_AUTOMATIC_DISCOVERY_RANGE` keeps its effect; on Humble `ROS_LOCALHOST_ONLY=1` adds its own
 transports, and the node listens on every interface instead of on 127.0.0.1 only.
 
@@ -1483,5 +1535,8 @@ be loaded when the binary starts exits 1. A discovery still in progress is a war
 for an action on the environment. `alternative_group` and `option` are null for an action that
 stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
 `withheld` is null for a code that never has an artifact, and `remedy` is null where the
-remedy itself is what is withheld. The entry of `udp-receive-buffer-overflow` in `prose` also
-has `overflows` and `window_s`, as in `doctor --json`, and its text the same lines.
+remedy itself is what is withheld. The action for `udp-receive-buffer-overflow` (or its entry
+in `prose`, when the command is withheld) also has `overflows` and `window_s`, as in
+`doctor --json`, and its text the same lines after `lost:`. Its `scope.nodes` are the nodes
+that lost datagrams, `participant <guid prefix>` for one without a known name, although the
+command is for the host; the action for `socket-buffer-too-small` alone has none.

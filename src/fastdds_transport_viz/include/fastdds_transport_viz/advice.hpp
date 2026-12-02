@@ -63,9 +63,10 @@ struct AdviceAction
   int option{0};
   std::vector<std::string> placeholders;   // what the user fills in, e.g. "<FILE>"
   std::string caveat;                      // what it changes beyond the code, or needs to hold
+  std::optional<OverflowDetail> overflow{};   // set for udp-receive-buffer-overflow only
 };
 
-/// A code in the view whose remedy stays prose.
+/// A code in the view whose remedy stays prose, or whose action is withheld.
 struct AdviceProse
 {
   std::string code;

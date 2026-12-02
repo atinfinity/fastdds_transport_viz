@@ -71,8 +71,9 @@ const std::set<std::string> & advice_generated_codes()
   static const std::set<std::string> codes{
     "host-id-match-but-ip-differs", "qos-incompatible-durability",
     "qos-incompatible-reliability", "reader-no-shm-locator", "shm-ipc-namespace-split",
-    "shm-nearly-full", "shm-stale-files", "stats-not-enabled-on-writer",
-    "stats-writer-instance-limit-suspected", "writer-no-shm-locator"};
+    "shm-nearly-full", "shm-stale-files", "socket-buffer-too-small",
+    "stats-not-enabled-on-writer", "stats-writer-instance-limit-suspected",
+    "udp-fragmentation-heavy", "udp-receive-buffer-overflow", "writer-no-shm-locator"};
   return codes;
 }
 
@@ -90,9 +91,9 @@ const std::set<std::string> & advice_prose_codes()
     "no-matching-reader", "no-matching-writer", "no-traffic-observed",
     "qos-incompatible-deadline", "qos-incompatible-liveliness", "qos-incompatible-ownership",
     "qos-incompatible-partition", "rtps-packets-lost", "rtps-sent-absent",
-    "same-host-locators-hidden", "shm-not-visible", "socket-buffer-too-small",
+    "same-host-locators-hidden", "shm-not-visible",
     "stats-samples-lost", "type-hash-mismatch", "type-information-mismatch", "type-name-mismatch",
-    "type-unbounded", "udp-fragmentation-heavy", "udp-receive-buffer-overflow"};
+    "type-unbounded"};
   return codes;
 }
 
@@ -257,6 +258,36 @@ const char kShmProfile[] =
   "      </rtps>\n"
   "    </participant>\n";
 
+/// The UDP and IP headers a maxMessageSize leaves room for in one packet of the MTU.
+constexpr uint64_t kUdpIpv4Headers = 28;
+constexpr uint64_t kUdpIpv6Headers = 48;
+/// The smallest MTU a message size is advised for: what every IPv4 host reassembles.
+constexpr uint64_t kSmallestMtu = 576;
+/// net.core.rmem_max and wmem_max are ints of the kernel.
+constexpr uint64_t kSysctlLimit = 2147483647;
+constexpr uint64_t kMiB = 1048576;
+
+/// A participant profile with the property fastdds.max_message_size: the largest RTPS message
+/// the participant sends, on every transport. Unlike the maxMessageSize of a transport
+/// descriptor it leaves the receive buffers as they are (RTPSParticipantImpl::
+/// setup_output_traffic of Fast DDS 2.6, 2.14 and 3.x), and the transports as they were chosen.
+std::string message_size_profile(uint64_t bytes)
+{
+  return
+    "    <participant profile_name=\"advise_participant\" is_default_profile=\"true\">\n"
+    "      <rtps>\n"
+    "        <propertiesPolicy>\n"
+    "          <properties>\n"
+    "            <property>\n"
+    "              <name>fastdds.max_message_size</name>\n"
+    "              <value>" + std::to_string(bytes) + "</value>\n"
+    "            </property>\n"
+    "          </properties>\n"
+    "        </propertiesPolicy>\n"
+    "      </rtps>\n"
+    "    </participant>\n";
+}
+
 const char kOneFile[] =
   " Fast DDS reads one profiles file per process: merge by hand when the node has one already.";
 
@@ -267,6 +298,9 @@ const char kSharesShm[] =
   "prints the same where each of them runs)";
 
 const char kNotFastDds[] = "not a Fast DDS participant";
+const char kProfileTaken[] =
+  "another action already writes the profiles file, and Fast DDS reads one: apply that one and "
+  "run advise again";
 const char kOtherProfile[] =
   "another action already gives this node a profiles file, and Fast DDS reads one: apply that "
   "one and run advise again";
@@ -324,7 +358,9 @@ public:
     qos();
     containers();
     no_shm();
+    fragmentation();
     shared_memory();
+    socket_buffers();
     statistics();
     prose();
     return out_;
@@ -376,6 +412,12 @@ private:
     Withheld & w = withheld_[code][why];
     w.remedy = remedy;
     w.topics.insert(t.display_topic);
+  }
+
+  /// withhold() for a code of the document, which has no topic.
+  void withhold(const std::string & code, const std::string & why)
+  {
+    withheld_[code][why].remedy = Remedy::Holds;
   }
 
   void handled(const Scope & s)
@@ -640,13 +682,7 @@ private:
       "When the condition holds, save as <FILE> and start the nodes with the environment that "
       "goes with it.";
     x.placeholders = {"<FILE>"};
-    x.caveat =
-      "Replaces the transports FASTDDS_BUILTIN_TRANSPORTS or another profile chose. ";
-    x.caveat += target_ == AdviceTarget::Humble ?
-      "ROS_LOCALHOST_ONLY=1 adds its own transports to these, so with it the node listens on "
-      "every interface where it listened on 127.0.0.1 only." :
-      "ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect.";
-    x.caveat += kOneFile + condition;
+    x.caveat = replaces_transports() + kOneFile + condition;
     add_profile(x, std::string("# Only when ") + kSharesShm + ":\n");
     handled(s);
     profiled_.insert(s.processes.begin(), s.processes.end());
@@ -669,17 +705,136 @@ private:
     return "";
   }
 
-  /// A profiles file and the environment that makes the nodes read it.
+  /// What a profile that names the transports does to the other ways of choosing them.
+  std::string replaces_transports() const
+  {
+    std::string text =
+      "Replaces the transports FASTDDS_BUILTIN_TRANSPORTS or another profile chose. ";
+    text += target_ == AdviceTarget::Humble ?
+      "ROS_LOCALHOST_ONLY=1 adds its own transports to these, so with it the node listens on "
+      "every interface where it listened on 127.0.0.1 only." :
+      "ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect.";
+    return text;
+  }
+
+  /// A profiles file and the environment that makes the nodes read it; `condition` is the
+  /// comment line of one that has to hold first, or "".
   void add_profile(const AdviceAction & xml, const std::string & condition)
   {
     out_.actions.push_back(xml);
     AdviceAction e = xml;
     e.kind = AdviceKind::Env;
     e.content = condition + profiles_env(target_, "<FILE>");
-    e.apply =
-      "When the condition holds, run it where the nodes start, with the XML saved as <FILE>, and "
-      "restart them.";
+    e.apply = std::string(condition.empty() ? "Run" : "When the condition holds, run") +
+      " it where the nodes start, with the XML saved as <FILE>, and restart them.";
     out_.actions.push_back(e);
+  }
+
+  // ---- IP fragmentation (#252)
+  struct Fragmenting
+  {
+    const TopicSummary * topic{nullptr};
+    const Pair * pair{nullptr};
+    uint64_t mtu{0};
+  };
+
+  /// The pair of a row of host.fragmentation, as a saved document has it too.
+  Fragmenting fragmenting(const HostCounters::Fragmentation & row) const
+  {
+    for (const auto & t : snap_.topics) {
+      for (const auto & p : t.pairs) {
+        if (p.writer && p.reader && p.writer->guid == row.writer_guid &&
+          p.reader->guid == row.reader_guid)
+        {
+          Fragmenting f;
+          f.topic = &t;
+          f.pair = &p;
+          f.mtu = row.mtu;
+          return f;
+        }
+      }
+    }
+    return {};
+  }
+
+  /// One profile for the participants of the writers of the pairs whose datagrams leave in
+  /// kHeavyIpFragments or more: the property fastdds.max_message_size, one IP packet at the
+  /// smallest MTU among the pairs, with the IPv6 header when one of the writers announces a
+  /// UDPv6 locator. The view decides which pairs: a row whose pair is hidden gets nothing.
+  void fragmentation()
+  {
+    const std::string code = "udp-fragmentation-heavy";
+    if (!document_warning(code)) {return;}
+    bool told = false;
+    const auto no = [&](const Fragmenting & f, const std::string & why) {
+        withhold(code, *f.topic, why, Remedy::Holds);
+        told = true;
+      };
+    static const std::vector<HostCounters::Fragmentation> none;
+    std::vector<Fragmenting> rows;
+    bool ipv6 = false;
+    for (const auto & row : snap_.host.fragmentation ? *snap_.host.fragmentation : none) {
+      if (row.ip_fragments < kHeavyIpFragments) {continue;}
+      const Fragmenting f = fragmenting(row);
+      if (!f.pair) {continue;}
+      const Endpoint & w = *f.pair->writer;
+      if (!is_fastdds(w)) {
+        no(f, kNotFastDds);
+      } else if (!profiled_.empty()) {
+        no(f, kProfileTaken);
+      } else if (row.mtu < kSmallestMtu) {
+        no(
+          f, "the MTU of the route is below " + std::to_string(kSmallestMtu) +
+          ": no message size is advised for it");
+      } else {
+        rows.push_back(f);
+        for (const auto & l : w.unicast) {
+          ipv6 = ipv6 || l.kind == LocatorKind::UDPv6;
+        }
+      }
+    }
+    if (rows.empty()) {
+      if (!told) {
+        withhold(
+          code, "no pair in view has a row of host.fragmentation with its MTU: there is "
+          "nothing to compute the size from");
+      }
+      return;
+    }
+    Scope s;
+    uint64_t mtu = rows[0].mtu;
+    for (const auto & f : rows) {
+      s.add(code, *f.topic, *f.pair->writer);
+      mtu = std::min(mtu, f.mtu);
+    }
+    const uint64_t headers = ipv6 ? kUdpIpv6Headers : kUdpIpv4Headers;
+    AdviceAction x = make_action(AdviceKind::Xml, s);
+    x.alternative_group = "udp-fragmentation";
+    x.option = 1;
+    x.content = xml_document(
+      target_, x,
+      "The largest RTPS message the participant of the writer sends: the MTU " +
+      std::to_string(mtu) + " of the\n"
+      "     route less " + std::to_string(headers) + " bytes, the UDP and " +
+      (ipv6 ? "IPv6 headers (a writer announces UDPv6)" : "IPv4 headers (48 over IPv6)") +
+      ", so that Fast DDS\n"
+      "     splits a sample into datagrams of one IP packet each and IP fragments none.",
+      message_size_profile(mtu - headers));
+    x.apply =
+      "Save as <FILE> and start the nodes of the writers with the environment that goes with "
+      "it.";
+    x.placeholders = {"<FILE>"};
+    x.caveat = std::string(
+      "The property bounds what the participant sends, on every topic and transport of it; "
+      "what it receives and its transports stay as they are, so the readers need nothing.") +
+      kOneFile +
+      " A sample still travels in as many datagrams: a BEST_EFFORT reader loses it when one of "
+      "them is lost, a RELIABLE one asks for that part again. The MTU is that of the route as "
+      "this host sees it, the smallest among the pairs: a smaller one further along the path "
+      "fragments all the same. The size the code went by is a mean.";
+    add_profile(x, "");
+    handled(s);
+    profiled_.insert(s.processes.begin(), s.processes.end());
   }
 
   // ---- /dev/shm of this environment
@@ -718,6 +873,108 @@ private:
       "In a container: add the key to its service in the compose file, with a size such as "
       "512m, and recreate it.";
     out_.actions.push_back(d);
+  }
+
+  // ---- socket buffers of this host (#252)
+  /// The sysctl lines for socket-buffer-too-small and udp-receive-buffer-overflow, as one
+  /// action: both can ask for net.core.rmem_max, which then gets the larger value.
+  /// - too small: the profile's request itself. The kernel caps the request at the maximum
+  ///   before it doubles it for its bookkeeping, so the maximum has to be the request, no more.
+  /// - overflow: no figure says how large the bursts are. Twice the largest buffer a socket can
+  ///   have now (the larger of rmem_max and rmem_default), rounded up to a whole MiB.
+  void socket_buffers()
+  {
+    const std::string small = "socket-buffer-too-small";
+    const std::string overflow = "udp-receive-buffer-overflow";
+    const HostCounters & h = snap_.host;
+    using Bytes = std::optional<uint64_t>;
+    const auto capped = [](const Bytes & request, const Bytes & max) {
+        return request && max && *request > *max ? *request : uint64_t{0};
+      };
+    Scope s;
+    uint64_t rmem = 0;
+    uint64_t wmem = 0;
+    if (document_warning(small)) {
+      const uint64_t receive = h.profile ? capped(h.profile->receive_buffer_bytes, h.rmem_max) : 0;
+      const uint64_t send = h.profile ? capped(h.profile->send_buffer_bytes, h.wmem_max) : 0;
+      if (receive == 0 && send == 0) {
+        withhold(small, "the request and the maximum it is above are not in the document");
+      } else if (std::max(receive, send) > kSysctlLimit) {
+        withhold(
+          small, "the profile asks for more than the sysctl can hold (" +
+          std::to_string(kSysctlLimit) + "): lower its value");
+      } else {
+        rmem = receive;
+        wmem = send;
+        s.codes.insert(small);
+      }
+    }
+    uint64_t largest = 0;
+    if (document_warning(overflow)) {
+      largest = std::max(h.rmem_max.value_or(0), h.rmem_default.value_or(0));
+      const uint64_t twice = (2 * largest + kMiB - 1) / kMiB * kMiB;
+      if (!h.rmem_max) {
+        withhold(overflow, "net.core.rmem_max of this host is not known");
+      } else if (largest > kSysctlLimit / 2 || twice > kSysctlLimit) {
+        withhold(
+          overflow, "a socket can already have " + std::to_string(largest) +
+          " bytes: a larger buffer is no remedy");
+      } else {
+        rmem = std::max(rmem, twice);
+        s.codes.insert(overflow);
+        for (const auto & o : h.overflows) {
+          if (o.nodes.empty()) {s.nodes.insert("participant " + o.guid_prefix);}
+          s.nodes.insert(o.nodes.begin(), o.nodes.end());
+        }
+      }
+    }
+    if (s.empty()) {return;}
+    const bool is_small = s.codes.count(small) > 0;
+    const bool is_overflow = s.codes.count(overflow) > 0;
+    AdviceAction a = make_action(AdviceKind::Command, s);
+    std::string kept;
+    if (rmem > 0) {
+      a.content += "sysctl -w net.core.rmem_max=" + std::to_string(rmem) + "\n";
+      kept = "net.core.rmem_max = " + std::to_string(rmem);
+    }
+    if (wmem > 0) {
+      a.content += "sysctl -w net.core.wmem_max=" + std::to_string(wmem) + "\n";
+      kept += (kept.empty() ? "" : ", ") + ("net.core.wmem_max = " + std::to_string(wmem));
+    }
+    a.apply =
+      "Run it as root (sudo) on the host of this observation. It holds until the reboot: to keep "
+      "it, write it as a line of a file of /etc/sysctl.d (" + kept + ").";
+    if (is_overflow) {
+      a.overflow = overflow_detail(overflow, h);
+      a.apply +=
+        " Then have the participant of the nodes listed ask for the buffer, "
+        "<listenSocketBufferSize>" + std::to_string(rmem) + "</listenSocketBufferSize> under "
+        "<rtps> of its participant profile (the built-in transports) or <receiveBufferSize> of "
+        "its UDP transport descriptor, and restart them.";
+    } else {
+      a.apply += " Then restart the nodes that use the profile.";
+    }
+    a.caveat =
+      "One setting for the whole host, not for these nodes: any program there may then ask for a "
+      "socket buffer this large. It needs root, and where a container cannot set it, it is set "
+      "on the host.";
+    if (is_small) {
+      a.caveat +=
+        " For " + small + " the value is what the profile requests, so that the kernel no longer "
+        "caps it; lowering the profile's value to the present maximum does as well. It is "
+        "proven for the tool's own participant only.";
+    }
+    if (is_overflow) {
+      a.caveat +=
+        " For " + overflow + " the value is twice the largest buffer a socket can have now (" +
+        std::to_string(largest) + ", the larger of net.core.rmem_max and rmem_default), up to a "
+        "whole MiB: nothing measured says how large the bursts are, so observe again. The "
+        "command only raises the limit, a socket gets more when its participant asks for it, "
+        "and one that asks for less than the present maximum can be given more without the "
+        "command. A buffer only absorbs bursts: a process that is too slow overflows any.";
+    }
+    if (is_small && is_overflow) {a.caveat += " net.core.rmem_max gets the larger of the two.";}
+    out_.actions.push_back(a);
   }
 
   // ---- statistics
@@ -807,7 +1064,8 @@ private:
     for (const auto & kv : withheld_[code]) {
       const Withheld & w = kv.second;
       const std::string shown = w.remedy == Remedy::Holds ? text : "";
-      out_.prose.push_back(AdviceProse{code, shown, w.topics, kv.first});
+      out_.prose.push_back(
+        AdviceProse{code, shown, w.topics, kv.first, overflow_detail(code, snap_.host)});
       for (const auto & t : w.topics) {
         rest.erase(t);
       }

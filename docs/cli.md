@@ -305,7 +305,9 @@ failure, so a CI job or a launch test can assert the transports of a system. Det
 `ros2 transport advise` turns the remedies into configuration to apply: the XML profile, the
 environment line, the container option, the command or the QoS line for what it observes
 (or for a saved `--json` document), each with the nodes it is for and a note on what else
-it changes. `--kind xml` prints that file alone, to redirect. It changes nothing itself,
+it changes. For a socket buffer the kernel caps or overflows it prints the `sysctl` line with
+the value (root, and for the whole host), and with `--stats` the `fastdds.max_message_size` profile for
+the writers of datagrams in many IP fragments. `--kind xml` prints that file alone, to redirect. It changes nothing itself,
 prints nothing for a normal state, and marks what is right only under a condition you have to
 confirm. Details in
 [How it works](how-it-works.md#advise-configuration-to-apply).

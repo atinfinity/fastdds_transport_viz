@@ -2766,10 +2766,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "The kernel gave up reassembling IP fragments in the tool's network namespace while "
         "the tool observed: a fragment was lost, or the fragment queue was full. The counter "
         "covers every program here, so it may not be DDS traffic.",
-        "If it is DDS traffic, stop fragmenting: set <maxMessageSize> of the UDP transport "
-        "descriptor to at most the path's MTU less 28 bytes (IPv4; 48 over IPv6), or use one "
-        "MTU along the whole path. net.ipv4.ipfrag_high_thresh (net.ipv6.ip6frag_high_thresh) "
-        "sizes the fragment queue.", Severity::Info}},
+        "If it is DDS traffic, stop fragmenting: set the property fastdds.max_message_size of "
+        "the sending participant to at most the path's MTU less 28 bytes (IPv4; 48 over IPv6), "
+        "or use one MTU along the whole path. net.ipv4.ipfrag_high_thresh "
+        "(net.ipv6.ip6frag_high_thresh) sizes the fragment queue.", Severity::Info}},
     {"host-counters-unreadable", {
         "Some of the kernel's network counters (/proc/net/snmp, /proc/net/udp) could not be "
         "read here, or went backwards while the tool observed: they are unknown, not 0.",
@@ -2812,9 +2812,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "submessages the writer counted (DATA_COUNT), so it needs --stats and is about, and it "
         "can be too low and miss a writer that fragments; a destination on this host goes over "
         "loopback and a writer on another host is not looked at.",
-        "Let Fast DDS fragment instead of IP: set <maxMessageSize> of the UDP transport "
-        "descriptor of the writer's participant to at most the MTU less 28 bytes (IPv4; 48 over "
-        "IPv6). Or make the writer RELIABLE, or use one larger MTU along the whole path.",
+        "Let Fast DDS fragment instead of IP: set the property fastdds.max_message_size of the "
+        "writer's participant to at most the MTU less 28 bytes (IPv4; 48 over IPv6); a "
+        "<maxMessageSize> of a transport also bounds what it receives. Or make the writer "
+        "RELIABLE, or use one larger MTU along the whole path.",
         Severity::Info}},
     {"multicast-unavailable", {
         "The tool discovers by SIMPLE discovery, which finds the participants of other hosts by "

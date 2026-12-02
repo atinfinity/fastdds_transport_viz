@@ -1897,7 +1897,7 @@
                 "null"
               ],
               "minimum": 0,
-              "description": "maxMessageSize of a UDP transport; null: no UDP transport"
+              "description": "The largest message the participant sends over UDP: maxMessageSize of a UDP transport, or the property fastdds.max_message_size where that is smaller; null: no UDP transport"
             },
             "shm_segment_bytes": {
               "type": [

@@ -174,6 +174,26 @@ std::vector<ProfileWhitelistEntry> default_profile_whitelist()
   return profile_whitelist(factory->get_default_participant_qos());
 }
 
+namespace
+{
+
+/// The property fastdds.max_message_size of `qos`, as Fast DDS parses it (std::stoul); unset
+/// when it is absent or no number.
+std::optional<uint64_t> profile_max_message_size(const dds::DomainParticipantQos & qos)
+{
+  for (const auto & p : qos.properties().properties()) {
+    if (p.name() != "fastdds.max_message_size") {continue;}
+    try {
+      return std::stoul(p.value());
+    } catch (const std::exception &) {
+      return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
 ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
 {
   namespace transport = eprosima::fastdds::rtps;
@@ -202,6 +222,12 @@ ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
     // the built-in UDPv4 has no whitelist
     if (!out.whitelist_entries) {out.whitelist_entries = 0;}
   }
+  // what the participant sends is the smaller of its transports' size and the property
+  // (RTPSParticipantImpl::setup_output_traffic); the receive side keeps the transports' size
+  const auto property = profile_max_message_size(qos);
+  if (property && out.max_message_bytes && *property < *out.max_message_bytes) {
+    out.max_message_bytes = property;
+  }
   return out;
 }
 
@@ -211,7 +237,8 @@ std::optional<ProfileLimits> default_profile_limits()
   factory->load_profiles();   // once per process; the default QoS is only set by it
   const auto & t = factory->get_default_participant_qos().transport();
   if (t.use_builtin_transports && t.user_transports.empty() &&
-    t.listen_socket_buffer_size == 0 && t.send_socket_buffer_size == 0)
+    t.listen_socket_buffer_size == 0 && t.send_socket_buffer_size == 0 &&
+    !profile_max_message_size(factory->get_default_participant_qos()))
   {
     return std::nullopt;
   }
