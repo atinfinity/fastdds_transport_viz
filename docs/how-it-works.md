@@ -626,7 +626,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   is written.
   `net.core.rmem_max` is the cap of a requested receive buffer; the tool does not know the
   size a socket has. `profile requests receive 8388608 > rmem_max 4194304` follows it when
-  the profile asks for more than the kernel allows (`socket-buffer-too-small`, below).
+  the profile asks for more than the kernel allows (`socket-buffer-too-small`, below), and
+  `unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3` when an entry of its
+  interface whitelist is on no interface here (`interface-whitelist-unknown`, below).
 - **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
   `--observe`), and with `--watch`, also as JSON Lines, so in a recording and in the web
   viewer's live stream, the last ten seconds or a little more; less in the first frames, and
@@ -671,6 +673,23 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   net.core.rmem_max=<bytes>` (`net.core.wmem_max` for a send buffer) up to the request, kept
   in a file of `/etc/sysctl.d`, or a lower value in the profile. It changes the exit code of
   `doctor`, as every warning does.
+- **`interface-whitelist-unknown`** (warning): an entry of the `interfaceWhiteList` of a UDP
+  transport of the same default profile (on Fast DDS 2.13 and later also of its
+  `interfaces`/`allowlist`) is on no interface of the tool's network namespace: neither an
+  address of one (an IPv6 address in any spelling) nor, on Fast DDS 2.13 and later, the name
+  of one (`getifaddrs`, so an interface that is down but exists has its name). Fast DDS
+  leaves such an entry out, and with no entry left it logs `All whitelist interfaces were
+  filtered out` and the transport has no interface to send on. **Humble's Fast DDS 2.6
+  compares addresses only**: a name such as `lo` or `eth0` is never matched there, so the
+  tool counts every name as unknown below 2.13 (measured: a talker and listener whose only
+  transport whitelists `lo` hear nothing on Humble, and every sample on Jazzy and Lyrical).
+  An unknown address is printed as it is; an unknown name is printed only by its position
+  (`entry 3 of 3`), as the tool names no interface. Each entry is counted once, in the
+  order of the transports. It is proven for the tool's participant only, at the moment it
+  starts: an interface that comes up later, or a node with another profile or in another
+  namespace, is not seen. The fix: correct the entry to an address (or, on 2.13 and later,
+  a name) of an interface of this host (`ip -brief address`), or start the nodes after the
+  interface is up. TCP transports are not checked.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
@@ -681,10 +700,14 @@ In JSON the same data is the `host` object; a document without it says nothing (
 version). It names no network interface. Its `profile` is what the profile of the tool's
 environment asks of the transports (`receive_buffer_bytes`, `send_buffer_bytes`,
 `max_message_bytes`, `shm_segment_bytes`, each the largest among the profile's transports of
-that kind, null without one), and null without a profile, or with one that leaves the
-transports as Fast DDS builds them in; documents of earlier versions do not have it. Commands that read a document (`diff`, `whatif`, and `check`,
+that kind, null without one; `whitelist_entries`, the number of distinct whitelist entries
+of its UDP transports, null without one; `whitelist_unknown`, the entries on no interface
+here as `{"position": 3, "address": null}`, the address of an address entry and null for a
+name, null when the interfaces could not be listed), and null without a profile, or with one
+that leaves the transports as Fast DDS builds them in; documents of earlier versions do not
+have it, or not its `whitelist_*` keys. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
-they run on. `check` refuses the four codes in `forbid_codes`, like every code that is on no
+they run on. `check` refuses the five codes in `forbid_codes`, like every code that is on no
 pair.
 
 Outputs elsewhere in these pages that were captured before this line existed do not show it.
@@ -966,7 +989,8 @@ Every code has a severity:
   rules say the pair cannot communicate, yet samples arrived), the shared memory of the
   environment needs attention (`shm-stale-files`, `shm-nearly-full`), or a node's UDP socket
   dropped datagrams for a full receive buffer (`udp-receive-buffer-overflow`), or the profile
-  asks for a socket buffer the kernel does not allow (`socket-buffer-too-small`, see
+  asks for a socket buffer the kernel does not allow (`socket-buffer-too-small`) or whitelists
+  an interface this host does not have (`interface-whitelist-unknown`, see
   [Kernel counters](#kernel-counters-of-the-host)).
 - **info**: everything else, a normal state (`different-host`, `both-shm-locators`, data-sharing
   off for an unbounded type) or a limit of the observation (`no-matching-reader`,
@@ -992,7 +1016,7 @@ that carries it and lists the topics it occurs on (three of them, then `+N more`
 without pairs counts topics (`no-matching-*` on a topic with no partner) or says
 `environment` (a document-level warning about the shared memory or the kernel counters of
 this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`,
-`socket-buffer-too-small`). `udp-receive-buffer-overflow` also has a line per socket with its nodes, the
+`socket-buffer-too-small`, `interface-whitelist-unknown`). `udp-receive-buffer-overflow` also has a line per socket with its nodes, the
 datagrams, the port and the window (`/large_array_sub lost at least 977 datagram(s) on UDPv4
 port 7411 (over 6.0 s)`). `--top N` (default 10) shows at most N error and warning entries and counts the
 rest; the info codes are one line, with the number of pairs carrying one of them. Without
@@ -1084,7 +1108,7 @@ and at least one **assertion**, which every selected pair has to satisfy:
   warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
   snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
-  `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
+  `interface-whitelist-unknown`, `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
   `rtps-sent-absent`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in

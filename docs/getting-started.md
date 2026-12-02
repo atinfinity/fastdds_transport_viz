@@ -287,6 +287,7 @@ reason code.
 | `!shm-stale-files` | crashed processes left segments behind; `fastdds shm clean` removes them. |
 | `!udp-receive-buffer-overflow` | a node reads its UDP socket too slowly, and the kernel dropped datagrams; see [pitfalls.md](pitfalls.md#a-receive-buffer-that-overflows). |
 | `!socket-buffer-too-small` | the profile of the tool's environment asks for a UDP socket buffer above `net.core.rmem_max` or `wmem_max`, and the kernel gives less; see [pitfalls.md](pitfalls.md#a-receive-buffer-that-overflows). |
+| `!interface-whitelist-unknown` | an entry of the interface whitelist of the tool's profile is on no interface of this host (a typo, an interface not up yet, or a name on Humble, whose Fast DDS 2.6 takes addresses only), and Fast DDS leaves it out; see [pitfalls.md](pitfalls.md#an-interface-whitelist-entry-that-matches-nothing). |
 | pairs the system does have are missing, or `warning: discovery was still in progress (...)` | the run stopped while the nodes were still announcing their endpoints: it ends after `--quiet` seconds without discovery events, and a large system falls silent between two batches. Re-run with the values the message names (`--quiet 3 --timeout 10` is a good start; with `--stats`, `--quiet 3 --timeout 60`). `--json` says the same in `discovery.complete` (`false`), and such a document is not worth diffing. |
 | the tool shows up as a node | it does not: its own node `/_transport_viz_<pid>` and participant are filtered out. If you see it, please open an issue with `--json` output. |
 

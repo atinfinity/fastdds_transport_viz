@@ -583,7 +583,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   `host-counters-unreadable` があるときは、不明なものもすべて書きます。`net.core.rmem_max` は要求された受信バッファの上限です。
   ソケットの実際のバッファサイズはツールにはわかりません。プロファイルがカーネルの許すより大きなバッファを
   求めているときは、その後に `profile requests receive 8388608 > rmem_max 4194304` が続きます
-  (下の `socket-buffer-too-small`)。
+  (下の `socket-buffer-too-small`)。プロファイルのインターフェースのホワイトリストに、ここのどの
+  インターフェースにも無いエントリがあるときは `unknown in the profile's interface whitelist:
+  10.9.9.9, entry 3 of 3` が続きます (下の `interface-whitelist-unknown`)。
 - **期間** は、1 回だけの実行 (`list`、`doctor`、`check`、`advise`、`--observe`) では観測全体、
   `--watch` (JSON Lines も同じなので、記録と web viewer のライブ配信も) では直近 10 秒か少し長い時間
   です。最初のフレームではより短く、`--interval` がそれより長ければ前のフレームからの時間です。
@@ -621,6 +623,22 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   `sysctl -w net.core.rmem_max=<bytes>` (送信バッファなら `net.core.wmem_max`) で要求まで上げ、
   `/etc/sysctl.d` のファイルに残す、またはプロファイルの値を下げます。warning なので `doctor` の
   終了コードを変えます。
+- **`interface-whitelist-unknown`** (warning): 同じ既定のプロファイルの UDP transport の
+  `interfaceWhiteList` (Fast DDS 2.13 以降では `interfaces`/`allowlist` も) のエントリが、ツールの
+  ネットワーク名前空間のどのインターフェースにもありません: どれのアドレスでもなく (IPv6 アドレスは
+  どの書き方でも同じものとみなします)、Fast DDS 2.13 以降ではどれの名前でもない (`getifaddrs` で調べる
+  ので、存在するがダウンしているインターフェースの名前は知られています)。Fast DDS はそのエントリを省き、
+  エントリが 1 つも残らなければ `All whitelist interfaces were filtered out` をログに出し、その
+  transport には送信に使えるインターフェースがありません。**Humble の Fast DDS 2.6 はアドレスしか
+  比べません**: `lo` や `eth0` のような名前はそこでは一致しないので、ツールは 2.13 より前では名前を
+  すべて unknown とします (測定: `lo` だけをホワイトリストに入れた transport だけを持つ talker と
+  listener は、Humble では何も受け取らず、Jazzy と Lyrical ではすべてのサンプルを受け取りました)。
+  unknown なアドレスはそのまま出しますが、unknown な名前は位置 (`entry 3 of 3`) だけで出します。
+  ツールはインターフェース名を出さないからです。エントリは transport の順に、1 回ずつ数えます。
+  証明できるのはツールの participant の、その開始時点についてだけです。後から立ち上がる
+  インターフェースや、別のプロファイル・別の名前空間のノードは見えません。対処: エントリをこのホストの
+  インターフェースのアドレス (2.13 以降では名前も可) に直す (`ip -brief address`)、またはインターフェースが
+  立ち上がってからノードを起動します。TCP の transport は調べません。
 - **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
   諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
 - **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い
@@ -629,10 +647,14 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
 JSON では同じデータが `host` オブジェクトになります。無い文書 (以前のバージョン) は何も述べていません。
 ネットワークインターフェース名は含みません。その `profile` は、ツールの環境のプロファイルが transport に
 求めるもの (`receive_buffer_bytes`、`send_buffer_bytes`、`max_message_bytes`、`shm_segment_bytes`。それぞれ
-その種類の transport の中で最大の値で、その種類が無ければ null) です。プロファイルが無い、または transport を
-Fast DDS の組み込みのままにするプロファイルでは null で、以前のバージョンの文書にはありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
+その種類の transport の中で最大の値で、その種類が無ければ null。`whitelist_entries` は UDP transport の
+ホワイトリストの異なるエントリの数で、UDP transport が無ければ null。`whitelist_unknown` はここの
+どのインターフェースにも無いエントリで、`{"position": 3, "address": null}` のように、アドレスのエントリは
+そのアドレス、名前は null。インターフェースを列挙できなければ null) です。プロファイルが無い、または transport を
+Fast DDS の組み込みのままにするプロファイルでは null で、以前のバージョンの文書にはそれが無いか、
+`whitelist_*` のキーがありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
 `check`、`doctor`、`advise`) はその `host` オブジェクトを使い、実行しているマシンのカウンタは使いません。
-`check` は、ペアに付かない他のコードと同じく、この 4 つのコードを `forbid_codes` で拒否します。
+`check` は、ペアに付かない他のコードと同じく、この 5 つのコードを `forbid_codes` で拒否します。
 
 このページ群のうち、この行ができる前に採取した出力には、この行はありません。
 
@@ -884,7 +906,8 @@ measurement not enabled (run with --stats)
   transport)、`*-but-delivered` のコード (規則では通信できないはずなのにサンプルが届いた)、
   環境の共有メモリに手当てが要る (`shm-stale-files`、`shm-nearly-full`)、またはノードの UDP ソケットが
   受信バッファのあふれでデータグラムを破棄した (`udp-receive-buffer-overflow`)、またはプロファイルが
-  カーネルの許さないソケットバッファを求めている (`socket-buffer-too-small`。
+  カーネルの許さないソケットバッファを求めている (`socket-buffer-too-small`)、またはこのホストに無い
+  インターフェースをホワイトリストに入れている (`interface-whitelist-unknown`。
   [ホストのカーネルカウンタ](#kernel-counters-of-the-host) 参照)。
 - **info**: それ以外。正常な状態 (`different-host`、`both-shm-locators`、上限の無い型での
   data-sharing OFF) や観測の限界 (`no-matching-reader`、`stats-not-enabled-on-writer`、
@@ -908,7 +931,7 @@ measurement not enabled (run with --stats)
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
 (相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリやカーネルカウンタについての
 文書全体の警告: `shm-stale-files`、`shm-nearly-full`、`udp-receive-buffer-overflow`、
-`socket-buffer-too-small`)。`udp-receive-buffer-overflow` には、ソケットごとにノード、データグラム数、ポート、期間の行が付きます
+`socket-buffer-too-small`、`interface-whitelist-unknown`)。`udp-receive-buffer-overflow` には、ソケットごとにノード、データグラム数、ポート、期間の行が付きます
 (`/large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411 (over 6.0 s)`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
 件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
 `--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
@@ -996,7 +1019,8 @@ discovery が途中だった文書については、ペアが欠けている可�
 - `forbid_codes`: 選ばれたペアの理由・警告に、また選ばれたトピックの unmatched の理由
   (`no-matching-reader`) にあってはならないコード (`--list-codes`)。ホストや実行についての
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
-  `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`ip-reassembly-failed`、
+  `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
+  `ip-reassembly-failed`、
   `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)
