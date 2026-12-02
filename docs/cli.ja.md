@@ -251,7 +251,7 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
 | `--explain` | 使われている理由コードの凡例を末尾に付ける |
 | `--locators` | ツールが選んだ locator と、実際にパケットを運んだ locator をペアごとに 1 行追加する (`-v` を暗黙に有効化。`--json` では無視され、JSON は常に同じ情報を持つ) |
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
-| `--group` | ペアの行をまとめる: transport、理由コード、ホストが同じトピックのペアを 1 行にし、共通の内容を 1 度だけ出して、先頭の 5 ペアと `+N more` を続ける。error、warning、印のあるペアは単独のまま先頭に並ぶ。[ペアをまとめる](#grouping-the-pairs---group) を参照 (`-v` を暗黙に有効化。`--json` と `--csv` では無視される) |
+| `--group` | ペアの行をまとめる: member、transport と confidence、理由コード、ホストが同じトピックのペアを 1 行にし、共通の内容を 1 度だけ出して、先頭の 5 ペアと `+N more` を続ける。問題のあるペアは単独のまま先頭に並び、印のあるペアがその後に続く。[ペアをまとめる](#grouping-the-pairs---group) を参照 (`-v` を暗黙に有効化。`--json` と `--csv` では無視される) |
 | `--group-all` | `--group` と同じで、グループのすべてのペアを出す |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |

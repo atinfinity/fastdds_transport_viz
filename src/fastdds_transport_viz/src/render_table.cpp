@@ -1837,14 +1837,16 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     if (opt.group) {
       // A pair without a rate is one to look at where another pair of its topic has one; on
       // an idle topic no pair has a rate, and that says nothing about any of them.
+      // Once per topic, not once per pair: a topic may have thousands of pairs.
+      std::set<const TopicSummary *> with_rate;
+      for (const auto & line : block) {
+        if (line.has_rate) {with_rate.insert(line.topic);}
+      }
       for (auto & line : block) {
-        if (!line.rate_missing) {continue;}
-        const bool other_has_rate = std::any_of(
-          block.begin(), block.end(), [&line](const PairLine & o) {
-            return o.topic == line.topic && o.has_rate;
-          });
-        line.problem = line.problem || other_has_rate;
-        line.own = line.own || other_has_rate;
+        if (line.rate_missing && with_rate.count(line.topic)) {
+          line.problem = true;
+          line.own = true;
+        }
       }
       block = grouped(block, opt.group_max, watch ? 1 : 0);
     }

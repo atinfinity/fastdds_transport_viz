@@ -273,7 +273,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--explain` | append a legend for the reason codes used |
 | `--locators` | add a line under each pair with the locator the tool selected and the locators that actually carried packets (implies `-v`; ignored with `--json`, which always carries them) |
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
-| `--group` | with the pairs: the pairs of a topic with the same transport, reason codes and hosts under one line that says them once, with the first 5 of them and `+N more`; a pair with an error, a warning or a mark stays on its own and comes first, see [Grouping the pairs](#grouping-the-pairs---group) (implies `-v`; ignored with `--json` and `--csv`) |
+| `--group` | with the pairs: the pairs of a topic with the same member, transport and confidence, reason codes and hosts under one line that says them once, with the first 5 of them and `+N more`; a pair with a problem stays on its own and comes first, then a pair with a mark, see [Grouping the pairs](#grouping-the-pairs---group) (implies `-v`; ignored with `--json` and `--csv`) |
 | `--group-all` | `--group`, with every pair of a group listed |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |

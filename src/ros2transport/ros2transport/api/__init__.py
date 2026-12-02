@@ -76,8 +76,10 @@ def add_list_arguments(parser, exclude=()):
         '--group', action='store_true',
         help='with the pairs (implies -v): the pairs of a topic with the same member, '
              'transport, confidence, reason codes and hosts under one line that says them once, '
-             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
-             'or a mark stays on its own and comes first (ignored with --json and --csv)')
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json and --csv)')
     add(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
@@ -226,8 +228,10 @@ def add_diff_arguments(parser):
         '--group', action='store_true',
         help='with the pairs (implies -v): the pairs of a topic with the same member, '
              'transport, confidence, reason codes and hosts under one line that says them once, '
-             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
-             'or a mark stays on its own and comes first (ignored with --json and --csv)')
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json)')
     parser.add_argument(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
@@ -322,8 +326,10 @@ def add_whatif_arguments(parser):
         '--group', action='store_true',
         help='with the pairs (implies -v): the pairs of a topic with the same member, '
              'transport, confidence, reason codes and hosts under one line that says them once, '
-             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
-             'or a mark stays on its own and comes first (ignored with --json and --csv)')
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json)')
     parser.add_argument(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
