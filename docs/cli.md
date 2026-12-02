@@ -141,22 +141,27 @@ The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table
 
 A topic with one writer and thirty readers has thirty pair rows under `-v`, most of them with the
 same transport and the same codes. `--group` (implies `-v`) puts the pairs of a topic that agree
-under one line, which says what they share once:
+under one line, which says what they share once. Here on a saved document, in a prediction
+(`whatif`), which has no measurements and three blanks more in front for the marks:
 
 ```
-    WRITER -> READER                         TRANSPORT  LATENCY     HZ    LOSS  REASON
-/chatter  std_msgs/msg/String  1  10  SHM x7, UDPv4 x2, NONE x1  ...
-    /talker@local -> /reader_6@local         NONE       -                 -     !shm-ipc-namespace-split,same-host-guid
-    7 pairs, local -> local                  SHM        199-231 µs              same-host-guid,datasharing-disabled-writer,both-shm-locators
-      /talker@local -> /listener@local       SHM        231 µs      10.0  0
-      /talker@local -> /reader_0@local       SHM        199 µs      10.0  0
-      /talker@local -> /reader_1@local       SHM        210 µs      10.0  0
-      /talker@local -> /reader_2@local       SHM        204 µs      10.0  0
-      /talker@local -> /reader_3@local       SHM        225 µs      10.0  0
-      +2 more
-    2 pairs, local -> host:09090909          UDPv4      -                       different-host,common-udpv4-locator
-      /talker@local -> /far_a@host:09090909  UDPv4      -                 -
-      /talker@local -> /far_b@host:09090909  UDPv4      -                 -
+$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+       WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
+       /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
+       ... (the other 8 UDPv4 pairs, each with a warning)
+       4 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                               SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /talker@6dfc8fe8f981(201) -> /talker@6dfc8fe8f981(201)            SHM        -            -
+         /listener@6dfc8fe8f981(202) -> /listener@6dfc8fe8f981(202)        SHM        -            -
+       12 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                              SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /listener@6dfc8fe8f981(202)     SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         +7 more
 ```
 
 - **What makes a group.** The member of a service or an action (`request`, `reply`, …), the
@@ -164,11 +169,14 @@ under one line, which says what they share once:
   order, and the host of the writer and of the reader. Two pairs or more are a group; a pair
   that agrees with no other is an ordinary pair row.
 - **A problem is never inside a group.** A pair with an error, a warning or a `!` code stays a
-  row of its own, with its codes, and these rows come first under the topic. The groups follow in
-  the order of their first pair.
+  row of its own, with its codes, and these rows come first under the topic. So does, with
+  `--stats`, a pair whose measurement is one to look at: a loss or a resend, no rate although its
+  writer publishes statistics, or `measured=none`. On a topic that is idle during the observation
+  no pair has a rate, so `--stats --group` leaves its pairs as they are. The groups follow in the
+  order of their first pair.
 - **The line of a group** has the number of pairs and the two hosts under `WRITER -> READER`, the
-  transport, the lowest and the highest mean latency of its pairs under `LATENCY` (`-` when none
-  is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
+  transport, the lowest and the highest mean latency of its pairs and the highest of their maxima
+  under `LATENCY` (`199-231 µs (max 268 µs)`; `-` when none is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
   blank.
 - **The pairs of a group** follow, two blanks further in, with their own measured cells and
   without the codes. The first 5 are listed and `+N more` counts the others; a group of 5 or

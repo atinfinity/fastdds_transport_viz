@@ -74,10 +74,10 @@ def add_list_arguments(parser, exclude=()):
              'ignored with --json, which always carries them as reason_code_remedies)')
     add(
         '--group', action='store_true',
-        help='with the pairs (implies -v): the pairs of a topic with the same transport, '
-             'reason codes and hosts under one line that says them once, with the first 5 of '
-             "them and '+N more'; a pair with an error, a warning or a mark stays on its own "
-             'and comes first (ignored with --json and --csv)')
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
+             'or a mark stays on its own and comes first (ignored with --json and --csv)')
     add(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
@@ -224,10 +224,10 @@ def add_diff_arguments(parser):
              'remedy (implies -v and --explain)')
     parser.add_argument(
         '--group', action='store_true',
-        help='with the pairs (implies -v): the pairs of a topic with the same transport, '
-             'reason codes and hosts under one line that says them once, with the first 5 of '
-             "them and '+N more'; a pair with an error, a warning or a mark stays on its own "
-             'and comes first (ignored with --json and --csv)')
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
+             'or a mark stays on its own and comes first (ignored with --json and --csv)')
     parser.add_argument(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
@@ -320,10 +320,10 @@ def add_whatif_arguments(parser):
              'remedy (implies -v and --explain)')
     parser.add_argument(
         '--group', action='store_true',
-        help='with the pairs (implies -v): the pairs of a topic with the same transport, '
-             'reason codes and hosts under one line that says them once, with the first 5 of '
-             "them and '+N more'; a pair with an error, a warning or a mark stays on its own "
-             'and comes first (ignored with --json and --csv)')
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with an error, a warning, a loss "
+             'or a mark stays on its own and comes first (ignored with --json and --csv)')
     parser.add_argument(
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')

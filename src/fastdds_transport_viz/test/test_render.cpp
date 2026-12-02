@@ -2931,13 +2931,13 @@ TEST(RenderPairGroup, TheLatencyOfAGroupIsTheRangeOfItsPairs)
     s.topics[0].pairs[i].measured.latency.add(means[i]);
   }
   auto body = grouped_body(s, RenderOptions());
-  EXPECT_NE(body[1].find("  199-231 µs  "), std::string::npos) << body[1];
+  EXPECT_NE(body[1].find("  199-231 µs (max 231 µs)  "), std::string::npos) << body[1];
   EXPECT_NE(body[2].find("  231 µs"), std::string::npos) << body[2];
   // no pair of the other group is measured
   EXPECT_NE(body[5].find("UDPv4      -  "), std::string::npos) << body[5];
   s.topics[0].pairs[0].measured.latency.add(0.003);
   body = grouped_body(s, RenderOptions());
-  EXPECT_NE(body[1].find("  199 µs-1.62 ms  "), std::string::npos) << body[1];
+  EXPECT_NE(body[1].find("  199 µs-1.62 ms (max 3.00 ms)  "), std::string::npos) << body[1];
 }
 
 TEST(RenderPairGroup, LocatorsOnceWhenEqualAndTheFixLinesOnce)
@@ -3009,4 +3009,92 @@ TEST(RenderPairGroup, TheMemberOfAServiceIsPartOfTheGroup)
   EXPECT_EQ(starting(body, "    reply 2 pairs, local -> local  "), 1u);
   EXPECT_EQ(starting(body, "      request /caller_"), 2u);
   EXPECT_EQ(starting(body, "      reply /listener@local -> /caller_"), 2u);
+}
+
+TEST(RenderPairGroup, AMeasurementToLookAtStaysOnItsOwn)
+{
+  Snapshot s = many_readers_snapshot(4);
+  auto & pairs = s.topics[0].pairs;
+  for (size_t i = 0; i < 5; ++i) {
+    auto & m = pairs[i].measured;
+    m.available = m.delivered = m.rate_available = true;
+    m.transports = {Transport::SHM};
+    m.packets = 10;
+    m.delivered_per_s = 10.0;
+    m.reliability.available = m.reliability.lost_available = true;
+  }
+  pairs[1].measured.reliability.lost_packets = 2;   // a loss
+  pairs[2].measured.reliability.resent = 1;         // a resend
+  pairs[3].measured.rate_available = false;         // statistics, and no rate
+  pairs[4].measured.transports.clear();             // measured=none
+  pairs[4].measured.delivered = false;
+  const auto body = grouped_body(s, RenderOptions());
+  // four rows of their own, with their cells and their codes; nothing is left to group on
+  // this host but one pair
+  ASSERT_EQ(body.size(), 9u);
+  EXPECT_EQ(body[1].find("    /talker@local -> /reader_0@local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("2 lost"), std::string::npos) << body[1];
+  EXPECT_EQ(body[2].find("    /talker@local -> /reader_1@local  "), 0u) << body[2];
+  EXPECT_NE(body[2].find("1 resent"), std::string::npos) << body[2];
+  EXPECT_EQ(body[3].find("    /talker@local -> /reader_2@local  "), 0u) << body[3];
+  EXPECT_EQ(body[4].find("    /talker@local -> /reader_3@local  "), 0u) << body[4];
+  EXPECT_NE(body[4].find("measured=none "), std::string::npos) << body[4];
+  for (size_t i = 1; i <= 5; ++i) {
+    EXPECT_NE(body[i].find("same-host-guid"), std::string::npos) << body[i];
+  }
+  EXPECT_EQ(body[5].find("    /talker@local -> /listener@local  "), 0u) << body[5];
+  // a participant without statistics says nothing about its pairs: they are a group
+  EXPECT_EQ(body[6].find("    2 pairs, local -> host:09090909  "), 0u) << body[6];
+}
+
+TEST(RenderPairGroup, UnderWatchAProblemComesBeforeAMark)
+{
+  Snapshot s = many_readers_snapshot(3);
+  s.topics[0].pairs[2].verdict.warnings.push_back("shm-port-collision");
+  WatchDecorations w;
+  w.marks[pair_key(s.topics[0], s.topics[0].pairs[0])] = '~';
+  RenderOptions opt;
+  opt.watch = &w;
+  const auto body = grouped_body(s, opt);
+  ASSERT_EQ(body.size(), 9u);
+  EXPECT_EQ(body[1].find("       /talker@local -> /reader_1@local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("shm-port-collision"), std::string::npos) << body[1];
+  EXPECT_EQ(body[2].find("~      /talker@local -> /listener@local  "), 0u) << body[2];
+  EXPECT_EQ(body[3].find("       2 pairs, local -> local  "), 0u) << body[3];
+}
+
+TEST(RenderPairGroup, TheConfidenceIsPartOfTheGroup)
+{
+  Snapshot s = many_readers_snapshot(3);
+  s.topics[0].pairs[0].verdict.confidence = Confidence::Likely;
+  s.topics[0].pairs[2].verdict.confidence = Confidence::Likely;
+  const auto body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 10u);
+  EXPECT_EQ(body[1].find("    2 pairs, local -> local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("  SHM?  "), std::string::npos) << body[1];
+  EXPECT_NE(body[2].find("/listener@local "), std::string::npos) << body[2];
+  EXPECT_NE(body[3].find("/reader_1@local "), std::string::npos) << body[3];
+  EXPECT_EQ(body[4].find("    2 pairs, local -> local  "), 0u) << body[4];
+  EXPECT_EQ(body[4].find("SHM?"), std::string::npos) << body[4];
+}
+
+TEST(RenderPairGroup, NoGroupWhereEveryPairIsAProblemOrThereIsNone)
+{
+  Snapshot s = many_readers_snapshot(3);
+  for (auto & p : s.topics[0].pairs) {
+    p.verdict.warnings.push_back("shm-port-collision");
+  }
+  RenderOptions plain, group;
+  plain.verbose = group.verbose = group.group = true;
+  // the rows of -v, in their order
+  EXPECT_EQ(render_table(s, group), render_table(s, plain));
+  EXPECT_EQ(render_table(s, group).find(" pairs, "), std::string::npos);
+  // a table without a topic
+  const Snapshot empty;
+  EXPECT_EQ(render_table(empty, group), render_table(empty, plain));
+  // a topic without a pair
+  Snapshot lonely = snapshot();
+  lonely.endpoints.pop_back();
+  lonely.topics = summarize(lonely.endpoints);
+  EXPECT_EQ(render_table(lonely, group), render_table(lonely, plain));
 }

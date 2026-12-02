@@ -854,7 +854,10 @@ struct PairLine
   bool member_of_group{false};       // --group: listed under the line of its group
   // --group
   std::string group_key;             // equal for the pairs one line can stand for
-  bool own{false};                   // never in a group: an error, a warning, a "!" code, a mark
+  bool own{false};                   // never in a group: an error, a warning, a "!" code, a
+                                     // measurement to look at, a mark
+  bool problem{false};               // own for another reason than its mark: these come first
+  double latency_max{0.0};
   std::string member, hosts;         // of the group line: "request", "hostA -> hostB"
   bool latency_available{false};
   double latency{0.0};
@@ -883,8 +886,10 @@ std::string latency_range(double low, double high)
 PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
 {
   PairBlock out;
-  for (const auto & line : block) {
-    if (line.reason && line.own) {out.push_back(line);}
+  for (const bool problem : {true, false}) {   // then the pairs that only have a mark
+    for (const auto & line : block) {
+      if (line.reason && line.own && line.problem == problem) {out.push_back(line);}
+    }
   }
   std::vector<std::vector<const PairLine *>> groups;
   for (const auto & line : block) {
@@ -902,19 +907,22 @@ PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
     }
     PairLine head = *g.front();
     bool measured = false;
-    double low = 0.0, high = 0.0;
+    double low = 0.0, high = 0.0, worst = 0.0;
     for (const auto * line : g) {
       if (!line->latency_available) {continue;}
       low = measured ? std::min(low, line->latency) : line->latency;
       high = measured ? std::max(high, line->latency) : line->latency;
+      worst = measured ? std::max(worst, line->latency_max) : line->latency_max;
       measured = true;
     }
     const std::string & label = head.cells[label_cell];
     head.cells[label_cell] = label.substr(0, label.find_first_not_of(' ')) +
       (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs, " +
       head.hosts;
-    // TRANSPORT stays; LATENCY is the range of the pairs, their other cells are their own
-    head.cells[label_cell + 2] = measured ? latency_range(low, high) : "-";
+    // TRANSPORT stays; LATENCY is the range of the means of the pairs and the highest of their
+    // maxima, their other cells are their own
+    head.cells[label_cell + 2] = measured ?
+      latency_range(low, high) + " (max " + human_seconds(worst) + ")" : "-";
     for (size_t i = label_cell + 3; i < head.cells.size(); ++i) {
       head.cells[i].clear();
     }
@@ -1779,7 +1787,16 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         if (opt.locators) {line.locator_line = locators_line(p);}
         if (opt.advise) {line.fix_lines = fix_lines_for(p);}
         if (opt.group) {
-          line.own = has_error(p.verdict) || kept_codes(line.codes) > 0 || mark != ' ';
+          // A measurement to look at is not behind "+N more" either: the cells of a group
+          // line are blank where a pair has its loss, its rate and what carried it.
+          const auto & m = p.measured;
+          const bool measured_problem = snap.stats.enabled && m.available && (
+            m.reliability.lost_packets > 0 || m.reliability.resent > 0 ||
+            !m.rate_available || measured_label(p) == "none");
+          line.problem = has_error(p.verdict) || kept_codes(line.codes) > 0 ||
+            measured_problem;
+          line.own = line.problem || mark != ' ';
+          line.latency_max = m.latency.max;
           line.hosts = printable(host_label(snap, *p.writer, opt)) + " -> " +
             printable(host_label(snap, *p.reader, opt));
           line.latency_available = snap.stats.enabled && p.measured.latency_available;

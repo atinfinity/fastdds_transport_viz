@@ -223,6 +223,48 @@ def pairs_of(doc, topic_name):
     return next(t for t in doc['topics'] if t['topic'] == topic_name)['pairs']
 
 
+def test_group_and_group_all_reach_the_table_and_csv_ignores_them():
+    """--group lists 5 pairs of a group and counts the others, --group-all lists them all."""
+    # a prediction has no measurements, which would keep the idle pairs of the sample apart
+    args = ('whatif', SAMPLE, '--set', 'datasharing=off', '--color', 'never', '--wide')
+    grouped = run(*args, '--group')
+    everything = run(*args, '--group-all')
+    assert (grouped.returncode, everything.returncode) == (1, 1), (grouped, everything)
+
+    def groups(text):
+        """(pairs a group line announces, pair rows under it, the count of its '+N more')."""
+        found = []
+        for line in text.splitlines():
+            m = re.match(r' {7}(?:\w+ )?(\d+) pairs, ', line)
+            if m:
+                found.append([int(m.group(1)), 0, 0])
+            elif found and re.match(r' {9}\S.* -> ', line):
+                found[-1][1] += 1
+            elif found and re.match(r' {9}\+(\d+) more$', line):
+                found[-1][2] = int(line.split('+')[1].split()[0])
+        return found
+
+    some, every = groups(grouped.stdout), groups(everything.stdout)
+    assert [g[0] for g in some] == [g[0] for g in every] and some, grouped.stdout
+    assert max(g[0] for g in some) > 5, grouped.stdout
+    for announced, listed, more in some:
+        assert (listed, more) == (min(announced, 5), max(announced - 5, 0)), grouped.stdout
+    for announced, listed, more in every:
+        assert (listed, more) == (announced, 0), everything.stdout
+    # the rows of -v without it, and -v is implied
+    plain = run(*args, '-v')
+    assert ' pairs, ' not in plain.stdout and grouped.stdout != plain.stdout
+    # nothing to group in the JSON or in the CSV
+    want = run('diff', SAMPLE, SAMPLE, '--json')
+    for flag in ('--group', '--group-all'):
+        r = run('diff', SAMPLE, SAMPLE, '--json', flag)
+        assert (r.returncode, r.stdout, r.stderr) == (0, want.stdout, want.stderr), flag
+        r = run('--csv', flag, '--timeout', '0.5', '--quiet', '0')
+        assert r.returncode == 0 and r.stderr == '', r
+        assert next(csv.reader(io.StringIO(r.stdout))) == CSV_HEADER, r.stdout
+        assert ' pairs, ' not in r.stdout
+
+
 def test_diff_node_key_survives_the_restart_and_exits_1():
     r = run('diff', BEFORE, AFTER)
     assert r.returncode == 1, r

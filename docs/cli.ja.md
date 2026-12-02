@@ -135,32 +135,40 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 
 writer が 1 つで reader が 30 あるトピックは、`-v` でペアの行が 30 行になり、その大半は transport
 も理由コードも同じです。`--group` (`-v` を暗黙に有効化) は、トピックのペアのうち内容が一致するものを
-1 行にまとめ、共通の内容を 1 度だけ出します。
+1 行にまとめ、共通の内容を 1 度だけ出します。次は保存した文書に対する予測 (`whatif`) の例です。
+予測に実測は無く、行頭には印のための空白が 3 つ増えます。
 
 ```
-    WRITER -> READER                         TRANSPORT  LATENCY     HZ    LOSS  REASON
-/chatter  std_msgs/msg/String  1  10  SHM x7, UDPv4 x2, NONE x1  ...
-    /talker@local -> /reader_6@local         NONE       -                 -     !shm-ipc-namespace-split,same-host-guid
-    7 pairs, local -> local                  SHM        199-231 µs              same-host-guid,datasharing-disabled-writer,both-shm-locators
-      /talker@local -> /listener@local       SHM        231 µs      10.0  0
-      /talker@local -> /reader_0@local       SHM        199 µs      10.0  0
-      /talker@local -> /reader_1@local       SHM        210 µs      10.0  0
-      /talker@local -> /reader_2@local       SHM        204 µs      10.0  0
-      /talker@local -> /reader_3@local       SHM        225 µs      10.0  0
-      +2 more
-    2 pairs, local -> host:09090909          UDPv4      -                       different-host,common-udpv4-locator
-      /talker@local -> /far_a@host:09090909  UDPv4      -                 -
-      /talker@local -> /far_b@host:09090909  UDPv4      -                 -
+$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+       WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
+       /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
+       ... (the other 8 UDPv4 pairs, each with a warning)
+       4 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                               SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /talker@6dfc8fe8f981(201) -> /talker@6dfc8fe8f981(201)            SHM        -            -
+         /listener@6dfc8fe8f981(202) -> /listener@6dfc8fe8f981(202)        SHM        -            -
+       12 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                              SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /listener@6dfc8fe8f981(202)     SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         +7 more
 ```
 
 - **グループの条件。** サービスやアクションの member (`request`、`reply` など)、確度を含む
   transport (`SHM` と `SHM?` は別のグループ)、理由コードとその順序、writer のホストと reader の
   ホストが一致すること。2 ペア以上でグループになり、ほかと一致しないペアは通常のペアの行です。
 - **問題のあるペアはグループに入りません。** error、warning、`!` 付きコードのあるペアは、
-  コード付きの単独の行のままで、トピックの下の先頭に並びます。グループはその後に、最初のペアの
-  順で続きます。
+  コード付きの単独の行のままで、トピックの下の先頭に並びます。`--stats` では、実測に注意が必要な
+  ペアも同じ扱いです: loss や resend がある、writer が statistics を出しているのに rate が無い、
+  `measured=none` である、のいずれかです。観測中にデータが流れないトピックはどのペアにも rate が
+  無いので、`--stats --group` でもペアはそのまま並びます。グループはその後に、最初のペアの順で
+  続きます。
 - **グループの行** は、`WRITER -> READER` の下にペア数と 2 つのホスト、transport、`LATENCY` の下に
-  ペアの平均 latency の最小と最大 (実測が無ければ `-`)、`REASON` の下に理由コードを出します。
+  ペアの平均 latency の最小と最大、および max の最大 (`199-231 µs (max 268 µs)`。実測が無ければ `-`)、`REASON` の下に理由コードを出します。
   `HZ`、`LOSS`、`MEASURED` はペアごとの値なので空白です。
 - **グループのペア** は、その下に空白 2 つ分だけ字下げして、ペアごとの実測のセルを付け、理由コード
   なしで並びます。先頭の 5 ペアを出し、残りは `+N more` で数えます。5 ペア以下のグループにこの行は
