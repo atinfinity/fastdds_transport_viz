@@ -89,6 +89,10 @@ publisher だけ、または subscription だけのトピックは `-` と理由
 リストのトランスポートのペア、リストの理由コードを持つペアです。これらも AND で、トピックは
 表示されているペアだけを数えます。[ペアの絞り込み](cli.ja.md#filtering-the-pairs) 参照。
 
+`--sort KEY` は残った行を並べ替え、`--top N` は先頭の N 行を残します。キーは行の最も遠い
+トランスポート、最も遅いペア、最も高いレート、損失、バイト数、最も重い問題で、値のない行は最後、
+値が同じ行は名前順です。[行の並べ替え](cli.ja.md#sorting-the-rows) 参照。
+
 ### ROS 2 の type hash
 
 rmw はメッセージ定義のハッシュ (REP-2011) を、エンドポイントの USER_DATA に
@@ -855,7 +859,8 @@ ros2 transport diff before.json after.json
 [detailed 表示](cli.ja.md#simple-and-detailed) のもので、simple 表示ではトピックの行に印が付きます。
 `--changes-only` は印か削除されたペアのあるトピックだけを残します。`--problems`、`--transport`、
 `--code` は比較の後に適用され、比較の対象ではなく行を選びます
-([ペアの絞り込み](cli.ja.md#filtering-the-pairs))。
+([ペアの絞り込み](cli.ja.md#filtering-the-pairs))。`--sort` と `--top` も同じです
+([行の並べ替え](cli.ja.md#sorting-the-rows))。
 
 **ペアの対応付け。** `--watch` はフレーム間でペアを `(トピック, writer GUID, reader GUID)` で
 対応付けます。2 回の実行の間にはたいていノードを再起動し、再起動のたびにエンドポイントの GUID
