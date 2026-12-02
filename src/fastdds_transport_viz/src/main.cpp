@@ -1898,11 +1898,13 @@ int observe(int argc, char ** argv, Options & o)
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
                    << (o.all ? "  [all]" : "")
-                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "")
-                   << (o.topic_regex.empty() ? "" :
-                "  [topic: " + fastdds_transport_viz::printable(o.topic_regex) + "]")
-                   << (o.node_regex.empty() ? "" :
-                "  [node: " + fastdds_transport_viz::printable(o.node_regex) + "]");
+                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
+            if (!o.topic_regex.empty()) {
+              header << "  [topic: " << fastdds_transport_viz::printable(o.topic_regex) << "]";
+            }
+            if (!o.node_regex.empty()) {
+              header << "  [node: " << fastdds_transport_viz::printable(o.node_regex) << "]";
+            }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);
             const auto text = [&]() {
