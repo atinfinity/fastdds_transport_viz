@@ -40,7 +40,8 @@ Transport transport_of(const std::string & name)
 /// detailed view.
 const std::set<std::string> kMarkedInfo = {
   "datasharing-not-used", "delivered-without-measured-traffic", "host-counters-unreadable",
-  "ip-reassembly-failed", "latency-clock-skew-suspected", "no-traffic-observed",
+  "ip-reassembly-failed", "latency-clock-skew-suspected", "multicast-unavailable",
+  "no-traffic-observed",
   "rtps-sent-absent", "shm-not-visible", "stats-not-enabled-on-writer", "stats-samples-lost",
   "stats-writer-instance-limit-suspected", "udp-fragmentation-heavy"};
 }  // namespace

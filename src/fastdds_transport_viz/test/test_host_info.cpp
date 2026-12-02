@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -1264,5 +1266,284 @@ TEST(Fragmentation, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
     std::string broken = text;
     broken.replace(at, end - at, "\"fragmentation\": " + bad);
     EXPECT_THROW(parse_json(broken), ParseError) << bad;
+  }
+}
+
+namespace
+{
+
+/// A host whose discovery relies on multicast, with these interfaces (unset: not listable).
+MulticastHost multicast_host(std::optional<std::vector<LocalInterface>> interfaces)
+{
+  MulticastHost here;
+  here.interfaces = [interfaces] {return interfaces;};
+  here.relies_on_multicast = true;
+  return here;
+}
+
+/// name, address, IPv6, running, up, loopback, multicast
+const LocalInterface kLo{"lo", "127.0.0.1", false, true, true, true, false};
+const LocalInterface kEth{"eth0", "192.168.1.5", false, true, true, false, true};
+const LocalInterface kEth6{"eth0", "fe80::1%eth0", true, true, true, false, true};
+const LocalInterface kWg{"wg0", "10.8.0.2", false, true, true, false, false};
+const LocalInterface kTun{"tun0", "10.9.0.2", false, true, true, false, false};
+// a cable that is out: up, not running, the flag set
+const LocalInterface kUnplugged{"eth1", "192.168.2.5", false, false, true, false, true};
+const LocalInterface kDown{"eth2", "192.168.3.5", false, false, false, false, true};
+
+}  // namespace
+
+TEST(Multicast, CountsTheInterfacesThatAreUpAndCarryIt)   // #252
+{
+  HostCounters host;
+  const auto count = [&host](std::optional<std::vector<LocalInterface>> interfaces) {
+      set_multicast(host, multicast_host(std::move(interfaces)));
+      return host.multicast_interfaces;
+    };
+  // an interface has a row per address and is counted once
+  EXPECT_EQ(count(std::vector<LocalInterface>{kLo, kEth, kEth6}), 1u);
+  EXPECT_FALSE(host.multicast_unavailable);
+  // only a tunnel beside loopback: a network, none of it carries multicast
+  EXPECT_EQ(count(std::vector<LocalInterface>{kLo, kWg}), 0u);
+  EXPECT_TRUE(host.multicast_unavailable);
+  EXPECT_EQ(count(std::vector<LocalInterface>{kLo, kWg, kTun, kUnplugged, kDown}), 0u);
+  EXPECT_TRUE(host.multicast_unavailable);
+  // one that carries it is enough
+  EXPECT_EQ(count(std::vector<LocalInterface>{kLo, kWg, kEth}), 1u);
+  EXPECT_FALSE(host.multicast_unavailable);
+  // loopback only (docker run --network none), or nothing up: no network to find a host on
+  for (const auto & none : {std::vector<LocalInterface>{kLo}, std::vector<LocalInterface>{},
+      std::vector<LocalInterface>{kLo, kUnplugged, kDown}})
+  {
+    EXPECT_EQ(count(none), 0u);
+    EXPECT_FALSE(host.multicast_unavailable);
+  }
+  // a loopback with the flag (ip link set lo multicast on) reaches no other host
+  LocalInterface lo = kLo;
+  lo.multicast = true;
+  EXPECT_EQ(count(std::vector<LocalInterface>{lo, kWg}), 0u);
+  EXPECT_TRUE(host.multicast_unavailable);
+  // the interfaces cannot be listed: unknown, and what was known is forgotten
+  EXPECT_FALSE(count(std::nullopt));
+  EXPECT_FALSE(host.multicast_unavailable);
+  host.multicast_interfaces = 3;
+  set_multicast(host, MulticastHost{});
+  EXPECT_FALSE(host.multicast_interfaces);
+}
+
+TEST(Multicast, OnlyWhenDiscoveryReliesOnItAndNoOtherHostIsSeen)   // #252
+{
+  HostCounters host;
+  auto here = multicast_host(std::vector<LocalInterface>{kLo, kWg});
+  set_multicast(host, here);
+  EXPECT_TRUE(host.multicast_unavailable);
+  // a participant of another host id was found: multicast, or whatever found it, works
+  host.other_host_participants = 1;
+  set_multicast(host, here);
+  EXPECT_FALSE(host.multicast_unavailable);
+  EXPECT_EQ(host.multicast_interfaces, 0u);
+  host.other_host_participants = 0;
+  here.relies_on_multicast = false;
+  set_multicast(host, here);
+  EXPECT_FALSE(host.multicast_unavailable);
+  EXPECT_EQ(host.multicast_interfaces, 0u);
+}
+
+namespace
+{
+using MulticastEnv = std::map<std::string, std::string>;
+
+// relies_on_multicast() of SIMPLE discovery without a profile, for Fast DDS major.minor
+bool relies(int major, int minor, const MulticastEnv & env, bool profile = false)
+{
+  return relies_on_multicast(
+    "SIMPLE", [&env](const char * name) {
+      const auto it = env.find(name);
+      return it == env.end() ? std::string() : it->second;
+    }, major, minor, profile);
+}
+
+const char kRange[] = "ROS_AUTOMATIC_DISCOVERY_RANGE";
+const char kPeers[] = "ROS_STATIC_PEERS";
+const char kLocalhost[] = "ROS_LOCALHOST_ONLY";
+}  // namespace
+
+TEST(Multicast, ADiscoveryServerOrAProfileThatNamesPeersDoesNotRelyOnIt)   // #252
+{
+  const auto none = [](const char *) {return std::string();};
+  for (const auto & version : {std::pair<int, int>{2, 6}, {2, 14}, {3, 6}}) {
+    EXPECT_TRUE(relies(version.first, version.second, {}));
+    EXPECT_FALSE(relies(version.first, version.second, {}, true));
+    for (const char * protocol : {"CLIENT", "SUPER_CLIENT", "SERVER", ""}) {
+      EXPECT_FALSE(
+        relies_on_multicast(protocol, none, version.first, version.second, false)) << protocol;
+    }
+  }
+}
+
+TEST(Multicast, HumbleReadsOnlyLocalhostOnly)   // #252
+{
+  // rcl of Humble has neither ROS_STATIC_PEERS nor ROS_AUTOMATIC_DISCOVERY_RANGE
+  EXPECT_TRUE(relies(2, 6, {{kPeers, "192.168.1.9"}}));
+  EXPECT_TRUE(relies(2, 6, {{kRange, "LOCALHOST"}}));
+  EXPECT_TRUE(relies(2, 6, {{kRange, "OFF"}}));
+  EXPECT_TRUE(relies(2, 6, {{kLocalhost, "0"}}));
+  EXPECT_TRUE(relies(2, 6, {{kLocalhost, "true"}}));   // only "1" enables it
+  EXPECT_FALSE(relies(2, 6, {{kLocalhost, "1"}}));
+}
+
+TEST(Multicast, JazzyAddsStaticPeersOnlyInTheRangesLocalhostAndSubnet)   // #252
+{
+  EXPECT_TRUE(relies(2, 14, {{kRange, "SUBNET"}}));
+  EXPECT_TRUE(relies(2, 14, {{kRange, "SYSTEM_DEFAULT"}}));
+  EXPECT_TRUE(relies(2, 14, {{kLocalhost, "0"}}));
+  EXPECT_TRUE(relies(2, 14, {{kPeers, ""}}));
+  EXPECT_TRUE(relies(2, 14, {{kPeers, ";"}}));
+  // unset is SUBNET, where rmw makes the peers initial peers
+  EXPECT_FALSE(relies(2, 14, {{kPeers, "192.168.1.9"}}));
+  EXPECT_FALSE(relies(2, 14, {{kPeers, "192.168.1.9"}, {kRange, "SUBNET"}}));
+  // SYSTEM_DEFAULT leaves Fast DDS's defaults: the peers are not added
+  EXPECT_TRUE(relies(2, 14, {{kPeers, "192.168.1.9"}, {kRange, "SYSTEM_DEFAULT"}}));
+  // discovery kept on this host; a value rcl does not know is LOCALHOST for it
+  EXPECT_FALSE(relies(2, 14, {{kRange, "LOCALHOST"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "OFF"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "localhost"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "subnet"}}));
+  // ROS_LOCALHOST_ONLY=1 prevails over the range and the peers
+  EXPECT_FALSE(relies(2, 14, {{kLocalhost, "1"}}));
+  EXPECT_FALSE(relies(2, 14, {{kLocalhost, "1"}, {kRange, "SYSTEM_DEFAULT"}}));
+  // Iron (Fast DDS 2.10) reads as Jazzy does
+  EXPECT_FALSE(relies(2, 10, {{kPeers, "192.168.1.9"}}));
+}
+
+TEST(Multicast, KiltedAndLyricalDoNotReadLocalhostOnly)   // #252
+{
+  for (const int minor : {2, 6}) {
+    EXPECT_TRUE(relies(3, minor, {{kLocalhost, "1"}}));
+    EXPECT_TRUE(relies(3, minor, {{kRange, "SYSTEM_DEFAULT"}, {kPeers, "192.168.1.9"}}));
+    EXPECT_FALSE(relies(3, minor, {{kPeers, "192.168.1.9"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "LOCALHOST"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "OFF"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "localhost"}}));
+  }
+}
+
+TEST(Multicast, IsInformationOnTheHostLineAndNeverNamesAnInterface)   // #252
+{
+  Snapshot snap;
+  snap.host.present = true;
+  snap.host.window_s = 5.0;
+  set_multicast(snap.host, multicast_host(std::vector<LocalInterface>{kLo, kWg}));
+  set_host_warnings(snap.host);
+  EXPECT_EQ(snap.host.warnings, std::vector<std::string>{"multicast-unavailable"});
+  EXPECT_EQ(multicast_text(snap.host), "0");
+  EXPECT_EQ(severity("multicast-unavailable"), Severity::Info);
+  EXPECT_TRUE(is_snapshot_code("multicast-unavailable"));
+  ASSERT_TRUE(remedy("multicast-unavailable"));
+  EXPECT_NE(remedy("multicast-unavailable")->find("ROS_STATIC_PEERS"), std::string::npos);
+  EXPECT_NE(remedy("multicast-unavailable")->find("Discovery Server"), std::string::npos);
+  EXPECT_NE(
+    remedy("multicast-unavailable")->find("ip link set <interface> multicast on"),
+    std::string::npos);
+
+  const auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(
+    out.find(" | interfaces that carry multicast: 0 | sockets of "), std::string::npos) << out;
+  EXPECT_NE(
+    out.find("  !multicast-unavailable: SIMPLE discovery finds other hosts by multicast\n"),
+    std::string::npos) << out;
+  const auto text = render_json(snap, RenderOptions{});
+  EXPECT_NE(text.find("\"multicast_interfaces\": 0,"), std::string::npos) << text;
+  for (const auto & s : {out, text}) {
+    EXPECT_EQ(s.find("wg0"), std::string::npos);
+    EXPECT_EQ(s.find("10.8.0.2"), std::string::npos);
+    EXPECT_EQ(s.find("\"interface\""), std::string::npos);
+  }
+  const auto parsed = parse_json(text);
+  EXPECT_EQ(parsed.host.multicast_interfaces, 0u);
+  EXPECT_EQ(parsed.host.warnings, snap.host.warnings);
+  EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
+  EXPECT_EQ(render_table(parsed, RenderOptions{}), out);
+
+  // information: doctor says it, the exit code stays 0
+  const auto report = doctor_report(parsed, true);
+  EXPECT_EQ(report.exit_code(), 0);
+  ASSERT_EQ(report.problems.size(), 1u);
+  EXPECT_EQ(report.problems[0].code, "multicast-unavailable");
+  EXPECT_EQ(report.problems[0].severity, Severity::Info);
+
+  // a count without the code is no finding and is not said: 0 on a host with loopback only,
+  // 2 on one with two interfaces, unknown
+  for (const auto & interfaces :
+    {std::optional<std::vector<LocalInterface>>(std::vector<LocalInterface>{kLo}),
+      std::optional<std::vector<LocalInterface>>(std::vector<LocalInterface>{kLo, kEth, kWg}),
+      std::optional<std::vector<LocalInterface>>()})
+  {
+    set_multicast(snap.host, multicast_host(interfaces));
+    set_host_warnings(snap.host);
+    EXPECT_TRUE(snap.host.warnings.empty());
+    EXPECT_EQ(multicast_text(snap.host), "");
+    const auto none = render_table(snap, RenderOptions{});
+    EXPECT_EQ(none.find("multicast"), std::string::npos) << none;
+    const auto document = render_json(snap, RenderOptions{});
+    EXPECT_EQ(parse_json(document).host.multicast_interfaces, snap.host.multicast_interfaces);
+    EXPECT_NE(
+      document.find(
+        std::string("\"multicast_interfaces\": ") +
+        (interfaces ? (interfaces->size() == 1 ? "0," : "1,") : "null,")),
+      std::string::npos) << document;
+  }
+}
+
+TEST(Multicast, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
+{
+  Snapshot snap;
+  snap.host.present = true;
+  snap.host.multicast_interfaces = 2;
+  const auto text = render_json(snap, RenderOptions{});
+  const std::string key = "\"multicast_interfaces\": 2,";
+  const auto at = text.find(key);
+  ASSERT_NE(at, std::string::npos) << text;
+  // without the key (PR 3 of #252): unknown, nothing said
+  std::string earlier = text;
+  earlier.erase(at, key.size());
+  ASSERT_EQ(earlier.find("multicast_interfaces"), std::string::npos);
+  EXPECT_FALSE(parse_json(earlier).host.multicast_interfaces);
+  for (const std::string & bad : std::vector<std::string>{"-1", "1.5", "\"2\"", "[]", "{}",
+      "true"})
+  {
+    std::string broken = text;
+    broken.replace(at, key.size(), "\"multicast_interfaces\": " + bad + ",");
+    EXPECT_THROW(parse_json(broken), ParseError) << bad;
+  }
+}
+
+TEST(Multicast, TheInterfacesOfThisHostHaveTheirFlags)   // #252
+{
+  // whatever the machine of the test has: a loopback is up, and is one by its flag
+  const auto interfaces = local_interfaces();
+  ASSERT_TRUE(interfaces);
+  bool loopback = false;
+  for (const auto & i : *interfaces) {
+    if (i.address == "127.0.0.1") {
+      loopback = true;
+      EXPECT_TRUE(i.loopback);
+      EXPECT_TRUE(i.up);
+    }
+    EXPECT_TRUE(!i.running || i.up) << i.name;
+  }
+  EXPECT_TRUE(loopback);
+  HostCounters host;
+  MulticastHost here;
+  here.interfaces = local_interfaces;
+  here.relies_on_multicast = true;
+  set_multicast(host, here);
+  ASSERT_TRUE(host.multicast_interfaces);
+  // only lo (docker run --network none): no finding, whatever its flag
+  const bool only_loopback = std::all_of(
+    interfaces->begin(), interfaces->end(), [](const LocalInterface & i) {return i.loopback;});
+  if (only_loopback) {
+    EXPECT_EQ(host.multicast_interfaces, 0u);
+    EXPECT_FALSE(host.multicast_unavailable);
   }
 }

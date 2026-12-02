@@ -300,6 +300,18 @@ test('hostText: counters, unknown ones, and who lost datagrams (#252)', () => {
   assert.ok(M.hostText(host).includes('&lt;u&gt; lost'));
 });
 
+test('hostText: the interfaces that carry multicast, said with multicast-unavailable only (#252)', () => {
+  const host = { sysctl: { rmem_max: 4194304 }, warnings: ['multicast-unavailable'], multicast_interfaces: 0 };
+  const html = M.hostText(host, { 'multicast-unavailable': 'no flag' }, { 'multicast-unavailable': 'name <peers>' });
+  assert.ok(html.includes('· net.core.rmem_max 4194304 · interfaces that carry multicast: 0 · sockets of'), html);
+  assert.ok(html.includes('title="no flag Fix: name &lt;peers&gt;"><b>!multicast-unavailable</b></span>: SIMPLE discovery finds other hosts by multicast'), html);
+  // a document that lost the count still says the code; a count without the code is no finding
+  assert.ok(M.hostText({ warnings: ['multicast-unavailable'], multicast_interfaces: '<b>' }).includes('carry multicast: 0 ·'));
+  for (const h of [{ multicast_interfaces: 0 }, { multicast_interfaces: 2, warnings: [] }, { multicast_interfaces: null }, {}, { warnings: 'multicast-unavailable' }]) {
+    assert.ok(!M.hostText(h).includes('carry multicast'), JSON.stringify(h));
+  }
+});
+
 test('hostText: the pairs whose datagrams leave in 8 or more IP fragments, no interface named (#252)', () => {
   const host = { sysctl: { rmem_max: 4194304 }, warnings: ['udp-fragmentation-heavy'],
     fragmentation: [

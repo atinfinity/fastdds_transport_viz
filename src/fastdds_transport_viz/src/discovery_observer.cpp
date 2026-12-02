@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
@@ -215,6 +216,21 @@ std::optional<ProfileLimits> default_profile_limits()
     return std::nullopt;
   }
   return profile_limits(factory->get_default_participant_qos());
+}
+
+bool profile_finds_by_unicast(const dds::DomainParticipantQos & qos)
+{
+  const auto & builtin = qos.wire_protocol().builtin;
+  using Protocol = std::remove_cv_t<decltype(builtin.discovery_config.discoveryProtocol)>;
+  return !builtin.initialPeersList.empty() ||
+         builtin.discovery_config.discoveryProtocol != Protocol::SIMPLE;
+}
+
+bool default_profile_finds_by_unicast()
+{
+  auto * factory = dds::DomainParticipantFactory::get_instance();
+  factory->load_profiles();
+  return profile_finds_by_unicast(factory->get_default_participant_qos());
 }
 
 namespace

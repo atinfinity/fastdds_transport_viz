@@ -4,6 +4,22 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``multicast-unavailable`` (#252, information, never changes the exit code of ``doctor``):
+  the tool discovers by ``SIMPLE`` discovery, sees no participant of another host, and of
+  the network interfaces of its host that are up and running, loopback aside, there is at
+  least one and none has the ``MULTICAST`` flag (a tunnel or VPN interface, or the flag turned
+  off). A sign, not a proof: Linux does not look at the flag when an IPv4 socket joins or
+  sends. Not reported with a Discovery Server, with a default participant profile that names
+  initial peers or a discovery protocol other than ``SIMPLE``, or when the tool's
+  environment, read as ``rcl`` and ``rmw_fastrtps`` of its distribution read it, names peers
+  or keeps discovery on this host (Humble: ``ROS_LOCALHOST_ONLY=1`` only; Jazzy: that, a range
+  of ``LOCALHOST``, ``OFF`` or an unknown value, and ``ROS_STATIC_PEERS`` unless the range is
+  ``SYSTEM_DEFAULT``; Kilted and Lyrical: the same without ``ROS_LOCALHOST_ONLY``), nor on a
+  host with loopback only. The route to 239.255.0.1 is not
+  looked at: Fast DDS names the interface on its multicast sockets, and Linux then sends
+  without one. The ``host:`` line says ``interfaces that carry multicast: 0``;
+  ``host.multicast_interfaces`` is the count, null when the interfaces could not be listed
+  (``schema_version`` stays 1). No interface is named.
 * ``udp-fragmentation-heavy`` (#252, information, never changes the exit code of ``doctor``):
   with ``--stats``, a writer with the tool's host id sends UDP datagrams to a reader's remote
   unicast locator that Linux splits into 8 or more IP fragments. The datagram is about the

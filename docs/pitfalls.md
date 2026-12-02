@@ -16,7 +16,7 @@ the text of every code is in `ros2 transport codes`.
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
-An eighth section is about [discovery](#when-discovery-is-the-load), which no code judges.
+An eighth section is about [discovery](#when-discovery-is-the-load), whose load no code judges.
 
 The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
 was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
@@ -602,6 +602,21 @@ every one of them tells every other one about its endpoints.
 | Named peers, for a network that does not carry multicast | Jazzy and later | `ROS_STATIC_PEERS=<other host>;<this host>` with `config/unicast_discovery.xml` ([Two physical hosts](development.md#two-physical-hosts) says why both); it does not stop the multicast announcements, see below |
 | | Humble, which does not have that variable | an XML profile with an `initialPeersList`, and the locator list of `config/unicast_discovery.xml` |
 | No discovery traffic on the network, when all nodes are on one host | Jazzy and later | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
+
+The two rows of named peers and the Discovery Server are also the remedy of
+`multicast-unavailable` (information): the tool finds other hosts by multicast, sees none,
+and no interface of this host that is up, loopback aside, has the `MULTICAST` flag, as on a
+host whose only network is a tunnel or VPN interface. The `host:` line then has, in this
+form (not a recorded run):
+
+```
+host: ... | interfaces that carry multicast: 0 | ...
+  !multicast-unavailable: SIMPLE discovery finds other hosts by multicast
+```
+
+It is a sign, not a proof ([Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host)
+says what it does not see), and nodes of one host find each other all the same. If the
+interface does carry multicast, `ip link set <interface> multicast on` sets the flag.
 
 The tool has to run with the same settings as the nodes. On one machine, each of these
 was run with the demo talker and listener (`RTPS_SENT` enabled, without the shipped `statistics.xml`).

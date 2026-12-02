@@ -1156,6 +1156,18 @@ Snapshot collect(
     }
     fastdds_transport_viz::attribute_overflows(snap.host, base, end, list, local_ip_addresses());
     snap.host.profile = profile;
+    // Whether an interface here carries the multicast SIMPLE discovery finds other hosts
+    // by (#252); the environment and the profile are the tool's own, read as rmw_fastrtps of
+    // this distribution reads them for a node started here.
+    fastdds_transport_viz::MulticastHost multicast;
+    multicast.interfaces = fastdds_transport_viz::local_interfaces;
+    multicast.relies_on_multicast = fastdds_transport_viz::relies_on_multicast(
+      snap.discovery.observer_protocol, [](const char * name) {
+        const char * value = std::getenv(name);
+        return std::string(value != nullptr ? value : "");
+      }, FASTDDS_VERSION_MAJOR, FTV_FASTDDS_MINOR,
+      fastdds_transport_viz::default_profile_finds_by_unicast());
+    fastdds_transport_viz::set_multicast(snap.host, multicast);
     fastdds_transport_viz::set_host_warnings(snap.host);
     discovery_inputs.own_udp_ports = fastdds_transport_viz::own_udp_ports(end);
   }

@@ -10,6 +10,7 @@
  "latency-clock-skew-suspected": "negative latency: the clocks of the hosts may differ",
  "measured-locator-mismatch": "the traffic went to another locator of the reader",
  "measured-transport-mismatch": "the traffic used another transport than predicted",
+ "multicast-unavailable": "no network interface here has the multicast flag",
  "no-common-transport": "the two sides have no transport in common",
  "no-matching-reader": "no subscriber",
  "no-matching-writer": "no publisher",

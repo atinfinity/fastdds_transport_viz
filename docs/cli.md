@@ -194,7 +194,9 @@ they are.
   interface whitelist that no interface here has (`unknown in the profile's interface
   whitelist: 10.9.9.9, entry 3 of 3`; a name only by its position), and with `--stats` the
   datagrams of a writer here that leave in many IP fragments (`UDP datagrams in many IP
-  fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500`).
+  fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500`). When the
+  tool looks for other hosts by multicast, sees none, and no interface that is up has the
+  `MULTICAST` flag, `interfaces that carry multicast: 0`.
 - **Discovery load.** The participants, processes, hosts and endpoints there are, and with
   `--stats` [the metatraffic the nodes sent](how-it-works.md#discovery-load).
 

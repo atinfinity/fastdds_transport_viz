@@ -647,6 +647,11 @@ struct HostCounters
   /// unset: no --stats, or a document from before this field. A pair whose route or size is
   /// unknown has no row.
   std::optional<std::vector<Fragmentation>> fragmentation;
+  /// The interfaces that are up and running, not loopback, and carry multicast
+  /// (IFF_MULTICAST); unset: they could not be listed, or a document from before this field.
+  /// Only counted, never named.
+  std::optional<uint64_t> multicast_interfaces;
+  bool multicast_unavailable{false};  // internal: set_multicast() found the three conditions
   std::vector<std::string> warnings;
   bool unreadable{false};             // internal: some counter is unset that should not be
 };
@@ -686,6 +691,10 @@ inline constexpr uint64_t kMaxUdpPayloadV6 = 65527;
 /// The pairs of `host.fragmentation` at kHeavyIpFragments or more, as the host line says them:
 /// "2 pair(s), the most about 60000 B in 41 IP fragments at MTU 1500"; "" for none.
 std::string fragmentation_text(const HostCounters & host);
+
+/// "0" when `host.warnings` has multicast-unavailable, as the host line says the interfaces
+/// that carry multicast; "" without the code (the count alone is no finding).
+std::string multicast_text(const HostCounters & host);
 
 /// The detail when `code` is udp-receive-buffer-overflow; nullopt for any other code.
 std::optional<OverflowDetail> overflow_detail(

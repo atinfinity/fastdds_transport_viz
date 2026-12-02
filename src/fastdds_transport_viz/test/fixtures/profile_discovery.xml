@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Profiles that find other participants without multicast, and one that does not (#252,
+     test_observers). -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <participant profile_name="ftv_initial_peers">
+      <rtps>
+        <builtin>
+          <initialPeersList>
+            <locator>
+              <udpv4>
+                <address>192.168.1.9</address>
+                <port>7412</port>
+              </udpv4>
+            </locator>
+          </initialPeersList>
+        </builtin>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_client">
+      <rtps>
+        <builtin>
+          <discovery_config>
+            <discoveryProtocol>CLIENT</discoveryProtocol>
+          </discovery_config>
+        </builtin>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_server">
+      <rtps>
+        <prefix>44.53.00.5f.45.50.52.4f.53.49.4d.41</prefix>
+        <builtin>
+          <discovery_config>
+            <discoveryProtocol>SERVER</discoveryProtocol>
+          </discovery_config>
+        </builtin>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_super_client">
+      <rtps>
+        <builtin>
+          <discovery_config>
+            <discoveryProtocol>SUPER_CLIENT</discoveryProtocol>
+          </discovery_config>
+        </builtin>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_simple">
+      <rtps>
+        <builtin>
+          <discovery_config>
+            <discoveryProtocol>SIMPLE</discoveryProtocol>
+          </discovery_config>
+        </builtin>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

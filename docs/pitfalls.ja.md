@@ -1,6 +1,6 @@
 # よくある落とし穴
 
-> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-03 時点の英語版に対応しています。
 
 「ROS 2 が動かない」ように見える 7 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
 ツールの表示、対処、直ったことの確認方法を示します。ツールがどう判定しているかは
@@ -17,7 +17,7 @@
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
-8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。これを判定するコードはありません。
+8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。その負荷を判定するコードはありません。
 
 QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
@@ -564,6 +564,21 @@ participant の数と、`--stats` ならそれらが送る metatraffic の量が
 | 相手を指定する (マルチキャストが届かないネットワーク) | Jazzy 以降 | `ROS_STATIC_PEERS=<相手のホスト>;<自分のホスト>` と `config/unicast_discovery.xml` (両方が要る理由は [2 台の物理ホスト](development.md#two-physical-hosts))。マルチキャストのアナウンスは止まらない (下を参照) |
 | | Humble (この変数は無い) | `initialPeersList` と、`config/unicast_discovery.xml` のロケータのリストを書いた XML プロファイル |
 | ネットワークに discovery を流さない (すべてのノードが 1 台のホストにあるとき) | Jazzy 以降 | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
+
+相手を指定する 2 行と Discovery Server は、`multicast-unavailable` (info) の対処でもあります。ツールが別ホストを
+マルチキャストで探していて 1 つも見えず、このホストの立ち上がっているインターフェース (ループバックを除く) の
+どれにも `MULTICAST` フラグが無いときに出ます。ネットワークがトンネルや VPN のインターフェースだけのホストなどです。
+そのとき `host:` 行は次の形になります (記録した実行ではありません):
+
+```
+host: ... | interfaces that carry multicast: 0 | ...
+  !multicast-unavailable: SIMPLE discovery finds other hosts by multicast
+```
+
+これは兆候で、証明ではありません (見えないものは
+[ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) にあります)。同じホストのノードどうしは
+見つけ合えます。インターフェースが実際にはマルチキャストを運ぶなら、`ip link set <interface> multicast on` で
+フラグを立てます。
 
 ツールもノードと同じ設定で実行してください。それぞれを、1 台のマシンで demo の talker と listener で
 実行しました (`RTPS_SENT` を有効にし、同梱の `statistics.xml` は使わず)。2 つの数字は 10 秒の観測 2 回分で、1 回目は

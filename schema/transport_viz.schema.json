@@ -1989,6 +1989,14 @@
             }
           }
         },
+        "multicast_interfaces": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "the network interfaces of the tool's host that are up and running, not loopback, and have the MULTICAST flag (IFF_MULTICAST); counted, never named. 0 with multicast-unavailable among the warnings: other interfaces are up and none has the flag. null: the interfaces could not be listed. Absent in documents of earlier versions"
+        },
         "warnings": {
           "type": "array",
           "items": {

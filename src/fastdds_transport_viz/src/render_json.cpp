@@ -213,6 +213,8 @@ json host_json(const HostCounters & h)
       out["profile"]["whitelist_unknown"] = std::move(unknown);
     }
   }
+  // null when the interfaces could not be listed; they are counted, never named
+  out["multicast_interfaces"] = number(h.multicast_interfaces);
   // null without --stats; the route's interface is never named, only its MTU
   out["fragmentation"] = nullptr;
   if (h.fragmentation) {

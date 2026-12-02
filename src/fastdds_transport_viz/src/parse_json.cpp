@@ -498,6 +498,11 @@ HostCounters host_counters(const json & j)
       h.fragmentation->push_back(std::move(row));
     }
   }
+  // absent in documents of earlier versions, null when the interfaces could not be listed
+  const auto multicast = j.find("multicast_interfaces");
+  if (multicast != j.end() && !multicast->is_null()) {
+    h.multicast_interfaces = count(*multicast, "multicast_interfaces");
+  }
   h.warnings = at(j, "warnings", "host").get<std::vector<std::string>>();
   return h;
 }

@@ -532,7 +532,9 @@
     const heavy = list(host.fragmentation).filter(f => f && typeof f === 'object' && Number.isInteger(f.ip_fragments) && f.ip_fragments >= 8);
     const most = heavy.reduce((a, f) => (!a || f.ip_fragments > a.ip_fragments ? f : a), null);
     const fragments = most ? `${heavy.length} pair(s), the most about ${number(most.sample_bytes)} B in ${number(most.ip_fragments)} IP fragments at MTU ${number(most.mtu)}` : '';
-    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less', 'interface-whitelist-unknown': 'no interface here has the entry, Fast DDS leaves it out', 'udp-fragmentation-heavy': 'one lost fragment loses the whole datagram' };
+    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less', 'interface-whitelist-unknown': 'no interface here has the entry, Fast DDS leaves it out', 'udp-fragmentation-heavy': 'one lost fragment loses the whole datagram', 'multicast-unavailable': 'SIMPLE discovery finds other hosts by multicast' };
+    // the interfaces that carry multicast, said with the code only, as the CLI's multicast_text(); never named
+    const multicast = list(host.warnings).includes('multicast-unavailable') ? `${Number.isInteger(host.multicast_interfaces) ? host.multicast_interfaces : 0}` : '';
     const warnings = list(host.warnings).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
     const others = host.other_host_participants;
@@ -542,6 +544,7 @@
       (excess ? ` · profile requests ${excess}` : '') +
       (unknown ? ` · unknown in the profile's interface whitelist: ${unknown}` : '') +
       (fragments ? ` · UDP datagrams in many IP fragments: ${fragments}` : '') +
+      (multicast ? ` · interfaces that carry multicast: ${multicast}` : '') +
       ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
       (others ? `; ${number(others)} on another host id` : '')) + (warnings ? ` · ${warnings}` : '');
   }
