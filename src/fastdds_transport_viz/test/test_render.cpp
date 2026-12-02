@@ -446,11 +446,12 @@ TEST(RenderTable, TransportColorsLikelyMarkAndTopicMarkPriority)
   EXPECT_NE(out.find("\033[33m~\033[0m"), std::string::npos);               // changed mark
   EXPECT_NE(out.find("\033[2m-\033[0m"), std::string::npos);                // removed mark
   // the topic row carries '~' (no '+' among its pairs)
-  auto topic_row = out.substr(out.find("\n", out.find("TOPIC")) + 1);
+  // under the two lines of the head
+  auto topic_row = out.substr(out.find("\n", out.find("WRITER -> READER")) + 1);
   EXPECT_EQ(topic_row.find("\033[33m~\033[0m"), 0u);
   deco.marks[pair_key(s.topics[0], s.topics[0].pairs[2])] = '+';
   out = render_table(s, opt);
-  topic_row = out.substr(out.find("\n", out.find("TOPIC")) + 1);
+  topic_row = out.substr(out.find("\n", out.find("WRITER -> READER")) + 1);
   EXPECT_EQ(topic_row.find("\033[32m+\033[0m"), 0u);
 }
 
@@ -462,7 +463,8 @@ TEST(RenderTable, LatencyColumn)
   auto out = render_table(s, opt);
   EXPECT_NE(out.find("LATENCY  HZ  LOSS  REASON"), std::string::npos);
   EXPECT_EQ(out.find("RATE"), std::string::npos) << "#137: the RATE column is gone";
-  EXPECT_NE(out.find("  -    -  "), std::string::npos) << "no values: dashes, blank HZ";
+  // no values: a dash under LATENCY, blank under HZ (#284)
+  EXPECT_NE(out.find("  SHM        -            "), std::string::npos) << out;
   only_pair(s).measured.latency_available = true;
   only_pair(s).measured.latency.add(0.0004);
   only_pair(s).measured.latency.add(0.0013);
@@ -1163,8 +1165,13 @@ TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
         }
       }
       EXPECT_EQ(all, render_table(snap, opt));
-      EXPECT_EQ(parts.head.size(), 1u);
+      // -v: the pair cells too (#284)
+      const bool pairs = opt.verbose && !snap.topics.empty();
+      ASSERT_EQ(parts.head.size(), pairs ? 2u : 1u);
       EXPECT_NE(parts.head[0].find("TOPIC"), std::string::npos);
+      if (pairs && opt.max_width == 0) {
+        EXPECT_EQ(parts.head[1].find(opt.watch != nullptr ? "       WRITER" : "    WRITER"), 0u);
+      }
       EXPECT_EQ(parts.legend.empty(), !opt.explain);
       if (opt.watch != nullptr) {EXPECT_EQ(parts.foot[1], "changes: none");}
     }
@@ -1269,7 +1276,7 @@ TEST(RenderReason, ErrorsThenWarningsThenMarkedInfo)
   const auto lines = lines_of(render_table(split_snapshot(), opt));
   ASSERT_GE(lines.size(), 3u);
   const std::string all = std::string("  ") + kKept + "," + kPlain;
-  for (const size_t i : {1u, 2u}) {    // the topic row and the pair row
+  for (const size_t i : {2u, 3u}) {    // the topic row and the pair row
     ASSERT_GE(lines[i].size(), all.size());
     EXPECT_EQ(lines[i].substr(lines[i].size() - all.size()), all);
   }
@@ -1359,8 +1366,8 @@ TEST(RenderReason, AnErrorThatADeliveryProofOverridesIsNone)   // as in doctor_c
     "  \033[33mreader-no-shm-locator\033[0m,"
     "\033[33m!shm-ipc-namespace-split-but-delivered\033[0m,!shm-ipc-namespace-split,") + kPlain;
   auto lines = lines_of(out);
-  ASSERT_GE(lines.size(), 3u);
-  for (const size_t i : {1u, 2u}) {
+  ASSERT_GE(lines.size(), 4u);
+  for (const size_t i : {2u, 3u}) {
     EXPECT_NE(lines[i].find(codes), std::string::npos) << lines[i];
     EXPECT_NE(lines[i].find("  NONE"), std::string::npos) << lines[i];
   }
@@ -1421,32 +1428,32 @@ TEST(RenderReason, APairRowMovesItsPlainCodesToLinesBelow)
   only_pair(s).verdict.transport = Transport::SHM;   // a locator to show
   only_pair(s).verdict.locator = Locator{LocatorKind::SHM, "", 7411};
   const auto wide = lines_of(render_table(s, opt));
-  ASSERT_NE(wide[2].find(kPlain), std::string::npos);
+  ASSERT_NE(wide[3].find(kPlain), std::string::npos);
 
-  opt.fit_width = wide[2].size();
+  opt.fit_width = wide[3].size();
   auto lines = lines_of(render_table(s, opt));
-  EXPECT_EQ(lines[2], wide[2]);
-  EXPECT_NE(lines[3].find("    locators: "), std::string::npos);
+  EXPECT_EQ(lines[3], wide[3]);
+  EXPECT_NE(lines[4].find("    locators: "), std::string::npos);
 
-  opt.fit_width = wide[2].size() - 1;
+  opt.fit_width = wide[3].size() - 1;
   lines = lines_of(render_table(s, opt));
-  EXPECT_EQ(lines[2] + "," + kPlain, wide[2]) << "the kept codes stay on the row";
-  EXPECT_EQ(lines[3], std::string("        codes: ") + kPlain);
-  EXPECT_EQ(lines[4], wide[3]) << "then the locators";
-  EXPECT_EQ(lines[5], wide[4]) << "then the fixes";
-  EXPECT_EQ(lines[5].find("        fix "), 0u);
+  EXPECT_EQ(lines[3] + "," + kPlain, wide[3]) << "the kept codes stay on the row";
+  EXPECT_EQ(lines[4], std::string("        codes: ") + kPlain);
+  EXPECT_EQ(lines[5], wide[4]) << "then the locators";
+  EXPECT_EQ(lines[6], wide[5]) << "then the fixes";
+  EXPECT_EQ(lines[6].find("        fix "), 0u);
 
   opt.fit_width = 32;
   lines = lines_of(render_table(s, opt));
-  EXPECT_EQ(lines[3], "        codes: same-host-guid,");
-  EXPECT_EQ(lines[4], "               both-shm-locators");
-  EXPECT_EQ(lines[5], wide[3]);
+  EXPECT_EQ(lines[4], "        codes: same-host-guid,");
+  EXPECT_EQ(lines[5], "               both-shm-locators");
+  EXPECT_EQ(lines[6], wide[4]);
 
   // the last column counts, and one column less does not do
   opt.fit_width = std::string("        codes: ").size() + std::string(kPlain).size();
-  EXPECT_EQ(lines_of(render_table(s, opt))[3], std::string("        codes: ") + kPlain);
+  EXPECT_EQ(lines_of(render_table(s, opt))[4], std::string("        codes: ") + kPlain);
   --opt.fit_width;
-  EXPECT_EQ(lines_of(render_table(s, opt))[3], "        codes: same-host-guid,");
+  EXPECT_EQ(lines_of(render_table(s, opt))[4], "        codes: same-host-guid,");
 }
 
 TEST(RenderReason, APairRowWithPlainCodesOnlyEndsBeforeReason)
@@ -1455,11 +1462,11 @@ TEST(RenderReason, APairRowWithPlainCodesOnlyEndsBeforeReason)
   opt.verbose = true;
   opt.fit_width = 60;
   const auto lines = lines_of(render_table(snapshot(), opt));
-  ASSERT_GE(lines.size(), 5u);
-  EXPECT_EQ(lines[2].find("same-host-guid"), std::string::npos);
-  EXPECT_NE(lines[2].back(), ' ') << lines[2];
-  EXPECT_EQ(lines[3], "        codes: same-host-guid,datasharing-disabled-writer,");
-  EXPECT_EQ(lines[4], "               both-shm-locators");
+  ASSERT_GE(lines.size(), 6u);
+  EXPECT_EQ(lines[3].find("same-host-guid"), std::string::npos);
+  EXPECT_NE(lines[3].back(), ' ') << lines[3];
+  EXPECT_EQ(lines[4], "        codes: same-host-guid,datasharing-disabled-writer,");
+  EXPECT_EQ(lines[5], "               both-shm-locators");
 }
 
 TEST(RenderReason, AWidthThatIsEnoughChangesNothing)
@@ -2645,4 +2652,166 @@ TEST(RenderHeadings, TheWatchAnchorsStartAtTheHeadings)
     EXPECT_NE(parts.body[first].find("/chatter"), std::string::npos) << parts.text();
     EXPECT_EQ(parts.marked.back(), 7u);
   }
+}
+
+// ---- the heading of the pair cells (#284) -------------------------------------------------
+
+namespace
+{
+/// Where the cell under `heading` starts in a row of the table.
+size_t under(const std::string & head, const std::string & heading)
+{
+  const size_t at = head.find("  " + heading);
+  EXPECT_NE(at, std::string::npos) << heading << " in " << head;
+  return at + 2;
+}
+
+/// /chatter and a topic with longer node names, so that its pair label is the wider one.
+Snapshot two_topics_snapshot()
+{
+  Snapshot s = stats_snapshot();
+  auto w = ep(true, "W2", "/a_writer_with_a_long_name", LocatorKind::SHM);
+  auto r = ep(false, "R2", "/a_reader_with_a_long_name", LocatorKind::SHM);
+  for (auto * e : {&w, &r}) {
+    e->dds_topic = "rt/other";
+    e->ros_topic = "/other";
+  }
+  s.endpoints.push_back(w);
+  s.endpoints.push_back(r);
+  s.topics = summarize(s.endpoints);
+  return s;
+}
+}  // namespace
+
+TEST(RenderPairHeading, TheCellsOfEveryPairStandUnderIt)
+{
+  auto s = two_topics_snapshot();
+  ASSERT_EQ(s.topics.size(), 2u);
+  auto & measured = s.topics[0].pairs[0].measured;   // one pair with every cell, one with none
+  measured.latency_available = true;
+  measured.latency.add(0.4);   // "400 ms": bytes are columns
+  measured.rate_available = true;
+  measured.delivered_per_s = 10.0;
+  RenderOptions opt;
+  opt.verbose = true;
+  const auto parts = render_table_parts(s, opt);
+  ASSERT_EQ(parts.head.size(), 2u);
+  const std::string & head = parts.head[1];
+  EXPECT_EQ(head.find("    WRITER -> READER  "), 0u) << head;
+  EXPECT_NE(head.find("  TRANSPORT  LATENCY  "), std::string::npos) << head;
+  EXPECT_NE(head.find("  HZ    LOSS  MEASURED"), std::string::npos) << head;
+  EXPECT_EQ(head.substr(head.size() - 8), "  REASON");
+  size_t pairs = 0;
+  for (const auto & row : parts.body) {
+    if (row.find(" -> ") == std::string::npos) {continue;}
+    ++pairs;
+    const bool with_values = row.find("400 ms") != std::string::npos;
+    EXPECT_EQ(row.find("    /"), 0u) << row;
+    EXPECT_EQ(row.substr(under(head, "TRANSPORT") - 2, 7), "  SHM  ") << row;
+    EXPECT_EQ(
+      row.substr(under(head, "LATENCY") - 2, 4), with_values ? "  40" : "  - ") << row;
+    EXPECT_EQ(row.substr(under(head, "HZ") - 2, 8), with_values ? "  10.0  " : "        ") << row;
+    EXPECT_NE(row[under(head, "LOSS")], ' ') << row;
+    EXPECT_EQ(row.substr(under(head, "MEASURED") - 2, 11), "  measured=") << row;
+    EXPECT_EQ(row.substr(under(head, "REASON") - 2, 16), "  same-host-guid") << row;
+  }
+  EXPECT_EQ(pairs, 2u);
+
+  // without --stats the pairs have no measured= cell, and the heading no MEASURED
+  s.stats.enabled = false;
+  const auto plain = render_table_parts(s, opt);
+  ASSERT_EQ(plain.head.size(), 2u);
+  EXPECT_EQ(plain.head[1].find("MEASURED"), std::string::npos);
+  EXPECT_EQ(plain.head[1].substr(plain.head[1].size() - 14), "  LOSS  REASON");
+  for (const auto & row : plain.body) {
+    if (row.find(" -> ") == std::string::npos) {continue;}
+    EXPECT_EQ(row.substr(under(plain.head[1], "REASON") - 2, 16), "  same-host-guid") << row;
+  }
+}
+
+TEST(RenderPairHeading, OnlyWhereThereIsAPairRow)
+{
+  RenderOptions opt;
+  EXPECT_EQ(render_table_parts(snapshot(), opt).head.size(), 1u) << "not without -v";
+  opt.verbose = true;
+  EXPECT_EQ(render_table_parts(snapshot(), opt).head.size(), 2u);
+  Snapshot lone;
+  lone.local_host_id = {1, 2, 3, 4};
+  lone.endpoints.push_back(ep(true, "W1", "/talker", LocatorKind::SHM));
+  lone.topics = summarize(lone.endpoints);
+  EXPECT_EQ(render_table_parts(lone, opt).head.size(), 1u) << "a topic without a pair";
+  opt.simple = true;
+  EXPECT_EQ(render_table(snapshot(), opt).find("WRITER -> READER"), std::string::npos);
+}
+
+TEST(RenderPairHeading, UnderWatchTheMarkColumnIsLeftFree)
+{
+  for (const bool stats : {false, true}) {
+    auto snap = stats ? stats_snapshot() : snapshot();
+    WatchDecorations w;
+    w.marks[pair_key(snap.topics[0], snap.topics[0].pairs[0])] = '~';
+    w.ghosts.push_back(
+      GhostPair{PairKey{"/chatter", "W1", "R9"}, "std_msgs/msg/String",
+        "/talker@local", "/old_listener@local", "UDPv4"});
+    RenderOptions opt;
+    opt.verbose = true;
+    opt.watch = &w;
+    const auto parts = render_table_parts(snap, opt);
+    ASSERT_EQ(parts.head.size(), 2u);
+    const std::string & head = parts.head[1];
+    EXPECT_EQ(head.find("       WRITER -> READER  "), 0u) << head;
+    ASSERT_EQ(parts.body.size(), 3u) << parts.text();
+    EXPECT_EQ(parts.body[1].find("~      /talker"), 0u) << parts.body[1];
+    EXPECT_EQ(parts.body[1].substr(under(head, "TRANSPORT") - 2, 7), "  SHM  ");
+    // the pair that is gone: its transport, and "(removed)" where the codes were
+    EXPECT_EQ(parts.body[2].find("-      /talker@local -> /old_listener@local  "), 0u);
+    EXPECT_EQ(parts.body[2].substr(under(head, "TRANSPORT") - 2, 9), "  UDPv4  ");
+    EXPECT_EQ(parts.body[2].substr(under(head, "REASON") - 2), "  (removed)") << parts.text();
+  }
+}
+
+TEST(RenderPairHeading, MemberRowsAndTheLinesUnderAPair)
+{
+  // a topic with a pair that has a remedy, and a service with a client: "request", "reply"
+  Snapshot s = snapshot();
+  s.endpoints.push_back(ep(false, "R7", "/listener_udp", LocatorKind::UDPv4));
+  offer(s.endpoints, "/listener", kServerPrefix, {kNodeServices[0]});
+  const std::string service = std::string("listener/") + kNodeServices[0].name;
+  const std::string type =
+    std::string(kNodeServices[0].package) + "::srv::dds_::" + kNodeServices[0].type;
+  s.endpoints.push_back(
+    service_ep(
+      true, "C1", "/caller", "rq/" + service + "Request", type + "_Request_",
+      kClientPrefix));
+  s.endpoints.push_back(
+    service_ep(
+      false, "C2", "/caller", "rr/" + service + "Reply", type + "_Response_",
+      kClientPrefix));
+  s.topics = summarize(s.endpoints);
+  RenderOptions opt;
+  opt.verbose = opt.locators = opt.advise = true;
+  const auto parts = render_table_parts(s, opt);
+  ASSERT_EQ(parts.head.size(), 2u);
+  const std::string & head = parts.head[1];
+  size_t pairs = 0, members = 0, locators = 0, fixes = 0;
+  const size_t transport = under(head, "TRANSPORT"), reason = under(head, "REASON");
+  for (const auto & row : parts.body) {
+    // the lines under a pair are not cells: they keep their indent, whatever the widths
+    if (row.find("        locators: ") == 0) {++locators; continue;}
+    if (row.find("        fix ") == 0) {++fixes; continue;}
+    if (row.find("    ") != 0 || row.find(" -> ") == std::string::npos) {continue;}
+    ++pairs;
+    members += row.find("    request /caller@local -> /listener@local  ") == 0;
+    members += row.find("    reply /listener@local -> /caller@local  ") == 0;
+    // a member name is part of the first cell, so the other cells stay under their headings
+    ASSERT_GT(row.size(), reason) << row;
+    EXPECT_EQ(row.substr(transport - 2, 2), "  ") << row;
+    EXPECT_NE(row[transport], ' ') << row;
+    EXPECT_EQ(row.substr(reason - 2, 2), "  ") << row;
+    EXPECT_NE(row[reason], ' ') << row;
+  }
+  EXPECT_EQ(pairs, 4u) << parts.text();
+  EXPECT_EQ(members, 2u) << parts.text();
+  EXPECT_EQ(locators, 1u) << parts.text();
+  EXPECT_GE(fixes, 4u) << parts.text();
 }

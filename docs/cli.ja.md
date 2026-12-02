@@ -96,23 +96,28 @@ detailed 表示 (このページの以下の説明) は、すべてのトピッ�
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
-/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   117 µs       0     same-host-guid,datasharing-qos-enabled-both,+2 codes
-    /bounded_pub@f6b18761bc1b(62) -> /bounded_sub@f6b18761bc1b(58)  DATA_SHARING  117 µs (max 146 µs)  10.0  0  measured=SHM (unmeasured, delivered)
+    WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
+    /bounded_pub@1fcfbc8e373c(777) -> /bounded_sub@1fcfbc8e373c(780)  DATA_SHARING  88.4 µs (max 969 µs)  10.0  0     measured=SHM 1pkt 124 B
         codes: same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  193 µs       0     reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,+5 codes
-    /talker@f6b18761bc1b(60) -> /listener@f6b18761bc1b(59)      SHM    193 µs (max 252 µs)  1.0  0  measured=SHM 10pkt 1.30 kB
+/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  273 µs       0     reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,+5 codes
+    /talker@1fcfbc8e373c(779) -> /listener@1fcfbc8e373c(776)          SHM           273 µs (max 1.09 ms)  1.0   0     measured=SHM 9pkt 1.18 kB
         codes: same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic
-    /talker@f6b18761bc1b(60) -> /listener_udp@f6b18761bc1b(61)  UDPv4  167 µs (max 213 µs)  1.0  0  measured=UDPv4 10pkt 1.30 kB  reader-no-shm-locator
+    /talker@1fcfbc8e373c(779) -> /listener_udp@1fcfbc8e373c(778)      UDPv4         132 µs (max 216 µs)   1.0   0     measured=UDPv4 9pkt 1.18 kB  reader-no-shm-locator
         codes: same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator,measured-udpv4-traffic
 
-statistics: 479 samples from 5 participant(s)
+statistics: 464 samples from 5 participant(s)
 
 shared memory: /dev/shm 3.99 MB used of 67.1 MB (63.1 MB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
 host: this network namespace over 6.0 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 5 of 5 participant(s) checked
-discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.18 kB/s (multicast 835 B/s), to this tool 1.77 kB/s, other 2.61 kB/s over 6.0 s
+discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.17 kB/s (multicast 835 B/s), to this tool 1.88 kB/s, other 1.96 kB/s over 6.0 s
 ```
 
-これは 155 桁の端末での出力です。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
+ヘッダの 2 行目はペアの行のセルの見出しで、どのトピックのペアの行もその下に揃います。rate の
+ないペアは `HZ` の下が空白です。ペアの行がない表にこの行はありません。
+
+これは 155 桁の端末での出力です。warning は必ず行に残るので、warning のあるペアの行はそれより長く
+(170 桁) なっています。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
 
 ![colored table](images/example-table.svg)
 
@@ -189,7 +194,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 
 | オプション | 効果 |
 |---|---|
-| `-v` | 各トピックの下に writer → reader のペアを展開し、ノードのサービスを畳まない (`--all` を参照) |
+| `-v` | 各トピックの下に writer → reader のペアを展開し (セルの見出しはヘッダの 2 行目: `WRITER -> READER`、`TRANSPORT`、`LATENCY`、`HZ`、`LOSS`、`--stats` のとき `MEASURED`、`REASON`)、ノードのサービスを畳まない (`--all` を参照) |
 | `--explain` | 使われている理由コードの凡例を末尾に付ける |
 | `--locators` | ツールが選んだ locator と、実際にパケットを運んだ locator をペアごとに 1 行追加する (`-v` を暗黙に有効化。`--json` では無視され、JSON は常に同じ情報を持つ) |
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |

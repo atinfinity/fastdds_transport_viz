@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list -v``, ``diff -v`` and ``whatif -v`` head the cells of the pair rows with a
+  second header line (#284), see the changelog of ``fastdds_transport_viz``.
 * ``ros2 transport graph DOCUMENT.json --format mermaid|dot`` draws a ``--json`` document as a graph
   (#287): nodes in a box per host, an edge per node pair and transport in the colour of the web
   viewer, dashed with its codes where a pair has a warning. ``--topic`` and ``--node`` narrow it, and

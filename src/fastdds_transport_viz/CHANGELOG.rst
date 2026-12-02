@@ -4,6 +4,17 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``-v`` heads the cells of the pair rows (#284): a second header line, ``WRITER -> READER
+  TRANSPORT  LATENCY  HZ  LOSS  REASON`` (with ``--stats`` also ``MEASURED``), indented like the
+  pair rows, and the pair rows of every topic of a table share one set of column widths, so that
+  each cell stands under its heading (before, the widths were those of the pairs of one topic).
+  A pair without a rate has a blank under ``HZ``, as before, and a removed pair of ``--watch``
+  has ``(removed)`` under ``REASON``. A table without a pair row has no such line. The cells,
+  their order and the lines under a pair (``codes:``, locators, ``fix``) are unchanged, and so are
+  ``--json``, ``--csv`` and the simple view; a script that reads the text of ``-v`` meets one more
+  line, indented like a pair row (four blanks; seven under ``--watch``, ``diff`` and ``whatif``,
+  whose rows begin with a mark), and more blanks between the cells. A long pair label now
+  widens the pair rows of every topic.
 * ``multicast-unavailable`` (#252, information, never changes the exit code of ``doctor``):
   the tool discovers by ``SIMPLE`` discovery, sees no participant of another host, and of
   the network interfaces of its host that are up and running, loopback aside, there is at

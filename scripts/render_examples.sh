@@ -55,6 +55,6 @@ PY
 tar -C /tmp -c example-table.ansi example-watch.ansi
 ' | tar -x -C "$out"
 
-python3 scripts/ansi2svg.py "$out/example-table.ansi" "$out/example-table.svg" --title '$ ros2 transport list -v --stats --topic "^/(chatter|bounded)$"' --max-cols 155
-python3 scripts/ansi2svg.py "$out/example-watch.ansi" "$out/example-watch.svg" --title '$ ros2 transport list --watch --stats -v --interval 3 --topic "^/chatter$"   (one frame)' --max-cols 132
+python3 scripts/ansi2svg.py "$out/example-table.ansi" "$out/example-table.svg" --title '$ ros2 transport list -v --stats --topic "^/(chatter|bounded)$"' --max-cols 170
+python3 scripts/ansi2svg.py "$out/example-watch.ansi" "$out/example-watch.svg" --title '$ ros2 transport list --watch --stats -v --interval 3 --topic "^/chatter$"   (one frame)' --max-cols 160
 ls -l "$out"/example-*

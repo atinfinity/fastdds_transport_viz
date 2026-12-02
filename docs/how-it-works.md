@@ -421,11 +421,12 @@ packets:
 
 ```
 $ ros2 transport list -v --locators --stats --topic '^/(chatter|bounded)$'
-    /bounded_pub@4ab5e6fc4fc4(53) -> /bounded_sub@4ab5e6fc4fc4(54)  DATA_SHARING  167 µs (max 258 µs)  10.0  0  measured=SHM (unmeasured, delivered)  ...
+    WRITER -> READER                                                TRANSPORT     LATENCY               HZ    LOSS  MEASURED                              REASON
+    /bounded_pub@4ab5e6fc4fc4(53) -> /bounded_sub@4ab5e6fc4fc4(54)  DATA_SHARING  167 µs (max 258 µs)   10.0  0     measured=SHM (unmeasured, delivered)  ...
         locators: selected DATA_SHARING (no locator) | measured SHM port 7419 (0 pkt)
-    /talker@4ab5e6fc4fc4(55) -> /listener_udp@4ab5e6fc4fc4(51)  UDPv4  521 µs (max 1.27 ms)  1.0  0  measured=UDPv4 7pkt 924 B  ...
+    /talker@4ab5e6fc4fc4(55) -> /listener_udp@4ab5e6fc4fc4(51)      UDPv4         521 µs (max 1.27 ms)  1.0   0     measured=UDPv4 7pkt 924 B             ...
         locators: UDPv4 127.0.0.1:7411 (selected = measured, 7 pkt)
-    /talker@4ab5e6fc4fc4(55) -> /listener@4ab5e6fc4fc4(52)      SHM    529 µs (max 974 µs)   1.0  0  measured=SHM 7pkt 924 B    ...
+    /talker@4ab5e6fc4fc4(55) -> /listener@4ab5e6fc4fc4(52)          SHM           529 µs (max 974 µs)   1.0   0     measured=SHM 7pkt 924 B               ...
         locators: SHM port 7415 (selected = measured, 7 pkt)
 ```
 
@@ -867,7 +868,8 @@ Every mark stays for three frames after the change, then the row returns to norm
 (ghost rows are dropped).
 
 A topic row carries the mark of its pairs; a `changes:` summary line follows the table.
-One frame, right after a new listener appeared and the UDP listener went away:
+One frame, right after a new listener appeared (`+`, and `changes: +1 pair`); the UDP listener
+went away a frame earlier, and its row is still there as a ghost (`-`):
 
 ![watch frame](images/example-watch.svg)
 
@@ -967,11 +969,12 @@ what-if on talker.json (observed 2026-09-22T04:01:17Z, domain 0): predicted, not
 measurements of the document are left out
 
    TOPIC     TYPE                 PUBS  SUBS  TRANSPORT            LATENCY  HZ  LOSS  REASON
+       WRITER -> READER                                                  TRANSPORT      LATENCY  HZ  LOSS  REASON
    /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING? x1     -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
-       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -    -  same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
 ~  /chatter  std_msgs/msg/String  1     2     UDPv4 x1, UDPv4? x1  -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
-       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)  UDPv4   -    -  writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
-~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)      UDPv4?  -    -  writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)      UDPv4          -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
+~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)          UDPv4?         -            -     writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
 
 changes: ~1 changed
 ```
