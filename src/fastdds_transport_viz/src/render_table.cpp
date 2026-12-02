@@ -814,15 +814,81 @@ std::string folded_label(const DisplayRow & r)
   return "[" + std::to_string(r.folded) + " parameter / type description services]";
 }
 
-/// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise (#286).
+/// The kinds in the order of the table (#286): topics, actions, services, non-ROS topics.
+int kind_rank(TopicKind kind)
+{
+  switch (kind) {
+    case TopicKind::Topic: return 0;
+    case TopicKind::Action: return 1;
+    case TopicKind::Service: return 2;
+    case TopicKind::Other: break;
+  }
+  return 3;
+}
+
+/// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise, the
+/// kinds one after the other and by name inside a kind (#286).
 std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & opt)
 {
   auto rows = display_rows(snap.topics);
-  if (!opt.fold || (opt.verbose && !opt.simple)) {   // the simple view has no -v
-    return rows;
+  if (opt.fold && !(opt.verbose && !opt.simple)) {   // the simple view has no -v
+    rows = fold_infrastructure_services(std::move(rows));
   }
-  return fold_infrastructure_services(std::move(rows));
+  std::stable_sort(
+    rows.begin(), rows.end(), [](const DisplayRow & a, const DisplayRow & b) {
+      return kind_rank(a.kind) < kind_rank(b.kind);
+    });
+  return rows;
 }
+
+/// The headings of a table with rows of more than one kind (#286): "topics:", "actions:",
+/// "services:", "non-ROS topics:", and "removed:" over the rows of what is gone (a topic,
+/// or a member topic of a service or an action). A table of one kind has none. A heading
+/// is a line of the body, after a blank line unless it is the first; the block of the row
+/// under it starts at the heading (RowAnchor), so the blank line ends the block above.
+class KindHeadings
+{
+public:
+  KindHeadings(const std::vector<DisplayRow> & rows, const RenderOptions & opt)
+  : opt_(opt)
+  {
+    for (const auto & r : rows) {
+      shown_ = shown_ || r.kind != rows.front().kind;
+    }
+  }
+
+  /// Before the row `r`: the heading of its kind, when `r` is the first row of it. Returns
+  /// the line of the body where the block of `r` starts.
+  size_t before(const DisplayRow & r, std::vector<std::string> & body)
+  {
+    static const char * const kNames[] = {"topics:", "actions:", "services:", "non-ROS topics:"};
+    const int rank = kind_rank(r.kind);
+    return heading(rank, kNames[rank], body);
+  }
+
+  /// The same before a row of what is gone.
+  size_t before_removed(std::vector<std::string> & body)
+  {
+    return heading(4, "removed:", body);
+  }
+
+private:
+  size_t heading(int rank, const char * text, std::vector<std::string> & body)
+  {
+    if (shown_ && rank != last_) {
+      if (last_ >= 0) {body.push_back("");}
+      body.push_back(truncate_visible(paint(text, BOLD, opt_.color), opt_.max_width));
+      last_ = rank;
+      return body.size() - 1;
+    }
+    last_ = rank;
+    return body.size();
+  }
+
+  const RenderOptions & opt_;
+  bool shown_{false};
+  int last_{-1};   // the rank of the row before, -1 at the start
+};
 
 std::string direction_transports(const GroupMembers & members, bool likely, bool color)
 {
@@ -1328,8 +1394,10 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   SimpleLines simple(opt);
   std::map<std::string, size_t> notes;   // code -> pairs
   const std::string indent(watch ? 5 : 2, ' ');
+  KindHeadings headings(drows, opt);
   for (size_t i = 0; i < drows.size(); ++i) {
-    parts.anchors.push_back({parts.body.size(), anchor_key(drows[i]), false});
+    const size_t start = headings.before(drows[i], parts.body);
+    parts.anchors.push_back({start, anchor_key(drows[i]), false});
     emit_body_row(rows[i + 1]);
     const auto & rp = row_verdicts[i];
     // one line for each code: its first pair, the others counted
@@ -1371,7 +1439,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     }
   }
   for (size_t i = 0; i < orphans.size(); ++i) {
-    parts.anchors.push_back({parts.body.size(), orphans[i]->key.topic, true});
+    const size_t start = headings.before_removed(parts.body);
+    parts.anchors.push_back({start, orphans[i]->key.topic, true});
     emit_body_row(rows[drows.size() + 1 + i]);
   }
 
@@ -1551,10 +1620,12 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       emit_row(parts.body, row, row_widths, opt.max_width);
     };
   size_t idx = 1;
+  KindHeadings headings(drows, opt);
   for (const auto & r : drows) {
     const auto ghost_rows = opt.verbose ?
       ghost_rows_for(r.name) : std::vector<std::vector<std::string>>{};
-    parts.anchors.push_back({parts.body.size(), anchor_key(r), false});
+    const size_t start = headings.before(r, parts.body);
+    parts.anchors.push_back({start, anchor_key(r), false});
     emit_body_row(rows[idx++], widths);
     if (opt.verbose) {
       std::vector<std::vector<std::string>> pair_rows;
@@ -1648,7 +1719,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
   }
   for (const auto * g : orphans) {
-    parts.anchors.push_back({parts.body.size(), g->key.topic, true});
+    const size_t start = headings.before_removed(parts.body);
+    parts.anchors.push_back({start, g->key.topic, true});
     emit_body_row(rows[idx++], widths);
   }
 

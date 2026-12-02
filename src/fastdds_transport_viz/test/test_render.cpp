@@ -2171,25 +2171,26 @@ TEST(RenderFold, TheServicesOfANodeAreOneRowInBothViews)
 {
   const auto snap = node_services_snapshot();
   const auto detailed = lines_of(render_table(snap, RenderOptions{}));
-  ASSERT_EQ(detailed.size(), 4u) << render_table(snap, RenderOptions{});
-  EXPECT_EQ(detailed[1].find("/chatter "), 0u) << detailed[1];
-  EXPECT_EQ(detailed[2].find("SERVICE /listener/*  - -> /listener  "), 0u) << detailed[2];
+  // the column header, topics: and /chatter, a blank line, services: and the two rows
+  ASSERT_EQ(detailed.size(), 7u) << render_table(snap, RenderOptions{});
+  EXPECT_EQ(detailed[2].find("/chatter "), 0u) << detailed[2];
+  EXPECT_EQ(detailed[5].find("SERVICE /listener/*  - -> /listener  "), 0u) << detailed[5];
   EXPECT_NE(
-    detailed[2].find("  [7 parameter / type description services]  0     0     - -> -  "),
-    std::string::npos) << detailed[2];
+    detailed[5].find("  [7 parameter / type description services]  0     0     - -> -  "),
+    std::string::npos) << detailed[5];
   // what the seven had in REASON
-  EXPECT_NE(detailed[2].find("no-matching-"), std::string::npos) << detailed[2];
-  EXPECT_EQ(detailed[3].find("SERVICE /talker/*  - -> /talker  "), 0u) << detailed[3];
+  EXPECT_NE(detailed[5].find("no-matching-"), std::string::npos) << detailed[5];
+  EXPECT_EQ(detailed[6].find("SERVICE /talker/*  - -> /talker  "), 0u) << detailed[6];
 
   const auto out = render_table(snap, simple_options());
   const auto simple = lines_of(out);
-  ASSERT_GE(simple.size(), 4u) << out;
+  ASSERT_GE(simple.size(), 7u) << out;
   EXPECT_EQ(
-    simple[2].find(
+    simple[5].find(
       "SERVICE /listener/*  - -> /listener  [7 parameter / type description services]  0  "),
-    0u) << simple[2];
-  EXPECT_EQ(simple[2].substr(simple[2].size() - 11), "  no client") << simple[2];
-  EXPECT_EQ(simple[3].find("SERVICE /talker/*  - -> /talker  [7 "), 0u) << simple[3];
+    0u) << simple[5];
+  EXPECT_EQ(simple[5].substr(simple[5].size() - 11), "  no client") << simple[5];
+  EXPECT_EQ(simple[6].find("SERVICE /talker/*  - -> /talker  [7 "), 0u) << simple[6];
   EXPECT_EQ(out.find("get_parameters"), std::string::npos) << out;
 }
 
@@ -2199,7 +2200,7 @@ TEST(RenderFold, NoFoldAndVerboseShowEveryService)
   RenderOptions opt;
   opt.fold = false;
   const auto unfolded = render_table(snap, opt);
-  EXPECT_EQ(lines_of(unfolded).size(), 16u) << unfolded;
+  EXPECT_EQ(lines_of(unfolded).size(), 19u) << unfolded;   // three more: the headings
   EXPECT_EQ(unfolded.find("/*"), std::string::npos) << unfolded;
   EXPECT_EQ(count_of(unfolded, "SERVICE /listener/"), 7u) << unfolded;
   opt.simple = true;
@@ -2420,5 +2421,197 @@ TEST(RenderFold, AServiceThatGainsAClientLeavesTheFold)
     EXPECT_NE(folded.find("[6 parameter / type description services]"), std::string::npos)
       << out;
     EXPECT_EQ(count_of(out, "[7 parameter / type description services]"), 1u) << out;   // /talker
+  }
+}
+
+// ---- headings by kind (#286) -------------------------------------------------------------
+
+namespace
+{
+/// /chatter and a topic of a participant that is not a ROS node.
+Snapshot two_kinds_snapshot()
+{
+  Snapshot s = snapshot();
+  for (const bool writer : {true, false}) {
+    Endpoint e = ep(writer, writer ? "W7" : "R7", "", LocatorKind::SHM);
+    e.dds_topic = "Raw";
+    e.dds_type = "RawType";
+    e.ros_topic.clear();
+    e.ros_type.clear();
+    s.endpoints.push_back(e);
+  }
+  s.topics = summarize(s.endpoints);
+  return s;
+}
+
+size_t line_of(const std::vector<std::string> & lines, const std::string & start)
+{
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (lines[i].find(start) == 0) {return i;}
+  }
+  return lines.size();
+}
+}  // namespace
+
+TEST(RenderHeadings, TopicsThenActionsThenServicesInBothViews)
+{
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/sample/services.json");
+  ASSERT_TRUE(in);
+  const auto snap = parse_json(
+    std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    const auto out = render_table(snap, opt);
+    const auto lines = lines_of(out);
+    const size_t topics = line_of(lines, "topics:");
+    const size_t actions = line_of(lines, "actions:");
+    const size_t services = line_of(lines, "services:");
+    ASSERT_LT(services, lines.size()) << out;
+    EXPECT_EQ(topics, 1u) << out;   // under the column header, no blank line
+    EXPECT_EQ(lines[topics], "topics:");
+    EXPECT_LT(topics, actions) << out;
+    EXPECT_LT(actions, services) << out;
+    EXPECT_EQ(lines[actions - 1], "") << out;
+    EXPECT_EQ(lines[services - 1], "") << out;
+    EXPECT_EQ(lines[actions + 1].find("ACTION /fibonacci "), 0u) << out;
+    EXPECT_EQ(lines[services + 1].find("SERVICE /"), 0u) << out;
+    EXPECT_EQ(count_of(out, "topics:\n"), 1u) << out;
+    EXPECT_EQ(count_of(out, "non-ROS topics:"), 0u) << out;   // a kind without rows has none
+    EXPECT_EQ(count_of(out, "removed:"), 0u) << out;
+    // every row is under the heading of its kind
+    for (size_t i = 0; i < lines.size(); ++i) {
+      if (lines[i].find("ACTION /") == 0) {
+        EXPECT_GT(i, actions) << out;
+        EXPECT_LT(i, services) << out;
+      } else if (lines[i].find("SERVICE /") == 0) {
+        EXPECT_GT(i, services) << out;
+      } else if (lines[i].find("/") == 0) {
+        EXPECT_LT(i, actions) << out;
+      }
+    }
+  }
+}
+
+TEST(RenderHeadings, ByNameInsideAKind)
+{
+  // offered and published against the order of the names
+  Snapshot s = snapshot();
+  offer(s.endpoints, "/talker", kOtherServer, kNodeServices);
+  offer(s.endpoints, "/listener", kServerPrefix, kNodeServices);
+  offer(s.endpoints, "/listener", kServerPrefix, {{"add", "example_interfaces", "AddTwoInts"}});
+  Endpoint alpha = ep(true, "W8", "/talker", LocatorKind::SHM);
+  alpha.dds_topic = "rt/alpha";
+  alpha.ros_topic = "/alpha";
+  s.endpoints.push_back(alpha);
+  s.topics = summarize(s.endpoints);
+  const auto names = [](const std::string & out) {
+      std::vector<std::string> rows;
+      for (const auto & line : lines_of(out)) {
+        if (line.find("/") == 0 || line.find("SERVICE /") == 0) {
+          rows.push_back(line.substr(0, line.find("  ")));
+        }
+      }
+      return rows;
+    };
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    // the folded row first among the services of its node
+    const std::vector<std::string> folded = {
+      "/alpha", "/chatter", "SERVICE /listener/*", "SERVICE /listener/add", "SERVICE /talker/*"};
+    EXPECT_EQ(names(render_table(s, opt)), folded) << render_table(s, opt);
+    opt.fold = false;
+    const auto rows = names(render_table(s, opt));
+    ASSERT_EQ(rows.size(), 17u) << render_table(s, opt);
+    EXPECT_EQ(rows[0], "/alpha");
+    EXPECT_EQ(rows[1], "/chatter");
+    EXPECT_EQ(rows[2], "SERVICE /listener/add");
+    EXPECT_EQ(rows[9], "SERVICE /listener/set_parameters_atomically");
+    EXPECT_EQ(rows[10], "SERVICE /talker/describe_parameters");
+    EXPECT_TRUE(std::is_sorted(rows.begin() + 2, rows.end())) << render_table(s, opt);
+  }
+}
+
+TEST(RenderHeadings, ATableOfOneKindHasNone)
+{
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    auto out = render_table(snapshot(), opt);
+    EXPECT_EQ(out.find("topics:"), std::string::npos) << out;
+    out = render_table(service_snapshot(), opt);
+    EXPECT_EQ(out.find("services:"), std::string::npos) << out;
+    // what a filter leaves decides: /chatter alone again
+    auto s = two_kinds_snapshot();
+    s.topics.erase(
+      std::remove_if(
+        s.topics.begin(), s.topics.end(),
+        [](const TopicSummary & t) {return t.kind == TopicKind::Other;}),
+      s.topics.end());
+    out = render_table(s, opt);
+    EXPECT_EQ(out.find("topics:"), std::string::npos) << out;
+    // nor is the topic that is gone given one
+    WatchDecorations w;
+    w.ghosts.push_back(
+      GhostPair{PairKey{"/gone", "W5", "R5"}, "std_msgs/msg/Int32", "/a@local", "/b@local",
+        "SHM"});
+    opt.watch = &w;
+    out = render_table(snapshot(), opt);
+    EXPECT_EQ(out.find("removed:"), std::string::npos) << out;
+  }
+}
+
+TEST(RenderHeadings, NonRosTopicsLastAndBoldWithColor)
+{
+  const auto snap = two_kinds_snapshot();
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    const auto out = render_table(snap, opt);
+    const auto lines = lines_of(out);
+    ASSERT_GE(lines.size(), 6u) << out;
+    EXPECT_EQ(lines[1], "topics:");
+    EXPECT_EQ(lines[2].find("/chatter "), 0u) << out;
+    EXPECT_EQ(lines[3], "");
+    EXPECT_EQ(lines[4], "non-ROS topics:");
+    EXPECT_EQ(lines[5].find("Raw "), 0u) << out;
+    opt.color = true;
+    const auto painted = render_table(snap, opt);
+    EXPECT_NE(painted.find("\033[1mnon-ROS topics:\033[0m\n"), std::string::npos) << painted;
+    opt.color = false;
+    opt.max_width = 10;
+    EXPECT_NE(render_table(snap, opt).find("\nnon-ROS t…"), std::string::npos);
+  }
+}
+
+TEST(RenderHeadings, TheWatchAnchorsStartAtTheHeadings)
+{
+  const auto snap = two_kinds_snapshot();
+  WatchDecorations w;
+  w.marks[pair_key(snap.topics[0], snap.topics[0].pairs[0])] = '~';
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/gone", "W5", "R5"}, "std_msgs/msg/Int32", "/a@local", "/b@local", "SHM"});
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    opt.watch = &w;
+    const auto parts = render_table_parts(snap, opt);
+    // topics: /chatter, blank, non-ROS topics: Raw, blank, removed: /gone
+    ASSERT_EQ(parts.body.size(), 8u) << parts.text();
+    EXPECT_EQ(parts.body[0], "topics:");
+    EXPECT_EQ(parts.body[3], "non-ROS topics:");
+    EXPECT_EQ(parts.body[6], "removed:");
+    ASSERT_EQ(parts.anchors.size(), 3u);
+    EXPECT_EQ(parts.anchors[0].line, 0u);
+    EXPECT_EQ(parts.anchors[1].line, 3u);
+    EXPECT_EQ(parts.anchors[2].line, 6u);
+    EXPECT_TRUE(parts.anchors[2].gone);
+    EXPECT_EQ(parts.anchors[2].key, "/gone");
+    // the marks are on the rows, never on a heading
+    const size_t first = parts.marked.front();
+    ASSERT_EQ(parts.marked.size(), 2u);
+    EXPECT_NE(parts.body[first].find("/chatter"), std::string::npos) << parts.text();
+    EXPECT_EQ(parts.marked.back(), 7u);
   }
 }

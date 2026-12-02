@@ -122,8 +122,9 @@ std::string host_label(
   const Snapshot & snap, const HostId & host_id, const std::string & host_name,
   const RenderOptions & opt);
 
-/// Where the block of a topic, service or action starts in TableParts::body. It ends where
-/// the next one starts.
+/// Where the block of a topic, service or action starts in TableParts::body: at its row, or
+/// at the heading of its kind when it is the first row under one (#286). It ends where the
+/// next one starts, or at the blank line before the next heading.
 struct RowAnchor
 {
   size_t line;          // index into TableParts::body
