@@ -1,15 +1,16 @@
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
-/bounded  std_msgs/msg/Int32   1     1     [33mDATA_SHARING[0m x1   117 µs       0     same-host-guid,datasharing-qos-enabled-both,+2 codes
-    /bounded_pub@f6b18761bc1b(62) -> /bounded_sub@f6b18761bc1b(58)  [33mDATA_SHARING[0m  117 µs (max 146 µs)  10.0  0  measured=SHM (unmeasured, delivered)
+    WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
+/bounded  std_msgs/msg/Int32   1     1     [33mDATA_SHARING[0m x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
+    /bounded_pub@1fcfbc8e373c(777) -> /bounded_sub@1fcfbc8e373c(780)  [33mDATA_SHARING[0m  88.4 µs (max 969 µs)  10.0  0     measured=SHM 1pkt 124 B
         codes: same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-confirmed-no-data-submessages
-/chatter  std_msgs/msg/String  1     2     [32mSHM[0m x1, [34mUDPv4[0m x1  193 µs       0     [33mreader-no-shm-locator[0m,same-host-guid,datasharing-disabled-writer,+5 codes
-    /talker@f6b18761bc1b(60) -> /listener@f6b18761bc1b(59)      [32mSHM[0m    193 µs (max 252 µs)  1.0  0  measured=SHM 10pkt 1.30 kB
+/chatter  std_msgs/msg/String  1     2     [32mSHM[0m x1, [34mUDPv4[0m x1  273 µs       0     [33mreader-no-shm-locator[0m,same-host-guid,datasharing-disabled-writer,+5 codes
+    /talker@1fcfbc8e373c(779) -> /listener@1fcfbc8e373c(776)          [32mSHM[0m           273 µs (max 1.09 ms)  1.0   0     measured=SHM 9pkt 1.18 kB
         codes: same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators,measured-shm-traffic
-    /talker@f6b18761bc1b(60) -> /listener_udp@f6b18761bc1b(61)  [34mUDPv4[0m  167 µs (max 213 µs)  1.0  0  measured=UDPv4 10pkt 1.30 kB  [33mreader-no-shm-locator[0m
+    /talker@1fcfbc8e373c(779) -> /listener_udp@1fcfbc8e373c(778)      [34mUDPv4[0m         132 µs (max 216 µs)   1.0   0     measured=UDPv4 9pkt 1.18 kB  [33mreader-no-shm-locator[0m
         codes: same-host-guid,datasharing-disabled-writer,type-unbounded,common-udpv4-locator,measured-udpv4-traffic
 
-statistics: 479 samples from 5 participant(s)
+statistics: 464 samples from 5 participant(s)
 
 [1mshared memory: [0m/dev/shm 3.99 MB used of 67.1 MB (63.1 MB free) | Fast DDS 3.90 MB in 6 segment(s), 11 port(s), 1 data-sharing history, 1 data-sharing notification(s)
 [1mhost: [0mthis network namespace over 6.0 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 5 of 5 participant(s) checked
-[1mdiscovery: [0m5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.18 kB/s (multicast 835 B/s), to this tool 1.77 kB/s, other 2.61 kB/s over 6.0 s
+[1mdiscovery: [0m5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints | metatraffic 4.17 kB/s (multicast 835 B/s), to this tool 1.88 kB/s, other 1.96 kB/s over 6.0 s

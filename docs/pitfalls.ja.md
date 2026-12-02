@@ -101,8 +101,9 @@ ros2 transport doctor
 
 ```
 TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+    WRITER -> READER                              TRANSPORT  LATENCY  HZ  LOSS  REASON
 /unbounded  std_msgs/msg/String  1     1     NONE x1    -            -     qos-incompatible-reliability,!qos-incompatible
-    /unbounded_pub@local -> /unbounded_sub@local  NONE  -    -  qos-incompatible-reliability,!qos-incompatible
+    /unbounded_pub@local -> /unbounded_sub@local  NONE       -            -     qos-incompatible-reliability,!qos-incompatible
 ...
 ```
 
@@ -346,9 +347,10 @@ ros2 transport doctor --stats --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+    WRITER -> READER                                           TRANSPORT  LATENCY  HZ  LOSS  MEASURED       REASON
 /chatter  std_msgs/msg/String  1     12    SHM x12    -            0     !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM  -    0  measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)  SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)  SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
 ...
 ```
 
@@ -396,9 +398,10 @@ pkill -f demo_nodes_cpp
 
 ```
    TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+       WRITER -> READER                                             TRANSPORT  LATENCY              HZ   LOSS  MEASURED                    REASON
 ~  /chatter  std_msgs/msg/String  1     12    SHM x12    266 µs       0     same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
-~      /talker@b25325af2d2e(541) -> /listener_6@b25325af2d2e(533)   SHM  224 µs (max 375 µs)  1.0  0  measured=SHM 12pkt 1.55 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
-~      /talker@b25325af2d2e(541) -> /listener_11@b25325af2d2e(542)  SHM  184 µs (max 287 µs)  1.0  0  measured=SHM 11pkt 1.43 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_6@b25325af2d2e(533)   SHM        224 µs (max 375 µs)  1.0  0     measured=SHM 12pkt 1.55 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
+~      /talker@b25325af2d2e(541) -> /listener_11@b25325af2d2e(542)  SHM        184 µs (max 287 µs)  1.0  0     measured=SHM 11pkt 1.43 kB  same-host-guid,datasharing-disabled-writer,both-shm-locators,measured-shm-traffic
 ...
 
 changes: ~12 changed
@@ -428,10 +431,11 @@ ros2 transport doctor --topic '^/(un)?bounded$'
 
 ```
 TOPIC       TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
+    WRITER -> READER                              TRANSPORT  LATENCY  HZ  LOSS  REASON
 /bounded    std_msgs/msg/Int32   1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /bounded_pub@local -> /bounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /bounded_pub@local -> /bounded_sub@local      SHM        -            -     same-host-guid,datasharing-disabled-writer,both-shm-locators
 /unbounded  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
-    /unbounded_pub@local -> /unbounded_sub@local  SHM  -    -  same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+    /unbounded_pub@local -> /unbounded_sub@local  SHM        -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 ...
 ```
 
