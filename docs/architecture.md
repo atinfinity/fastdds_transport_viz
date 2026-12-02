@@ -150,6 +150,10 @@ sequenceDiagram
    view gets one warning line on stderr naming the numbers and a longer `--quiet` or
    `--timeout`. `complete` stays unset when no live participant announced anything, and a
    participant that has left is skipped: the `ros_discovery_info` table never evicts it.
+   Discovery can go quiet before those samples are read, so a one-shot run holds a quiet
+   stop while a live participant other than the tool's own has a `ros_discovery_info` writer
+   but no sample read yet (`announcements_pending()`), for at most 2 s past `--quiet`
+   ([#331](https://github.com/atinfinity/fastdds_transport_viz/issues/331)).
 4. **collect()** builds the `Snapshot`: node names from the resolver (or, for the
    endpoints it cannot name, from the own `ros_discovery_info` reader), host names and
    process ids from `PHYSICAL_DATA`, the tool's own endpoints removed, `--all` /

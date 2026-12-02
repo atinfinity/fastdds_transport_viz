@@ -214,6 +214,22 @@ DiscoveryStatus discovery_completeness(
   const std::set<ParticipantPrefix> & live_participants,
   const std::vector<Endpoint> & discovered);
 
+/// Is an announcement still to be read (#331)? True when a `ros_discovery_info` writer was
+/// discovered on a live participant that is not one of `own_prefixes` (the tool's own, as
+/// Endpoint::participant_guid_prefix spells them) and `announced` has no entry for that
+/// participant. A one-shot run that stops on quiet then could not judge completeness.
+/// Pure function.
+bool announcements_pending(
+  const std::map<ParticipantPrefix, std::vector<EndpointGid>> & announced,
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::vector<Endpoint> & discovered,
+  const std::set<std::string> & own_prefixes);
+
+/// How long a one-shot run waits past --quiet for an announcement still to be read (#331).
+/// Bounded: a sample can never come (a context with no node yet, another distribution's
+/// layout, a non-ROS writer on that topic), and it would burn --timeout on every run.
+constexpr double kAnnouncementGraceSeconds = 2.0;
+
 /// The servers a ROS_DISCOVERY_SERVER value names (#86), with Fast DDS's rules: entries
 /// separated by `;` (an empty one is a placeholder), `ip`, `ip:port`, `[ipv6]:port`,
 /// `UDPv4:[host]:port`, `TCPv4:[host]:port`, `host:port`; the port defaults to 11811 and a
