@@ -4,6 +4,18 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--group`` puts the pairs of a topic that agree under one line (#284), for ``list``, ``--watch``,
+  ``diff`` and ``whatif``. It is opt-in and implies ``-v``; without it the output is unchanged. Pairs
+  with the same member, transport and confidence, reason codes in order, writer host and reader
+  host are a group: ``7 pairs, local -> local  SHM  199-231 µs  <codes>``, with the range of the mean
+  latencies, then the first 5 pairs, two blanks further in, with their measured cells and without the
+  codes, then ``+N more`` when there are more than 5. ``--group-all`` lists every pair. A pair with
+  an error, a warning or a ``!`` code is never in a group and comes first under its topic; so does,
+  after those, a pair with a mark (``+``, ``~``) of ``--watch``, ``diff`` and ``whatif``, and a removed
+  pair stays last. The line of a group has no mark. ``--locators`` prints one line for a group whose
+  pairs have the same one, else a line under each listed pair; ``--advise`` prints the ``fix`` lines
+  once per group. ``--json`` and ``--csv`` ignore the option, ``--view simple`` refuses it, and
+  ``doctor``, ``check`` and ``advise`` reject it like ``-v``. ``--watch`` has no key for it.
 * ``advise`` prints configuration with its number for three findings on the host (#252), from an
   observation or from a saved document. ``socket-buffer-too-small``: ``sysctl -w
   net.core.rmem_max=N`` and ``net.core.wmem_max=N``, each only where the profile asks for more,
