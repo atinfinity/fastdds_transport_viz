@@ -832,17 +832,25 @@ int kind_rank(TopicKind kind)
 }
 
 /// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise, the
-/// kinds one after the other and by name inside a kind (#286).
-std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & opt)
+/// kinds one after the other and by name inside a kind (#286), or by the key of --sort. --top
+/// keeps the first rows of that table; `hidden` is how many it left out (#283).
+std::vector<DisplayRow> table_rows(
+  const Snapshot & snap, const RenderOptions & opt, size_t & hidden)
 {
   auto rows = display_rows(snap.topics);
   if (opt.fold && !(opt.verbose && !opt.simple)) {   // the simple view has no -v
     rows = fold_infrastructure_services(std::move(rows));
   }
+  if (opt.order.sort) {sort_rows(rows, *opt.order.sort);}
   std::stable_sort(
     rows.begin(), rows.end(), [](const DisplayRow & a, const DisplayRow & b) {
       return kind_rank(a.kind) < kind_rank(b.kind);
     });
+  hidden = 0;
+  if (opt.order.top && rows.size() > *opt.order.top) {
+    hidden = rows.size() - *opt.order.top;
+    rows.resize(*opt.order.top);
+  }
   return rows;
 }
 
@@ -1061,41 +1069,6 @@ std::vector<CodeItem> group_reasons(const DisplayRow & r)
     }
   }
   return ordered_codes(out);
-}
-
-struct GroupStats
-{
-  bool latency_available{false};
-  double latency{0.0};
-  bool reliability_available{false};
-  bool lost_available{false};
-  uint64_t lost_packets{0};
-  uint64_t resent{0};
-};
-
-GroupStats group_stats(const DisplayRow & r)
-{
-  GroupStats g;
-  for (const auto * dir : {&r.to_server, &r.to_client}) {
-    for (const auto & m : *dir) {
-      const auto & measured = m.second->measured;
-      if (measured.latency_available) {
-        if (!g.latency_available || measured.latency.mean() > g.latency) {
-          g.latency = measured.latency.mean();
-        }
-        g.latency_available = true;
-      }
-      if (measured.reliability.available) {
-        g.reliability_available = true;
-        g.lost_available = g.lost_available || measured.reliability.lost_available;
-        // RTPS_LOST belongs to the participant pair, and a row is one participant pair: every
-        // member reports the same loss, so the row's loss is one member's and not their sum.
-        g.lost_packets = std::max(g.lost_packets, measured.reliability.lost_packets);
-        g.resent += measured.reliability.resent;
-      }
-    }
-  }
-  return g;
 }
 
 /// The topic, or the two sides of a service or action: its rows share the name, one for each
@@ -1449,7 +1422,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
 
-  const auto drows = table_rows(snap, opt);
+  size_t hidden_rows = 0;
+  const auto drows = table_rows(snap, opt, hidden_rows);
   std::vector<RowPairs> row_verdicts;
   std::vector<std::vector<std::string>> rows = {
     {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
@@ -1579,6 +1553,10 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     foot.push_back("");
     foot.push_back(
       truncate_visible(paint("changes: ", BOLD, color) + watch->summary, opt.max_width));
+  }
+  if (hidden_rows > 0) {
+    if (foot.empty() && !drows.empty()) {foot.push_back("");}
+    foot.push_back(truncate_visible(more_rows_note(hidden_rows), opt.max_width));
   }
   if (!opt.filter_note.empty()) {
     if (foot.empty() && !snap.topics.empty()) {foot.push_back("");}
@@ -1803,7 +1781,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   if (watch) {header.insert(header.begin(), " ");}
   rows.push_back(header);
   // Services and actions are one row per client-server pair, plain topics one row each (#84).
-  const auto drows = table_rows(snap, opt);
+  size_t hidden_rows = 0;
+  const auto drows = table_rows(snap, opt, hidden_rows);
   for (const auto & r : drows) {
     std::vector<std::string> row;
     if (r.topic != nullptr) {
@@ -2061,6 +2040,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     os << "\n" << paint("changes: ", BOLD, color) << watch->summary << "\n";
   }
 
+  if (hidden_rows > 0) {
+    os << (os.tellp() > 0 ? "" : "\n") << more_rows_note(hidden_rows) << "\n";
+  }
   if (!opt.filter_note.empty()) {
     os << (os.tellp() > 0 ? "" : "\n") << opt.filter_note << "\n";
   } else if (snap.topics.empty()) {

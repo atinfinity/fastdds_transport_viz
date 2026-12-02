@@ -4,6 +4,22 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--sort <key>`` orders the rows of the table and ``--top <n>`` shows the first of them (#283),
+  for the one-shot run, ``--watch``, ``diff`` and ``whatif``. The keys are ``name`` (the default,
+  the order so far), ``transport`` (``NONE`` first, then UDP, TCP, ``SHM``, ``DATA_SHARING``, a
+  row by the farthest of its pairs), ``latency`` (the slowest pair of a row), ``hz`` (its highest
+  delivered rate), ``loss`` (lost packets, then resent samples), ``bytes`` (all its pairs added
+  up) and ``severity`` (errors, then warnings, then the number of pairs with a problem). What
+  there is to look at comes first; a row without the value, as every row for a measured key
+  without ``--stats``, comes last and nothing is refused; equal rows stay by name. With ``--all``
+  the rows are sorted inside each kind. ``--top <n>`` counts rows of the whole table and says
+  what it left out in a line at the foot, ``+52 more rows (raise --top)``, before the ``filter:``
+  line; the rows of what is gone in ``diff`` and ``--watch`` are not counted. Both apply after
+  the filters and after the comparison, so the ``changes`` and the exit status are unchanged;
+  with ``--json`` and ``--csv`` they order ``topics`` and keep its first ``<n>``; ``--watch``
+  orders every frame anew and names the options in its title. ``--top`` of ``doctor`` is as it
+  was and ``doctor`` does not take ``--sort``; ``check`` and ``advise`` take neither (exit
+  status 3). Outside ``doctor``, ``--top`` was an error before.
 * ``--problems``, ``--transport <list>`` and ``--code <list>`` choose the pairs that are shown
   (#283): those with an error or a warning as ``doctor`` and the simple view count them, those
   whose transport is one of a comma separated list (``UDPv4``, ``UDPv6``, ``TCPv4``, ``TCPv6``,

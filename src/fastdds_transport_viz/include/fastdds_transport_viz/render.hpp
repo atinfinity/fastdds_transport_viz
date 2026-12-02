@@ -12,6 +12,7 @@
 #include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/model.hpp"
+#include "fastdds_transport_viz/row_sort.hpp"
 
 namespace fastdds_transport_viz
 {
@@ -64,6 +65,11 @@ struct RenderOptions
   /// A line of the foot that says what --problems, --transport and --code left (#283),
   /// "filter: --problems: 3 of 57 pairs"; with it an empty table is not "no endpoints".
   std::string filter_note;
+  /// --sort and --top (#283): the order of the rows inside their kind, and how many rows of
+  /// the table are shown; "+52 more rows (raise --top)" in the foot counts the others. The
+  /// rows of what is gone (--watch, diff) are not among them. The table only: the caller
+  /// orders the topics of a JSON or CSV document.
+  RowOrder order;
   /// GUID-prefix host id -> label (hostname / "local"); missing => "host:<hex>"
   std::map<std::string, std::string> host_labels;
 };

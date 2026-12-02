@@ -57,7 +57,7 @@ def test_help_exits_zero_with_usage():
         assert r.returncode == 0, r
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all',
-                    '--problems', '--transport', '--code',
+                    '--problems', '--transport', '--code', '--sort',
                     '--no-fold', '--explain',
                     '--locators', '--advise', '--group', '--group-all', '--stats', '--json',
                     '--csv', '--color', '--view',
@@ -510,6 +510,149 @@ def test_filter_on_a_live_run():   # #283
         r = run('--timeout', '0.5', '--quiet', '0', *args)
         assert r.returncode == 0, (args, r)
     r = run('--timeout', '0.5', '--quiet', '0', '--transport', 'SHM', '--csv')
+    assert r.returncode == 0, r
+    assert r.stdout.splitlines()[0].split(',') == CSV_HEADER, r.stdout
+
+
+def topics_shown(*args, status=0):
+    r = run(*args, '--json')
+    assert r.returncode == status, (args, r)
+    return [t['topic'] for t in json.loads(r.stdout)['topics']]
+
+
+def rows_shown(*args, status=0):
+    """Return the names of the rows of the table, in its order."""
+    r = run(*args)
+    assert r.returncode == status, (args, r)
+    table = r.stdout.split('\nchanges:')[0].splitlines()[1:]
+    return [line.split()[0] for line in table if line[3:4] == '/']
+
+
+def test_sort_orders_the_rows():   # #283
+    by_name = ['/bounded', '/chatter', '/parameter_events', '/rosout']
+    for key, expected in (
+            ('name', by_name),
+            # UDPv4 before shared memory before data sharing; a topic without pairs is last
+            ('transport', ['/chatter', '/parameter_events', '/bounded', '/rosout']),
+            # the slowest first; /parameter_events has no latency and keeps its place by name
+            ('latency', ['/chatter', '/bounded', '/parameter_events', '/rosout']),
+            # the sample has no rates and no losses: nothing to sort by is the order by name
+            ('hz', by_name),
+            ('loss', by_name),
+            ('bytes', ['/parameter_events', '/chatter', '/bounded', '/rosout']),
+            # two warnings: 9 pairs with a problem before 1
+            ('severity', ['/parameter_events', '/chatter', '/bounded', '/rosout'])):
+        assert topics_shown('diff', SAMPLE, SAMPLE, '--sort', key) == expected, key
+        for view in ('simple', 'detailed'):
+            assert rows_shown('diff', SAMPLE, SAMPLE, '--sort', key, '--view', view) == \
+                expected, (key, view)
+        assert rows_shown('diff', SAMPLE, SAMPLE, '--sort', key, '-v', '--all') == expected, key
+    assert topics_shown('diff', SAMPLE, SAMPLE) == by_name
+    # the last --sort counts, as with every option given twice
+    assert topics_shown('diff', SAMPLE, SAMPLE, '--sort', 'bytes', '--sort', 'name') == by_name
+    # of what the filters leave
+    assert topics_shown('diff', SAMPLE, SAMPLE, '--sort', 'severity', '--transport', 'SHM') == [
+        '/chatter', '/parameter_events']
+    # a prediction is sorted as it is predicted
+    assert topics_shown('whatif', SAMPLE, '--set', UDPV4, '--sort', 'severity', status=1) == [
+        '/parameter_events', '/chatter', '/bounded', '/rosout']
+
+
+def test_top_shows_the_first_rows_and_counts_the_rest():   # #283
+    r = run('diff', SAMPLE, SAMPLE, '--sort', 'transport', '--top', '2')
+    assert r.returncode == 0, r
+    assert 'changes: none\n+2 more rows (raise --top)\n\n' in r.stdout, r.stdout
+    assert '   /bounded ' not in r.stdout and '   /rosout ' not in r.stdout, r.stdout
+    assert rows_shown('diff', SAMPLE, SAMPLE, '--sort', 'transport', '--top', '2') == [
+        '/chatter', '/parameter_events']
+    # without --sort: the first rows by name
+    assert rows_shown('diff', SAMPLE, SAMPLE, '--top', '3') == [
+        '/bounded', '/chatter', '/parameter_events']
+    r = run('diff', SAMPLE, SAMPLE, '--top', '3')
+    assert '\n+1 more row (raise --top)\n' in r.stdout, r.stdout
+    # in the detailed view too, with the pairs of the rows that are left
+    r = run('diff', SAMPLE, SAMPLE, '--sort', 'severity', '-v', '--top', '1')
+    assert r.returncode == 0, r
+    assert 'changes: none\n+3 more rows (raise --top)\n\n' in r.stdout, r.stdout
+    assert '   /chatter ' not in r.stdout and '/listener_udp@' in r.stdout, r.stdout
+    # nothing is left out: no line
+    for top in ('4', '5', '1000'):
+        r = run('diff', SAMPLE, SAMPLE, '--top', top)
+        assert r.returncode == 0 and 'raise --top' not in r.stdout, (top, r)
+        assert len(rows_shown('diff', SAMPLE, SAMPLE, '--top', top)) == 4
+    assert 'raise --top' not in run('diff', SAMPLE, SAMPLE).stdout
+    # no row at all is asked for now and then: the foot is what there is
+    r = run('diff', SAMPLE, SAMPLE, '--top', '0')
+    assert r.returncode == 0, r
+    assert r.stdout.startswith('\nchanges: none\n+4 more rows (raise --top)\n'), r.stdout
+    assert 'no endpoints' not in r.stdout, r.stdout
+    # the rows are those the filters leave, and their line comes after
+    r = run('diff', SAMPLE, SAMPLE, '--sort', 'loss', '--top', '1', '--transport', 'SHM')
+    assert r.returncode == 0, r
+    assert 'changes: none\n+1 more row (raise --top)\nfilter: --transport SHM: 17 of 28 ' \
+        'pairs, 0 of 1 topic without pairs\n' in r.stdout, r.stdout
+    # --json: the first topics, and nothing that says so
+    assert topics_shown('diff', SAMPLE, SAMPLE, '--sort', 'transport', '--top', '2') == [
+        '/chatter', '/parameter_events']
+    assert topics_shown('diff', SAMPLE, SAMPLE, '--top', '0') == []
+    assert 'raise --top' not in run('diff', SAMPLE, SAMPLE, '--top', '1', '--json').stdout
+
+
+def test_sort_and_top_are_of_what_is_shown_not_of_what_is_compared():   # #283
+    whole = json.loads(run('diff', '--json', BEFORE, AFTER).stdout)
+    for args in (['--top', '1'], ['--top', '0'], ['--sort', 'severity'],
+                 ['--sort', 'transport', '--top', '2']):
+        r = run('diff', '--json', BEFORE, AFTER, *args)
+        assert r.returncode == 1, (args, r)
+        assert json.loads(r.stdout)['changes'] == whole['changes'], args
+        r = run('diff', BEFORE, AFTER, *args)
+        assert r.returncode == 1, (args, r)
+        assert 'changes: +2 pairs  -2 pairs  ~1 changed\n' in r.stdout, r.stdout
+    # the rows of what is gone are no rows of the table that is cut: they stay
+    r = run('diff', BEFORE, AFTER, '--top', '1')
+    assert '+  /chatter' in r.stdout and '-  /old_topic' in r.stdout, r.stdout
+    assert '/cmd_vel' not in r.stdout and '/new_topic' not in r.stdout, r.stdout
+    assert 'changes: +2 pairs  -2 pairs  ~1 changed\n+2 more rows (raise --top)\n' \
+        in r.stdout, r.stdout
+    # a removed pair goes with the row it is under
+    r = run('diff', '-v', '--wide', BEFORE, AFTER, '--top', '1')
+    assert '-      /talker@local -> /listener_udp@host:0a0b0c0e' in r.stdout, r.stdout
+    # whatif says what moves with the rows cut
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--sort', 'severity', '--top', '2')
+    assert r.returncode == 1, r
+    assert 'changes: ~17 changed\n+2 more rows (raise --top)\n' in r.stdout, r.stdout
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--top', '1', '--json')
+    assert r.returncode == 1, r
+    doc = json.loads(r.stdout)
+    assert len(doc['changes']['changed_pairs']) == 17 and len(doc['topics']) == 1
+
+
+def test_sort_and_top_usage_errors_exit_2():   # #283
+    for args, message in (
+            (['--sort', 'rate'], "--sort: unknown key 'rate' (one of name, transport, latency, "
+             'hz, loss, bytes, severity)'),
+            (['--sort', 'Latency'], "--sort: unknown key 'Latency'"),
+            (['--sort', 'name,hz'], "--sort: unknown key 'name,hz'"),
+            (['--sort', ''], "--sort: unknown key ''"),
+            (['--sort'], '--sort requires a value'),
+            (['--top', '-1'], '--top expects a non-negative integer'),
+            (['--top', 'x'], '--top expects a non-negative integer'),
+            (['--top', '1.5'], '--top expects a non-negative integer'),
+            (['--top', ''], '--top expects a non-negative integer'),
+            (['--top'], '--top requires a value')):
+        for command in ([], ['diff', BEFORE, AFTER], ['whatif', SAMPLE, '--set', UDPV4]):
+            r = run(*command, *args)
+            assert r.returncode == 2 and message in r.stderr, (command, args, r)
+            assert r.stdout == '', (command, args, r)
+
+
+def test_sort_and_top_on_a_live_run():   # #283
+    # real DDS: only the exit status (Fast DDS may complain on stderr while it leaves)
+    for args in (['--sort', 'latency', '--top', '3'], ['--sort', 'severity', '-v', '--all'],
+                 ['--top', '0', '--json'], ['--sort', 'hz', '--stats', '--top', '1']):
+        r = run('--timeout', '0.5', '--quiet', '0', *args)
+        assert r.returncode == 0, (args, r)
+    r = run('--timeout', '0.5', '--quiet', '0', '--sort', 'bytes', '--top', '2', '--csv')
     assert r.returncode == 0, r
     assert r.stdout.splitlines()[0].split(',') == CSV_HEADER, r.stdout
 
@@ -1055,8 +1198,7 @@ def test_whatif_errors_exit_2(tmp_path):
             ([str(SAMPLES / 'easy_mode.json'), '--set', UDPV4], 'cannot tell what it would'),
             ([str(tmp_path / 'missing.json'), '--set', UDPV4], 'cannot read'),
             ([SAMPLE, '--set', UDPV4, '--stats'], '--stats does not apply to whatif'),
-            ([SAMPLE, '--set', UDPV4, '--key', 'guid'], "applies to 'transport_viz diff' only"),
-            ([SAMPLE, '--set', UDPV4, '--top', '1'], '--top')):
+            ([SAMPLE, '--set', UDPV4, '--key', 'guid'], "applies to 'transport_viz diff' only")):
         r = run('whatif', *args)
         assert r.returncode == 2 and message in r.stderr, (args, r)
         assert 'what-if on' not in r.stdout, (args, r)
@@ -1089,11 +1231,9 @@ def test_doctor_usage_errors_exit_3():
     assert r.returncode == 3 and 'unknown option: --bogus' in r.stderr, r
     r = run('doctor', '--json', '--csv')
     assert r.returncode == 3, r
-    # --top belongs to doctor
-    r = run('--top', '3')
-    assert r.returncode == 2 and "applies to 'transport_viz doctor' only" in r.stderr, r
-    r = run('diff', '--top', '3', BEFORE, AFTER)
-    assert r.returncode == 2, r
+    # --top of doctor is of its codes; the rows of a table are sorted, a report is not (#283)
+    r = run('doctor', '--sort', 'name', '--top', '3')
+    assert r.returncode == 3 and '--sort does not apply to doctor' in r.stderr, r
     # with a document nothing is observed (#256)
     r = run('doctor', SAMPLE, SAMPLE)
     assert r.returncode == 3 and 'doctor takes at most one document' in r.stderr, r
@@ -1324,6 +1464,9 @@ def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--top', '3'], ['--key', 'guid'], ['--changes-only'], ['--bogus']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3, (flag, r)
+    for flag in (['--sort', 'name'], ['--sort', 'bogus'], ['--top', '3']):
+        r = run('check', '--expect', PASS, *flag, SAMPLE)
+        assert r.returncode == 3 and flag[0] + ' does not apply to check' in r.stderr, (flag, r)
     r = run('check', '--expect', PASS, '--topic', '(', SAMPLE)
     assert r.returncode == 3 and 'invalid regex' in r.stderr, r
     # --expect belongs to check
@@ -1550,6 +1693,9 @@ def test_advise_usage_errors_exit_3(tmp_path):
                  ['--expect', PASS], ['--kind'], ['--target'], ['--topic', '(']):
         r = run('advise', SAMPLE, *flag)
         assert r.returncode == 3, (flag, r)
+    for flag in (['--sort', 'name'], ['--sort', 'bogus'], ['--top', '3']):
+        r = run('advise', SAMPLE, *flag)
+        assert r.returncode == 3 and flag[0] + ' does not apply to advise' in r.stderr, (flag, r)
     r = run('advise', '--kind', 'yaml', SAMPLE)
     assert r.returncode == 3 and '--kind expects xml, env, container, command or code' in r.stderr
     r = run('advise', '--target', 'foxy', SAMPLE)
