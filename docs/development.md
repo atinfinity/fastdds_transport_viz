@@ -552,6 +552,23 @@ the original host: that may take minutes, and an index may be left out with a wa
 re-run the job. Signatures are checked as before; `packages.ros.org` is as the images set it
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)).
 
+The build-and-test jobs other than Rolling's run on a CI deps image instead, where there is one:
+`ghcr.io/atinfinity/fastdds_transport_viz-ci-deps:<distro>-<arch>[-gui]`, which is
+`ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` installed
+(`.github/ci-deps/Dockerfile`), so that the job neither upgrades nor installs. The GUI rows have
+rqt and the others not, since rqt makes the Qt tests run. `.github/workflows/ci-deps-image.yml`
+builds one per row of the pull-request matrix every Monday, and on `main` when a `package.xml`
+or the image's definition changes; only `main` pushes, and the package is public, so that pull
+requests from forks can pull it. A job falls back to what it did before, upgrade and install:
+
+- on `ros:<distro>`, where the `changes` job could not find the image;
+- with an upgrade first, where the image is 8 days old or more (a manual run of `CI` sets the
+  age, and 0 exercises that path);
+- with an upgrade before `rosdep` installs, where a `package.xml` asks for more than the image
+  has, so that old and new packages do not mix
+  ([#171](https://github.com/atinfinity/fastdds_transport_viz/issues/171),
+  [#276](https://github.com/atinfinity/fastdds_transport_viz/issues/276)).
+
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
 on the `run:` scripts) over every workflow when a change touches `.github/workflows/**` or
 `.github/actions/**`, on any event; it counts towards `CI result`. Its version is pinned in

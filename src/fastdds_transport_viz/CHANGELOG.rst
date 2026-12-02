@@ -141,7 +141,9 @@ Forthcoming
   The tests that map large SHM segments do not overlap (``RUN_SERIAL``, ``RESOURCE_LOCK``);
   CI, with its larger ``/dev/shm``, lifts that with ``-DFTV_LARGE_DEV_SHM=ON`` (#277).
   A local ``colcon test`` stays serial unless ``CTEST_PARALLEL_LEVEL`` is set. A
-  parallel run starts the longest tests first (#277).
+  parallel run starts the longest tests first (#277). The pull request jobs on Humble, Jazzy
+  and Lyrical run on a weekly image with the dependencies installed, and fall back to the
+  upgrade and ``rosdep install`` when it is missing, a week old or short of a dependency (#276).
 * ``transport_viz check --expect POLICY.json`` (#249): checks a JSON policy of rules against
   what it observes, or against a saved ``--json`` document given after the options (nothing
   is observed then). A rule selects pairs by ``topic`` and / or ``node`` regex (ANDed, as

@@ -24,10 +24,22 @@ runs:
   steps:
     - name: Install dependencies (rosdep)
       shell: bash
+      env:
+        SKIP_KEYS: ${{ inputs.gui == 'true' && ' ' || 'python_qt_binding rqt_gui rqt_gui_py' }}
       run: |
         rosdep update --rosdistro ${{ inputs.distro }}
+        # On ci.yml's CI deps image nothing is to install, unless a package.xml asks for more than
+        # it has: then upgrade first, as on ros:<distro>, so that old and new packages do not
+        # mix (#171, #276).
+        if [ -n "${FTV_CI_DEPS_BUILT:-}" ] && [ -z "${FTV_APT_UPGRADED:-}" ] &&
+            ! rosdep check --from-paths src --ignore-src --rosdistro ${{ inputs.distro }} \
+              --skip-keys "$SKIP_KEYS"; then
+          echo "::notice::The CI deps image lacks a dependency: apt upgrade before rosdep installs it (#276)"
+          apt-get update
+          apt-get upgrade -y --no-install-recommends
+        fi
         rosdep install --from-paths src --ignore-src --rosdistro ${{ inputs.distro }} -y \
-          --skip-keys "${{ inputs.gui == 'true' && ' ' || 'python_qt_binding rqt_gui rqt_gui_py' }}"
+          --skip-keys "$SKIP_KEYS"
 
     - name: Build
       shell: bash

@@ -1,0 +1,76 @@
+name: CI deps image
+
+# The job containers of ci.yml's build-and-test (#276), on GHCR as
+# ghcr.io/<owner>/<repo>-ci-deps:<distro>-<arch>[-gui]: ros:<distro> with the packages
+# upgraded and the rosdep dependencies of src/ installed (.github/ci-deps/Dockerfile). One
+# image per row of the pull-request matrix: Humble has no arm64 row, and the GUI rows have
+# rqt, which must not be in the others (their Qt tests are left out, #258). Rolling stays on
+# ros:rolling. Rebuilt weekly, and when a package.xml or the image's definition changes on
+# main; only main pushes. A pull request job falls back to ros:<distro> and the upgrade when
+# the image is missing, 8 days old or more, or lacks a dependency (ci.yml).
+on:
+  schedule:
+    - cron: "0 1 * * 1"   # Monday, before the Rolling run
+  push:
+    branches: [main]
+    paths:
+      - 'src/*/package.xml'
+      - '.github/ci-deps/**'
+      - '.github/workflows/ci-deps-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-deps-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: deps image (ROS 2 ${{ matrix.distro }}, ${{ matrix.arch }}${{ matrix.gui && ', GUI' || '' }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {distro: humble, arch: x86_64, gui: false}
+          - {distro: humble, arch: x86_64, gui: true}
+          - {distro: jazzy, arch: x86_64, gui: false}
+          - {distro: jazzy, arch: arm64, gui: false}
+          - {distro: lyrical, arch: x86_64, gui: false}
+          - {distro: lyrical, arch: x86_64, gui: true}
+          - {distro: lyrical, arch: arm64, gui: false}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Name and date
+        id: meta
+        env:
+          TAG: ${{ matrix.distro }}-${{ matrix.arch }}${{ matrix.gui && '-gui' || '' }}
+        run: |
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}-ci-deps:$TAG" >> "$GITHUB_OUTPUT"
+          echo "built=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v7
+        with:
+          context: src
+          file: .github/ci-deps/Dockerfile
+          build-args: |
+            ROS_DISTRO=${{ matrix.distro }}
+            GUI=${{ matrix.gui }}
+            BUILT=${{ steps.meta.outputs.built }}
+          # always from a fresh ros:<distro> and apt repo, never from an older layer
+          pull: true
+          no-cache: true
+          tags: ${{ steps.meta.outputs.ref }}
+          push: true
+          provenance: false
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

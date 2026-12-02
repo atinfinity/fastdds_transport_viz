@@ -8,6 +8,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      deps_image_max_age_days:
+        description: Age in days from which build-and-test upgrades a CI deps image (0 checks that path, #276)
+        # a string: a number 0 would be falsy in the expression below
+        type: string
+        default: '8'
 
 # A new run of a pull request (a push, a reopening, a re-run) cancels the one still going.
 # Every other run is a group of its own: a later run neither cancels it nor waits for it.
@@ -23,7 +29,26 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       workflows: ${{ steps.filter.outputs.workflows }}
       image: ${{ steps.filter.outputs.image }}
+      deps_images: ${{ steps.deps.outputs.images }}
     steps:
+      # The CI deps images that can be pulled (#276), as {"<distro>-<arch>[-gui]": ref}: a
+      # missing or unreadable one leaves its rows on ros:<distro>, since a container image that
+      # cannot be pulled fails the job. Their age is checked in the job.
+      - id: deps
+        run: |
+          d=$(mktemp -d)
+          for k in humble-x86_64 humble-x86_64-gui jazzy-x86_64 jazzy-arm64 lyrical-x86_64 lyrical-x86_64-gui lyrical-arm64; do
+            ref="ghcr.io/${GITHUB_REPOSITORY,,}-ci-deps:$k"
+            { if timeout 30 docker manifest inspect "$ref" > /dev/null 2>&1; then echo "$ref" > "$d/$k"; fi; } &
+          done
+          wait
+          images='{}'
+          for f in "$d"/*; do
+            [ -e "$f" ] || continue
+            images=$(jq -c --arg k "${f##*/}" --arg r "$(cat "$f")" '.[$k] = $r' <<< "$images")
+          done
+          echo "CI deps images: $images"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
       - id: filter
         uses: dorny/paths-filter@v4
@@ -59,13 +84,16 @@ jobs:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     # Queue time does not count; the jobs themselves take a few minutes.
     timeout-minutes: 30
-    # ros:<distro> images are multi-arch, so the same tag serves both runners.
+    # The CI deps image of the row where `changes` found one (#276), else ros:<distro>, which is
+    # multi-arch, so the same tag serves both runners.
     # Humble: Fast DDS 2.6 (no statistics module in the binary); Jazzy: Fast DDS 2.14;
     # Lyrical: Fast DDS 3.6. Rolling is the next job.
     container:
-      image: ros:${{ matrix.distro }}
+      image: ${{ fromJSON(needs.changes.outputs.deps_images)[format('{0}-{1}{2}', matrix.distro, matrix.arch, matrix.gui && '-gui' || '')] || format('ros:{0}', matrix.distro) }}
       # The tests run in parallel and share /dev/shm, 64 MB by default (#265).
       options: --shm-size=512m
+    env:
+      FTV_CI_DEPS_MAX_AGE_DAYS: ${{ inputs.deps_image_max_age_days || '8' }}
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +105,17 @@ jobs:
         # weekly rolling.yml run (#79). arm64 blocks pull requests like x86_64 does.
         # rmw_fastrtps_dynamic_cpp (#73): same suite on the released distros, x86_64 only;
         # it blocks pull requests like the default RMW does.
+        # gui: rqt_transport_viz with Qt, once per Qt: 5 on Humble (and Jazzy), 6 on Lyrical
+        # (#258); these two rows of the base matrix get the key.
         include:
+          - distro: humble
+            arch: x86_64
+            rmw: rmw_fastrtps_cpp
+            gui: true
+          - distro: lyrical
+            arch: x86_64
+            rmw: rmw_fastrtps_cpp
+            gui: true
           - distro: jazzy
             arch: arm64
             rmw: rmw_fastrtps_cpp
@@ -102,6 +140,16 @@ jobs:
       - &install-git
         name: Install git for checkout
         run: |
+          # On the CI deps image (#276, ci-deps-image.yml) git is there and the packages are as
+          # upgraded when it was built; one 8 days old or more is upgraded as ros:<distro> is.
+          if [ -n "${FTV_CI_DEPS_BUILT:-}" ]; then
+            age=$(( ($(date +%s) - FTV_CI_DEPS_BUILT) / 86400 ))
+            if [ "$age" -lt "${FTV_CI_DEPS_MAX_AGE_DAYS:-8}" ]; then
+              echo "CI deps image, $age days old: no apt upgrade"
+              exit 0
+            fi
+            echo "::notice::The CI deps image is $age days old: apt upgrade as on ros:<distro> (#276)"
+          fi
           # Azure's mirror, next to the runners, first where the image uses archive.ubuntu.com
           # (x86_64, and arm64 on Lyrical). That host gave some jobs 0.4 MB/s, minutes for the
           # 116 MB of the Qt packages (#265). curl first: a mirror that does not answer is not
@@ -126,6 +174,8 @@ jobs:
           # demo_nodes_cpp dies with an undefined typesupport symbol. Upgrade first. (#171)
           apt-get upgrade -y --no-install-recommends
           apt-get install -y --no-install-recommends git iproute2   # iproute2: Easy Mode finds its server with `ss`
+          # colcon-build-test need not upgrade again before rosdep installs (#276)
+          echo FTV_APT_UPGRADED=1 >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
 
@@ -134,8 +184,7 @@ jobs:
         with:
           distro: ${{ matrix.distro }}
           rmw: ${{ matrix.rmw }}
-          # rqt_transport_viz with Qt, once per Qt: 5 on Humble (and Jazzy), 6 on Lyrical (#258)
-          gui: ${{ matrix.arch == 'x86_64' && matrix.rmw == 'rmw_fastrtps_cpp' && (matrix.distro == 'humble' || matrix.distro == 'lyrical') }}
+          gui: ${{ matrix.gui && 'true' || 'false' }}
 
       - name: Upload test results
         if: always()
