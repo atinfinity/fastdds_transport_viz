@@ -606,14 +606,18 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   TCP、別のホスト id の participant (そちらで実行してください)。ツールの開始前から停止していたり、
   忙しすぎて discovery に応答できなかったりするプロセスは、発見されません。
 - **`socket-buffer-too-small`** (warning): ツールの環境の既定の participant プロファイル
-  (`FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE`) を Fast DDS で読むと、
+  (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
+  `FASTDDS_DEFAULT_PROFILES_FILE`。Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
   カーネルの許すより大きな UDP ソケットバッファを求めています: UDP の transport descriptor の
   `receiveBufferSize` (組み込みの UDPv4 transport では `listen_socket_buffer_size`) が
   `net.core.rmem_max` より大きい、またはその `sendBufferSize` (`send_socket_buffer_size`) が
   `net.core.wmem_max` より大きい。カーネルはエラーにせず要求を切り詰めるので、ソケットはプロファイルの
   値より小さくなります。0 はカーネルの既定値を求めるもので、指摘にはなりません。上限が読めない場合も
   指摘しません。比べるのはプロファイルの UDP transport の中で最大の値です。証明できるのはツールの
-  participant についてだけです。別のプロファイルや別の環境で起動したノードは見えません。対処:
+  participant についてだけです。別のプロファイルや別の環境で起動したノードは見えません。
+  `FASTDDS_BUILTIN_TRANSPORTS` (`LARGE_DATA?sockets_size=...` など) は participant の作成時に適用され、
+  プロファイルには入らないので、そのソケットサイズは比べません。カーネルは切り詰めた値を管理用に 2 倍にするので、
+  `ss -m` には `rmem_max` の 2 倍 (4194304 なら `rb8388608`) が出ます。要求の 2 倍と比べてください。対処:
   `sysctl -w net.core.rmem_max=<bytes>` (送信バッファなら `net.core.wmem_max`) で要求まで上げ、
   `/etc/sysctl.d` のファイルに残す、またはプロファイルの値を下げます。warning なので `doctor` の
   終了コードを変えます。

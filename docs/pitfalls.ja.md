@@ -249,6 +249,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0),
 `net.core.rmem_max` も同じ以上にします。バッファが吸収するのはまとまりだけです。平均して遅すぎるプロセスには、短いコールバックか
 少ないデータが必要です。どちらもこのページのためには試していません。
 
+**直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、数が減るはずです。
+このような負荷では、少数のデータグラムと警告が残ることがあります。
+
 カーネルは `net.core.rmem_max` を超える要求をエラーにせず切り詰めるので、ホストが許すより大きな値を求める
 プロファイルも最大値しか得られません。それがツールの環境のプロファイルなら、host の行がそう述べ、`doctor` は
 `socket-buffer-too-small` を報告して 1 で終了します:
@@ -260,10 +263,9 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 
 上限を要求まで上げる (`sysctl -w net.core.rmem_max=8388608`、`/etc/sysctl.d` のファイルに残す) か、
 プロファイルの値を下げます。ツールが読むのは自分の起動時のプロファイルだけです。ノードと同じ
-`FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE` でツールを起動してください。
-
-**直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、数が減るはずです。
-このような負荷では、少数のデータグラムと警告が残ることがあります。
+プロファイルファイル (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
+`FASTDDS_DEFAULT_PROFILES_FILE`) でツールを起動してください。カーネルは切り詰めた値を管理用に 2 倍にするので、
+`ss -m` には 2 倍の値 (`rmem_max` が 4194304 なら `rb8388608`) が出ます。
 
 **詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
 

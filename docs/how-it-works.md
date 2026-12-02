@@ -654,17 +654,23 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   participant), TCP, and any participant on another host id: run the tool there. A process
   that is stopped or too busy to answer discovery before the tool starts is not discovered.
 - **`socket-buffer-too-small`** (warning): the default participant profile of the tool's
-  environment (`FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE`), read
-  through Fast DDS, asks for a UDP socket buffer larger than the kernel allows: the `receiveBufferSize` of a UDP transport descriptor (of the built-in
-  UDPv4 transport, `listen_socket_buffer_size`) above `net.core.rmem_max`, or its
-  `sendBufferSize` (`send_socket_buffer_size`) above `net.core.wmem_max`. The kernel caps
-  the request without an error, so the sockets get less than the profile says. 0 asks for
-  the kernel's default and is never a finding; an unreadable maximum is none either. The
-  largest value among the profile's UDP transports is compared. It is proven for the tool's
-  participant only: a node started with another profile, or in another environment, is not
-  seen. The fix: `sysctl -w net.core.rmem_max=<bytes>` (`net.core.wmem_max` for a send
-  buffer) up to the request, kept in a file of `/etc/sysctl.d`, or a lower value in the
-  profile. It changes the exit code of `doctor`, as every warning does.
+  environment (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x (Humble, Jazzy),
+  `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x; Jazzy's 2.14 ignores the `FASTDDS_` name), read
+  through Fast DDS, asks for a UDP socket buffer larger than the kernel allows: the
+  `receiveBufferSize` of a UDP transport descriptor (of the built-in UDPv4 transport,
+  `listen_socket_buffer_size`) above `net.core.rmem_max`, or its `sendBufferSize`
+  (`send_socket_buffer_size`) above `net.core.wmem_max`. The kernel caps the request without
+  an error, so the sockets get less than the profile says. 0 asks for the kernel's default
+  and is never a finding; an unreadable maximum is none either. The largest value among the
+  profile's UDP transports is compared. It is proven for the tool's participant only: a node
+  started with another profile, or in another environment, is not seen.
+  `FASTDDS_BUILTIN_TRANSPORTS` (such as `LARGE_DATA?sockets_size=...`) is applied when a
+  participant is created, not to the profile, so its socket sizes are not compared. The
+  kernel doubles the capped value for its own bookkeeping, so `ss -m` shows twice `rmem_max`
+  (`rb8388608` for 4194304): compare that with twice the request. The fix: `sysctl -w
+  net.core.rmem_max=<bytes>` (`net.core.wmem_max` for a send buffer) up to the request, kept
+  in a file of `/etc/sysctl.d`, or a lower value in the profile. It changes the exit code of
+  `doctor`, as every warning does.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
