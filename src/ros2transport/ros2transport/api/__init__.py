@@ -47,6 +47,19 @@ def add_list_arguments(parser, exclude=()):
         help='only show pairs where the writer or the reader belongs to a node whose full '
              "name matches the regex (that node's unpaired endpoints are kept too)")
     add(
+        '--problems', action='store_true',
+        help='only show the pairs with an error or a warning, as doctor counts them')
+    add(
+        '--transport', metavar='LIST',
+        help='only show the pairs whose transport is one of the comma separated list: UDPv4, '
+             'UDPv6, TCPv4, TCPv6, SHM, DATA_SHARING, NONE')
+    add(
+        '--code', metavar='LIST',
+        help='only show the pairs that carry one of the comma separated reason codes (see '
+             'transport_viz --list-codes), and the topics without pairs that do'
+             '. The three combine and apply to --json and --csv too; a topic counts the '
+             'pairs shown, and a line at the foot of the table counts them before and after')
+    add(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
              'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
@@ -136,6 +149,9 @@ _LIST_OPTIONS = (
     ('quiet', '--quiet', True),
     ('topic', '--topic', True),
     ('node', '--node', True),
+    ('problems', '--problems', False),
+    ('transport', '--transport', True),
+    ('code', '--code', True),
     ('all', '--all', False),
     ('no_fold', '--no-fold', False),
     ('verbose', '-v', False),
@@ -201,6 +217,18 @@ def add_diff_arguments(parser):
         '--node', metavar='REGEX',
         help='only compare pairs where the writer or the reader belongs to a node whose '
              'full name matches the regex')
+    parser.add_argument(
+        '--problems', action='store_true',
+        help='only show the pairs with an error or a warning, as doctor counts them')
+    parser.add_argument(
+        '--transport', metavar='LIST',
+        help='only show the pairs whose transport is one of the comma separated list: UDPv4, '
+             'UDPv6, TCPv4, TCPv6, SHM, DATA_SHARING, NONE')
+    parser.add_argument(
+        '--code', metavar='LIST',
+        help='only show the pairs that carry one of the comma separated reason codes (see '
+             'transport_viz --list-codes), and the topics without pairs that do'
+             '. The three choose what is shown, not what is compared')
     parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
@@ -300,6 +328,18 @@ def add_whatif_arguments(parser):
         help='only show pairs where the writer or the reader belongs to a node whose full '
              'name matches the regex')
     parser.add_argument(
+        '--problems', action='store_true',
+        help='only show the pairs with an error or a warning, as doctor counts them')
+    parser.add_argument(
+        '--transport', metavar='LIST',
+        help='only show the pairs whose transport is one of the comma separated list: UDPv4, '
+             'UDPv6, TCPv4, TCPv6, SHM, DATA_SHARING, NONE')
+    parser.add_argument(
+        '--code', metavar='LIST',
+        help='only show the pairs that carry one of the comma separated reason codes (see '
+             'transport_viz --list-codes), and the topics without pairs that do'
+             '. The three choose what is shown, not what is compared')
+    parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
              'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
@@ -369,6 +409,14 @@ def whatif_argv(args):
 
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
+_DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--no-fold', '-v', '--verbose',
+                    '--explain', '--locators', '--advise', '--csv', '--view', '--wide',
+                    '--watch', '--interval')
+_DOCTOR_OPTIONS = tuple(
+    o for o in _LIST_OPTIONS
+    if o[0] not in (
+        'problems', 'transport', 'code', 'no_fold', 'verbose', 'explain', 'locators', 'advise',
+        'csv', 'view', 'wide', 'watch', 'interval')) + (
 _DOCTOR_REJECTED = ('--no-fold', '-v', '--verbose', '--explain', '--locators', '--advise',
                     '--group', '--group-all',
                     '--csv', '--view', '--wide', '--watch', '--interval')
