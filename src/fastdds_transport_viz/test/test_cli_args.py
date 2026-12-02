@@ -259,8 +259,10 @@ def test_group_and_group_all_reach_the_table_and_csv_ignores_them():
     for flag in ('--group', '--group-all'):
         r = run('diff', SAMPLE, SAMPLE, '--json', flag)
         assert (r.returncode, r.stdout, r.stderr) == (0, want.stdout, want.stderr), flag
+        # a live run: only the exit code, as the other live runs here (Humble's Fast DDS may
+        # print "Failed to delete participant" on its way out)
         r = run('--csv', flag, '--timeout', '0.5', '--quiet', '0')
-        assert r.returncode == 0 and r.stderr == '', r
+        assert r.returncode == 0, r
         assert next(csv.reader(io.StringIO(r.stdout))) == CSV_HEADER, r.stdout
         assert ' pairs, ' not in r.stdout
 
