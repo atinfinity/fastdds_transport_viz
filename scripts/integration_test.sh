@@ -22,7 +22,8 @@
 #   intra_process          one container with a single `rate_load both` process: writer and
 #                          reader in one process, which Fast DDS delivers intra-process and
 #                          never sends. Expect the pair's reason "intra-process", a `--stats`
-#                          run that stops on "settled" with nothing on stderr and
+#                          run that stops on "settled" with no warning on stderr (bar the
+#                          deprecation of FASTRTPS_DEFAULT_PROFILES_FILE) and
 #                          stats.measurable_pairs 0, and the same reason without --stats
 #                          (every distribution, #201).
 #   stats_loss_multi_container  same with NET_ADMIN and a 20 Hz talker; tc netem drops 30% of
@@ -574,7 +575,9 @@ run_intra_process() {   # run_intra_process <name> [--stats]
     kill %1 2>/dev/null; wait
     cat /tmp/viz_err >&2" > "$out" 2> "$err"
   # the tool has nothing to warn about here: an intra-process pair is not a lost measurement
-  if grep -q '^warning:' "$err"; then
+  # (the deprecation of FASTRTPS_DEFAULT_PROFILES_FILE, which compose.yaml sets, is about the
+  # environment: on Fast DDS 3.x the tool prints it in place of rmw_fastrtps, #327)
+  if grep '^warning:' "$err" | grep -v 'FASTRTPS_DEFAULT_PROFILES_FILE is used' | grep -q .; then
     echo "ERROR: transport_viz warned on a system it can fully explain:" >&2
     cat "$err" >&2
     return 1
