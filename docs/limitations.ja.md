@@ -65,9 +65,10 @@
   `--all` のときだけ表示します。親に結び付けられないコンパニオンは `buffer-companion-unmatched` 付きで
   表示されたままで、そのとき親のペアには自身のトラフィックが見えません
   ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119))。
-- **録画を bag にする。** `ros2 transport bag` は文書をテキストとして、`observed_at` の秒単位の時刻で
-  書きます。同じ 1 秒の中でデータとトランスポートのどちらが先かは分からず、数値をグラフにする
-  ツールでもグラフになりません。公開している Docker イメージに rosbag2 はありません
+- **録画を bag にする。** `ros2 transport bag` は文書をテキストとして書くので、数値をグラフにする
+  ツールでもグラフになりません。`observed_at_ns` より前の版の録画
+  ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) には `observed_at` の秒単位の時刻しか
+  なく、同じ 1 秒の中でデータとトランスポートのどちらが先かは分かりません。公開している Docker イメージに rosbag2 はありません
   ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259))。
 
 ## 検証済みの環境

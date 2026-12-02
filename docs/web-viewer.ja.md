@@ -305,6 +305,8 @@ viewer は受信したフレームをすべて保持します
   そのフレーム自身の `changes` だけを表示します。
 - **Save recording** は保持中のフレームを `transport_viz-<最初の observed_at>.jsonl` として
   ダウンロードします。`--record` と同じ JSON Lines なので、あとで開いたり人に渡したりできます。
+  フレームはページが読んだ値ではなく届いたままの文字列で保存されるので、`observed_at_ns` の桁は
+  失われません。
 - **match by** を変えると保持中のフレームを別のキーで読み直します。その間に届いたフレームは
   後ろに追加されます。
 
@@ -491,8 +493,9 @@ ros2 transport bag rec.jsonl -o run1_transport
 - **テキストで見る**: bag を再生する前に `ros2 topic echo --full-length --field data /transport_viz/document std_msgs/msg/String`
   を始めると、文書を表示します。
 
-メッセージの時刻は文書の `observed_at` で、秒単位です。観測の終わりより最大 1 秒早くなり、実測値
-(`--stats`) はその前の `observation_seconds` のものです。rosbag2 はデータに、記録するホストの時計で
+メッセージの時刻は文書の `observed_at_ns`、観測が終わった時刻のナノ秒単位の値です。このキーより
+前の版の録画 ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) では `observed_at` の秒単位の時刻で、
+最大 1 秒早くなります。実測値 (`--stats`) はその前の `observation_seconds` のものです。rosbag2 はデータに、記録するホストの時計で
 時刻を付けます。それがツールと別のホストなら、その時計がツールの時計より進んでいる秒数を
 `--time-offset` で指定してください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが
 実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
@@ -526,3 +529,8 @@ ros2 transport bag rec.jsonl -o run1_transport
 列挙値を列挙し、未知のキーは許容するので、ツールは `schema_version` を上げずにフィールドを追加
 できます。互換性の無い変更では番号を上げます。サンプル文書とライブの `--json` 出力は `colcon test`
 でスキーマ検証されます (`test_json_schema` と `test_json_schema_live.py`、`python3-jsonschema` 使用)。
+
+`observed_at_ns` ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) は `observed_at` の時刻を Unix
+エポック (UTC) からのナノ秒で表したもので、`observed_at` はその秒の部分です。それより前の版の文書には
+ありません。値は 2^53 を超えるので、double にして読むもの (JavaScript や 1.7 より前の jq) では最大
+128 ns 丸められます (2043 年まで)。viewer はこの値を使いません。

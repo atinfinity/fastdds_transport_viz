@@ -334,7 +334,8 @@ each one.
 - The newest frame's changes stay marked for three frames, as on the CLI; a past frame
   shows its own `changes` only, as in a replay.
 - **Save recording** downloads the kept frames as `transport_viz-<first observed_at>.jsonl`,
-  the JSON Lines of `--record`, to open later or send to someone.
+  the JSON Lines of `--record`, to open later or send to someone. The frames are saved as they
+  arrived, not as the page read them, so `observed_at_ns` keeps every digit.
 - **match by** reads the kept frames again with the other key; frames arriving meanwhile
   are added after them.
 
@@ -533,8 +534,11 @@ ros2 transport bag rec.jsonl -o run1_transport
 - **As text**: `ros2 topic echo --full-length --field data /transport_viz/document std_msgs/msg/String`,
   started before the bag is played, prints the documents.
 
-The time of a message is the `observed_at` of its document, in whole seconds: up to a second earlier
-than the end of its observation; measured values (`--stats`) are of the `observation_seconds` before it.
+The time of a message is the `observed_at_ns` of its document, when its observation ended, to the
+nanosecond; in a recording of a version before that key
+([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) it is the `observed_at`, in whole seconds: up
+to a second earlier. Measured values (`--stats`) are of the
+`observation_seconds` before it.
 rosbag2 stamps the data with the clock of the host that records: if that is
 another host than the tool's, give how far its clock is ahead of the tool's as `--time-offset`. For a bag of
 `ros2 bag record --use-sim-time` that aligns the two only while the simulation runs in real time.
@@ -571,3 +575,8 @@ on. It lists the required keys and enumerations and allows unknown keys, so the 
 add fields without bumping `schema_version`; an incompatible change bumps it. The sample
 documents and the live `--json` output are validated against it in `colcon test`
 (`test_json_schema` and `test_json_schema_live.py`, using `python3-jsonschema`).
+
+`observed_at_ns` ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) is the time of
+`observed_at` in nanoseconds since the Unix epoch (UTC), and `observed_at` its whole second; a document of an
+earlier version has none. The value is above 2^53: a reader that makes it a double, as JavaScript
+and jq before 1.7 do, rounds it by up to 128 ns (until 2043). The viewer does not use it.
