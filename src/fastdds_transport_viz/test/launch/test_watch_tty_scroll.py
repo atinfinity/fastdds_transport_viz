@@ -43,7 +43,9 @@ class TestWatchTtyScroll(TtyBase):
         return t
 
     def test_every_row_is_reachable_in_a_small_window(self):
-        t = self.paused(16, 110, ['-v', '--all', '--explain'])
+        # pause only once a pair is in the table: before the tool matches one, the head has no
+        # pair heading and the frozen lines differ (once on Lyrical in CI)
+        t = self.paused(16, 110, ['-v', '--all', '--explain'], row=('WRITER -> READER',))
         lines = t.screen()
         title = lines[0]
         self.assertTrue(title.startswith('transport_viz  domain '), title)
