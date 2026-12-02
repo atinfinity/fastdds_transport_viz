@@ -1020,61 +1020,25 @@ TEST(Fragmentation, TheFragmentsLinuxSendsADatagramIn)   // #252
   EXPECT_EQ(ip_fragments(0, 0, false), 0u);
 }
 
-TEST(Fragmentation, TheMtuOfAnInterfaceUnderARoot)   // #252
+TEST(Fragmentation, TheMtuOfTheRoute)   // #252
 {
-  char tmpl[] = "/tmp/ftv_sys_XXXXXX";
-  ASSERT_NE(::mkdtemp(tmpl), nullptr);
-  const std::string root = tmpl;
-  std::vector<std::string> dirs;
-  for (const char * d : {"/sys", "/sys/class", "/sys/class/net", "/sys/class/net/eth0",
-      "/sys/class/net/bad", "/sys/class/net/zero"})
-  {
-    ASSERT_EQ(::mkdir((root + d).c_str(), 0700), 0);
-    dirs.push_back(root + d);
-  }
-  const auto write = [&root](const std::string & path, const std::string & text) {
-      std::ofstream(root + path) << text;
-    };
-  write("/sys/class/net/eth0/mtu", "9000\n");
-  write("/sys/class/net/bad/mtu", "15OO\n");
-  write("/sys/class/net/zero/mtu", "0\n");
-  write("/mtu", "1500\n");
-  EXPECT_EQ(interface_mtu("eth0", root), std::optional<uint64_t>(9000));
-  for (const char * name : {"bad", "zero", "wlan0", "", ".", "..", "../../..", "eth0/../eth0"}) {
-    EXPECT_FALSE(interface_mtu(name, root)) << name;
-  }
-  for (const char * f : {"/sys/class/net/eth0/mtu", "/sys/class/net/bad/mtu",
-      "/sys/class/net/zero/mtu", "/mtu"})
-  {
-    std::remove((root + f).c_str());
-  }
-  for (auto d = dirs.rbegin(); d != dirs.rend(); ++d) {
-    ::rmdir(d->c_str());
-  }
-  ::rmdir(root.c_str());
-  // the loopback of every network namespace, read from this host's /sys
-  if (const auto lo = interface_mtu("lo")) {EXPECT_GE(*lo, 1280u);}
-}
-
-TEST(Fragmentation, TheSourceAddressOfTheRoute)   // #252
-{
-  // connect() sends nothing: the loopback, which every network namespace has
-  EXPECT_EQ(
-    route_source_address({LocatorKind::UDPv4, "127.0.0.1", 7400}),
-    std::optional<std::string>("127.0.0.1"));
-  EXPECT_EQ(
-    route_source_address({LocatorKind::UDPv4, "127.0.0.1", 0}),
-    std::optional<std::string>("127.0.0.1"));
+  // connect() sends nothing: the loopback, which every network namespace has; its route has
+  // the MTU of the interface, but at most IP_MAX_MTU, 65535 (ipv4_mtu, route.c)
+  const auto lo = route_mtu({LocatorKind::UDPv4, "127.0.0.1", 7400});
+  ASSERT_TRUE(lo);
+  EXPECT_GE(*lo, 68u);
+  EXPECT_EQ(route_mtu({LocatorKind::UDPv4, "127.0.0.1", 0}), lo);
+  std::ifstream sys("/sys/class/net/lo/mtu");
+  uint64_t lo_mtu = 0;
+  if (sys >> lo_mtu) {EXPECT_EQ(*lo, std::min<uint64_t>(lo_mtu, 65535));}
   // ::1 where the namespace has IPv6
-  if (const auto v6 = route_source_address({LocatorKind::UDPv6, "::1", 7400})) {
-    EXPECT_EQ(*v6, "::1");
-  }
+  if (const auto v6 = route_mtu({LocatorKind::UDPv6, "::1", 7400})) {EXPECT_GE(*v6, 1280u);}
   // not a UDP locator, or not an address of its family
-  EXPECT_FALSE(route_source_address({LocatorKind::SHM, "", 7400}));
-  EXPECT_FALSE(route_source_address({LocatorKind::TCPv4, "127.0.0.1", 7400}));
-  EXPECT_FALSE(route_source_address({LocatorKind::UDPv4, "::1", 7400}));
-  EXPECT_FALSE(route_source_address({LocatorKind::UDPv4, "eth0", 7400}));
-  EXPECT_FALSE(route_source_address({LocatorKind::UDPv4, "", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::SHM, "", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::TCPv4, "127.0.0.1", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "::1", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "eth0", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "", 7400}));
 }
 
 namespace
@@ -1106,25 +1070,18 @@ Pair fragment_pair(
   return p;
 }
 
-/// The host of interfaces(): eth0 has MTU 1500, the routes are those of a LAN 192.168.1.0/24
-/// and an IPv6 one; 10.9.9.9 has no route; wlan0 has no MTU that can be read.
+/// This host: the LAN 192.168.1.0/24 and an IPv6 one have routes of MTU 1500, 172.16.0.0/16
+/// one of 9000, 10.1.1.1 one of loopback's; 10.9.9.9 has no route.
 FragmentationHost fragment_host()
 {
   FragmentationHost h;
   h.host_id = {1, 2, 3, 4};
   h.local_addresses = {"127.0.0.1", "192.168.1.5", "::1", "fe80::1"};
-  h.interfaces = interfaces();
-  h.interfaces.push_back({"wlan1", "172.16.0.2", false, true});
-  h.route_source = [](const Locator & l) -> std::optional<std::string> {
-      if (l.address.rfind("192.168.1.", 0) == 0) {return std::string("192.168.1.5");}
-      if (l.address.rfind("fe80::", 0) == 0) {return std::string("fe80::1%eth0");}
-      if (l.address.rfind("172.16.", 0) == 0) {return std::string("172.16.0.2");}
-      if (l.address == "10.1.1.1") {return std::string("127.0.0.1");}
-      return std::nullopt;
-    };
-  h.mtu = [](const std::string & name) -> std::optional<uint64_t> {
-      if (name == "eth0") {return 1500;}
-      if (name == "lo") {return 65536;}
+  h.route_mtu = [](const Locator & l) -> std::optional<uint64_t> {
+      if (l.address.rfind("192.168.1.", 0) == 0) {return 1500;}
+      if (l.address.rfind("fe80::", 0) == 0) {return 1500;}
+      if (l.address.rfind("172.16.", 0) == 0) {return 9000;}
+      if (l.address == "10.1.1.1") {return 65536;}
       return std::nullopt;
     };
   return h;
@@ -1150,8 +1107,8 @@ TEST(Fragmentation, OnlyAWriterHereToAKnownRouteHasARow)   // #252
   for (const char * local : {"192.168.1.5", "127.0.0.1", "127.0.1.1", "::1"}) {
     t.pairs.push_back(fragment_pair(w, r, local, 6400000, 100));
   }
-  // multicast, no route, a route by loopback, an interface without an MTU
-  for (const char * other : {"239.255.0.1", "10.9.9.9", "10.1.1.1", "172.16.0.9"}) {
+  // multicast, no route, a route of loopback's MTU
+  for (const char * other : {"239.255.0.1", "10.9.9.9", "10.1.1.1"}) {
     t.pairs.push_back(fragment_pair(w, r, other, 6400000, 100));
   }
   t.pairs.push_back(fragment_pair(w, r, "ff02::1", 6400000, 100, LocatorKind::UDPv6));
@@ -1174,13 +1131,28 @@ TEST(Fragmentation, OnlyAWriterHereToAKnownRouteHasARow)   // #252
   EXPECT_EQ(
     pair_fragmentation({t}, fragment_host()),
     (std::vector<F>{{"W", "R", 1500, 64000, 44}, {"W", "S", 1500, 4000, 3}}));
-  // nothing known of the routes or the MTUs: no row
+  // nothing known of the routes: no row
   auto blind = fragment_host();
-  blind.route_source = nullptr;
+  blind.route_mtu = nullptr;
   EXPECT_TRUE(pair_fragmentation({t}, blind).empty());
-  blind = fragment_host();
-  blind.mtu = nullptr;
-  EXPECT_TRUE(pair_fragmentation({t}, blind).empty());
+  // the MTU of the route: 64000 B in 8 fragments of 8976 B at 9000
+  TopicSummary jumbo;
+  jumbo.pairs.push_back(fragment_pair(w, r, "172.16.0.9", 6400000, 100));
+  EXPECT_EQ(
+    pair_fragmentation({jumbo}, fragment_host()), (std::vector<F>{{"W", "R", 9000, 64000, 8}}));
+  // a mean above the largest UDP payload is not one datagram of the pair: RTPS_SENT counts
+  // every writer of the participant, here one of 3 MB samples beside a small one
+  TopicSummary inflated;
+  inflated.pairs.push_back(fragment_pair(w, r, "192.168.1.20", 300000000, 100));
+  inflated.pairs.push_back(fragment_pair(w, r2, "192.168.1.20", 6550700, 100));      // 65507
+  inflated.pairs.push_back(fragment_pair(w, r2, "192.168.1.21", 6550800, 100));      // 65508
+  inflated.pairs.push_back(
+    fragment_pair(w, r, "fe80::9", 6552700, 100, LocatorKind::UDPv6));               // 65527
+  inflated.pairs.push_back(
+    fragment_pair(w, r2, "fe80::9", 6552800, 100, LocatorKind::UDPv6));              // 65528
+  EXPECT_EQ(
+    pair_fragmentation({inflated}, fragment_host()),
+    (std::vector<F>{{"W", "R", 1500, 65527, 46}, {"W", "S", 1500, 65507, 45}}));
   // the bytes to every remote UDP locator of the pair, over the writer's DATA_COUNT
   auto two = fragment_pair(w, r, "192.168.1.20", 3000000, 100);
   two.measured.locators.push_back({{LocatorKind::UDPv4, "192.168.1.30", 7411}, 100, 3000000});
@@ -1283,6 +1255,9 @@ TEST(Fragmentation, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
       "\"ip_fragments\": 2}]",
       "[{\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 0, "
       "\"ip_fragments\": 2}]",
+      // more than one UDP datagram can carry
+      "[{\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 65528, "
+      "\"ip_fragments\": 46}]",
       // one pair twice
       "[{" + row + ", \"ip_fragments\": 44}, {" + row + ", \"ip_fragments\": 44}]"})
   {

@@ -180,9 +180,10 @@ def test_the_fragmentation_of_the_host_is_optional_and_nullable():
     row = {'writer_guid': 'W', 'reader_guid': 'R', 'mtu': 1500, 'sample_bytes': 64000,
            'ip_fragments': 44}
     validator.validate({**doc, 'host': host})
-    for value in (None, [], [row]):
+    for value in (None, [], [row], [{**row, 'sample_bytes': 65527, 'ip_fragments': 46}]):
         validator.validate({**doc, 'host': {**host, 'fragmentation': value}})
     for bad in (4, [4], [{**row, 'mtu': 67}], [{**row, 'sample_bytes': 0}],
+                [{**row, 'sample_bytes': 65528}],
                 [{**row, 'ip_fragments': 1}], [{**row, 'ip_fragments': 4.5}],
                 [{**row, 'writer_guid': ''}],
                 [{k: v for k, v in row.items() if k != 'reader_guid'}]):

@@ -717,21 +717,28 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   fragments. One lost fragment loses the whole datagram: with `BEST_EFFORT` the sample is
   lost, with `RELIABLE` the datagram is sent again. **The size is a mean, "about"**: the
   pair's bytes to the reader's remote UDP unicast locators (`RTPS_SENT`) over the DATA and
-  DATA_FRAG submessages of the writer (`DATA_COUNT`). Fast DDS counts one `DATA_COUNT` per
-  submessage and destination locator and sends each in a datagram of its own, so this is
-  about the bytes of one datagram, not of a sample: a sample above `maxMessageSize` is
-  several DATA_FRAG datagrams. `RTPS_SENT` counts the whole participant to that locator, so
-  another writer of the same participant to the same reader participant adds its bytes; a
-  writer with readers at several locators counts them all in `DATA_COUNT`, which lowers the
-  mean. The MTU is that of the network interface the route to the reader's locator leaves
-  by (`/sys/class/net/<interface>/mtu`): the tool connects a UDP socket to the locator, which
-  sends nothing, and looks its source address up among the interfaces; the interface is
-  never named. Not the path MTU: a smaller MTU further along fragments again. A destination
-  of this host goes over loopback and is no finding; a multicast locator, a pair without a
-  route, or a writer on another host (run the tool there) is not looked at. The fragments are
-  Linux's: one datagram up to the MTU less 28 bytes (IPv4; 48 over IPv6), else 1480 bytes of
-  the UDP datagram per fragment at MTU 1500 (1448 over IPv6). It never changes the exit code
-  of `doctor`. The fix: let Fast DDS fragment instead of IP, a `maxMessageSize` of the UDP
+  DATA_FRAG submessages of the writer (`DATA_COUNT`). It is not the size of a sample: a
+  sample above `maxMessageSize` is several DATA_FRAG submessages. A datagram carries at least
+  one submessage, and Fast DDS packs several into one up to `maxMessageSize`, so the mean
+  is at most that of a datagram. It is lower still when the writer has other readers:
+  `DATA_COUNT` counts every destination locator of every submessage, those of SHM and
+  loopback too. **So the tool can miss a writer that does fragment** (a false negative);
+  what it reports, it underestimates. The other way, `RTPS_SENT` counts the whole
+  participant to that locator, so another writer of the same participant to the same reader
+  participant adds its bytes; a mean above the largest UDP payload (65507 bytes over IPv4,
+  65527 over IPv6) cannot be one datagram of the pair and gives no row, but a smaller writer
+  beside a large one can still be shown too large. The MTU is that of the route to the
+  reader's locator, with a path MTU the kernel has learned: the tool connects a UDP socket
+  to the locator, which sends nothing, and asks the kernel (`IP_MTU`, `IPV6_MTU`), the
+  size Linux fragments that socket's datagrams at. No interface is named. A smaller MTU
+  further along that the kernel has not learned fragments again. A destination of this host
+  goes over loopback and is no finding; the address of a container on a Docker bridge of
+  this host is another host's for the tool, as its datagrams leave by the bridge at its MTU
+  and are fragmented as on a wire. A multicast locator, a pair without a route, or a writer
+  on another host (run the tool there) is not looked at. The fragments are Linux's: one
+  datagram up to the MTU less 28 bytes (IPv4; 48 over IPv6), else 1480 bytes of the UDP
+  datagram per fragment at MTU 1500 (1448 over IPv6). It never changes the exit code of
+  `doctor`. The fix: let Fast DDS fragment instead of IP, a `maxMessageSize` of the UDP
   transport of the writer's participant of at most the MTU less 28 bytes (48 over IPv6); or
   `RELIABLE`; or one larger MTU along the whole path.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
@@ -751,8 +758,8 @@ name, null when the interfaces could not be listed), and null without a profile,
 that leaves the transports as Fast DDS builds them in; documents of earlier versions do not
 have it, or not its `whitelist_*` keys. Its `fragmentation` lists the pairs whose datagrams
 leave in two or more IP fragments as `{"writer_guid", "reader_guid", "mtu", "sample_bytes",
-"ip_fragments"}`, the MTU without the interface's name; `[]` for none, null without `--stats`
-or when the interfaces could not be listed, absent in documents of earlier versions. Commands that read a document (`diff`, `whatif`, and `check`,
+"ip_fragments"}`, the MTU of the route without an interface's name; `[]` for none, null
+without `--stats`, absent in documents of earlier versions. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
 they run on. `check` refuses the six codes in `forbid_codes`, like every code that is on no
 pair.

@@ -7,9 +7,12 @@ Forthcoming
 * ``udp-fragmentation-heavy`` (#252, information, never changes the exit code of ``doctor``):
   with ``--stats``, a writer with the tool's host id sends UDP datagrams to a reader's remote
   unicast locator that Linux splits into 8 or more IP fragments. The datagram is about the
-  pair's ``RTPS_SENT`` bytes over the writer's ``DATA_COUNT`` (a mean); the MTU is that of the
-  interface the route to the locator leaves by (a connected UDP socket that sends nothing, its
-  source address among the interfaces); the fragments are those Linux sends (1480 bytes of the
+  pair's ``RTPS_SENT`` bytes over the writer's ``DATA_COUNT``, a mean that is at most that of a
+  datagram (a datagram carries at least one submessage, and ``DATA_COUNT`` counts every
+  destination locator, SHM ones too), so a writer that fragments can be missed; a mean above the
+  largest UDP payload (another writer of the participant) gives no row. The MTU is that of the
+  route to the locator, with a path MTU the kernel has learned (``IP_MTU`` / ``IPV6_MTU`` of a
+  connected UDP socket that sends nothing); the fragments are those Linux sends (1480 bytes of the
   datagram each at MTU 1500 over IPv4, 1448 over IPv6). A destination of this host (loopback),
   a multicast locator or a writer on another host is not looked at. The ``host:`` line says
   ``UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at

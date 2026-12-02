@@ -678,6 +678,11 @@ std::string whitelist_unknown_text(const HostCounters & host);
 /// Fragments of one datagram at which udp-fragmentation-heavy is reported.
 inline constexpr uint64_t kHeavyIpFragments = 8;
 
+/// The largest UDP payload of one datagram: 65535 less the UDP header and, over IPv4, the
+/// 20-byte IP header (the IPv6 payload length leaves its 40-byte header out).
+inline constexpr uint64_t kMaxUdpPayloadV4 = 65507;
+inline constexpr uint64_t kMaxUdpPayloadV6 = 65527;
+
 /// The pairs of `host.fragmentation` at kHeavyIpFragments or more, as the host line says them:
 /// "2 pair(s), the most about 60000 B in 41 IP fragments at MTU 1500"; "" for none.
 std::string fragmentation_text(const HostCounters & host);

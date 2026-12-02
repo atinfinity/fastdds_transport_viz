@@ -484,8 +484,10 @@ HostCounters host_counters(const json & j)
       row.mtu = count(at(f, "mtu", "fragmentation"), "mtu");
       row.sample_bytes = count(at(f, "sample_bytes", "fragmentation"), "sample_bytes");
       row.ip_fragments = count(at(f, "ip_fragments", "fragmentation"), "ip_fragments");
-      // IPv4 needs an MTU of 68; a row is a datagram that left in two fragments or more
-      if (row.mtu < 68 || row.sample_bytes == 0 || row.ip_fragments < 2) {
+      // IPv4 needs an MTU of 68; a row is one UDP datagram that left in two fragments or more
+      if (row.mtu < 68 || row.sample_bytes == 0 || row.sample_bytes > kMaxUdpPayloadV6 ||
+        row.ip_fragments < 2)
+      {
         throw ParseError("'mtu', 'sample_bytes' or 'ip_fragments' is out of range");
       }
       for (const auto & seen : *h.fragmentation) {

@@ -208,7 +208,7 @@ host: ... | UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 
   !udp-fragmentation-heavy: one lost fragment loses the whole datagram
 ```
 
-大きさはペアのデータグラムの平均、MTU は reader への経路が出ていくインターフェースのもの、フラグメント数は Linux が送る数です。
+大きさはペアのデータグラムの平均 (小さすぎて見逃すことがあります)、MTU は reader への経路のもの、フラグメント数は Linux が送る数です。
 info なので `doctor` の終了コードは変えません。2 台のホスト間の記録済みの実行で、これが出たものはまだありません。
 
 **対処:** `rtps-packets-lost` の対処のとおりです。回線 (Wi-Fi、MTU、スイッチ) を確認し、ソケットバッファ

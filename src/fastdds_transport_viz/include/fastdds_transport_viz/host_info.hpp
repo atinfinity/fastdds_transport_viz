@@ -117,29 +117,28 @@ std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
 /// over IPv6), rounded down to 8 bytes, of the UDP datagram. 0 for an MTU too small to say.
 uint64_t ip_fragments(uint64_t udp_payload, uint64_t mtu, bool ipv6);
 
-/// /sys/class/net/<name>/mtu below `root`; unset if it cannot be read or the name is not one.
-std::optional<uint64_t> interface_mtu(const std::string & name, const std::string & root = "");
-
-/// The source address the kernel picks for a datagram to `destination` (a UDP socket
-/// connected to it, which sends nothing, then getsockname), as getnameinfo NI_NUMERICHOST
-/// writes it; unset when there is no route or it is not a UDP locator.
-std::optional<std::string> route_source_address(const Locator & destination);
+/// The MTU Linux fragments a datagram to `destination` at: that of the route, with a path MTU
+/// the kernel has cached, as getsockopt IP_MTU / IPV6_MTU says it on a UDP socket connected to
+/// it (connect() sends nothing). It is the size ip_setup_cork / ip6_setup_cork take for a socket
+/// that leaves path MTU discovery at its default, as Fast DDS does. Unset when there is no
+/// route or it is not a UDP locator. No interface is named.
+std::optional<uint64_t> route_mtu(const Locator & destination);
 
 /// What pair_fragmentation() needs of this host, injected for the tests.
 struct FragmentationHost
 {
   HostId host_id{};                         // the tool's
   std::set<std::string> local_addresses;   // a destination among them is reached over loopback
-  std::vector<LocalInterface> interfaces;
-  std::function<std::optional<std::string>(const Locator &)> route_source;
-  std::function<std::optional<uint64_t>(const std::string &)> mtu;   // of an interface name
+  std::function<std::optional<uint64_t>(const Locator &)> route_mtu;
 };
 
 /// The pairs of a writer with the tool's host id whose UDP datagrams to the reader leave this
 /// host in two or more IP fragments (#252): the mean datagram is the pair's bytes to the
-/// reader's remote UDP unicast locators over the writer's DATA_COUNT delta, the MTU that of
-/// the interface the route to such a locator leaves by (the smallest of them). A pair without
-/// a measurement, DATA_COUNT, or a known route has no row. Sorted by writer and reader.
+/// reader's remote UDP unicast locators over the writer's DATA_COUNT delta, the MTU that of the
+/// route to such a locator (the one with the most fragments is kept). A mean above the largest
+/// UDP payload cannot be one datagram of the pair (another writer of the participant sent to
+/// the same locator) and has no row; nor has a pair without a measurement, DATA_COUNT, or a
+/// route. Sorted by writer and reader.
 std::vector<HostCounters::Fragmentation> pair_fragmentation(
   const std::vector<TopicSummary> & topics, const FragmentationHost & host);
 

@@ -456,17 +456,7 @@ uint64_t ip_fragments(uint64_t udp_payload, uint64_t mtu, bool ipv6)
   return (datagram + per_fragment - 1) / per_fragment;
 }
 
-std::optional<uint64_t> interface_mtu(const std::string & name, const std::string & root)
-{
-  if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) {
-    return std::nullopt;
-  }
-  const auto mtu = read_number(root + "/sys/class/net/" + name + "/mtu");
-  if (!mtu || *mtu == 0) {return std::nullopt;}
-  return mtu;
-}
-
-std::optional<std::string> route_source_address(const Locator & destination)
+std::optional<uint64_t> route_mtu(const Locator & destination)
 {
   if (!is_udp(destination) || destination.address.empty()) {return std::nullopt;}
   struct addrinfo hints = {};
@@ -479,20 +469,20 @@ std::optional<std::string> route_source_address(const Locator & destination)
   if (::getaddrinfo(destination.address.c_str(), port.c_str(), &hints, &found) != 0) {
     return std::nullopt;
   }
-  std::optional<std::string> out;
+  std::optional<uint64_t> out;
   const int fd = ::socket(found->ai_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (fd >= 0) {
-    // connect() on a UDP socket only picks the route and the source address: nothing is sent
-    struct sockaddr_storage source = {};
-    socklen_t length = sizeof(source);
-    char buf[NI_MAXHOST] = {};
+    // connect() on a UDP socket only picks the route: nothing is sent. The kernel then has
+    // the route's MTU (ip_sockglue.c IP_MTU, ipv6_sockglue.c IPV6_MTU: the dst's MTU).
+    const bool v6 = found->ai_family == AF_INET6;
+    const int level = v6 ? IPPROTO_IPV6 : IPPROTO_IP;
+    const int option = v6 ? IPV6_MTU : IP_MTU;
+    int mtu = 0;
+    socklen_t length = sizeof(mtu);
     if (::connect(fd, found->ai_addr, found->ai_addrlen) == 0 &&
-      ::getsockname(fd, reinterpret_cast<struct sockaddr *>(&source), &length) == 0 &&
-      ::getnameinfo(
-        reinterpret_cast<struct sockaddr *>(&source), length, buf, sizeof(buf), nullptr, 0,
-        NI_NUMERICHOST) == 0)
+      ::getsockopt(fd, level, option, &mtu, &length) == 0 && mtu > 0)
     {
-      out = std::string(buf);
+      out = static_cast<uint64_t>(mtu);
     }
     ::close(fd);
   }
@@ -538,25 +528,21 @@ std::vector<HostCounters::Fragmentation> pair_fragmentation(
         remote.push_back(&l);
       }
       if (remote.empty()) {continue;}
-      // DATA_COUNT counts one per DATA or DATA_FRAG submessage and destination locator, each
-      // of which Fast DDS sends in a datagram of its own: about the bytes of one datagram
+      // DATA_COUNT counts one per DATA or DATA_FRAG submessage and destination locator, and
+      // a datagram carries at least one: at most the bytes of one datagram. It counts the
+      // locators of every reader, SHM and loopback ones too, which lowers it further.
       const auto sample = static_cast<uint64_t>(
         std::llround(bytes / static_cast<double>(m.data_submessages)));
       if (sample == 0) {continue;}
       std::optional<HostCounters::Fragmentation> row;
       for (const auto * l : remote) {
-        const auto source = host.route_source ? host.route_source(*l) : std::nullopt;
-        if (!source || is_loopback(*source)) {continue;}
-        std::optional<uint64_t> mtu;
-        for (const auto & i : host.interfaces) {
-          if (i.ipv6 != (l->kind == LocatorKind::UDPv6)) {continue;}
-          if (i.address == *source || without_scope(i.address) == without_scope(*source)) {
-            mtu = host.mtu ? host.mtu(i.name) : std::nullopt;
-            break;
-          }
-        }
+        const bool v6 = l->kind == LocatorKind::UDPv6;
+        // RTPS_SENT counts every writer of the participant: a mean no datagram can have is
+        // another writer's bytes, not this pair's
+        if (sample > (v6 ? kMaxUdpPayloadV6 : kMaxUdpPayloadV4)) {continue;}
+        const auto mtu = host.route_mtu ? host.route_mtu(*l) : std::nullopt;
         if (!mtu) {continue;}
-        const uint64_t fragments = ip_fragments(sample, *mtu, l->kind == LocatorKind::UDPv6);
+        const uint64_t fragments = ip_fragments(sample, *mtu, v6);
         if (fragments < 2 || (row && row->ip_fragments >= fragments)) {continue;}
         row = HostCounters::Fragmentation{p.writer->guid, p.reader->guid, *mtu, sample, fragments};
       }

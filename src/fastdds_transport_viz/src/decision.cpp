@@ -2806,12 +2806,12 @@ const std::map<std::string, CodeInfo> & explanations()
         Severity::Warning}},
     {"udp-fragmentation-heavy", {
         "A writer on the tool's host sends UDP datagrams to a reader that the kernel splits into "
-        "8 or more IP fragments, at the MTU of the network interface the route to the reader's "
-        "locator leaves by. One lost fragment loses the whole datagram: BEST_EFFORT loses the "
-        "sample, RELIABLE sends the datagram again. The size is a mean, the pair's UDP bytes "
-        "over the DATA and DATA_FRAG submessages the writer counted (DATA_COUNT), so it needs "
-        "--stats and is about; a destination on this host goes over loopback and a writer on "
-        "another host is not looked at.",
+        "8 or more IP fragments, at the MTU of the route to the reader's locator. One lost "
+        "fragment loses the whole datagram: BEST_EFFORT loses the sample, RELIABLE sends the "
+        "datagram again. The size is a mean, the pair's UDP bytes over the DATA and DATA_FRAG "
+        "submessages the writer counted (DATA_COUNT), so it needs --stats and is about, and it "
+        "can be too low and miss a writer that fragments; a destination on this host goes over "
+        "loopback and a writer on another host is not looked at.",
         "Let Fast DDS fragment instead of IP: set <maxMessageSize> of the UDP transport "
         "descriptor of the writer's participant to at most the MTU less 28 bytes (IPv4; 48 over "
         "IPv6). Or make the writer RELIABLE, or use one larger MTU along the whole path.",

@@ -1951,7 +1951,7 @@
             "array",
             "null"
           ],
-          "description": "the pairs of a writer with the tool's host id whose UDP datagrams to the reader leave this host in two or more IP fragments (udp-fragmentation-heavy at 8 or more); a pair whose size or route is unknown has no row. null: without --stats, or the interfaces could not be listed. Absent in documents of earlier versions",
+          "description": "the pairs of a writer with the tool's host id whose UDP datagrams to the reader leave this host in two or more IP fragments (udp-fragmentation-heavy at 8 or more); a pair whose size or route is unknown, or whose mean exceeds the largest UDP payload (another writer of the participant sent to the same locator), has no row. The mean can be low, a missed finding: DATA_COUNT counts every destination locator of the writer (SHM and loopback ones too) and a datagram can carry several submessages. null: without --stats. Absent in documents of earlier versions",
           "items": {
             "type": "object",
             "required": [
@@ -1973,12 +1973,13 @@
               "mtu": {
                 "type": "integer",
                 "minimum": 68,
-                "description": "of the network interface the route to the reader's locator leaves by, which is never named"
+                "description": "of the route to the reader's locator, with a path MTU the kernel has cached (getsockopt IP_MTU / IPV6_MTU); no interface is named"
               },
               "sample_bytes": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "about: the pair's UDP bytes over the writer's DATA_COUNT, a mean per DATA or DATA_FRAG submessage, each of which Fast DDS sends in a datagram of its own"
+                "maximum": 65527,
+                "description": "about: the pair's UDP bytes over the writer's DATA_COUNT, a mean per DATA or DATA_FRAG submessage; a datagram carries at least one, so it is at most the mean datagram (at most 65507 over IPv4, 65527 over IPv6)"
               },
               "ip_fragments": {
                 "type": "integer",

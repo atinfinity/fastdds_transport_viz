@@ -225,8 +225,8 @@ host: ... | UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 
   !udp-fragmentation-heavy: one lost fragment loses the whole datagram
 ```
 
-The size is a mean of the pair's datagrams, the MTU that of the interface the route to the
-reader leaves by, and the fragments those Linux sends. It is information and never changes
+The size is a mean of the pair's datagrams, which can be too low (a finding missed), the MTU
+that of the route to the reader, and the fragments those Linux sends. It is information and never changes
 the exit code of `doctor`; no recorded run between two hosts has shown it yet.
 
 **Remedy.** The fix text of `rtps-packets-lost`: check the link (Wi-Fi, MTU, switch), raise
