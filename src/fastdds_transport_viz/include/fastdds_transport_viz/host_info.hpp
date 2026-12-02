@@ -89,8 +89,30 @@ void attribute_overflows(
   const std::vector<HostParticipant> & participants,
   const std::set<std::string> & local_addresses);
 
-/// Sets the document-level warning codes from the figures, and socket-buffer-too-small when
-/// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`.
+/// One IPv4 or IPv6 address of a network interface of this host (#252).
+struct LocalInterface
+{
+  std::string name;      // "eth0"
+  std::string address;   // "192.168.1.5", "fe80::1%eth0": getnameinfo NI_NUMERICHOST, as Fast DDS
+  bool ipv6{false};
+  bool running{false};   // IFF_RUNNING: Fast DDS (IPFinder) skips an interface that is not
+};
+
+/// The IPv4 and IPv6 addresses of the interfaces of this network namespace (getifaddrs); unset
+/// when they cannot be listed. An interface without an address has no row.
+std::optional<std::vector<LocalInterface>> local_interfaces();
+
+/// The entries of `whitelist` (each once, in order) that Fast DDS finds no interface for (#252),
+/// as its UDPv4Transport / UDPv6Transport do: among the running interfaces with an address of the
+/// family of the entry, an address matches by its text (an IPv6 one up to a '%'), a name the name
+/// of one when `names` (Fast DDS 2.13 and later take names; 2.6 takes addresses only).
+std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
+  const std::vector<ProfileWhitelistEntry> & whitelist,
+  const std::vector<LocalInterface> & interfaces, bool names);
+
+/// Sets the document-level warning codes from the figures, socket-buffer-too-small when
+/// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`, and
+/// interface-whitelist-unknown when it has whitelist entries no interface here has.
 void set_host_warnings(HostCounters & host);
 
 /// The baseline of every --watch frame.

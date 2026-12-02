@@ -4,6 +4,15 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``interface-whitelist-unknown`` (#252, warning, so ``doctor`` exits 1): an entry of the
+  interface whitelist of a UDP transport of the same default profile (its
+  ``interfaces``/``allowlist`` on Fast DDS 2.14 and later when it has one, else its
+  ``interfaceWhiteList``) is neither an address (compared as text, as Fast DDS does) nor, from
+  Fast DDS 2.13, the name of a running interface of the tool's network namespace with an address
+  of the transport's family, so Fast DDS leaves it out. The interfaces are read once, at start. Humble's Fast DDS 2.6 matches addresses only, so a name is always unknown there.
+  The ``host:`` line says ``unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3``:
+  an address as it is, a name only by its position. ``host.profile`` gains ``whitelist_entries``
+  and ``whitelist_unknown`` (``schema_version`` stays 1).
 * ``--all`` folds the parameter and type description services of a node into one row (#286):
   ``SERVICE /listener/*  - -> /listener`` with ``[7 parameter / type description services]`` (six on
   Humble) in TYPE, or after the name in the simple view. Only the services rclcpp offers on every

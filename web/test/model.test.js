@@ -342,6 +342,23 @@ test('hostText, shmText: the profile above the kernel\'s maximum, and its SHM se
   }
 });
 
+test('hostText: the whitelist entries no interface has, an address as it is, a name by its position (#252)', () => {
+  const host = { sysctl: { rmem_max: 4194304 }, warnings: ['interface-whitelist-unknown'],
+    profile: { receive_buffer_bytes: 0, send_buffer_bytes: 0, max_message_bytes: 65500, shm_segment_bytes: null,
+      whitelist_entries: 3, whitelist_unknown: [{ position: 2, address: '10.9.9.9' }, { position: 3, address: null }] } };
+  const html = M.hostText(host, { 'interface-whitelist-unknown': 'unknown entry' }, { 'interface-whitelist-unknown': 'correct it' });
+  assert.ok(html.includes('· net.core.rmem_max 4194304 · unknown in the profile&#39;s interface whitelist: 10.9.9.9, entry 3 of 3 · sockets of'), html);
+  assert.ok(html.includes('title="unknown entry Fix: correct it"><b>!interface-whitelist-unknown</b></span>: no interface here has the entry, Fast DDS leaves it out'), html);
+  // an unknown total, an address to escape
+  const odd = { ...host, profile: { whitelist_entries: null, whitelist_unknown: [{ position: 1, address: '<b>' }, { position: 4, address: null }] } };
+  assert.ok(M.hostText(odd).includes('whitelist: &lt;b&gt;, entry 4 ·'), M.hostText(odd));
+  // none, null, an earlier document or entries that are no entries: nothing said
+  for (const p of [{ whitelist_unknown: [] }, { whitelist_unknown: null }, {}, null, { whitelist_unknown: 'x' },
+    { whitelist_unknown: [null, 4, { position: 0, address: '1.2.3.4' }, { position: '2', address: '1.2.3.4' }] }]) {
+    assert.ok(!M.hostText({ ...host, profile: p }).includes('interface whitelist'), JSON.stringify(p));
+  }
+});
+
 test('problems: the overflow is a problem of the environment, as doctor has it (#252)', () => {
   const doc = overflow();
   const row = M.problemsOf(doc, M.buildModel(doc).pairs).problems.find(p => p.code === 'udp-receive-buffer-overflow');

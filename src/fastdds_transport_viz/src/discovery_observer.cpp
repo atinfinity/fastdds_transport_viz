@@ -23,10 +23,12 @@
 #if FTV_FASTDDS_3
 #include <fastdds/rtps/transport/UDPTransportDescriptor.hpp>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/UDPv6TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
 #else
 #include <fastdds/rtps/transport/UDPTransportDescriptor.h>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
+#include <fastdds/rtps/transport/UDPv6TransportDescriptor.h>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
 #endif
 
@@ -136,6 +138,41 @@ void keep_largest(std::optional<uint64_t> & field, uint64_t value)
 
 }  // namespace
 
+std::vector<ProfileWhitelistEntry> profile_whitelist(const dds::DomainParticipantQos & qos)
+{
+  namespace transport = eprosima::fastdds::rtps;
+  std::vector<ProfileWhitelistEntry> out;
+  const auto add = [&out](const ProfileWhitelistEntry & entry) {
+      if (std::find(out.begin(), out.end(), entry) == out.end()) {out.push_back(entry);}
+    };
+  for (const auto & d : qos.transport().user_transports) {
+    const auto udp = std::dynamic_pointer_cast<transport::UDPTransportDescriptor>(d);
+    if (!udp) {continue;}
+    // the family whose addresses UDPv6Transport / UDPv4Transport look the entries up among
+    const bool ipv6 = std::dynamic_pointer_cast<transport::UDPv6TransportDescriptor>(d) != nullptr;
+#if FTV_HAS_INTERFACE_ALLOWLIST
+    // UDPv4Transport.cpp of 2.14 and 3.x: a non-empty allowlist is used, the whitelist ignored
+    if (!udp->interface_allowlist.empty()) {
+      for (const auto & entry : udp->interface_allowlist) {
+        add({entry.name, ipv6});
+      }
+      continue;
+    }
+#endif
+    for (const auto & entry : udp->interfaceWhiteList) {
+      add({entry, ipv6});
+    }
+  }
+  return out;
+}
+
+std::vector<ProfileWhitelistEntry> default_profile_whitelist()
+{
+  auto * factory = dds::DomainParticipantFactory::get_instance();
+  factory->load_profiles();
+  return profile_whitelist(factory->get_default_participant_qos());
+}
+
 ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
 {
   namespace transport = eprosima::fastdds::rtps;
@@ -152,6 +189,7 @@ ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
       keep_largest(out.shm_segment_bytes, shm->segment_size());
     }
   }
+  if (out.receive_buffer_bytes) {out.whitelist_entries = profile_whitelist(qos).size();}
   if (t.use_builtin_transports) {
     // UDPv4 and SHM, the socket buffers from the QoS (RTPSParticipantImpl), else defaults
     const transport::UDPv4TransportDescriptor udp;
@@ -160,6 +198,8 @@ ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
     keep_largest(out.send_buffer_bytes, t.send_socket_buffer_size);
     keep_largest(out.max_message_bytes, udp.maxMessageSize);
     keep_largest(out.shm_segment_bytes, shm.segment_size());
+    // the built-in UDPv4 has no whitelist
+    if (!out.whitelist_entries) {out.whitelist_entries = 0;}
   }
   return out;
 }

@@ -12,6 +12,7 @@
 | 両方のノードが動いているのに何も届かない | [QoS](#qos-that-does-not-match) |
 | Wi-Fi 越しの大きなメッセージが遅れる、または届かない | [パケットを落とす回線](#large-messages-over-a-lossy-link) |
 | 同じマシンの UDP でも、大きなメッセージが遅れる、または届かない | [受信バッファ](#a-receive-buffer-that-overflows) |
+| プロファイルでインターフェースのホワイトリストを使うノードに何も届かない、または `All whitelist interfaces were filtered out` が出る | [ホワイトリスト](#an-interface-whitelist-entry-that-matches-nothing) |
 | `--stats` で一部のペアが実測されない | [インスタンスの上限](#unmeasured-pairs-the-10-instance-limit) |
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
@@ -266,6 +267,44 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 プロファイルファイル (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
 `FASTDDS_DEFAULT_PROFILES_FILE`) でツールを起動してください。カーネルは切り詰めた値を管理用に 2 倍にするので、
 `ss -m` には 2 倍の値 (`rmem_max` が 4194304 なら `rb8388608`) が出ます。
+
+**詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
+
+## どれにも一致しないインターフェースのホワイトリストのエントリ {#an-interface-whitelist-entry-that-matches-nothing}
+
+**症状:** ノードのプロファイルが UDP transport を一部のインターフェースに限っていて (`<interfaceWhiteList>`)、
+ノードに何も届かない、または届くべきものより少ない。エントリが 1 つも残らないと Fast DDS は
+`[TRANSPORT Error] All whitelist interfaces were filtered out` をログに出します。一部のエントリが
+省かれるだけならログは出ません。
+
+Fast DDS は participant の作成時に、ホストの動作中で transport のファミリのアドレスを持つ
+インターフェースであるエントリだけを残します: 書き間違い、別のマシンのアドレス、IPv6 アドレスの別の書き方、
+UDPv4 transport のホワイトリストにある IPv6 アドレス、まだ立ち上がっていない、またはアドレスの無い
+インターフェースは省かれます。Fast DDS 2.14 以降では transport の `<interfaces>`/`<allowlist>` が
+`<interfaceWhiteList>` に代わり、そのとき `<interfaceWhiteList>` は無視されます。**Humble の
+Fast DDS 2.6 はアドレスしか比べない** ので、`lo` や `eth0` のような名前はそこでは一致しません。
+Fast DDS 2.13 以降 (Jazzy、Lyrical) は名前も受け付けます。`demo_nodes_cpp` の talker と listener の
+唯一の transport のホワイトリストを 1 つのエントリにして測りました: `127.0.0.1` は 3 つのディストリビューション
+すべてで届き、`lo` は Jazzy と Lyrical で届いて Humble では届かず、どのインターフェースにも無いアドレスは
+どれでも届きませんでした ([検証ログ](verification-log.md#verification-results)、英語)。
+
+**ツールの表示:** ノードのプロファイルファイルで起動すると、ツールは各エントリを自分のネットワーク名前空間の
+インターフェースと照らし合わせます。Humble で `127.0.0.1`、`10.9.9.9`、`lo` の場合:
+
+```
+host: ... | net.core.rmem_max 4194304 | unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3 | sockets of 0 of 0 participant(s) checked
+  !interface-whitelist-unknown: no interface here has the entry, Fast DDS leaves it out
+```
+
+unknown なアドレスはそのまま出し、名前は位置だけで出します (`entry 3 of 3` が `lo`)。ツールは
+インターフェース名を出さないからです。Jazzy と Lyrical では同じプロファイルで `10.9.9.9` だけが出ます。
+`doctor` はこのコードを `environment` として報告して 1 で終了します。保存した `--json` の文書でも同じです。
+
+**対処:** エントリをこのホストのインターフェースのアドレス (`ip -brief address`) に直す (Fast DDS 2.13 以降では
+名前も可)、またはインターフェースが立ち上がってからノードを起動します。ツールが読むのは自分の起動時の
+プロファイルだけで、プロファイルもインターフェースも起動時に 1 回だけ読みます。ノードと同じホスト、同じネットワーク名前空間で、ノードの
+プロファイルファイル (Fast DDS 2.x では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
+`FASTDDS_DEFAULT_PROFILES_FILE`) を指定してツールを起動してください。
 
 **詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
 

@@ -186,8 +186,10 @@ they are.
   share it at all.
 - **Kernel counters of the host.** What the kernel dropped or failed to reassemble during the
   observation, where it is proven [which node's socket overflowed](how-it-works.md#kernel-counters-of-the-host),
-  and a socket buffer that the profile of the tool's environment asks for above the kernel's
-  maximum (`profile requests receive 8388608 > rmem_max 4194304`).
+  a socket buffer that the profile of the tool's environment asks for above the kernel's
+  maximum (`profile requests receive 8388608 > rmem_max 4194304`), and the entries of its
+  interface whitelist that no interface here has (`unknown in the profile's interface
+  whitelist: 10.9.9.9, entry 3 of 3`; a name only by its position).
 - **Discovery load.** The participants, processes, hosts and endpoints there are, and with
   `--stats` [the metatraffic the nodes sent](how-it-works.md#discovery-load).
 

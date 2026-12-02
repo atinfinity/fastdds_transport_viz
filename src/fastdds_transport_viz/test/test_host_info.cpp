@@ -792,3 +792,201 @@ TEST(HostProfile, WarnsInDoctorAndRendersInTableAndJson)   // #252
     EXPECT_THROW(parse_json(broken), ParseError) << bad;
   }
 }
+
+namespace
+{
+
+/// The addresses of a host with a loopback, an Ethernet with IPv4 and IPv6 and a Wi-Fi that is
+/// down (not running) with its old address; an interface without an address has no row.
+std::vector<LocalInterface> interfaces()
+{
+  return {{"lo", "127.0.0.1", false, true}, {"lo", "::1", true, true},
+    {"eth0", "192.168.1.5", false, true}, {"eth0", "fe80::1%eth0", true, true},
+    {"wlan0", "192.168.7.7", false, false}};
+}
+
+/// `entries` in the whitelist of a UDPv4 transport, or of a UDPv6 one.
+std::vector<ProfileWhitelistEntry> v4(const std::vector<std::string> & entries, bool ipv6 = false)
+{
+  std::vector<ProfileWhitelistEntry> out;
+  for (const auto & e : entries) {
+    out.push_back({e, ipv6});
+  }
+  return out;
+}
+std::vector<ProfileWhitelistEntry> v6(const std::vector<std::string> & entries)
+{
+  return v4(entries, true);
+}
+
+using Entry = ProfileLimits::WhitelistEntry;
+
+}  // namespace
+
+TEST(Whitelist, AnEntryNoInterfaceHasIsUnknown)   // #252
+{
+  // an address of a running interface as getnameinfo writes it (IPv6 up to its '%', as
+  // UDPv6Transport::compare_ips), or the name of one
+  EXPECT_TRUE(
+    unknown_whitelist_entries(v4({"192.168.1.5", "127.0.0.1", "eth0", "lo"}), interfaces(), true)
+    .empty());
+  EXPECT_TRUE(
+    unknown_whitelist_entries(
+      v6({"::1", "fe80::1", "fe80::1%eth0", "fe80::1%7", "eth0", "lo"}), interfaces(), true)
+    .empty());
+  // Fast DDS compares the text: another spelling of an address is not it
+  EXPECT_EQ(
+    unknown_whitelist_entries(v6({"0:0:0:0:0:0:0:1", "FE80::1"}), interfaces(), true),
+    (std::vector<Entry>{{1, "0:0:0:0:0:0:0:1"}, {2, "FE80::1"}}));
+  // an interface that is not running, or has no address, is not one IPFinder lists
+  EXPECT_EQ(
+    unknown_whitelist_entries(v4({"wlan0", "192.168.7.7", "wlan1"}), interfaces(), true),
+    (std::vector<Entry>{{1, ""}, {2, "192.168.7.7"}, {3, ""}}));
+  // a transport looks among the addresses of its own family
+  EXPECT_EQ(
+    unknown_whitelist_entries(v4({"::1", "fe80::1"}), interfaces(), true),
+    (std::vector<Entry>{{1, "::1"}, {2, "fe80::1"}}));
+  EXPECT_EQ(
+    unknown_whitelist_entries(v6({"127.0.0.1", "192.168.1.5"}), interfaces(), true),
+    (std::vector<Entry>{{1, "127.0.0.1"}, {2, "192.168.1.5"}}));
+  EXPECT_EQ(
+    unknown_whitelist_entries(
+      v6({"eth0"}), {{"eth0", "192.168.1.5", false, true}}, true),
+    (std::vector<Entry>{{1, ""}}));
+  // an unknown address is said as it is, an unknown name only by its position, and an IPv6
+  // address with its scope holds a name
+  EXPECT_EQ(
+    unknown_whitelist_entries(
+      v4({"192.168.1.5", "10.9.9.9", "enp7s0"}), interfaces(), true),
+    (std::vector<Entry>{{2, "10.9.9.9"}, {3, ""}}));
+  EXPECT_EQ(
+    unknown_whitelist_entries(v6({"fd00::9", "fe80::9%enp7s0"}), interfaces(), true),
+    (std::vector<Entry>{{1, "fd00::9"}, {2, ""}}));
+  // Fast DDS before 2.13 takes no names: every name is unknown, an address is not
+  EXPECT_EQ(
+    unknown_whitelist_entries(v4({"eth0", "192.168.1.5", "lo"}), interfaces(), false),
+    (std::vector<Entry>{{1, ""}, {3, ""}}));
+  EXPECT_EQ(
+    unknown_whitelist_entries(v6({"eth0", "fe80::1"}), interfaces(), false),
+    (std::vector<Entry>{{1, ""}}));
+  // an entry is counted once per family, as profile_whitelist() lists it
+  auto twice = v4({"10.9.9.9", "10.9.9.9"});
+  twice.push_back({"10.9.9.9", true});
+  twice.push_back({"eth1", false});
+  EXPECT_EQ(
+    unknown_whitelist_entries(twice, interfaces(), true),
+    (std::vector<Entry>{{1, "10.9.9.9"}, {2, "10.9.9.9"}, {3, ""}}));
+  EXPECT_TRUE(unknown_whitelist_entries({}, {}, true).empty());
+}
+
+TEST(Whitelist, TheInterfacesOfThisHost)   // #252
+{
+  const auto list = local_interfaces();
+  ASSERT_TRUE(list);
+  // every Linux network namespace has its loopback, also a container with --network none
+  EXPECT_TRUE(
+    std::any_of(
+      list->begin(), list->end(),
+      [](const LocalInterface & i) {
+        return i.name == "lo" && i.address == "127.0.0.1" && !i.ipv6 && i.running;
+      }));
+  EXPECT_TRUE(unknown_whitelist_entries(v4({"127.0.0.1", "lo"}), *list, true).empty());
+  // no row without an address
+  for (const auto & i : *list) {
+    EXPECT_FALSE(i.address.empty()) << i.name;
+  }
+}
+
+TEST(Whitelist, WarnsInDoctorAndNeverWritesAName)   // #252
+{
+  auto snap = overflow_snapshot();
+  snap.host.profile = buffers(0, 0);
+  snap.host.profile->whitelist_entries = 3;
+  snap.host.profile->whitelist_unknown = unknown_whitelist_entries(
+    v4({"192.168.1.5", "10.9.9.9", "enp7s0"}), interfaces(), true);
+  set_host_warnings(snap.host);
+  ASSERT_TRUE(has(snap.host.warnings, "interface-whitelist-unknown"));
+  EXPECT_EQ(whitelist_unknown_text(snap.host), "10.9.9.9, entry 3 of 3");
+  const auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      " | unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3 | sockets of "),
+    std::string::npos) << out;
+  EXPECT_NE(
+    out.find(
+      "  !interface-whitelist-unknown: no interface here has the entry, Fast DDS leaves it out\n"),
+    std::string::npos) << out;
+  EXPECT_EQ(out.find("enp7s0"), std::string::npos);
+
+  const auto text = render_json(snap, RenderOptions{});
+  EXPECT_NE(text.find("\"whitelist_entries\": 3"), std::string::npos) << text;
+  EXPECT_NE(text.find("\"address\": \"10.9.9.9\""), std::string::npos) << text;
+  EXPECT_NE(text.find("\"address\": null"), std::string::npos) << text;
+  EXPECT_EQ(text.find("enp7s0"), std::string::npos);
+  const auto parsed = parse_json(text);
+  ASSERT_TRUE(parsed.host.profile);
+  EXPECT_EQ(*parsed.host.profile, *snap.host.profile);
+  EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
+  EXPECT_EQ(render_table(parsed, RenderOptions{}), out);
+
+  const auto report = doctor_report(parsed, false);
+  EXPECT_EQ(report.exit_code(), 1);
+  const auto doctor = render_doctor(report, 10, false);
+  EXPECT_NE(doctor.find("interface-whitelist-unknown"), std::string::npos) << doctor;
+  EXPECT_NE(doctor.find("environment"), std::string::npos) << doctor;
+
+  // every entry known, no UDP transport, or no list of the interfaces: nothing said
+  for (const auto & unknown :
+    {std::optional<std::vector<Entry>>(std::vector<Entry>{}),
+      std::optional<std::vector<Entry>>()})
+  {
+    snap.host.profile->whitelist_unknown = unknown;
+    set_host_warnings(snap.host);
+    EXPECT_FALSE(has(snap.host.warnings, "interface-whitelist-unknown"));
+    const auto none = render_table(snap, RenderOptions{});
+    EXPECT_EQ(none.find("interface whitelist"), std::string::npos) << none;
+    EXPECT_EQ(*parse_json(render_json(snap, RenderOptions{})).host.profile, *snap.host.profile);
+  }
+  EXPECT_NE(
+    render_json(snap, RenderOptions{}).find("\"whitelist_unknown\": null"), std::string::npos);
+}
+
+TEST(Whitelist, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
+{
+  auto snap = overflow_snapshot();
+  snap.host.profile = buffers(0, 0);
+  snap.host.profile->whitelist_entries = 2;
+  snap.host.profile->whitelist_unknown = std::vector<Entry>{{2, "10.9.9.9"}};
+  const auto text = render_json(snap, RenderOptions{});
+  const auto at = text.find("\"whitelist_entries\"");
+  ASSERT_NE(at, std::string::npos);
+  const auto end = text.find(']', at) + 1;
+  // without the two keys (PR 1 of #252): unknown, nothing said
+  std::string earlier = text;
+  const auto comma = text.rfind(',', at);
+  earlier.erase(comma, end - comma);
+  ASSERT_EQ(earlier.find("whitelist"), std::string::npos) << earlier;
+  const auto parsed = parse_json(earlier).host.profile;
+  ASSERT_TRUE(parsed);
+  EXPECT_FALSE(parsed->whitelist_entries);
+  EXPECT_FALSE(parsed->whitelist_unknown);
+  // the position of a name with an unknown total
+  snap.host.profile->whitelist_entries.reset();
+  snap.host.profile->whitelist_unknown = std::vector<Entry>{{2, ""}};
+  EXPECT_EQ(whitelist_unknown_text(snap.host), "entry 2");
+  for (const char * bad : {"\"whitelist_unknown\": 4", "\"whitelist_unknown\": [4]",
+      "\"whitelist_unknown\": [{\"position\": 0, \"address\": null}]",
+      "\"whitelist_unknown\": [{\"position\": 1, \"address\": \"\"}]",
+      "\"whitelist_unknown\": [{\"position\": 1, \"address\": 7}]",
+      "\"whitelist_unknown\": [{\"address\": null}]",
+      "\"whitelist_unknown\": [{\"position\": -1, \"address\": null}]",
+      // beyond the entries, or one entry twice
+      "\"whitelist_unknown\": [{\"position\": 3, \"address\": null}]",
+      "\"whitelist_unknown\": [{\"position\": 1, \"address\": null}, "
+      "{\"position\": 1, \"address\": \"10.9.9.9\"}]"})
+  {
+    std::string broken = text;
+    broken.replace(at, end - at, std::string("\"whitelist_entries\": 2, ") + bad);
+    EXPECT_THROW(parse_json(broken), ParseError) << bad;
+  }
+}

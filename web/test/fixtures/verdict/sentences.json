@@ -5,6 +5,7 @@
  "delivered-without-measured-traffic": "samples arrived, their transport was not measured",
  "host-counters-unreadable": "some network counters of the kernel are unknown",
  "host-id-match-but-ip-differs": "same host id, but no IP address in common",
+ "interface-whitelist-unknown": "the profile's interface whitelist has an unknown entry",
  "ip-reassembly-failed": "IP fragments were not reassembled (maybe not DDS traffic)",
  "latency-clock-skew-suspected": "negative latency: the clocks of the hosts may differ",
  "measured-locator-mismatch": "the traffic went to another locator of the reader",

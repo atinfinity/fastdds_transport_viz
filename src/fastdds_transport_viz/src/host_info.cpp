@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "fastdds_transport_viz/host_info.hpp"
 
+#include <arpa/inet.h>
 #include <dirent.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -354,11 +360,97 @@ std::string profile_excess_text(const HostCounters & host)
   return out;
 }
 
+std::string whitelist_unknown_text(const HostCounters & host)
+{
+  std::string out;
+  if (!host.profile || !host.profile->whitelist_unknown) {return out;}
+  const auto total = host.profile->whitelist_entries;
+  for (const auto & e : *host.profile->whitelist_unknown) {
+    out += out.empty() ? "" : ", ";
+    out += !e.address.empty() ? e.address : "entry " + std::to_string(e.position) +
+      (total ? " of " + std::to_string(*total) : std::string());
+  }
+  return out;
+}
+
+std::optional<std::vector<LocalInterface>> local_interfaces()
+{
+  struct ifaddrs * ifs = nullptr;
+  if (::getifaddrs(&ifs) != 0) {return std::nullopt;}
+  std::vector<LocalInterface> out;
+  for (auto * ifa = ifs; ifa != nullptr; ifa = ifa->ifa_next) {
+    if (ifa->ifa_addr == nullptr) {continue;}
+    const int family = ifa->ifa_addr->sa_family;
+    if (family != AF_INET && family != AF_INET6) {continue;}
+    LocalInterface i;
+    i.name = ifa->ifa_name ? ifa->ifa_name : "";
+    i.ipv6 = family == AF_INET6;
+    i.running = (ifa->ifa_flags & IFF_RUNNING) != 0;
+    // the text Fast DDS's IPFinder compares the whitelist with
+    char buf[NI_MAXHOST] = {};
+    const socklen_t len = i.ipv6 ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in);
+    if (::getnameinfo(ifa->ifa_addr, len, buf, sizeof(buf), nullptr, 0, NI_NUMERICHOST) != 0) {
+      continue;
+    }
+    i.address = buf;
+    out.push_back(std::move(i));
+  }
+  ::freeifaddrs(ifs);
+  return out;
+}
+
+namespace
+{
+
+/// Whether `text` is an IPv4 or IPv6 address, which may be printed; anything else is a name
+/// (#252).
+bool is_ip_address(const std::string & text)
+{
+  unsigned char bytes[sizeof(struct in6_addr)];
+  return ::inet_pton(AF_INET, text.c_str(), bytes) == 1 ||
+         ::inet_pton(AF_INET6, text.c_str(), bytes) == 1;
+}
+
+/// An IPv6 address up to its '%': UDPv6Transport::compare_ips of Fast DDS.
+std::string without_scope(const std::string & address)
+{
+  return address.substr(0, address.find('%'));
+}
+
+}  // namespace
+
+std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
+  const std::vector<ProfileWhitelistEntry> & whitelist,
+  const std::vector<LocalInterface> & interfaces, bool names)
+{
+  std::vector<ProfileLimits::WhitelistEntry> out;
+  std::vector<ProfileWhitelistEntry> seen;
+  size_t position = 0;
+  for (const auto & w : whitelist) {
+    if (std::find(seen.begin(), seen.end(), w) != seen.end()) {continue;}
+    seen.push_back(w);
+    ++position;
+    const bool address = is_ip_address(w.entry);
+    bool known = false;
+    for (const auto & i : interfaces) {
+      if (!i.running || i.ipv6 != w.ipv6) {continue;}
+      known = (names && i.name == w.entry) ||
+        (w.ipv6 ? without_scope(i.address) == without_scope(w.entry) : i.address == w.entry);
+      if (known) {break;}
+    }
+    if (!known) {out.push_back({position, address ? w.entry : std::string()});}
+  }
+  return out;
+}
+
 void set_host_warnings(HostCounters & host)
 {
   host.warnings.clear();
   if (!host.overflows.empty()) {host.warnings.push_back("udp-receive-buffer-overflow");}
   if (!profile_excess_text(host).empty()) {host.warnings.push_back("socket-buffer-too-small");}
+  if (!whitelist_unknown_text(host).empty()) {
+    host.warnings.push_back("interface-whitelist-unknown");
+  }
   if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
     host.warnings.push_back("ip-reassembly-failed");
   }

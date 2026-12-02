@@ -524,7 +524,11 @@
     const capped = (r, m) => Number.isFinite(r) && Number.isFinite(m) && r > 0 && r > m;
     const excess = [['receive', profile.receive_buffer_bytes, 'rmem_max', sysctl.rmem_max], ['send', profile.send_buffer_bytes, 'wmem_max', sysctl.wmem_max]]
       .filter(([, r, , m]) => capped(r, m)).map(([w, r, n, m]) => `${w} ${r} > ${n} ${m}`).join(', ');
-    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less' };
+    // the whitelist entries no interface of the host has, as the CLI's whitelist_unknown_text(): an address as it is, a name by its position
+    const entries = profile.whitelist_entries;
+    const unknown = list(profile.whitelist_unknown).filter(e => e && typeof e === 'object' && Number.isInteger(e.position) && e.position > 0)
+      .map(e => (typeof e.address === 'string' && e.address ? e.address : `entry ${e.position}` + (Number.isInteger(entries) ? ` of ${entries}` : ''))).join(', ');
+    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less', 'interface-whitelist-unknown': 'no interface here has the entry, Fast DDS leaves it out' };
     const warnings = list(host.warnings).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
     const others = host.other_host_participants;
@@ -532,6 +536,7 @@
       ` · UDP receive-buffer drops ${counts('udp', 'rcvbuf_errors')}, send-buffer errors ${counts('udp', 'sndbuf_errors')}` +
       `, failed IP reassemblies ${counts('ip', 'reasm_fails')} · net.core.rmem_max ${value('sysctl', 'rmem_max')}` +
       (excess ? ` · profile requests ${excess}` : '') +
+      (unknown ? ` · unknown in the profile's interface whitelist: ${unknown}` : '') +
       ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
       (others ? `; ${number(others)} on another host id` : '')) + (warnings ? ` · ${warnings}` : '');
   }

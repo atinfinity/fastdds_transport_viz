@@ -322,9 +322,10 @@ TEST(Expect, InvalidPoliciesThrow)
     rule(R"({"topic": ".*", "min_pairs": 1}, {"topic": ".*", "max_loss": true})"),
     "rules[1].max_loss");
   // codes of the host or the run, which no pair or topic carries: the rule could never fail
-  for (const char * code : {"host-counters-unreadable", "ip-reassembly-failed",
-      "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files",
-      "socket-buffer-too-small", "stats-samples-lost", "udp-receive-buffer-overflow"})
+  for (const char * code : {"host-counters-unreadable", "interface-whitelist-unknown",
+      "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
+      "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost",
+      "udp-receive-buffer-overflow"})
   {
     fails(
       rule(R"({"topic": ".*", "forbid_codes": [")" + std::string(code) + "\"]}"),

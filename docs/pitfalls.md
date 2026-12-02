@@ -11,6 +11,7 @@ the text of every code is in `ros2 transport codes`.
 | Both nodes run and nothing arrives | [QoS](#qos-that-does-not-match) |
 | Large messages arrive late or not at all over Wi-Fi | [Lossy link](#large-messages-over-a-lossy-link) |
 | Large messages arrive late or not at all on one machine, over UDP | [Receive buffer](#a-receive-buffer-that-overflows) |
+| A node with an interface whitelist in its profile receives nothing, or logs `All whitelist interfaces were filtered out` | [Interface whitelist](#an-interface-whitelist-entry-that-matches-nothing) |
 | `--stats` measures nothing on some pairs | [Instance limit](#unmeasured-pairs-the-10-instance-limit) |
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
@@ -289,6 +290,46 @@ Raise the maximum to the request (`sysctl -w net.core.rmem_max=8388608`, kept in
 with: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x
 (Humble, Jazzy), `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x). `ss -m` shows twice the capped value
 (`rb8388608` for an `rmem_max` of 4194304), since the kernel doubles it for its bookkeeping.
+
+**Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
+
+## An interface whitelist entry that matches nothing
+
+**Symptom.** The profile of the nodes restricts a UDP transport to some interfaces
+(`<interfaceWhiteList>`), and the nodes hear nothing, or less than they should. With no entry
+left Fast DDS logs `[TRANSPORT Error] All whitelist interfaces were filtered out`; an entry
+that is left out alone is not logged.
+
+Fast DDS keeps only the entries that are an interface of the host when the
+participant is created, among the running interfaces with an address of the transport's
+family: a typo, an address of another machine, another spelling of an IPv6 address, an IPv6
+address in the whitelist of a UDPv4 transport, or an interface that is not up yet or has no
+address is left out. On Fast DDS 2.14 and later an `<interfaces>`/`<allowlist>` of a transport
+replaces its `<interfaceWhiteList>`, which is then ignored. **Humble's Fast DDS 2.6 compares addresses only**, so a name such as `lo` or `eth0`
+never matches there; Fast DDS 2.13 and later (Jazzy, Lyrical) also take names. Measured with
+`demo_nodes_cpp` talker and listener whose only transport whitelists one entry: `127.0.0.1`
+delivered on all three distributions, `lo` on Jazzy and Lyrical but not on Humble, and an
+address of no interface on none ([verification log](verification-log.md#verification-results)).
+
+**What the tool says.** Started with the nodes' profile file, the tool checks every entry
+against the interfaces of its network namespace. On Humble, with `127.0.0.1`, `10.9.9.9` and
+`lo`:
+
+```
+host: ... | net.core.rmem_max 4194304 | unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3 | sockets of 0 of 0 participant(s) checked
+  !interface-whitelist-unknown: no interface here has the entry, Fast DDS leaves it out
+```
+
+An unknown address is printed; a name is printed only by its position (`entry 3 of 3` is
+`lo`), as the tool names no interface. On Jazzy and Lyrical the same profile shows only
+`10.9.9.9`. `doctor` reports the code under `environment` and exits 1, also on the saved
+`--json` document.
+
+**Remedy.** Correct the entry to an address of an interface of this host (`ip -brief
+address`), on Fast DDS 2.13 and later also its name, or start the nodes after the interface is
+up. The tool reads only the profile it was started with, and it and the interfaces only at
+its start: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x,
+`FASTDDS_DEFAULT_PROFILES_FILE` on 3.x) on the nodes' host and network namespace.
 
 **Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
 

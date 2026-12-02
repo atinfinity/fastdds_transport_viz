@@ -1685,7 +1685,17 @@ int observe(int argc, char ** argv, Options & o)
     fastdds_transport_viz::HostWindow host_window;
     host_window.start(fastdds_transport_viz::sample_host());
     // the profile of the tool's own participant (#252): the nodes' may differ
-    const auto profile = fastdds_transport_viz::default_profile_limits();
+    auto start_profile = fastdds_transport_viz::default_profile_limits();
+    // ... and its whitelist entries no interface here has, read once with it: Fast DDS filters
+    // a transport's whitelist once, when the transport is created
+    if (start_profile && start_profile->whitelist_entries) {
+      if (const auto interfaces = fastdds_transport_viz::local_interfaces()) {
+        start_profile->whitelist_unknown = fastdds_transport_viz::unknown_whitelist_entries(
+          fastdds_transport_viz::default_profile_whitelist(), *interfaces,
+          FTV_WHITELIST_NAMES != 0);
+      }
+    }
+    const auto profile = std::move(start_profile);
     double first_event_s = -1.0;
     std::string stopped_on = "timeout";
     double settled_at_s = -1.0;

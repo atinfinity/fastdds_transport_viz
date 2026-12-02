@@ -1723,6 +1723,20 @@ TEST(RenderSimple, AProfileAboveTheKernelsMaximumSaysTheRequest)   // #252
     std::string::npos) << out;
 }
 
+TEST(RenderSimple, AnUnknownWhitelistEntrySaysAnAddressAndThePositionOfAName)   // #252
+{
+  auto s = snapshot();
+  s.host.present = true;
+  ProfileLimits profile;
+  profile.whitelist_entries = 3;
+  profile.whitelist_unknown = std::vector<ProfileLimits::WhitelistEntry>{{2, "10.9.9.9"}, {3, ""}};
+  s.host.profile = profile;
+  s.host.warnings = {"interface-whitelist-unknown"};
+  const auto out = render_table(s, simple_options());
+  EXPECT_NE(
+    out.find("(interface-whitelist-unknown): 10.9.9.9, entry 3 of 3"), std::string::npos) << out;
+}
+
 TEST(RenderSimple, ATopicWithoutPairs)
 {
   Snapshot s;

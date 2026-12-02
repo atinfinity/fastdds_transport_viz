@@ -149,6 +149,28 @@ def test_the_host_profile_is_optional_and_nullable():
     assert list(validator.iter_errors({**doc, 'host': {**host, 'profile': 4}}))
 
 
+def test_the_whitelist_of_the_profile_is_optional_and_nullable():
+    """host.profile.whitelist_* (#252): absent in earlier documents, null, or entries."""
+    schema = load(SCHEMA)
+    doc = load(OVERFLOW)
+    validator = VALIDATOR(schema)
+    host = {k: v for k, v in doc['host'].items() if k != 'profile'}
+    profile = {'receive_buffer_bytes': 0, 'send_buffer_bytes': 0,
+               'max_message_bytes': 65500, 'shm_segment_bytes': None}
+    unknown = [{'position': 2, 'address': '10.9.9.9'}, {'position': 3, 'address': None}]
+    for extra in ({}, {'whitelist_entries': None, 'whitelist_unknown': None},
+                  {'whitelist_entries': 3, 'whitelist_unknown': unknown},
+                  {'whitelist_entries': 0, 'whitelist_unknown': []}):
+        validator.validate({**doc, 'host': {**host, 'profile': {**profile, **extra}}})
+    for bad in ({'whitelist_entries': -1}, {'whitelist_unknown': 4},
+                {'whitelist_unknown': [{'position': 0, 'address': None}]},
+                {'whitelist_unknown': [{'position': 1, 'address': ''}]},
+                {'whitelist_unknown': [{'position': 1}]},
+                {'whitelist_unknown': [{'address': None}]}):
+        broken = {**doc, 'host': {**host, 'profile': {**profile, **bad}}}
+        assert list(validator.iter_errors(broken)), bad
+
+
 def test_the_discovery_load():
     """`discovery_load` and the participant keys (#253): optional, null where not known."""
     part = {'packets': 1, 'bytes': 2.0, 'bytes_total': 3.0}
@@ -305,6 +327,7 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'forbid_codes': ['shm-not-visible']},    # snapshot-level
     {'topic': '.*', 'forbid_codes': ['udp-receive-buffer-overflow']},
     {'topic': '.*', 'forbid_codes': ['socket-buffer-too-small']},
+    {'topic': '.*', 'forbid_codes': ['interface-whitelist-unknown']},
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(

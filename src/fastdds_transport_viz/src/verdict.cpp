@@ -34,6 +34,7 @@ const std::map<std::string, std::string> & sentences()
     {"datasharing-data-submessages-sent", "zero-copy was announced but not used"},
     {"datasharing-domain-ids-mismatch", "no zero-copy: the data-sharing domain ids differ"},
     {"host-id-match-but-ip-differs", "same host id, but no IP address in common"},
+    {"interface-whitelist-unknown", "the profile's interface whitelist has an unknown entry"},
     {"measured-locator-mismatch", "the traffic went to another locator of the reader"},
     {"measured-transport-mismatch", "the traffic used another transport than predicted"},
     {"qos-incompatible-but-delivered", "the QoS looks incompatible, yet samples arrived"},
