@@ -1575,7 +1575,10 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     foot.push_back(
       truncate_visible(paint("changes: ", BOLD, color) + watch->summary, opt.max_width));
   }
-  if (snap.topics.empty()) {
+  if (!opt.filter_note.empty()) {
+    if (foot.empty()) {foot.push_back("");}
+    foot.push_back(truncate_visible(opt.filter_note, opt.max_width));
+  } else if (snap.topics.empty()) {
     foot.push_back(
       truncate_visible(
         "(no endpoints discovered in domain " + std::to_string(snap.domain) + ")",
@@ -1935,7 +1938,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     os << "\n" << paint("changes: ", BOLD, color) << watch->summary << "\n";
   }
 
-  if (snap.topics.empty()) {
+  if (!opt.filter_note.empty()) {
+    os << (os.tellp() > 0 ? "" : "\n") << opt.filter_note << "\n";
+  } else if (snap.topics.empty()) {
     os << "(no endpoints discovered in domain " << snap.domain << ")\n";
   }
   if (snap.stats.enabled) {

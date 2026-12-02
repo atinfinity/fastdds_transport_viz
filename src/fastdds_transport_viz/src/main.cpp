@@ -56,6 +56,7 @@
 #include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/host_info.hpp"
 #include "fastdds_transport_viz/model.hpp"
+#include "fastdds_transport_viz/pair_filter.hpp"
 #include "fastdds_transport_viz/parse_json.hpp"
 #include "fastdds_transport_viz/render.hpp"
 #include "fastdds_transport_viz/rmw_check.hpp"
@@ -132,6 +133,7 @@ struct Options
   double interval{2.0};
   std::string topic_regex;
   std::string node_regex;
+  fastdds_transport_viz::PairFilter filter;   // --problems, --transport, --code (#283)
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
@@ -199,6 +201,16 @@ void usage()
     "  --node <regex>     only show pairs where the writer or the reader belongs to a\n"
     "                     node whose full name matches the regex (that node's unpaired\n"
     "                     endpoints are kept too)\n"
+    "  --problems         only show the pairs with an error or a warning, as doctor counts\n"
+    "                     them\n"
+    "  --transport <list> only show the pairs whose transport is one of the comma separated\n"
+    "                     list: UDPv4, UDPv6, TCPv4, TCPv6, SHM, DATA_SHARING, NONE\n"
+    "  --code <list>      only show the pairs that carry one of the comma separated reason\n"
+    "                     codes (see --list-codes), and the topics without pairs that do.\n"
+    "                     The three combine (a pair has to pass each one given) and apply\n"
+    "                     to --json and --csv too. A topic counts the pairs shown and is\n"
+    "                     dropped without one; a line at the foot of the table counts the\n"
+    "                     pairs before and after\n"
     "  --all              include services/actions and non-ROS DDS topics; a service or an\n"
     "                     action is one SERVICE / ACTION row per client-server pair, not\n"
     "                     its raw rq/ and rr/ topics; the parameter and type description\n"
@@ -265,6 +277,9 @@ void usage()
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
+    "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, and --problems,\n"
+    "--transport and --code, which choose what is shown of the after document and of the\n"
+    "removed pairs, not what is compared, and:\n"
     "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
     "--group-all and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
@@ -279,6 +294,8 @@ void usage()
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
+    "--advise, --changes-only, --problems, --transport and --code (the three choose what is\n"
+    "shown of the prediction) and:\n"
     "--advise, --group, --group-all, --changes-only and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
@@ -385,6 +402,21 @@ bool parse(int argc, char ** argv, Options & o)
       o.topic_regex = need(i, "--topic");
     } else if (a == "--node") {
       o.node_regex = need(i, "--node");
+    } else if (a == "--problems") {
+      o.filter.problems = true;
+    } else if (a == "--transport" || a == "--code") {
+      const std::string list = need(i, a.c_str());
+      if (verdict_command(o)) {continue;}   // refused below, whatever it says
+      try {
+        if (a == "--transport") {
+          o.filter.transports = fastdds_transport_viz::parse_transport_list(list);
+        } else {
+          o.filter.codes = fastdds_transport_viz::parse_code_list(list);
+        }
+      } catch (const fastdds_transport_viz::PairFilterError & e) {
+        std::cerr << e.what() << "\n";
+        return false;
+      }
     } else if (a == "--interval") {
       o.interval = std::atof(need(i, "--interval"));
     } else if (a == "--view") {
@@ -558,6 +590,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
+        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
         "--no-fold"})
     {
@@ -576,6 +610,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
+        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
         "--no-fold"})
     {
@@ -599,6 +635,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
+        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
         "--no-fold"})
     {
@@ -1344,6 +1382,19 @@ void apply_view_filters(Snapshot & snap, const Options & o)
   apply_node_filter(snap.topics, o);
 }
 
+/// --problems, --transport and --code (#283) on a snapshot about to be shown, after anything
+/// was compared with it: the marks and the `changes` are of whole documents. The line of the
+/// foot says how many pairs there were, unless there was nothing to hide.
+void apply_pair_filter(Snapshot & snap, const Options & o, RenderOptions & ropt)
+{
+  ropt.filter_note.clear();
+  if (!o.filter.active()) {return;}
+  const auto count = fastdds_transport_viz::filter_pairs(snap.topics, o.filter);
+  if (count.pairs + count.unpaired > 0) {
+    ropt.filter_note = "filter: " + o.filter.text() + ": " + count.text();
+  }
+}
+
 /// Read a saved --json document ('-' = stdin) for `transport_viz <verb>`; false (after a
 /// message) when it cannot be read or parsed. A JSON Lines file counts by its last document.
 bool load_document(const std::string & path, const char * verb, const char * use, Snapshot & out)
@@ -1429,6 +1480,9 @@ int run_diff(const Options & o)
   const bool differ = !changes.empty();
   after.has_changes = true;
   after.changes = changes;
+  // a removed pair leaves its row when it passed the filter in the document it is from
+  apply_pair_filter(before, o, ropt);
+  apply_pair_filter(after, o, ropt);
   WatchDecorations deco = fastdds_transport_viz::decorations_for(changes, before, ropt);
   if (o.changes_only) {
     fastdds_transport_viz::keep_changed_topics(after, deco);
@@ -1502,8 +1556,9 @@ int run_whatif(const Options & o)
   }
   header << "measurements of the document are left out\n";
 
-  WatchDecorations deco = viz::decorations_for(snap.changes, snap, ropt);
   const bool moves = !snap.changes.empty();
+  apply_pair_filter(snap, o, ropt);
+  WatchDecorations deco = viz::decorations_for(snap.changes, snap, ropt);
   if (o.changes_only) {
     viz::keep_changed_topics(snap, deco);
   }
@@ -1912,6 +1967,7 @@ int observe(int argc, char ** argv, Options & o)
           fastdds_transport_viz::render_check(report, ropt.color);
         rc = report.exit_code();
       } else {
+        apply_pair_filter(snap, o, ropt);
         set_width(ropt, o, terminal_columns());   // of now, not of the start
         out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
           o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
@@ -1967,6 +2023,9 @@ int observe(int argc, char ** argv, Options & o)
           if (!rclcpp::ok()) {break;}
           auto t = prof.now();
           ws.diff(snap, ropt);
+          // after the comparison: the frame that is kept is the one shown, so a pair that
+          // goes away leaves its '-' row only when it was in sight
+          apply_pair_filter(snap, o, ropt);
           prof.emit("update", t);
           t = prof.now();
           if (o.json || o.csv) {
@@ -1994,6 +2053,9 @@ int observe(int argc, char ** argv, Options & o)
             }
             if (!o.node_regex.empty()) {
               header << "  [node: " << o.node_regex << "]";
+            }
+            if (o.filter.active()) {
+              header << "  [" << o.filter.text() << "]";
             }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);

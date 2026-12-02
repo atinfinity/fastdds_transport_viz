@@ -59,6 +59,9 @@ struct RenderOptions
   size_t max_width{0};     // truncate table lines to this many visible columns (0 = never)
   size_t fit_width{0};     // shorten REASON so that rows fit this many columns (0 = never)
   const WatchDecorations * watch{nullptr};   // marks / ghosts / summary (nullptr = plain table)
+  /// A line of the foot that says what --problems, --transport and --code left (#283),
+  /// "filter: --problems: 3 of 57 pairs"; with it an empty table is not "no endpoints".
+  std::string filter_note;
   /// GUID-prefix host id -> label (hostname / "local"); missing => "host:<hex>"
   std::map<std::string, std::string> host_labels;
 };
