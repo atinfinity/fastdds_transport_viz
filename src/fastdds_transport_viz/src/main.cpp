@@ -1172,6 +1172,22 @@ Snapshot collect(
   fastdds_transport_viz::apply_stats(snap.topics, snap.stats);
   fastdds_transport_viz::note_unmeasured_pairs(snap.topics, snap.stats);
   fastdds_transport_viz::apply_discovery_load(snap);
+  if (snap.stats.enabled && snap.host.present) {
+    // The IP fragments of the datagrams the writers here send (#252): only measured pairs
+    // have a size, and only the kernel of this host fragments them.
+    if (auto interfaces = fastdds_transport_viz::local_interfaces()) {
+      fastdds_transport_viz::FragmentationHost here;
+      here.host_id = snap.local_host_id;
+      here.local_addresses = snap.stats.local_addresses;
+      here.interfaces = std::move(*interfaces);
+      here.route_source = fastdds_transport_viz::route_source_address;
+      here.mtu = [](const std::string & name) {
+          return fastdds_transport_viz::interface_mtu(name);
+        };
+      snap.host.fragmentation = fastdds_transport_viz::pair_fragmentation(snap.topics, here);
+      fastdds_transport_viz::set_host_warnings(snap.host);
+    }
+  }
   prof.emit(
     "apply_stats", t, {{"pairs_delivered", snap.stats.pairs_delivered},
       {"pairs_delivered_unmeasured", snap.stats.pairs_delivered_unmeasured},
