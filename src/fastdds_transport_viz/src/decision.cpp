@@ -949,6 +949,90 @@ std::vector<DisplayRow> display_rows(const std::vector<TopicSummary> & topics)
   return out;
 }
 
+bool infrastructure_service(const DisplayRow & row)
+{
+  // rclcpp's parameter services and, from Jazzy on, the type description service of a node
+  static const std::map<std::string, std::string> kTypes = {
+    {"describe_parameters", "rcl_interfaces/srv/DescribeParameters"},
+    {"get_parameter_types", "rcl_interfaces/srv/GetParameterTypes"},
+    {"get_parameters", "rcl_interfaces/srv/GetParameters"},
+    {"list_parameters", "rcl_interfaces/srv/ListParameters"},
+    {"set_parameters", "rcl_interfaces/srv/SetParameters"},
+    {"set_parameters_atomically", "rcl_interfaces/srv/SetParametersAtomically"},
+    {"get_type_description", "type_description_interfaces/srv/GetTypeDescription"}};
+  if (row.topic != nullptr || row.kind != TopicKind::Service) {
+    return false;
+  }
+  const size_t slash = row.name.rfind('/');
+  if (slash == std::string::npos) {
+    return false;
+  }
+  const auto it = kTypes.find(row.name.substr(slash + 1));
+  return it != kTypes.end() && row.type == it->second;
+}
+
+std::vector<DisplayRow> fold_infrastructure_services(std::vector<DisplayRow> rows)
+{
+  std::set<std::string> called;   // the services that have a client on some row
+  for (const auto & r : rows) {
+    if (r.topic == nullptr && r.kind == TopicKind::Service && r.client != nullptr) {
+      called.insert(r.name);
+    }
+  }
+  // node (the name before the last segment), server participant -> the rows to fold
+  std::map<std::pair<std::string, std::string>, std::vector<size_t>> groups;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto & r = rows[i];
+    if (!infrastructure_service(r) || r.server == nullptr || r.client != nullptr ||
+      !r.to_server.empty() || !r.to_client.empty() || called.count(r.name))
+    {
+      continue;
+    }
+    groups[{r.name.substr(0, r.name.rfind('/')), r.replier}].push_back(i);
+  }
+  std::vector<bool> drop(rows.size(), false);
+  std::vector<DisplayRow> folded;
+  for (const auto & [key, members] : groups) {
+    if (members.size() < 2) {
+      continue;
+    }
+    DisplayRow row;
+    row.kind = TopicKind::Service;
+    row.name = key.first + "/*";
+    row.replier = key.second;
+    row.server = rows[members.front()].server;
+    row.folded = members.size();
+    for (const size_t i : members) {
+      const auto & m = rows[i];
+      row.members.insert(row.members.end(), m.members.begin(), m.members.end());
+      row.unpaired_members.insert(
+        row.unpaired_members.end(), m.unpaired_members.begin(), m.unpaired_members.end());
+      row.unpaired_endpoints.insert(
+        row.unpaired_endpoints.end(), m.unpaired_endpoints.begin(), m.unpaired_endpoints.end());
+      drop[i] = true;
+    }
+    folded.push_back(std::move(row));
+  }
+  if (folded.empty()) {
+    return rows;
+  }
+  std::vector<DisplayRow> out;
+  out.reserve(rows.size() - std::count(drop.begin(), drop.end(), true) + folded.size());
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (!drop[i]) {
+      out.push_back(std::move(rows[i]));
+    }
+  }
+  for (auto & row : folded) {
+    out.push_back(std::move(row));
+  }
+  // "*" sorts before every character of a ROS name: a folded row comes first of its node
+  std::stable_sort(
+    out.begin(), out.end(),
+    [](const DisplayRow & a, const DisplayRow & b) {return sort_key(a) < sort_key(b);});
+  return out;
+}
+
 void filter_by_node(
   std::vector<TopicSummary> & topics,
   const std::function<bool(const Endpoint &)> & node_matches)

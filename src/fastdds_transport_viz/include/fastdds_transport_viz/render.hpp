@@ -42,6 +42,8 @@ struct RenderOptions
   bool hint{true};         // simple: end with where the details are
   bool live{true};         // simple: an observation, not documents (diff, whatif)
   bool verbose{false};     // expand writer->reader pairs under each topic
+  bool fold{true};         // fold the parameter and type description services a node offers
+                           // and nobody calls into one row (#286); verbose unfolds them too
   bool explain{false};     // append a legend for every reason code used
   bool locators{false};    // add a "locators:" line under each pair row (implies verbose)
   bool advise{false};      // "fix <code>: ..." lines under each pair row and remedies in the

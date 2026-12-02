@@ -158,10 +158,27 @@ struct DisplayRow
   std::vector<const TopicSummary *> members;           // every member topic of this row
   std::vector<const TopicSummary *> unpaired_members;  // ... those that contributed no pair
   std::vector<const Endpoint *> unpaired_endpoints;
+  // How many rows fold_infrastructure_services() folded into this one, 0 for any other row
+  // (#286). A folded row is named "<node>/*" and has a server but no client and no pair.
+  size_t folded{0};
 };
 
 /// Groups `topics` into table rows. Plain topics pass through one for one.
 std::vector<DisplayRow> display_rows(const std::vector<TopicSummary> & topics);
+
+/// Whether a row of display_rows() is one of the services rclcpp gives every node (#286): the
+/// last segment of its name is one of the six parameter services or get_type_description, and
+/// its type is the one rclcpp gives it (rcl_interfaces/srv/<Name> or
+/// type_description_interfaces/srv/GetTypeDescription). A user service with such a name and
+/// another type is none of them.
+bool infrastructure_service(const DisplayRow & row);
+
+/// The text output's folding (#286): the infrastructure services of one node (the same name
+/// before the last segment) on one server participant, offered and never called, become one
+/// row. A service is folded only when no row of it has a client, so one whose client did not
+/// match stays visible; a node with only one such service keeps its row. The rows stay in the
+/// order of display_rows(), a folded row first among the services of its node.
+std::vector<DisplayRow> fold_infrastructure_services(std::vector<DisplayRow> rows);
 
 /// The member's short name inside its group, for the per-member lines under -v:
 /// "request" / "reply" for a service, the rcl_action suffix for an action.
