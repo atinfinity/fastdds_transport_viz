@@ -114,6 +114,12 @@ def test_the_order_of_documents_of_one_second_is_kept():
     assert stamps.backwards == 0
 
 
+def test_a_stamp_1_ns_later_stays_after_equal_ones():   # #319
+    stamps = bag.Stamps()
+    assert [stamps.place(s) for s in (5, 5, 6, 9)] == [5, 6, 7, 9]
+    assert stamps.backwards == 0
+
+
 def test_a_clock_that_went_back_is_counted_and_not_hidden():
     stamps = bag.Stamps()
     assert [stamps.place(s * NS) for s in (5, 3, 4)] == [5 * NS, 3 * NS, 4 * NS]

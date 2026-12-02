@@ -62,6 +62,8 @@ class Stamps:
                 at = self._last + 1     # whole seconds without observed_at_ns: keep the order
             elif stamp < self._last_stamp:
                 self.backwards += 1
+            else:
+                at = max(at, self._last + 1)   # past the +1 of equal ns stamps before it
         if not 0 <= at <= MAX_STAMP:
             return None
         self._last, self._last_stamp = at, stamp
