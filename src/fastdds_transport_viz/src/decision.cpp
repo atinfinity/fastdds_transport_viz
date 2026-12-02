@@ -2789,6 +2789,20 @@ const std::map<std::string, CodeInfo> & explanations()
         "(net.core.wmem_max for a send buffer), and keep it in a file of /etc/sysctl.d; or lower "
         "the profile's value to the maximum.",
         Severity::Warning}},
+    {"interface-whitelist-unknown", {
+        "An entry of an interface whitelist (interfaceWhiteList, or interface_allowlist on Fast "
+        "DDS 2.13 and later) of a UDP transport of the default participant profile of the tool's "
+        "environment is an address or a name no network interface of this host has. Fast DDS "
+        "leaves such an entry out; when no entry is left, the transport has no interface, logs "
+        "'All whitelist interfaces were filtered out' and the participant does not communicate "
+        "over it. Fast DDS before 2.13 (Humble's 2.6) takes addresses only, so there every name "
+        "is such an entry. An address is said as it is, a name only by its position. It is "
+        "proven for the tool's own participant; a node started with the same profile on this "
+        "host has the same whitelist.",
+        "Correct the entry to an address (or, on Fast DDS 2.13 and later, the name) of an "
+        "interface of this host ('ip -brief address' lists them), or start the nodes after the "
+        "interface is up.",
+        Severity::Warning}},
   };
   return m;
 }
@@ -2820,9 +2834,9 @@ std::vector<std::string> known_codes()
 bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
-    "host-counters-unreadable", "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full",
-    "shm-not-visible", "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost",
-    "udp-receive-buffer-overflow"};
+    "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
+    "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files",
+    "socket-buffer-too-small", "stats-samples-lost", "udp-receive-buffer-overflow"};
   return codes.count(code) > 0;
 }
 

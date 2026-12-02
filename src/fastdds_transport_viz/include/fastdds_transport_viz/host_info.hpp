@@ -89,8 +89,26 @@ void attribute_overflows(
   const std::vector<HostParticipant> & participants,
   const std::set<std::string> & local_addresses);
 
-/// Sets the document-level warning codes from the figures, and socket-buffer-too-small when
-/// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`.
+/// One address of a network interface of this host, or the interface without an address.
+struct LocalInterface
+{
+  std::string name;      // "eth0"
+  std::string address;   // "192.168.1.5", "fe80::1"; "" for none
+};
+
+/// The interfaces of this network namespace (getifaddrs); unset when they cannot be listed.
+std::optional<std::vector<LocalInterface>> local_interfaces();
+
+/// The entries of `whitelist` (each once, in order) that no interface of `interfaces` has
+/// (#252): an address matches an address of one, a name the name of one when `names` (Fast DDS
+/// 2.13 and later take names; 2.6 takes addresses only).
+std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
+  const std::vector<std::string> & whitelist, const std::vector<LocalInterface> & interfaces,
+  bool names);
+
+/// Sets the document-level warning codes from the figures, socket-buffer-too-small when
+/// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`, and
+/// interface-whitelist-unknown when it has whitelist entries no interface here has.
 void set_host_warnings(HostCounters & host);
 
 /// The baseline of every --watch frame.

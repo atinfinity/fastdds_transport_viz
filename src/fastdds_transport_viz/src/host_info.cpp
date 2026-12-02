@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "fastdds_transport_viz/host_info.hpp"
 
+#include <arpa/inet.h>
 #include <dirent.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -354,11 +358,93 @@ std::string profile_excess_text(const HostCounters & host)
   return out;
 }
 
+std::string whitelist_unknown_text(const HostCounters & host)
+{
+  std::string out;
+  if (!host.profile || !host.profile->whitelist_unknown) {return out;}
+  const auto total = host.profile->whitelist_entries;
+  for (const auto & e : *host.profile->whitelist_unknown) {
+    out += out.empty() ? "" : ", ";
+    out += !e.address.empty() ? e.address : "entry " + std::to_string(e.position) +
+      (total ? " of " + std::to_string(*total) : std::string());
+  }
+  return out;
+}
+
+std::optional<std::vector<LocalInterface>> local_interfaces()
+{
+  struct ifaddrs * ifs = nullptr;
+  if (::getifaddrs(&ifs) != 0) {return std::nullopt;}
+  std::vector<LocalInterface> out;
+  for (auto * ifa = ifs; ifa != nullptr; ifa = ifa->ifa_next) {
+    LocalInterface i;
+    i.name = ifa->ifa_name ? ifa->ifa_name : "";
+    char buf[INET6_ADDRSTRLEN] = {};
+    if (ifa->ifa_addr != nullptr && ifa->ifa_addr->sa_family == AF_INET) {
+      const auto * sin = reinterpret_cast<const struct sockaddr_in *>(ifa->ifa_addr);
+      if (::inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {i.address = buf;}
+    } else if (ifa->ifa_addr != nullptr && ifa->ifa_addr->sa_family == AF_INET6) {
+      const auto * sin6 = reinterpret_cast<const struct sockaddr_in6 *>(ifa->ifa_addr);
+      if (::inet_ntop(AF_INET6, &sin6->sin6_addr, buf, sizeof(buf))) {i.address = buf;}
+    }
+    out.push_back(std::move(i));
+  }
+  ::freeifaddrs(ifs);
+  return out;
+}
+
+namespace
+{
+
+/// The address `text` written the one way inet_ntop writes it; unset: no IPv4 / IPv6 address.
+std::optional<std::string> canonical_address(const std::string & text)
+{
+  unsigned char bytes[sizeof(struct in6_addr)];
+  char buf[INET6_ADDRSTRLEN] = {};
+  for (const int family : {AF_INET, AF_INET6}) {
+    if (::inet_pton(family, text.c_str(), bytes) == 1 &&
+      ::inet_ntop(family, bytes, buf, sizeof(buf)) != nullptr)
+    {
+      return std::string(buf);
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
+  const std::vector<std::string> & whitelist, const std::vector<LocalInterface> & interfaces,
+  bool names)
+{
+  std::set<std::string> addresses, interface_names;
+  for (const auto & i : interfaces) {
+    if (const auto a = canonical_address(i.address)) {addresses.insert(*a);}
+    interface_names.insert(i.name);
+  }
+  std::vector<ProfileLimits::WhitelistEntry> out;
+  std::set<std::string> seen;
+  size_t position = 0;
+  for (const auto & entry : whitelist) {
+    if (!seen.insert(entry).second) {continue;}
+    ++position;
+    if (const auto a = canonical_address(entry)) {
+      if (!addresses.count(*a)) {out.push_back({position, entry});}
+    } else if (!names || !interface_names.count(entry)) {
+      out.push_back({position, ""});
+    }
+  }
+  return out;
+}
+
 void set_host_warnings(HostCounters & host)
 {
   host.warnings.clear();
   if (!host.overflows.empty()) {host.warnings.push_back("udp-receive-buffer-overflow");}
   if (!profile_excess_text(host).empty()) {host.warnings.push_back("socket-buffer-too-small");}
+  if (!whitelist_unknown_text(host).empty()) {
+    host.warnings.push_back("interface-whitelist-unknown");
+  }
   if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
     host.warnings.push_back("ip-reassembly-failed");
   }

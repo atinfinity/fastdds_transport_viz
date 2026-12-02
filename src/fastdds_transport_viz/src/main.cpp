@@ -844,7 +844,7 @@ Snapshot collect(
   const Options & o, int domain, double observation_seconds, const std::string & stopped_on,
   fastdds_transport_viz::HostWindow & host_window,
   const std::optional<fastdds_transport_viz::ProfileLimits> & profile,
-  double settled_at_s = -1.0)
+  const std::vector<std::string> & whitelist, double settled_at_s = -1.0)
 {
   const auto & prof = profiler();
   const auto collect_start = prof.now();
@@ -1155,6 +1155,12 @@ Snapshot collect(
     }
     fastdds_transport_viz::attribute_overflows(snap.host, base, end, list, local_ip_addresses());
     snap.host.profile = profile;
+    // each frame: an interface may come up while the tool watches
+    const auto interfaces = fastdds_transport_viz::local_interfaces();
+    if (snap.host.profile && snap.host.profile->whitelist_entries && interfaces) {
+      snap.host.profile->whitelist_unknown = fastdds_transport_viz::unknown_whitelist_entries(
+        whitelist, *interfaces, FTV_WHITELIST_NAMES != 0);
+    }
     fastdds_transport_viz::set_host_warnings(snap.host);
     discovery_inputs.own_udp_ports = fastdds_transport_viz::own_udp_ports(end);
   }
@@ -1686,6 +1692,7 @@ int observe(int argc, char ** argv, Options & o)
     host_window.start(fastdds_transport_viz::sample_host());
     // the profile of the tool's own participant (#252): the nodes' may differ
     const auto profile = fastdds_transport_viz::default_profile_limits();
+    const auto whitelist = fastdds_transport_viz::default_profile_whitelist();
     double first_event_s = -1.0;
     std::string stopped_on = "timeout";
     double settled_at_s = -1.0;
@@ -1833,7 +1840,7 @@ int observe(int argc, char ** argv, Options & o)
       }
       Snapshot snap = collect(
         observer, resolver, names.get(), stats.get(), view, domain, elapsed, stopped_on,
-        host_window, profile, settled_at_s);
+        host_window, profile, whitelist, settled_at_s);
       const auto t = prof.now();
       std::string out;
       if (verdict_command(o) && !rclcpp::ok()) {
@@ -1897,7 +1904,7 @@ int observe(int argc, char ** argv, Options & o)
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
           Snapshot snap = collect(
             observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
-            host_window, profile);
+            host_window, profile, whitelist);
           ropt.verbose = o.verbose;
           ropt.fold = !o.no_fold && !unfolded_by_key;
           ropt.explain = o.explain;

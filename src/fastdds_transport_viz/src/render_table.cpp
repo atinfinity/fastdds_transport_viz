@@ -981,6 +981,9 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   if (const auto excess = profile_excess_text(h); !excess.empty()) {
     os << " | profile requests " << excess;
   }
+  if (const auto unknown = whitelist_unknown_text(h); !unknown.empty()) {
+    os << " | unknown in the profile's interface whitelist: " << printable(unknown);
+  }
   os << " | sockets of " << h.participants_checked << " of "
      << h.participants_checked + h.participants_unchecked << " participant(s) checked";
   if (h.other_host_participants) {
@@ -999,6 +1002,8 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
       os << ": n/a is unknown, not 0";
     } else if (w == "socket-buffer-too-small") {
       os << ": the kernel caps the request, the sockets get less";
+    } else if (w == "interface-whitelist-unknown") {
+      os << ": no interface here has the entry, Fast DDS leaves it out";
     }
     os << "\n";
   }
@@ -1403,6 +1408,9 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
         }
       } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
         text += ": profile requests " + profile_excess_text(snap.host);
+      } else if (code == "interface-whitelist-unknown") {
+        const auto unknown = whitelist_unknown_text(snap.host);
+        if (!unknown.empty()) {text += ": " + printable(unknown);}
       }
       simple.problem(end, "", text, code);
     };

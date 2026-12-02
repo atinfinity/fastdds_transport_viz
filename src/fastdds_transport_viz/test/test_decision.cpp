@@ -1788,7 +1788,7 @@ TEST(Codes, SnapshotCodesAreKnownAndFew)
   for (const auto & c : known_codes()) {
     if (is_snapshot_code(c)) {++snapshot;}
   }
-  EXPECT_EQ(snapshot, 9u);
+  EXPECT_EQ(snapshot, 10u);
   EXPECT_FALSE(is_snapshot_code("latency-clock-skew-suspected"));
   EXPECT_FALSE(is_snapshot_code("no-matching-reader"));
 }
