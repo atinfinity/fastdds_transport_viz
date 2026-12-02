@@ -387,12 +387,19 @@ TEST(StatsObserver, SourcesArePublishersNotParticipantsNamedInASample)
   rmw_dds_common::msg::ParticipantEntitiesInfo msg;
   msg.gid.data.fill(0);
   StatsData data;
-  for (int i = 0; i < 100 && !data.delivered.count(pair); ++i) {   // up to 10 s
+  // Up to 30 s: within a second locally, but three times over 10 s on CI runners running 8
+  // tests at a time (#347), as ReadsWhatAnRmwWrites was (#333). The match status is read only
+  // afterwards, to tell discovery from the statistics reports.
+  for (int i = 0; i < 300 && !data.delivered.count(pair); ++i) {
     static_cast<void>(writer->write(&msg, fdds::HANDLE_NIL));
     usleep(100 * 1000);
     data = stats.snapshot();
   }
-  ASSERT_TRUE(data.delivered.count(pair)) << "no HISTORY_LATENCY sample for the pair";
+  fdds::PublicationMatchedStatus matched;
+  ASSERT_TRUE(retcode_ok(writer->get_publication_matched_status(matched)));
+  ASSERT_TRUE(data.delivered.count(pair)) << "no HISTORY_LATENCY sample for the pair; readers " <<
+    "matched: " << matched.current_count << ", pairs with a sample: " << data.delivered.size() <<
+    ", participants with statistics: " << data.participants_with_stats.size();
   const auto & sources = data.participants_with_stats;
   EXPECT_TRUE(sources.count(prefix_to_string(reporting->guid().guidPrefix)));
   EXPECT_FALSE(sources.count(prefix_to_string(plain->guid().guidPrefix)));
