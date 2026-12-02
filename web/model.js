@@ -528,7 +528,11 @@
     const entries = profile.whitelist_entries;
     const unknown = list(profile.whitelist_unknown).filter(e => e && typeof e === 'object' && Number.isInteger(e.position) && e.position > 0)
       .map(e => (typeof e.address === 'string' && e.address ? e.address : `entry ${e.position}` + (Number.isInteger(entries) ? ` of ${entries}` : ''))).join(', ');
-    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less', 'interface-whitelist-unknown': 'no interface here has the entry, Fast DDS leaves it out' };
+    // the pairs whose datagrams leave in 8 or more IP fragments, as the CLI's fragmentation_text(); the interface is never named
+    const heavy = list(host.fragmentation).filter(f => f && typeof f === 'object' && Number.isInteger(f.ip_fragments) && f.ip_fragments >= 8);
+    const most = heavy.reduce((a, f) => (!a || f.ip_fragments > a.ip_fragments ? f : a), null);
+    const fragments = most ? `${heavy.length} pair(s), the most about ${number(most.sample_bytes)} B in ${number(most.ip_fragments)} IP fragments at MTU ${number(most.mtu)}` : '';
+    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less', 'interface-whitelist-unknown': 'no interface here has the entry, Fast DDS leaves it out', 'udp-fragmentation-heavy': 'one lost fragment loses the whole datagram' };
     const warnings = list(host.warnings).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
     const others = host.other_host_participants;
@@ -537,6 +541,7 @@
       `, failed IP reassemblies ${counts('ip', 'reasm_fails')} · net.core.rmem_max ${value('sysctl', 'rmem_max')}` +
       (excess ? ` · profile requests ${excess}` : '') +
       (unknown ? ` · unknown in the profile's interface whitelist: ${unknown}` : '') +
+      (fragments ? ` · UDP datagrams in many IP fragments: ${fragments}` : '') +
       ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
       (others ? `; ${number(others)} on another host id` : '')) + (warnings ? ` · ${warnings}` : '');
   }

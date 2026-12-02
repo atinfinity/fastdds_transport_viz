@@ -616,6 +616,21 @@ struct HostCounters
     uint32_t port{0};
     uint64_t drops{0};                // at least this many
   };
+  /// A pair whose UDP datagrams the kernel splits into IP fragments on their way out (#252).
+  /// No interface is named: only the MTU of the one the route to the reader leaves by.
+  struct Fragmentation
+  {
+    std::string writer_guid;
+    std::string reader_guid;
+    uint64_t mtu{0};            // of the interface the route to the reader's locator leaves by
+    uint64_t sample_bytes{0};   // about: the pair's UDP bytes over the writer's DATA_COUNT
+    uint64_t ip_fragments{0};   // of a UDP datagram of sample_bytes at that MTU
+    bool operator==(const Fragmentation & o) const
+    {
+      return writer_guid == o.writer_guid && reader_guid == o.reader_guid && mtu == o.mtu &&
+             sample_bytes == o.sample_bytes && ip_fragments == o.ip_fragments;
+    }
+  };
   bool present{false};                // false: a document from before #252
   double window_s{0.0};
   std::optional<uint64_t> rmem_max, rmem_default, wmem_max, wmem_default;   // net.core.*
@@ -628,6 +643,10 @@ struct HostCounters
   /// The profile of the tool's environment; unset: none, or one that leaves the transports
   /// as Fast DDS builds them in. Proven for the tool's participant only, not for the nodes.
   std::optional<ProfileLimits> profile;
+  /// The pairs of a writer of this host whose datagrams leave in two or more IP fragments;
+  /// unset: no --stats, or a document from before this field. A pair whose route or size is
+  /// unknown has no row.
+  std::optional<std::vector<Fragmentation>> fragmentation;
   std::vector<std::string> warnings;
   bool unreadable{false};             // internal: some counter is unset that should not be
 };
@@ -655,6 +674,18 @@ std::string profile_excess_text(const HostCounters & host);
 /// says them: an address as it is, a name by its position, "10.9.9.9, entry 3 of 3"; "" for
 /// none.
 std::string whitelist_unknown_text(const HostCounters & host);
+
+/// Fragments of one datagram at which udp-fragmentation-heavy is reported.
+inline constexpr uint64_t kHeavyIpFragments = 8;
+
+/// The largest UDP payload of one datagram: 65535 less the UDP header and, over IPv4, the
+/// 20-byte IP header (the IPv6 payload length leaves its 40-byte header out).
+inline constexpr uint64_t kMaxUdpPayloadV4 = 65507;
+inline constexpr uint64_t kMaxUdpPayloadV6 = 65527;
+
+/// The pairs of `host.fragmentation` at kHeavyIpFragments or more, as the host line says them:
+/// "2 pair(s), the most about 60000 B in 41 IP fragments at MTU 1500"; "" for none.
+std::string fragmentation_text(const HostCounters & host);
 
 /// The detail when `code` is udp-receive-buffer-overflow; nullopt for any other code.
 std::optional<OverflowDetail> overflow_detail(

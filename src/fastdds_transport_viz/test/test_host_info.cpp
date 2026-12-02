@@ -990,3 +990,279 @@ TEST(Whitelist, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
     EXPECT_THROW(parse_json(broken), ParseError) << bad;
   }
 }
+
+// ---- IP fragmentation of the datagrams of a writer here (#252)
+
+TEST(Fragmentation, TheFragmentsLinuxSendsADatagramIn)   // #252
+{
+  // IPv4: up to MTU - 28 bytes in one; else (MTU - 20) & ~7 of the UDP datagram per fragment
+  EXPECT_EQ(ip_fragments(1472, 1500, false), 1u);
+  EXPECT_EQ(ip_fragments(1473, 1500, false), 2u);
+  EXPECT_EQ(ip_fragments(2952, 1500, false), 2u);   // 2960 = 2 x 1480: not ceil(2952 / 1472)
+  EXPECT_EQ(ip_fragments(2953, 1500, false), 3u);
+  EXPECT_EQ(ip_fragments(10352, 1500, false), 7u);
+  EXPECT_EQ(ip_fragments(10353, 1500, false), 8u);
+  EXPECT_EQ(ip_fragments(64000, 1500, false), 44u);
+  EXPECT_EQ(ip_fragments(65000, 9000, false), 8u);    // 8976 per fragment
+  EXPECT_EQ(ip_fragments(64000, 65536, false), 1u);   // loopback
+  EXPECT_EQ(ip_fragments(100, 1001, false), 1u);
+  EXPECT_EQ(ip_fragments(1000, 1001, false), 2u);     // 976 per fragment, not 981
+  // IPv6: up to MTU - 48 in one; else (MTU - 48) & ~7 per fragment, with its fragment header
+  EXPECT_EQ(ip_fragments(1452, 1500, true), 1u);
+  EXPECT_EQ(ip_fragments(1453, 1500, true), 2u);
+  EXPECT_EQ(ip_fragments(64000, 1500, true), 45u);
+  EXPECT_EQ(ip_fragments(64000, 1280, true), 52u);    // 1232 per fragment
+  // an MTU that cannot carry one
+  EXPECT_EQ(ip_fragments(100, 20, false), 0u);
+  EXPECT_EQ(ip_fragments(100, 27, false), 0u);
+  EXPECT_EQ(ip_fragments(100, 28, false), 14u);       // 8 bytes a fragment
+  EXPECT_EQ(ip_fragments(100, 55, true), 0u);
+  EXPECT_EQ(ip_fragments(0, 0, false), 0u);
+}
+
+TEST(Fragmentation, TheMtuOfTheRoute)   // #252
+{
+  // connect() sends nothing: the loopback, which every network namespace has; its route has
+  // the MTU of the interface, but at most IP_MAX_MTU, 65535 (ipv4_mtu, route.c)
+  const auto lo = route_mtu({LocatorKind::UDPv4, "127.0.0.1", 7400});
+  ASSERT_TRUE(lo);
+  EXPECT_GE(*lo, 68u);
+  EXPECT_EQ(route_mtu({LocatorKind::UDPv4, "127.0.0.1", 0}), lo);
+  std::ifstream sys("/sys/class/net/lo/mtu");
+  uint64_t lo_mtu = 0;
+  if (sys >> lo_mtu) {EXPECT_EQ(*lo, std::min<uint64_t>(lo_mtu, 65535));}
+  // ::1 where the namespace has IPv6
+  if (const auto v6 = route_mtu({LocatorKind::UDPv6, "::1", 7400})) {EXPECT_GE(*v6, 1280u);}
+  // not a UDP locator, or not an address of its family
+  EXPECT_FALSE(route_mtu({LocatorKind::SHM, "", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::TCPv4, "127.0.0.1", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "::1", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "eth0", 7400}));
+  EXPECT_FALSE(route_mtu({LocatorKind::UDPv4, "", 7400}));
+}
+
+namespace
+{
+
+/// An endpoint of host `host`.
+Endpoint fragment_endpoint(const std::string & guid, uint8_t host)
+{
+  Endpoint e;
+  e.guid = guid;
+  e.host_id = {1, 2, 3, host};
+  return e;
+}
+
+/// A pair that sent `bytes` in `submessages` DATA / DATA_FRAG to `address`.
+Pair fragment_pair(
+  const Endpoint & writer, const Endpoint & reader, const std::string & address, double bytes,
+  uint64_t submessages, LocatorKind kind = LocatorKind::UDPv4)
+{
+  Pair p;
+  p.writer = &writer;
+  p.reader = &reader;
+  p.measured.available = true;
+  p.measured.data_count_available = true;
+  p.measured.data_submessages = submessages;
+  p.measured.locators.push_back({{kind, address, 7411}, submessages, bytes});
+  p.measured.packets = submessages;
+  p.measured.bytes = bytes;
+  return p;
+}
+
+/// This host: the LAN 192.168.1.0/24 and an IPv6 one have routes of MTU 1500, 172.16.0.0/16
+/// one of 9000, 10.1.1.1 one of loopback's; 10.9.9.9 has no route.
+FragmentationHost fragment_host()
+{
+  FragmentationHost h;
+  h.host_id = {1, 2, 3, 4};
+  h.local_addresses = {"127.0.0.1", "192.168.1.5", "::1", "fe80::1"};
+  h.route_mtu = [](const Locator & l) -> std::optional<uint64_t> {
+      if (l.address.rfind("192.168.1.", 0) == 0) {return 1500;}
+      if (l.address.rfind("fe80::", 0) == 0) {return 1500;}
+      if (l.address.rfind("172.16.", 0) == 0) {return 9000;}
+      if (l.address == "10.1.1.1") {return 65536;}
+      return std::nullopt;
+    };
+  return h;
+}
+
+}  // namespace
+
+TEST(Fragmentation, OnlyAWriterHereToAKnownRouteHasARow)   // #252
+{
+  const auto w = fragment_endpoint("W", 4);
+  const auto r = fragment_endpoint("R", 9);
+  const auto remote_writer = fragment_endpoint("V", 9);
+  const auto r2 = fragment_endpoint("S", 9);
+  TopicSummary t;
+  t.pairs.push_back(fragment_pair(w, r, "192.168.1.20", 6400000, 100));       // 64000 B: 44
+  t.pairs.push_back(fragment_pair(w, r2, "192.168.1.21", 400000, 100));       // 4000 B: 3
+  t.pairs.push_back(fragment_pair(w, r2, "fe80::9", 6400000, 100, LocatorKind::UDPv6));
+  // the kernel of another host fragments it
+  t.pairs.push_back(fragment_pair(remote_writer, r, "192.168.1.20", 6400000, 100));
+  // fits one datagram
+  t.pairs.push_back(fragment_pair(w, r, "192.168.1.22", 147200, 100));
+  // a destination of this host goes over loopback
+  for (const char * local : {"192.168.1.5", "127.0.0.1", "127.0.1.1", "::1"}) {
+    t.pairs.push_back(fragment_pair(w, r, local, 6400000, 100));
+  }
+  // multicast, no route, a route of loopback's MTU
+  for (const char * other : {"239.255.0.1", "10.9.9.9", "10.1.1.1"}) {
+    t.pairs.push_back(fragment_pair(w, r, other, 6400000, 100));
+  }
+  t.pairs.push_back(fragment_pair(w, r, "ff02::1", 6400000, 100, LocatorKind::UDPv6));
+  // no DATA_COUNT, none counted, no bytes, or another transport
+  auto no_count = fragment_pair(w, r, "192.168.1.20", 6400000, 100);
+  no_count.measured.data_count_available = false;
+  auto shm = fragment_pair(w, r, "", 6400000, 100, LocatorKind::SHM);
+  for (const auto & p : {no_count, fragment_pair(w, r, "192.168.1.20", 6400000, 0),
+      fragment_pair(w, r, "192.168.1.20", 0, 100), shm, Pair{}})
+  {
+    t.pairs.push_back(p);
+  }
+  const auto rows = pair_fragmentation({t}, fragment_host());
+  using F = HostCounters::Fragmentation;
+  // sorted by writer and reader; a pair twice (two locators) is one row, its worst
+  EXPECT_EQ(
+    rows, (std::vector<F>{{"W", "R", 1500, 64000, 44}, {"W", "S", 1500, 64000, 45}}));
+  // without the IPv6 pair: the smaller one of S
+  t.pairs.erase(t.pairs.begin() + 2);
+  EXPECT_EQ(
+    pair_fragmentation({t}, fragment_host()),
+    (std::vector<F>{{"W", "R", 1500, 64000, 44}, {"W", "S", 1500, 4000, 3}}));
+  // nothing known of the routes: no row
+  auto blind = fragment_host();
+  blind.route_mtu = nullptr;
+  EXPECT_TRUE(pair_fragmentation({t}, blind).empty());
+  // the MTU of the route: 64000 B in 8 fragments of 8976 B at 9000
+  TopicSummary jumbo;
+  jumbo.pairs.push_back(fragment_pair(w, r, "172.16.0.9", 6400000, 100));
+  EXPECT_EQ(
+    pair_fragmentation({jumbo}, fragment_host()), (std::vector<F>{{"W", "R", 9000, 64000, 8}}));
+  // a mean above the largest UDP payload is not one datagram of the pair: RTPS_SENT counts
+  // every writer of the participant, here one of 3 MB samples beside a small one
+  TopicSummary inflated;
+  inflated.pairs.push_back(fragment_pair(w, r, "192.168.1.20", 300000000, 100));
+  inflated.pairs.push_back(fragment_pair(w, r2, "192.168.1.20", 6550700, 100));      // 65507
+  inflated.pairs.push_back(fragment_pair(w, r2, "192.168.1.21", 6550800, 100));      // 65508
+  inflated.pairs.push_back(
+    fragment_pair(w, r, "fe80::9", 6552700, 100, LocatorKind::UDPv6));               // 65527
+  inflated.pairs.push_back(
+    fragment_pair(w, r2, "fe80::9", 6552800, 100, LocatorKind::UDPv6));              // 65528
+  EXPECT_EQ(
+    pair_fragmentation({inflated}, fragment_host()),
+    (std::vector<F>{{"W", "R", 1500, 65527, 46}, {"W", "S", 1500, 65507, 45}}));
+  // the bytes to every remote UDP locator of the pair, over the writer's DATA_COUNT
+  auto two = fragment_pair(w, r, "192.168.1.20", 3000000, 100);
+  two.measured.locators.push_back({{LocatorKind::UDPv4, "192.168.1.30", 7411}, 100, 3000000});
+  two.measured.locators.push_back({{LocatorKind::SHM, "", 7411}, 100, 9000000});
+  TopicSummary t2;
+  t2.pairs.push_back(two);
+  EXPECT_EQ(
+    pair_fragmentation({t2}, fragment_host()), (std::vector<F>{{"W", "R", 1500, 60000, 41}}));
+}
+
+TEST(Fragmentation, WarnsAsInformationAndNeverNamesTheInterface)   // #252
+{
+  Snapshot snap;
+  snap.host.present = true;
+  snap.host.window_s = 5.0;
+  snap.host.fragmentation = std::vector<HostCounters::Fragmentation>{
+    {"W1", "R1", 1500, 4000, 3}, {"W2", "R2", 1500, 10353, 8}, {"W3", "R3", 1500, 64000, 44}};
+  set_host_warnings(snap.host);
+  EXPECT_EQ(snap.host.warnings, std::vector<std::string>{"udp-fragmentation-heavy"});
+  EXPECT_EQ(
+    fragmentation_text(snap.host),
+    "2 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500");
+  EXPECT_EQ(severity("udp-fragmentation-heavy"), Severity::Info);
+  EXPECT_TRUE(is_snapshot_code("udp-fragmentation-heavy"));
+  EXPECT_TRUE(remedy("udp-fragmentation-heavy"));
+
+  const auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      " | UDP datagrams in many IP fragments: 2 pair(s), the most about 64000 B in 44 IP "
+      "fragments at MTU 1500 | sockets of "), std::string::npos) << out;
+  EXPECT_NE(
+    out.find("  !udp-fragmentation-heavy: one lost fragment loses the whole datagram\n"),
+    std::string::npos) << out;
+
+  const auto text = render_json(snap, RenderOptions{});
+  EXPECT_NE(text.find("\"fragmentation\": ["), std::string::npos) << text;
+  EXPECT_NE(text.find("\"ip_fragments\": 44,"), std::string::npos) << text;
+  EXPECT_NE(text.find("\"sample_bytes\": 64000,"), std::string::npos) << text;
+  for (const auto & s : {out, text}) {
+    EXPECT_EQ(s.find("eth0"), std::string::npos);
+    EXPECT_EQ(s.find("\"interface"), std::string::npos);
+  }
+  const auto parsed = parse_json(text);
+  EXPECT_EQ(parsed.host.fragmentation, snap.host.fragmentation);
+  EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
+  EXPECT_EQ(render_table(parsed, RenderOptions{}), out);
+
+  // information: doctor says it among the environment, the exit code stays 0
+  const auto report = doctor_report(parsed, true);
+  EXPECT_EQ(report.exit_code(), 0);
+  ASSERT_EQ(report.problems.size(), 1u);
+  EXPECT_EQ(report.problems[0].code, "udp-fragmentation-heavy");
+  EXPECT_EQ(report.problems[0].severity, Severity::Info);
+
+  // below 8 fragments, none, or no --stats: nothing said
+  for (const auto & rows :
+    {std::optional<std::vector<HostCounters::Fragmentation>>(
+        std::vector<HostCounters::Fragmentation>{{"W1", "R1", 1500, 10352, 7}}),
+      std::optional<std::vector<HostCounters::Fragmentation>>(
+        std::vector<HostCounters::Fragmentation>{}),
+      std::optional<std::vector<HostCounters::Fragmentation>>()})
+  {
+    snap.host.fragmentation = rows;
+    set_host_warnings(snap.host);
+    EXPECT_TRUE(snap.host.warnings.empty());
+    const auto none = render_table(snap, RenderOptions{});
+    EXPECT_EQ(none.find("IP fragments"), std::string::npos) << none;
+    EXPECT_EQ(parse_json(render_json(snap, RenderOptions{})).host.fragmentation, rows);
+  }
+  EXPECT_NE(
+    render_json(snap, RenderOptions{}).find("\"fragmentation\": null"), std::string::npos);
+}
+
+TEST(Fragmentation, ADocumentOfAnEarlierVersionOrABrokenOne)   // #252
+{
+  Snapshot snap;
+  snap.host.present = true;
+  snap.host.fragmentation = std::vector<HostCounters::Fragmentation>{{"W", "R", 1500, 64000, 44}};
+  const auto text = render_json(snap, RenderOptions{});
+  const auto at = text.find("\"fragmentation\"");
+  ASSERT_NE(at, std::string::npos);
+  const auto end = text.find(']', at) + 1;
+  // without the key (PR 2 of #252): unknown, nothing said
+  std::string earlier = text;
+  earlier.erase(at, text.find('"', end) - at);
+  ASSERT_EQ(earlier.find("fragmentation"), std::string::npos) << earlier;
+  EXPECT_FALSE(parse_json(earlier).host.fragmentation);
+  const std::string row =
+    "\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 64000";
+  for (const std::string & bad : std::vector<std::string>{"4", "{}", "[4]", "[null]", "[{}]",
+      "[{" + row + "}]", "[{" + row + ", \"ip_fragments\": 1}]",
+      "[{" + row + ", \"ip_fragments\": -44}]", "[{" + row + ", \"ip_fragments\": 4.5}]",
+      "[{" + row + ", \"ip_fragments\": \"44\"}]",
+      "[{\"writer_guid\": \"\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 1, "
+      "\"ip_fragments\": 2}]",
+      "[{\"writer_guid\": \"W\", \"reader_guid\": 7, \"mtu\": 1500, \"sample_bytes\": 1, "
+      "\"ip_fragments\": 2}]",
+      "[{\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 67, \"sample_bytes\": 1, "
+      "\"ip_fragments\": 2}]",
+      "[{\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 0, "
+      "\"ip_fragments\": 2}]",
+      // more than one UDP datagram can carry
+      "[{\"writer_guid\": \"W\", \"reader_guid\": \"R\", \"mtu\": 1500, \"sample_bytes\": 65528, "
+      "\"ip_fragments\": 46}]",
+      // one pair twice
+      "[{" + row + ", \"ip_fragments\": 44}, {" + row + ", \"ip_fragments\": 44}]"})
+  {
+    std::string broken = text;
+    broken.replace(at, end - at, "\"fragmentation\": " + bad);
+    EXPECT_THROW(parse_json(broken), ParseError) << bad;
+  }
+}

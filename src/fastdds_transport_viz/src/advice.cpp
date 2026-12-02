@@ -91,7 +91,7 @@ const std::set<std::string> & advice_prose_codes()
     "qos-incompatible-partition", "rtps-packets-lost", "rtps-sent-absent",
     "same-host-locators-hidden", "shm-not-visible", "socket-buffer-too-small",
     "stats-samples-lost", "type-hash-mismatch", "type-information-mismatch", "type-name-mismatch",
-    "type-unbounded", "udp-receive-buffer-overflow"};
+    "type-unbounded", "udp-fragmentation-heavy", "udp-receive-buffer-overflow"};
   return codes;
 }
 

@@ -356,6 +356,11 @@ run starts the longest first
   cannot load and which replaces the whitelist of its transport) only where Fast DDS has
   `interface_allowlist`; it also asks Fast DDS itself whether it takes `lo` as a whitelist
   entry (its `All whitelist interfaces were filtered out` log), against `FTV_WHITELIST_NAMES`.
+  The IP fragments of a datagram are checked against Linux's sizes at MTU 1500, 9000, 1280
+  (IPv6) and too small an MTU, the MTU of a route against the loopback of the test's
+  namespace, and the pairs of `host.fragmentation` against injected route MTUs (a writer of
+  another host, loopback, multicast, a local destination, an unknown route or a mean above the
+  largest UDP payload give no row).
   `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
   that a counter of the machine is zero.
 - `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):

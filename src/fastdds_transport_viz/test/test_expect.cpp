@@ -325,7 +325,7 @@ TEST(Expect, InvalidPoliciesThrow)
   for (const char * code : {"host-counters-unreadable", "interface-whitelist-unknown",
       "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
       "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost",
-      "udp-receive-buffer-overflow"})
+      "udp-fragmentation-heavy", "udp-receive-buffer-overflow"})
   {
     fails(
       rule(R"({"topic": ".*", "forbid_codes": [")" + std::string(code) + "\"]}"),

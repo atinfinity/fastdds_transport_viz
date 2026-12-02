@@ -213,6 +213,17 @@ json host_json(const HostCounters & h)
       out["profile"]["whitelist_unknown"] = std::move(unknown);
     }
   }
+  // null without --stats; the route's interface is never named, only its MTU
+  out["fragmentation"] = nullptr;
+  if (h.fragmentation) {
+    json rows = json::array();
+    for (const auto & f : *h.fragmentation) {
+      rows.push_back(
+        {{"writer_guid", f.writer_guid}, {"reader_guid", f.reader_guid}, {"mtu", f.mtu},
+          {"sample_bytes", f.sample_bytes}, {"ip_fragments", f.ip_fragments}});
+    }
+    out["fragmentation"] = std::move(rows);
+  }
   out["warnings"] = h.warnings;
   return out;
 }

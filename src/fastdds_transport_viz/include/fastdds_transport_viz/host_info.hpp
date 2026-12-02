@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -110,9 +111,41 @@ std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
   const std::vector<ProfileWhitelistEntry> & whitelist,
   const std::vector<LocalInterface> & interfaces, bool names);
 
+/// The IP fragments Linux sends a UDP datagram of `udp_payload` bytes in through an interface
+/// of `mtu` (ip_output.c, ip6_output.c): one if it fits with its IP and UDP headers, else every
+/// fragment but the last carries the MTU less the IP header (and the 8-byte fragment header
+/// over IPv6), rounded down to 8 bytes, of the UDP datagram. 0 for an MTU too small to say.
+uint64_t ip_fragments(uint64_t udp_payload, uint64_t mtu, bool ipv6);
+
+/// The MTU Linux fragments a datagram to `destination` at: that of the route, with a path MTU
+/// the kernel has cached, as getsockopt IP_MTU / IPV6_MTU says it on a UDP socket connected to
+/// it (connect() sends nothing). It is the size ip_setup_cork / ip6_setup_cork take for a socket
+/// that leaves path MTU discovery at its default, as Fast DDS does. Unset when there is no
+/// route or it is not a UDP locator. No interface is named.
+std::optional<uint64_t> route_mtu(const Locator & destination);
+
+/// What pair_fragmentation() needs of this host, injected for the tests.
+struct FragmentationHost
+{
+  HostId host_id{};                         // the tool's
+  std::set<std::string> local_addresses;   // a destination among them is reached over loopback
+  std::function<std::optional<uint64_t>(const Locator &)> route_mtu;
+};
+
+/// The pairs of a writer with the tool's host id whose UDP datagrams to the reader leave this
+/// host in two or more IP fragments (#252): the mean datagram is the pair's bytes to the
+/// reader's remote UDP unicast locators over the writer's DATA_COUNT delta, the MTU that of the
+/// route to such a locator (the one with the most fragments is kept). A mean above the largest
+/// UDP payload cannot be one datagram of the pair (another writer of the participant sent to
+/// the same locator) and has no row; nor has a pair without a measurement, DATA_COUNT, or a
+/// route. Sorted by writer and reader.
+std::vector<HostCounters::Fragmentation> pair_fragmentation(
+  const std::vector<TopicSummary> & topics, const FragmentationHost & host);
+
 /// Sets the document-level warning codes from the figures, socket-buffer-too-small when
 /// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`, and
-/// interface-whitelist-unknown when it has whitelist entries no interface here has.
+/// interface-whitelist-unknown when it has whitelist entries no interface here has, and
+/// udp-fragmentation-heavy when a pair of `host.fragmentation` has kHeavyIpFragments or more.
 void set_host_warnings(HostCounters & host);
 
 /// The baseline of every --watch frame.

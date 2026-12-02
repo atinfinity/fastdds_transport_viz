@@ -596,7 +596,10 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   求めているときは、その後に `profile requests receive 8388608 > rmem_max 4194304` が続きます
   (下の `socket-buffer-too-small`)。プロファイルのインターフェースのホワイトリストに、ここのどの
   インターフェースにも無いエントリがあるときは `unknown in the profile's interface whitelist:
-  10.9.9.9, entry 3 of 3` が続きます (下の `interface-whitelist-unknown`)。
+  10.9.9.9, entry 3 of 3` が続きます (下の `interface-whitelist-unknown`)。`--stats` を付けると、
+  ここの writer が、カーネルが 8 個以上の IP フラグメントに分けるデータグラムを送っているときに
+  `UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at
+  MTU 1500` が続きます (下の `udp-fragmentation-heavy`)。
 - **期間** は、1 回だけの実行 (`list`、`doctor`、`check`、`advise`、`--observe`) では観測全体、
   `--watch` (JSON Lines も同じなので、記録と web viewer のライブ配信も) では直近 10 秒か少し長い時間
   です。最初のフレームではより短く、`--interval` がそれより長ければ前のフレームからの時間です。
@@ -657,6 +660,32 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   インターフェースのアドレス (2.13 以降では名前も可) に直す (`ip -brief address`)、またはインターフェースが
   立ち上がってからノードを起動します。TCP の transport、`blocklist` のエントリ、`allowlist` の
   エントリの `netmask_filter` は調べません。
+- **`udp-fragmentation-heavy`** (info、`--stats` のときだけ): ツールのホスト ID を持つ writer が、
+  別ホストの reader へ、Linux が 8 個以上の IP フラグメントに分ける UDP データグラムを送っています。
+  フラグメントが 1 つ失われるとデータグラム全体が失われます。`BEST_EFFORT` ではサンプルが失われ、
+  `RELIABLE` ではデータグラムが再送されます。**大きさは平均で「約」です**: reader のリモートの UDP
+  ユニキャストロケータへのペアのバイト数 (`RTPS_SENT`) を、writer の DATA と DATA_FRAG サブメッセージ数
+  (`DATA_COUNT`) で割ったものです。サンプルの大きさではありません (`maxMessageSize` を超えるサンプルは
+  複数の DATA_FRAG サブメッセージになります)。データグラムは少なくとも 1 つのサブメッセージを運び、
+  Fast DDS は `maxMessageSize` まで複数を 1 つにまとめるので、平均はデータグラムの平均以下です。writer に
+  ほかの reader があるとさらに小さくなります: `DATA_COUNT` はサブメッセージごとにすべての宛先ロケータを、
+  SHM やループバックのものも数えます。**そのため、実際にフラグメント化している writer を見逃すことが
+  あります** (偽陰性)。報告するものは小さめに見積もっています。逆に、`RTPS_SENT` はそのロケータへの
+  参加者全体を数えるので、同じ参加者の別の writer が同じ reader の参加者へ送る分も加わります。UDP の
+  最大ペイロード (IPv4 で 65507 バイト、IPv6 で 65527) を超える平均はペアのデータグラム 1 つではありえず、
+  行になりません。ただし大きな writer の隣の小さな writer が大きすぎるように示されることはあります。
+  MTU は reader のロケータへの経路のもので、カーネルが知った経路 MTU を含みます: ツールはロケータへ UDP
+  ソケットを connect し (何も送りません)、カーネルに尋ねます (`IP_MTU`、`IPV6_MTU`)。Linux がそのソケットの
+  データグラムをフラグメント化する大きさです。インターフェース名は出しません。カーネルが知らないその先の
+  小さな MTU では再びフラグメント化されます。このホストの宛先はループバックを通るので検出になりません。
+  このホストの Docker ブリッジ上のコンテナのアドレスは、ツールにとっては別ホストのものです (データグラムは
+  ブリッジの MTU で出ていき、回線上と同じくフラグメント化されます)。マルチキャストのロケータ、経路の無い
+  ペア、別ホストの writer (そこでツールを実行してください) は調べません。フラグメント数は Linux のものです:
+  MTU から 28 バイト (IPv4。IPv6 では 48) 引いた大きさまでは 1 つ、それより大きければ MTU 1500 で
+  1 フラグメントあたり UDP データグラムの 1480 バイト (IPv6 では 1448)。`doctor` の終了コードは変えません。
+  対処: IP ではなく Fast DDS にフラグメント化させる (writer の参加者の UDP transport の `maxMessageSize` を
+  MTU から 28 バイト (IPv6 では 48) 引いた値以下にする)、`RELIABLE` にする、または経路全体で 1 つの大きな
+  MTU を使います。
 - **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
   諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
 - **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い
@@ -670,9 +699,11 @@ JSON では同じデータが `host` オブジェクトになります。無い�
 どのインターフェースにも無いエントリで、`{"position": 3, "address": null}` のように、アドレスのエントリは
 そのアドレス、名前は null。インターフェースを列挙できなければ null) です。プロファイルが無い、または transport を
 Fast DDS の組み込みのままにするプロファイルでは null で、以前のバージョンの文書にはそれが無いか、
-`whitelist_*` のキーがありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
+`whitelist_*` のキーがありません。その `fragmentation` は、データグラムが 2 個以上の IP フラグメントで
+出ていくペアを `{"writer_guid", "reader_guid", "mtu", "sample_bytes", "ip_fragments"}` として並べます。
+MTU は経路のもので、インターフェース名はありません。無ければ `[]`、`--stats` が無ければ null、以前のバージョンの文書にはありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
 `check`、`doctor`、`advise`) はその `host` オブジェクトを使い、実行しているマシンのカウンタは使いません。
-`check` は、ペアに付かない他のコードと同じく、この 5 つのコードを `forbid_codes` で拒否します。
+`check` は、ペアに付かない他のコードと同じく、この 6 つのコードを `forbid_codes` で拒否します。
 
 このページ群のうち、この行ができる前に採取した出力には、この行はありません。
 
@@ -1038,7 +1069,7 @@ discovery が途中だった文書については、ペアが欠けている可�
   (`no-matching-reader`) にあってはならないコード (`--list-codes`)。ホストや実行についての
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
   `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
-  `ip-reassembly-failed`、
+  `udp-fragmentation-heavy`、`ip-reassembly-failed`、
   `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)

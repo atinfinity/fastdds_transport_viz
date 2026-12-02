@@ -12,11 +12,13 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 namespace fastdds_transport_viz
@@ -443,6 +445,141 @@ std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
   return out;
 }
 
+uint64_t ip_fragments(uint64_t udp_payload, uint64_t mtu, bool ipv6)
+{
+  const uint64_t headers = ipv6 ? 40 + 8 : 20;   // IPv6 adds a fragment header to each
+  const uint64_t datagram = udp_payload + 8;    // with its UDP header
+  if (mtu < headers + 8) {return 0;}
+  if (datagram + (ipv6 ? 40 : 20) <= mtu) {return 1;}
+  // ip_fragment / ip6_fragment: a fragment but the last carries a multiple of 8 bytes
+  const uint64_t per_fragment = (mtu - headers) & ~uint64_t{7};
+  return (datagram + per_fragment - 1) / per_fragment;
+}
+
+std::optional<uint64_t> route_mtu(const Locator & destination)
+{
+  if (!is_udp(destination) || destination.address.empty()) {return std::nullopt;}
+  struct addrinfo hints = {};
+  hints.ai_family = destination.kind == LocatorKind::UDPv6 ? AF_INET6 : AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
+  // the port does not change the route; 0 would be refused by some kernels
+  const std::string port = std::to_string(destination.port ? destination.port : 7400);
+  struct addrinfo * found = nullptr;
+  if (::getaddrinfo(destination.address.c_str(), port.c_str(), &hints, &found) != 0) {
+    return std::nullopt;
+  }
+  std::optional<uint64_t> out;
+  const int fd = ::socket(found->ai_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (fd >= 0) {
+    // connect() on a UDP socket only picks the route: nothing is sent. The kernel then has
+    // the route's MTU (ip_sockglue.c IP_MTU, ipv6_sockglue.c IPV6_MTU: the dst's MTU).
+    const bool v6 = found->ai_family == AF_INET6;
+    const int level = v6 ? IPPROTO_IPV6 : IPPROTO_IP;
+    const int option = v6 ? IPV6_MTU : IP_MTU;
+    int mtu = 0;
+    socklen_t length = sizeof(mtu);
+    if (::connect(fd, found->ai_addr, found->ai_addrlen) == 0 &&
+      ::getsockopt(fd, level, option, &mtu, &length) == 0 && mtu > 0)
+    {
+      out = static_cast<uint64_t>(mtu);
+    }
+    ::close(fd);
+  }
+  ::freeaddrinfo(found);
+  return out;
+}
+
+namespace
+{
+
+bool is_multicast_address(const Locator & l)
+{
+  if (l.kind == LocatorKind::UDPv4) {
+    const int first = std::atoi(l.address.c_str());
+    return first >= 224 && first <= 239;
+  }
+  return l.address.rfind("ff", 0) == 0 || l.address.rfind("FF", 0) == 0;
+}
+
+}  // namespace
+
+std::vector<HostCounters::Fragmentation> pair_fragmentation(
+  const std::vector<TopicSummary> & topics, const FragmentationHost & host)
+{
+  std::vector<HostCounters::Fragmentation> out;
+  for (const auto & t : topics) {
+    for (const auto & p : t.pairs) {
+      const Measurement & m = p.measured;
+      // the kernel of another host fragments the datagrams of a writer there
+      if (!p.writer || !p.reader || p.writer->host_id != host.host_id) {continue;}
+      if (!m.data_count_available || m.data_submessages == 0) {continue;}
+      double bytes = 0.0;
+      std::vector<const Locator *> remote;
+      for (const auto & ml : m.locators) {
+        const Locator & l = ml.locator;
+        // a local destination goes over loopback; a multicast one by a route not looked up
+        if (!is_udp(l) || ml.packets == 0 || is_multicast_address(l) ||
+          is_loopback(l.address) || host.local_addresses.count(l.address))
+        {
+          continue;
+        }
+        bytes += ml.bytes;
+        remote.push_back(&l);
+      }
+      if (remote.empty()) {continue;}
+      // DATA_COUNT counts one per DATA or DATA_FRAG submessage and destination locator, and
+      // a datagram carries at least one: at most the bytes of one datagram. It counts the
+      // locators of every reader, SHM and loopback ones too, which lowers it further.
+      const auto sample = static_cast<uint64_t>(
+        std::llround(bytes / static_cast<double>(m.data_submessages)));
+      if (sample == 0) {continue;}
+      std::optional<HostCounters::Fragmentation> row;
+      for (const auto * l : remote) {
+        const bool v6 = l->kind == LocatorKind::UDPv6;
+        // RTPS_SENT counts every writer of the participant: a mean no datagram can have is
+        // another writer's bytes, not this pair's
+        if (sample > (v6 ? kMaxUdpPayloadV6 : kMaxUdpPayloadV4)) {continue;}
+        const auto mtu = host.route_mtu ? host.route_mtu(*l) : std::nullopt;
+        if (!mtu) {continue;}
+        const uint64_t fragments = ip_fragments(sample, *mtu, v6);
+        if (fragments < 2 || (row && row->ip_fragments >= fragments)) {continue;}
+        row = HostCounters::Fragmentation{p.writer->guid, p.reader->guid, *mtu, sample, fragments};
+      }
+      if (row) {out.push_back(std::move(*row));}
+    }
+  }
+  // a pair said twice keeps its most fragments
+  std::sort(
+    out.begin(), out.end(), [](const auto & a, const auto & b) {
+      const auto left = std::tie(a.writer_guid, a.reader_guid, b.ip_fragments);
+      const auto right = std::tie(b.writer_guid, b.reader_guid, a.ip_fragments);
+      return left < right;
+    });
+  out.erase(
+    std::unique(
+      out.begin(), out.end(), [](const auto & a, const auto & b) {
+        return a.writer_guid == b.writer_guid && a.reader_guid == b.reader_guid;
+      }), out.end());
+  return out;
+}
+
+std::string fragmentation_text(const HostCounters & host)
+{
+  if (!host.fragmentation) {return "";}
+  size_t pairs = 0;
+  const HostCounters::Fragmentation * most = nullptr;
+  for (const auto & f : *host.fragmentation) {
+    if (f.ip_fragments < kHeavyIpFragments) {continue;}
+    ++pairs;
+    if (!most || f.ip_fragments > most->ip_fragments) {most = &f;}
+  }
+  if (!most) {return "";}
+  return std::to_string(pairs) + " pair(s), the most about " +
+         std::to_string(most->sample_bytes) + " B in " + std::to_string(most->ip_fragments) +
+         " IP fragments at MTU " + std::to_string(most->mtu);
+}
+
 void set_host_warnings(HostCounters & host)
 {
   host.warnings.clear();
@@ -451,6 +588,7 @@ void set_host_warnings(HostCounters & host)
   if (!whitelist_unknown_text(host).empty()) {
     host.warnings.push_back("interface-whitelist-unknown");
   }
+  if (!fragmentation_text(host).empty()) {host.warnings.push_back("udp-fragmentation-heavy");}
   if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
     host.warnings.push_back("ip-reassembly-failed");
   }

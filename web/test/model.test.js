@@ -300,6 +300,22 @@ test('hostText: counters, unknown ones, and who lost datagrams (#252)', () => {
   assert.ok(M.hostText(host).includes('&lt;u&gt; lost'));
 });
 
+test('hostText: the pairs whose datagrams leave in 8 or more IP fragments, no interface named (#252)', () => {
+  const host = { sysctl: { rmem_max: 4194304 }, warnings: ['udp-fragmentation-heavy'],
+    fragmentation: [
+      { writer_guid: 'W1', reader_guid: 'R1', mtu: 1500, sample_bytes: 60000, ip_fragments: 41 },
+      { writer_guid: 'W2', reader_guid: 'R2', mtu: 1500, sample_bytes: 4000, ip_fragments: 3 },
+      { writer_guid: 'W3', reader_guid: 'R3', mtu: 9000, sample_bytes: 64000, ip_fragments: 8 }] };
+  const html = M.hostText(host, { 'udp-fragmentation-heavy': 'many fragments' }, { 'udp-fragmentation-heavy': 'set <maxMessageSize>' });
+  assert.ok(html.includes('· net.core.rmem_max 4194304 · UDP datagrams in many IP fragments: 2 pair(s), the most about 60000 B in 41 IP fragments at MTU 1500 · sockets of'), html);
+  assert.ok(html.includes('title="many fragments Fix: set &lt;maxMessageSize&gt;"><b>!udp-fragmentation-heavy</b></span>: one lost fragment loses the whole datagram'), html);
+  const odd = { fragmentation: [{ ip_fragments: 9, mtu: '<b>', sample_bytes: null }] };
+  assert.ok(M.hostText(odd).includes('fragments: 1 pair(s), the most about n/a B in 9 IP fragments at MTU n/a ·'), M.hostText(odd));
+  for (const f of [[], null, undefined, 'x', [null, 4, { ip_fragments: 7 }, { ip_fragments: '9' }, { ip_fragments: 8.5 }]]) {
+    assert.ok(!M.hostText({ fragmentation: f }).includes('fragments:'), JSON.stringify(f));
+  }
+});
+
 test('hostText, shmText, environmentCodes: a document that is none of ours (#252)', () => {
   assert.equal(M.hostText({}), 'host: the tool&#39;s network namespace over n/a s · UDP receive-buffer drops n/a, send-buffer errors n/a, failed IP reassemblies n/a · net.core.rmem_max n/a · sockets of n/a of n/a participant(s) checked');
   const said = o => M.hostText({ warnings: ['udp-receive-buffer-overflow'], overflows: o }).split('</span>')[1];
