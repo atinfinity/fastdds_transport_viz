@@ -4,8 +4,9 @@
 Write a recording of ``transport_viz --watch --json`` into a rosbag2 bag.
 
 One topic of ``std_msgs/msg/String`` whose ``data`` is a line of the recording, stamped with the
-``observed_at`` of its document. Nothing is observed or published. rosbag2 is imported only when
-there is something to write: no other verb needs it.
+``observed_at_ns`` of its document, or its ``observed_at`` where it has none (before #319). Nothing
+is observed or published. rosbag2 is imported only when there is something to write: no other verb
+needs it.
 """
 import contextlib
 import datetime
@@ -25,13 +26,16 @@ class BagError(Exception):
 
 
 def document_stamp(line):
-    """Return the ``observed_at`` of a line in ns, or None if the line is no document."""
+    """Return the time of a line's document in ns, or None if the line is no document."""
     try:
         document = json.loads(line)
         if not isinstance(document, dict) or document.get('schema_version') != 1:
             return None
         if not isinstance(document.get('topics'), list):
             return None
+        ns = document.get('observed_at_ns')
+        if type(ns) is int and 0 <= ns <= MAX_STAMP:   # not a bool
+            return ns
         # fromisoformat() takes the Z from Python 3.11 only
         at = datetime.datetime.fromisoformat(document['observed_at'].replace('Z', '+00:00'))
         if at.tzinfo is None:
@@ -55,7 +59,7 @@ class Stamps:
         at = stamp + self._offset
         if self._last is not None:
             if stamp == self._last_stamp:
-                at = self._last + 1     # observed_at has whole seconds: keep the order
+                at = self._last + 1     # whole seconds without observed_at_ns: keep the order
             elif stamp < self._last_stamp:
                 self.backwards += 1
         if not 0 <= at <= MAX_STAMP:
