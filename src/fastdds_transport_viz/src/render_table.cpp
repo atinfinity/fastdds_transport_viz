@@ -858,6 +858,9 @@ struct PairLine
                                      // measurement to look at, a mark
   bool problem{false};               // own for another reason than its mark: these come first
   double latency_max{0.0};
+  const TopicSummary * topic{nullptr};
+  bool has_rate{false};
+  bool rate_missing{false};          // statistics of its writer, and no rate
   std::string member, hosts;         // of the group line: "request", "hostA -> hostB"
   bool latency_available{false};
   double latency{0.0};
@@ -1792,7 +1795,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           const auto & m = p.measured;
           const bool measured_problem = snap.stats.enabled && m.available && (
             m.reliability.lost_packets > 0 || m.reliability.resent > 0 ||
-            !m.rate_available || measured_label(p) == "none");
+            measured_label(p) == "none");
+          line.topic = &t;
+          line.has_rate = snap.stats.enabled && m.rate_available;
+          line.rate_missing = snap.stats.enabled && m.available && !m.rate_available;
           line.problem = has_error(p.verdict) || kept_codes(line.codes) > 0 ||
             measured_problem;
           line.own = line.problem || mark != ' ';
@@ -1828,7 +1834,20 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       line.reason = false;
       block.push_back(line);
     }
-    if (opt.group) {block = grouped(block, opt.group_max, watch ? 1 : 0);}
+    if (opt.group) {
+      // A pair without a rate is one to look at where another pair of its topic has one; on
+      // an idle topic no pair has a rate, and that says nothing about any of them.
+      for (auto & line : block) {
+        if (!line.rate_missing) {continue;}
+        const bool other_has_rate = std::any_of(
+          block.begin(), block.end(), [&line](const PairLine & o) {
+            return o.topic == line.topic && o.has_rate;
+          });
+        line.problem = line.problem || other_has_rate;
+        line.own = line.own || other_has_rate;
+      }
+      block = grouped(block, opt.group_max, watch ? 1 : 0);
+    }
   }
   // "    WRITER -> READER  TRANSPORT  LATENCY  HZ  LOSS  MEASURED  REASON", indented as the
   // rows under it. A table without a pair row has no such line.

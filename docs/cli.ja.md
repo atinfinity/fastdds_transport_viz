@@ -163,10 +163,10 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   ホストが一致すること。2 ペア以上でグループになり、ほかと一致しないペアは通常のペアの行です。
 - **問題のあるペアはグループに入りません。** error、warning、`!` 付きコードのあるペアは、
   コード付きの単独の行のままで、トピックの下の先頭に並びます。`--stats` では、実測に注意が必要な
-  ペアも同じ扱いです: loss や resend がある、writer が statistics を出しているのに rate が無い、
-  `measured=none` である、のいずれかです。観測中にデータが流れないトピックはどのペアにも rate が
-  無いので、`--stats --group` でもペアはそのまま並びます。グループはその後に、最初のペアの順で
-  続きます。
+  ペアも同じ扱いです: loss や resend がある、`measured=none` である、writer が statistics を
+  出していて同じトピックのほかのペアには rate があるのに rate が無い、のいずれかです。観測中に
+  データが流れないトピックはどのペアにも rate が無く、それだけでは何も分からないので、ペアは
+  通常どおりグループになります。グループはその後に、最初のペアの順で続きます。
 - **グループの行** は、`WRITER -> READER` の下にペア数と 2 つのホスト、transport、`LATENCY` の下に
   ペアの平均 latency の最小と最大、および max の最大 (`199-231 µs (max 268 µs)`。実測が無ければ `-`)、`REASON` の下に理由コードを出します。
   `HZ`、`LOSS`、`MEASURED` はペアごとの値なので空白です。

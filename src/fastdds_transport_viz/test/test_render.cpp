@@ -3098,3 +3098,29 @@ TEST(RenderPairGroup, NoGroupWhereEveryPairIsAProblemOrThereIsNone)
   lonely.topics = summarize(lonely.endpoints);
   EXPECT_EQ(render_table(lonely, group), render_table(lonely, plain));
 }
+
+TEST(RenderPairGroup, AnIdleTopicGroupsUnderStats)
+{
+  // statistics of every writer, and no pair of the topic has a rate: nothing to tell apart
+  Snapshot s = many_readers_snapshot(4);
+  auto & pairs = s.topics[0].pairs;
+  for (size_t i = 0; i < 5; ++i) {
+    auto & m = pairs[i].measured;
+    m.available = m.delivered = true;
+    m.transports = {Transport::SHM};
+  }
+  auto body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 10u);
+  EXPECT_EQ(body[1].find("    5 pairs, local -> local  "), 0u) << body[1];
+  // one pair with a rate: the others of the topic that have statistics and no rate are to
+  // look at, and the pairs without statistics are still a group
+  pairs[2].measured.rate_available = true;
+  pairs[2].measured.delivered_per_s = 10.0;
+  body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 9u);
+  for (size_t i = 1; i <= 5; ++i) {
+    EXPECT_EQ(body[i].find("    /talker@local -> "), 0u) << body[i];
+    EXPECT_NE(body[i].find("same-host-guid"), std::string::npos) << body[i];
+  }
+  EXPECT_EQ(body[6].find("    2 pairs, local -> host:09090909  "), 0u) << body[6];
+}

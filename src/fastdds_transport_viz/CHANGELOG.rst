@@ -11,8 +11,10 @@ Forthcoming
   of the mean latencies and the highest maximum, then the first 5 pairs, two blanks further in, with their measured cells and without the
   codes, then ``+N more`` when there are more than 5. ``--group-all`` lists every pair. A pair with
   an error, a warning or a ``!`` code is never in a group and comes first under its topic, and so
-  does, with ``--stats``, a pair with a loss or a resend, without a rate although its writer
-  publishes statistics, or with ``measured=none``; so does, after those, a pair with a mark (``+``, ``~``) of ``--watch``, ``diff`` and ``whatif``, and a removed
+  does, with ``--stats``, a pair with a loss or a resend, with ``measured=none``, or without a rate
+  although its writer publishes statistics and another pair of the topic has a rate (the pairs of
+  an idle topic, where none has a rate, group as usual); so does, after those, a pair with a mark
+  (``+``, ``~``) of ``--watch``, ``diff`` and ``whatif``, and a removed
   pair stays last. The line of a group has no mark. ``--locators`` prints one line for a group whose
   pairs have the same one, else a line under each listed pair; ``--advise`` prints the ``fix`` lines
   once per group. ``--json`` and ``--csv`` ignore the option, ``--view simple`` refuses it, and

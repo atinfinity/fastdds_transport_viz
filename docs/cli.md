@@ -170,10 +170,10 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   that agrees with no other is an ordinary pair row.
 - **A problem is never inside a group.** A pair with an error, a warning or a `!` code stays a
   row of its own, with its codes, and these rows come first under the topic. So does, with
-  `--stats`, a pair whose measurement is one to look at: a loss or a resend, no rate although its
-  writer publishes statistics, or `measured=none`. On a topic that is idle during the observation
-  no pair has a rate, so `--stats --group` leaves its pairs as they are. The groups follow in the
-  order of their first pair.
+  `--stats`, a pair whose measurement is one to look at: a loss or a resend, `measured=none`, or no
+  rate although its writer publishes statistics and another pair of the topic has a rate. On a
+  topic that is idle during the observation no pair has a rate, which says nothing about any of
+  them: its pairs group as usual. The groups follow in the order of their first pair.
 - **The line of a group** has the number of pairs and the two hosts under `WRITER -> READER`, the
   transport, the lowest and the highest mean latency of its pairs and the highest of their maxima
   under `LATENCY` (`199-231 µs (max 268 µs)`; `-` when none is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
