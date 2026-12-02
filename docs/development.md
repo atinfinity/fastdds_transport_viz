@@ -348,8 +348,10 @@ run starts the longest first
   capacity warning).
 - `test_host_info`: gtest over the kernel counters of a fake `/proc` (deltas, unreadable or
   backwards counters, what is laid to which participant and what is not, the window, the
-  renderers). `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no
-  test assumes that a counter of the machine is zero.
+  renderers, a profile's socket buffers against the kernel's maximum). `test_observers` reads
+  such a profile from `test/fixtures/profile_limits.xml` through Fast DDS.
+  `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
+  that a counter of the machine is zero.
 - `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):
   locator and QoS conversions, participant creation failure (a death test with an invalid
   lease configuration), the statistics observer reusing an existing topic and rejecting a

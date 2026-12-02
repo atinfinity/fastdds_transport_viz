@@ -271,6 +271,20 @@ UDP transport descriptor), and on the host `net.core.rmem_max` to at least as mu
 only absorbs bursts; a process that is too slow on average needs shorter callbacks or less
 data.
 
+The kernel caps a request above `net.core.rmem_max` without an error, so a profile that asks
+for more than the host allows gets only the maximum. When the profile is the one of the tool's
+environment, the host line says so, and `doctor` reports `socket-buffer-too-small` and exits 1:
+
+```
+host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_max 4194304 | sockets of 3 of 3 participant(s) checked
+  !socket-buffer-too-small: the kernel caps the request, the sockets get less
+```
+
+Raise the maximum to the request (`sysctl -w net.core.rmem_max=8388608`, kept in a file of
+`/etc/sysctl.d`), or lower the profile's value. The tool reads only the profile it was started
+with: start it with the nodes' `FASTDDS_DEFAULT_PROFILES_FILE` /
+`FASTRTPS_DEFAULT_PROFILES_FILE`.
+
 **After the fix.** Not tried for this page. The number is to fall while the line still says
 that the sockets were checked (`3 of 3 participant(s)`); under a load like this one a few
 datagrams, and with them the warning, can remain.

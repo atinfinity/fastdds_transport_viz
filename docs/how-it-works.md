@@ -511,7 +511,9 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   different `/dev/shm` and every message is lost; the pair is `NONE` with
   `shm-ipc-namespace-split` when the tool can tell (see
   [Split IPC namespaces](#split-ipc-namespaces)).
-- `shm-nearly-full` warns at 90 % usage or less than 16 MiB free.
+- `shm-nearly-full` warns at 90 % usage, at less than 16 MiB free, or at less free than one
+  SHM segment (`segment_size`) of the profile of the tool's environment (see
+  [Kernel counters](#kernel-counters-of-the-host)).
 
 The line is omitted where there is no `/dev/shm` (macOS). In JSON the same data is the
 `shm` object (with `missing_ports`, the announced ports that no living process holds
@@ -623,7 +625,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   Without IPv6 its counters are left out; with `host-counters-unreadable` every unknown one
   is written.
   `net.core.rmem_max` is the cap of a requested receive buffer; the tool does not know the
-  size a socket has.
+  size a socket has. `profile requests receive 8388608 > rmem_max 4194304` follows it when
+  the profile asks for more than the kernel allows (`socket-buffer-too-small`, below).
 - **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
   `--observe`), and with `--watch`, also as JSON Lines, so in a recording and in the web
   viewer's live stream, the last ten seconds or a little more; less in the first frames, and
@@ -650,6 +653,18 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
 - **Not seen**: the multicast sockets (port 7400 + 250 x domain is shared by every
   participant), TCP, and any participant on another host id: run the tool there. A process
   that is stopped or too busy to answer discovery before the tool starts is not discovered.
+- **`socket-buffer-too-small`** (warning): the default participant profile of the tool's
+  environment (`FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE`), read
+  through Fast DDS, asks for a UDP socket buffer larger than the kernel allows: the `receiveBufferSize` of a UDP transport descriptor (of the built-in
+  UDPv4 transport, `listen_socket_buffer_size`) above `net.core.rmem_max`, or its
+  `sendBufferSize` (`send_socket_buffer_size`) above `net.core.wmem_max`. The kernel caps
+  the request without an error, so the sockets get less than the profile says. 0 asks for
+  the kernel's default and is never a finding; an unreadable maximum is none either. The
+  largest value among the profile's UDP transports is compared. It is proven for the tool's
+  participant only: a node started with another profile, or in another environment, is not
+  seen. The fix: `sysctl -w net.core.rmem_max=<bytes>` (`net.core.wmem_max` for a send
+  buffer) up to the request, kept in a file of `/etc/sysctl.d`, or a lower value in the
+  profile. It changes the exit code of `doctor`, as every warning does.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
@@ -657,9 +672,13 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   be read (a container without `/proc`, macOS), or a counter went backwards.
 
 In JSON the same data is the `host` object; a document without it says nothing (an earlier
-version). It names no network interface. Commands that read a document (`diff`, `whatif`, and `check`,
+version). It names no network interface. Its `profile` is what the profile of the tool's
+environment asks of the transports (`receive_buffer_bytes`, `send_buffer_bytes`,
+`max_message_bytes`, `shm_segment_bytes`, each the largest among the profile's transports of
+that kind, null without one), and null without a profile, or with one that leaves the
+transports as Fast DDS builds them in; documents of earlier versions do not have it. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
-they run on. `check` refuses the three codes in `forbid_codes`, like every code that is on no
+they run on. `check` refuses the four codes in `forbid_codes`, like every code that is on no
 pair.
 
 Outputs elsewhere in these pages that were captured before this line existed do not show it.
@@ -940,7 +959,8 @@ Every code has a severity:
   lost, a measured transport other than the expected one), a `*-but-delivered` code (the
   rules say the pair cannot communicate, yet samples arrived), the shared memory of the
   environment needs attention (`shm-stale-files`, `shm-nearly-full`), or a node's UDP socket
-  dropped datagrams for a full receive buffer (`udp-receive-buffer-overflow`, see
+  dropped datagrams for a full receive buffer (`udp-receive-buffer-overflow`), or the profile
+  asks for a socket buffer the kernel does not allow (`socket-buffer-too-small`, see
   [Kernel counters](#kernel-counters-of-the-host)).
 - **info**: everything else, a normal state (`different-host`, `both-shm-locators`, data-sharing
   off for an unbounded type) or a limit of the observation (`no-matching-reader`,
@@ -965,7 +985,8 @@ The entries are sorted by severity, then by pair count. A code is counted once p
 that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
 without pairs counts topics (`no-matching-*` on a topic with no partner) or says
 `environment` (a document-level warning about the shared memory or the kernel counters of
-this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`). The last one also has a line per socket with its nodes, the
+this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`,
+`socket-buffer-too-small`). `udp-receive-buffer-overflow` also has a line per socket with its nodes, the
 datagrams, the port and the window (`/large_array_sub lost at least 977 datagram(s) on UDPv4
 port 7411 (over 6.0 s)`). `--top N` (default 10) shows at most N error and warning entries and counts the
 rest; the info codes are one line, with the number of pairs carrying one of them. Without
@@ -1056,8 +1077,9 @@ and at least one **assertion**, which every selected pair has to satisfy:
 - `forbid_codes`: codes (`--list-codes`) no selected pair may carry among its reasons and
   warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
   snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
-  `shm-nearly-full`, `udp-receive-buffer-overflow`, `ip-reassembly-failed`,
-  `host-counters-unreadable`, `stats-samples-lost`, `rtps-sent-absent`), are on no pair or
+  `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
+  `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
+  `rtps-sent-absent`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;

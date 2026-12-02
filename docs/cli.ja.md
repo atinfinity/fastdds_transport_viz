@@ -167,7 +167,9 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 - **環境の共有メモリ。** `/dev/shm` の容量、そこにある Fast DDS のセグメント・ポート・data-sharing
   履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
 - **ホストのカーネルカウンタ。** 観測中にカーネルが捨てた、または再構成に失敗したデータグラムと、
-  証明できる場合は [どのノードのソケットがあふれたか](how-it-works.ja.md#kernel-counters-of-the-host)。
+  証明できる場合は [どのノードのソケットがあふれたか](how-it-works.ja.md#kernel-counters-of-the-host)、
+  ツールの環境のプロファイルがカーネルの上限より大きく求めるソケットバッファ
+  (`profile requests receive 8388608 > rmem_max 4194304`)。
 - **discovery の負荷。** participant、プロセス、ホスト、エンドポイントの数と、`--stats` なら
   [ノードが送った metatraffic の量](how-it-works.ja.md#discovery-load)。
 
