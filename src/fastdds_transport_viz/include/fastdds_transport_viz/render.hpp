@@ -53,6 +53,8 @@ struct RenderOptions
                            // code or a mark stays on its own, and comes first
   size_t group_max{5};     // group: the pairs listed under a group, "+N more" for the others
                            // (0 = all of them)
+  bool summary{false};     // the summary line on top of the table (#285), and the bar of the
+                           // shares under it when color is on; none for a view without topics
   bool compact{false};     // JSON: one line per document (JSON Lines), no indentation
   bool csv_no_header{false};   // CSV: rows only (the frames after the first of --watch --csv)
   bool color{false};       // ANSI colors for transports, warnings and marks
@@ -150,10 +152,38 @@ struct TableParts
   std::vector<std::string> legend;   // --explain
   std::vector<RowAnchor> anchors;    // in the order of the body
   std::vector<size_t> marked;        // the lines of the body with a mark of --watch, ascending
+  size_t summary{0};                 // the first lines of the head that are the summary (#285)
+                                     // and the blank line under it
 
   /// All of it, as render_table() prints it.
   std::string text() const;
 };
+
+/// What the summary line says of a view (#285): the topics after the view filters.
+struct ViewSummary
+{
+  struct TransportCount
+  {
+    Transport transport{Transport::None};
+    size_t pairs{0};
+    bool error{false};   // one of the pairs has an error: NONE is red then, as in the cells
+  };
+  size_t topics{0};      // as DoctorReport: the DDS topics, so a service is two
+  size_t pairs{0};
+  std::vector<TransportCount> transports;   // the most pairs first, NONE last; likely counts
+  size_t errors{0};      // codes in use with that severity, as the first line of doctor
+  size_t warnings{0};
+  size_t hosts{0};       // of the endpoints of the topics, by the label of the pair rows
+  size_t nodes{0};       // by name; an endpoint without one by the node of its participant,
+                         // else by the participant (as the web viewer)
+};
+
+ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt);
+
+/// "42 topics, 310 pairs: SHM 190, UDPv4 96, NONE 12 | 2 errors, 1 warning | 3 hosts, 18
+/// nodes", and with opt.color a second line, the bar of the shares: "SHM ██████  UDPv4 ███",
+/// a block per 1/40 of the pairs and at least one per transport. Cut to opt.max_width.
+std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt);
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt);
 std::string render_table(const Snapshot & snap, const RenderOptions & opt);

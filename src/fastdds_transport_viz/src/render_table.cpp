@@ -202,6 +202,11 @@ std::string paint(const std::string & text, const char * code, bool enabled)
   return enabled && code != nullptr ? std::string(code) + text + "\033[0m" : text;
 }
 
+std::string plural(size_t n, const char * one, const char * many)
+{
+  return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
 std::string join(const std::vector<std::string> & v, const std::string & sep)
 {
   std::string out;
@@ -1659,11 +1664,110 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   return parts;
 }
 
+/// The summary on top of the head (#285), and a blank line between it and the header.
+void prepend_summary(TableParts & parts, const Snapshot & snap, const RenderOptions & opt)
+{
+  if (!opt.summary || snap.topics.empty()) {return;}
+  auto lines = summary_lines(view_summary(snap, opt), opt);
+  lines.push_back("");
+  parts.head.insert(parts.head.begin(), lines.begin(), lines.end());
+  parts.summary = lines.size();
+}
+
 }  // namespace
+
+ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt)
+{
+  ViewSummary s;
+  // the numbers of `doctor`, by the function that counts them for it
+  const DoctorReport report = doctor_report(snap, snap.stats.enabled);
+  s.topics = report.topics;
+  s.pairs = report.pairs;
+  for (const auto & p : report.problems) {
+    if (p.severity == Severity::Error) {++s.errors;}
+    if (p.severity == Severity::Warning) {++s.warnings;}
+  }
+  std::map<Transport, ViewSummary::TransportCount> by_transport;
+  std::map<std::string, std::string> node_of;   // participant -> a node name of its endpoints
+  for (const auto & t : snap.topics) {
+    for (const auto & p : t.pairs) {
+      auto & count = by_transport[p.verdict.transport];
+      count.transport = p.verdict.transport;
+      ++count.pairs;
+      count.error = count.error || has_error(p.verdict);
+    }
+    for (const auto * side : {&t.writers, &t.readers}) {
+      for (const auto * e : *side) {
+        if (!e->node_name.empty()) {node_of[e->participant_guid_prefix] = e->node_name;}
+      }
+    }
+  }
+  for (const auto & kv : by_transport) {
+    s.transports.push_back(kv.second);
+  }
+  std::stable_sort(
+    s.transports.begin(), s.transports.end(),
+    [](const ViewSummary::TransportCount & a, const ViewSummary::TransportCount & b) {
+      const bool a_none = a.transport == Transport::None, b_none = b.transport == Transport::None;
+      return a_none != b_none ? b_none : a.pairs > b.pairs;
+    });
+  std::set<std::string> hosts, nodes;
+  for (const auto & t : snap.topics) {
+    for (const auto * side : {&t.writers, &t.readers}) {
+      for (const auto * e : *side) {
+        hosts.insert(host_label(snap, *e, opt));
+        const auto named = node_of.find(e->participant_guid_prefix);
+        nodes.insert(
+          !e->node_name.empty() ? e->node_name :
+          named != node_of.end() ? named->second : "participant " + e->participant_guid_prefix);
+      }
+    }
+  }
+  s.hosts = hosts.size();
+  s.nodes = nodes.size();
+  return s;
+}
+
+std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt)
+{
+  const bool color = opt.color;
+  std::string line = plural(summary.topics, "topic", "topics") + ", " +
+    plural(summary.pairs, "pair", "pairs");
+  std::string bar;
+  for (size_t i = 0; i < summary.transports.size(); ++i) {
+    const auto & t = summary.transports[i];
+    const char * code = ansi_for(t.transport, t.error);
+    line += (i == 0 ? ": " : ", ") + paint(to_string(t.transport), code, color) + " " +
+      std::to_string(t.pairs);
+    std::string blocks;
+    const size_t cells = std::max<size_t>(1, (t.pairs * 40 + summary.pairs / 2) / summary.pairs);
+    for (size_t c = 0; c < cells; ++c) {
+      blocks += "█";
+    }
+    bar += (i == 0 ? "" : "  ") + paint(to_string(t.transport) + " " + blocks, code, color);
+  }
+  line += " | ";
+  if (summary.errors + summary.warnings == 0) {
+    line += "no errors or warnings";
+  } else {
+    line += paint(plural(summary.errors, "error", "errors"), RED, color && summary.errors > 0) +
+      ", " + paint(
+      plural(summary.warnings, "warning", "warnings"), YELLOW, color && summary.warnings > 0);
+  }
+  line += " | " + plural(summary.hosts, "host", "hosts") + ", " +
+    plural(summary.nodes, "node", "nodes");
+  std::vector<std::string> lines = {truncate_visible(line, opt.max_width)};
+  if (color && !bar.empty()) {lines.push_back(truncate_visible(bar, opt.max_width));}
+  return lines;
+}
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 {
-  if (opt.simple) {return render_simple_parts(snap, opt);}
+  if (opt.simple) {
+    TableParts simple = render_simple_parts(snap, opt);
+    prepend_summary(simple, snap, opt);
+    return simple;
+  }
   TableParts parts;
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
@@ -2121,16 +2225,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
        << " '!' prefix = warning.\n";
     parts.legend = cut_lines(os.str(), opt.max_width);
   }
+  prepend_summary(parts, snap, opt);
   return parts;
 }
-
-namespace
-{
-std::string plural(size_t n, const char * one, const char * many)
-{
-  return std::to_string(n) + " " + (n == 1 ? one : many);
-}
-}  // namespace
 
 std::string render_doctor(const DoctorReport & report, size_t top, bool color)
 {
