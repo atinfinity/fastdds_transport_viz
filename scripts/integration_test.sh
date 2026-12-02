@@ -574,7 +574,9 @@ run_intra_process() {   # run_intra_process <name> [--stats]
     kill %1 2>/dev/null; wait
     cat /tmp/viz_err >&2" > "$out" 2> "$err"
   # the tool has nothing to warn about here: an intra-process pair is not a lost measurement
-  if grep -q '^warning:' "$err"; then
+  # (the deprecation of FASTRTPS_DEFAULT_PROFILES_FILE, which compose.yaml sets, is about the
+  # environment: on Fast DDS 3.x the tool prints it in place of rmw_fastrtps, #327)
+  if grep '^warning:' "$err" | grep -qv 'FASTRTPS_DEFAULT_PROFILES_FILE is used'; then
     echo "ERROR: transport_viz warned on a system it can fully explain:" >&2
     cat "$err" >&2
     return 1
