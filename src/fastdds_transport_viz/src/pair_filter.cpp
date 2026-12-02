@@ -41,8 +41,8 @@ std::vector<std::string> entries(const std::string & list, const char * option)
     const size_t length = comma == std::string::npos ? comma : comma - start;
     const std::string entry = list.substr(start, length);
     if (entry.empty()) {
-      throw PairFilterError(std::string(option) + " expects a comma separated list without "
-              "empty entries");
+      const std::string what = " expects a comma separated list without empty entries";
+      throw PairFilterError(option + what);
     }
     if (std::find(out.begin(), out.end(), entry) == out.end()) {out.push_back(entry);}
     if (comma == std::string::npos) {return out;}
@@ -139,8 +139,8 @@ std::vector<Transport> parse_transport_list(const std::string & list)
       for (auto t : kTransports) {
         names += (names.empty() ? "" : ", ") + to_string(t);
       }
-      throw PairFilterError("--transport: unknown transport '" + entry + "' (one of " + names +
-              ")");
+      const std::string what = "--transport: unknown transport '" + entry + "' (one of ";
+      throw PairFilterError(what + names + ")");
     }
     if (std::find(out.begin(), out.end(), *found) == out.end()) {out.push_back(*found);}
   }
@@ -153,12 +153,12 @@ std::vector<std::string> parse_code_list(const std::string & list)
   auto out = entries(list, "--code");
   for (const auto & code : out) {
     if (std::find(known.begin(), known.end(), code) == known.end()) {
-      throw PairFilterError("--code: unknown code '" + code +
-              "' (see transport_viz --list-codes)");
+      const std::string what = "--code: unknown code '" + code + "'";
+      throw PairFilterError(what + " (see transport_viz --list-codes)");
     }
     if (is_snapshot_code(code)) {
-      throw PairFilterError("--code: " + code + " is about the whole observation, no pair or "
-              "topic carries it");
+      const std::string what = " is about the whole observation, no pair or topic carries it";
+      throw PairFilterError("--code: " + code + what);
     }
   }
   return out;

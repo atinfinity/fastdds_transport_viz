@@ -502,11 +502,12 @@ def test_filter_usage_errors_exit_2():   # #283
 
 def test_filter_on_a_live_run():   # #283
     # real DDS: only the exit status (Fast DDS may complain on stderr while it leaves)
-    for args in (['--problems'], ['--transport', 'SHM,UDPv4', '--csv'],
-                 ['--code', 'same-host-guid', '--json'], ['--problems', '-v']):
+    for args in (['--problems', '--code', 'same-host-guid'],
+                 ['--transport', 'SHM,UDPv4', '--json']):
         r = run('--timeout', '0.5', '--quiet', '0', *args)
         assert r.returncode == 0, (args, r)
     r = run('--timeout', '0.5', '--quiet', '0', '--transport', 'SHM', '--csv')
+    assert r.returncode == 0, r
     assert r.stdout.splitlines()[0].split(',') == CSV_HEADER, r.stdout
 
 

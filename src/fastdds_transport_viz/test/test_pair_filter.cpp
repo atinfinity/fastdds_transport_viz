@@ -175,9 +175,8 @@ TEST_F(PairFilterTest, TheConditionsAreAnded)
 TEST_F(PairFilterTest, ATopicSumsUpThePairsThatRemain)
 {
   auto & a = topic("/a");
-  const auto measured = [&](Transport transport, double latency, uint64_t resent, uint64_t lost,
-    const std::string & participant) {
-      Pair & p = pair(a, transport, {}, {}, participant);
+  const auto measured = [&](Transport tr, double latency, uint64_t resent, uint64_t lost) {
+      Pair & p = pair(a, tr, {}, {}, "r" + std::to_string(lost));
       p.measured.latency_available = true;
       p.measured.latency.add(latency);
       p.measured.reliability.available = true;
@@ -185,10 +184,10 @@ TEST_F(PairFilterTest, ATopicSumsUpThePairsThatRemain)
       p.measured.reliability.resent = resent;
       p.measured.reliability.lost_packets = lost;
     };
-  measured(Transport::UDPv4, 0.001, 1, 5, "r1");
-  measured(Transport::UDPv4, 0.002, 2, 5, "r1");   // the same RTPS_LOST entry as the first
-  measured(Transport::UDPv4, 0.003, 4, 7, "r2");
-  measured(Transport::SHM, 0.5, 100, 1000, "r3");
+  measured(Transport::UDPv4, 0.001, 1, 5);
+  measured(Transport::UDPv4, 0.002, 2, 5);   // the same RTPS_LOST entry as the first
+  measured(Transport::UDPv4, 0.003, 4, 7);
+  measured(Transport::SHM, 0.5, 100, 1000);
   pair(a, Transport::UDPv4);                       // not measured
   a.latency_available = a.reliability_available = a.lost_available = true;
   a.latency = 0.5;
