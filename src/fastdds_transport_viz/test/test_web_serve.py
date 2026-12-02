@@ -340,6 +340,33 @@ def test_metrics_before_and_after_the_first_document(tmp_path):
         proc.wait()
 
 
+def test_metrics_of_a_name_that_is_no_utf8(tmp_path):
+    # #280: a "\udc00" escape in the JSON is a lone surrogate, which has no UTF-8; the
+    # scrape still answers, with "?" in its place
+    doc = json.loads(SAMPLE.read_text())
+    pair = next(p for t in doc['topics'] for p in t['pairs'])
+    pair['writer_node'] = '/a\udc00b'
+    doc_file = tmp_path / 'doc.json'
+    doc_file.write_text(json.dumps(doc))
+    gate = tmp_path / 'go'
+    gate.write_text('')
+    proc, base = start(tmp_path, src=FAKE_GATED, extra=[str(gate)], doc=doc_file)
+    try:
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            series = scrape(base)
+            if series[('transport_viz_documents_total', ())] == 1:
+                break
+            time.sleep(0.05)
+        assert series[('transport_viz_documents_total', ())] == 1
+        nodes = {dict(k[1]).get('writer_node') for k in series
+                 if k[0] == 'transport_viz_pair_transport'}
+        assert '/a?b' in nodes, nodes
+    finally:
+        proc.kill()
+        proc.wait()
+
+
 def test_metrics_without_statistics_and_after_the_end(tmp_path):
     # a document observed without --stats: no measured series at all; then the stream ends
     proc, base = start(tmp_path, doc=REPO / 'web' / 'sample' / 'diff_after.json')
