@@ -1,16 +1,19 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """
-Multicast locator endpoints.
+Multicast locator endpoints, and a profiles file given to the tool.
 
 Endpoints announcing a multicast locator (defaultMulticastLocatorList in the nodes'
-profile): it is reported in multicast_locators and the verdict is unchanged.
+profile): it is reported in multicast_locators and the verdict is unchanged. The tool
+applies the default participant profile of FASTRTPS_DEFAULT_PROFILES_FILE as the nodes
+do (#327).
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _common import Base, description, node_action, pair_of  # noqa: E402
+from _common import (  # noqa: E402
+    Base, description, node_action, pair_of, transport_viz_json)
 
 import launch_testing  # noqa: E402
 
@@ -46,6 +49,14 @@ class TestMulticastLocators(Base):
         else:
             self.assertEqual(pair['transport'], 'UDPv4', pair)
             self.assertIn('common-udpv4-locator', pair['reasons'])
+
+    def test_tool_applies_fastrtps_profile(self):
+        # /chatter is seen without the profile (the test above, or here), and with a profile
+        # that ignores every other process the tool sees no node at all
+        self.wait_for_topic('/chatter')
+        doc = transport_viz_json(env={'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
+            os.path.dirname(__file__), 'other_processes_ignored.xml')})
+        self.assertEqual([t['topic'] for t in doc['topics']], [], doc['topics'])
 
 
 @launch_testing.post_shutdown_test()
