@@ -643,7 +643,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   interface whitelist is on no interface here (`interface-whitelist-unknown`, below). With
   `--stats`, `UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP
   fragments at MTU 1500` follows when a writer here sends datagrams the kernel splits into 8
-  or more IP fragments (`udp-fragmentation-heavy`, below).
+  or more IP fragments (`udp-fragmentation-heavy`, below). `interfaces that carry multicast:
+  0` follows when the tool relies on multicast to find other hosts, sees none, and no
+  interface that is up has the flag (`multicast-unavailable`, below).
 - **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
   `--observe`), and with `--watch`, also as JSON Lines, so in a recording and in the web
   viewer's live stream, the last ten seconds or a little more; less in the first frames, and
@@ -741,6 +743,25 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   `doctor`. The fix: let Fast DDS fragment instead of IP, a `maxMessageSize` of the UDP
   transport of the writer's participant of at most the MTU less 28 bytes (48 over IPv6); or
   `RELIABLE`; or one larger MTU along the whole path.
+- **`multicast-unavailable`** (information): the tool discovers by `SIMPLE` discovery, which
+  finds the participants of other hosts by multicast (239.255.0.1); it sees no participant
+  with another host id; and of the network interfaces of this host that are up and running,
+  loopback aside, there is at least one and none has the `MULTICAST` flag (`IFF_MULTICAST`,
+  as `ip link` shows it): a tunnel or VPN interface (WireGuard, `tun`), or one whose flag was
+  turned off. **It is a sign, not a proof.** The flag is what the interface says of itself;
+  Linux does not look at it when an IPv4 socket joins a group or sends to one, so Fast DDS
+  still tries. A host that has no other host to find looks the same, and a network can drop
+  multicast with the flag set (many Wi-Fi access points), which the tool cannot see. It is
+  not reported with `ROS_STATIC_PEERS` set, with a Discovery Server, or with discovery kept
+  on this host (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` or `OFF`, `ROS_LOCALHOST_ONLY=1`)
+  in the tool's environment; initial peers in an XML profile are not looked at. A host with
+  loopback only (a container started with `--network none`) is no finding: there is no other
+  host to reach, and the nodes of one host find each other all the same. A missing route to
+  239.255.0.1 is not looked at either: Fast DDS names the interface on every multicast
+  socket, and Linux then sends without a route. It never changes the exit code of `doctor`.
+  The fix: name the other hosts or use a Discovery Server
+  ([When discovery is the load](pitfalls.md#when-discovery-is-the-load) has both), or, if
+  the interface does carry multicast, `ip link set <interface> multicast on`.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
@@ -759,9 +780,12 @@ that leaves the transports as Fast DDS builds them in; documents of earlier vers
 have it, or not its `whitelist_*` keys. Its `fragmentation` lists the pairs whose datagrams
 leave in two or more IP fragments as `{"writer_guid", "reader_guid", "mtu", "sample_bytes",
 "ip_fragments"}`, the MTU of the route without an interface's name; `[]` for none, null
-without `--stats`, absent in documents of earlier versions. Commands that read a document (`diff`, `whatif`, and `check`,
+without `--stats`, absent in documents of earlier versions. Its `multicast_interfaces` is
+the number of interfaces that are up and running, not loopback, and have the `MULTICAST`
+flag, counted and never named; null when the interfaces could not be listed, absent in
+documents of earlier versions. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
-they run on. `check` refuses the six codes in `forbid_codes`, like every code that is on no
+they run on. `check` refuses the seven codes in `forbid_codes`, like every code that is on no
 pair.
 
 Outputs elsewhere in these pages that were captured before this line existed do not show it.
@@ -1162,8 +1186,8 @@ and at least one **assertion**, which every selected pair has to satisfy:
   warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
   snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
-  `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `ip-reassembly-failed`,
-  `host-counters-unreadable`, `stats-samples-lost`,
+  `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `multicast-unavailable`,
+  `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
   `rtps-sent-absent`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in

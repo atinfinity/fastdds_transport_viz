@@ -599,7 +599,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   10.9.9.9, entry 3 of 3` が続きます (下の `interface-whitelist-unknown`)。`--stats` を付けると、
   ここの writer が、カーネルが 8 個以上の IP フラグメントに分けるデータグラムを送っているときに
   `UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at
-  MTU 1500` が続きます (下の `udp-fragmentation-heavy`)。
+  MTU 1500` が続きます (下の `udp-fragmentation-heavy`)。ツールが別ホストをマルチキャストで探していて
+  1 つも見えず、立ち上がっているどのインターフェースにもフラグが無いときは `interfaces that carry
+  multicast: 0` が続きます (下の `multicast-unavailable`)。
 - **期間** は、1 回だけの実行 (`list`、`doctor`、`check`、`advise`、`--observe`) では観測全体、
   `--watch` (JSON Lines も同じなので、記録と web viewer のライブ配信も) では直近 10 秒か少し長い時間
   です。最初のフレームではより短く、`--interval` がそれより長ければ前のフレームからの時間です。
@@ -686,6 +688,23 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   対処: IP ではなく Fast DDS にフラグメント化させる (writer の参加者の UDP transport の `maxMessageSize` を
   MTU から 28 バイト (IPv6 では 48) 引いた値以下にする)、`RELIABLE` にする、または経路全体で 1 つの大きな
   MTU を使います。
+- **`multicast-unavailable`** (info): ツールが `SIMPLE` discovery で動いていて (別ホストの participant を
+  マルチキャスト 239.255.0.1 で見つけます)、別のホスト ID の participant が 1 つも見えず、このホストの
+  立ち上がって動作中のネットワークインターフェース (ループバックを除く) が 1 つ以上あり、そのどれにも
+  `MULTICAST` フラグ (`IFF_MULTICAST`。`ip link` に出るもの) がありません。トンネルや VPN のインターフェース
+  (WireGuard、`tun`)、またはフラグを落としたインターフェースです。**これは兆候で、証明ではありません。**
+  フラグはインターフェースの自己申告で、Linux は IPv4 ソケットがグループに参加したり送信したりするときに
+  これを見ないので、Fast DDS は試みます。見つける相手のホストが無いだけのホストも同じに見えますし、
+  フラグがあってもネットワークがマルチキャストを落とすことがあり (Wi-Fi のアクセスポイントに多い)、
+  それはツールには見えません。ツールの環境に `ROS_STATIC_PEERS`、Discovery Server、またはこのホストに
+  閉じた discovery (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` か `OFF`、`ROS_LOCALHOST_ONLY=1`) があれば
+  出しません。XML プロファイルの initial peers は調べません。ループバックしか無いホスト (`--network none` で
+  起動したコンテナ) は検出になりません。届く相手のホストが無く、同じホストのノードどうしは見つけ合えます。
+  239.255.0.1 への経路が無いことも調べません。Fast DDS はマルチキャストのソケットごとにインターフェースを
+  指定し、そのとき Linux は経路が無くても送るからです。`doctor` の終了コードは変えません。対処: 相手の
+  ホストを指定するか Discovery Server を使う (どちらも
+  [discovery が負荷になるとき](pitfalls.ja.md#when-discovery-is-the-load) にあります)、またはインターフェースが
+  実際にはマルチキャストを運ぶなら `ip link set <interface> multicast on`。
 - **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
   諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
 - **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い
@@ -701,9 +720,11 @@ JSON では同じデータが `host` オブジェクトになります。無い�
 Fast DDS の組み込みのままにするプロファイルでは null で、以前のバージョンの文書にはそれが無いか、
 `whitelist_*` のキーがありません。その `fragmentation` は、データグラムが 2 個以上の IP フラグメントで
 出ていくペアを `{"writer_guid", "reader_guid", "mtu", "sample_bytes", "ip_fragments"}` として並べます。
-MTU は経路のもので、インターフェース名はありません。無ければ `[]`、`--stats` が無ければ null、以前のバージョンの文書にはありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
+MTU は経路のもので、インターフェース名はありません。無ければ `[]`、`--stats` が無ければ null、以前のバージョンの文書にはありません。その `multicast_interfaces` は、
+立ち上がって動作中で、ループバックではなく、`MULTICAST` フラグを持つインターフェースの数です。数だけで名前は
+ありません。インターフェースを列挙できなければ null、以前のバージョンの文書にはありません。文書を読むコマンド (`diff`、`whatif`、ファイルを渡した
 `check`、`doctor`、`advise`) はその `host` オブジェクトを使い、実行しているマシンのカウンタは使いません。
-`check` は、ペアに付かない他のコードと同じく、この 6 つのコードを `forbid_codes` で拒否します。
+`check` は、ペアに付かない他のコードと同じく、この 7 つのコードを `forbid_codes` で拒否します。
 
 このページ群のうち、この行ができる前に採取した出力には、この行はありません。
 
@@ -1069,7 +1090,7 @@ discovery が途中だった文書については、ペアが欠けている可�
   (`no-matching-reader`) にあってはならないコード (`--list-codes`)。ホストや実行についての
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
   `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
-  `udp-fragmentation-heavy`、`ip-reassembly-failed`、
+  `udp-fragmentation-heavy`、`multicast-unavailable`、`ip-reassembly-failed`、
   `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)

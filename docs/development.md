@@ -361,6 +361,9 @@ run starts the longest first
   namespace, and the pairs of `host.fragmentation` against injected route MTUs (a writer of
   another host, loopback, multicast, a local destination, an unknown route or a mean above the
   largest UDP payload give no row).
+  `multicast-unavailable` is checked with injected interfaces (up, running, loopback,
+  `MULTICAST`; an interface counted once by its name) and an injected environment, and the
+  flags of the real `lo` only for being read.
   `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
   that a counter of the machine is zero.
 - `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):
