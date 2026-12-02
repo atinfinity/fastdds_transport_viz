@@ -39,6 +39,10 @@ Forthcoming
   wait for each other's locks forever. The tool turns the delivery inside its process off on every
   Fast DDS 3.x as well. It loads ``FASTRTPS_DEFAULT_PROFILES_FILE`` itself before that, as
   rmw_fastrtps 9.6.2 and earlier do, and drops the variable afterwards.
+* A one-shot run no longer reports ``discovery.complete`` null now and then for a settled system
+  on a loaded host (#331): discovery could go quiet before the nodes' ``ros_discovery_info``
+  samples were read. The run now waits for them up to 2 s past ``--quiet``; ``--watch`` is
+  unchanged.
 * The table puts errors and warnings first in ``REASON`` (#281), then the other codes with a
   ``!``, then the rest. The order changed in every text output, pipes included; which codes there
   are did not. On a terminal the rows are shortened to its width: errors, warnings and codes

@@ -1569,6 +1569,24 @@ DiscoveryStatus discovery_completeness(
   return out;
 }
 
+bool announcements_pending(
+  const std::map<ParticipantPrefix, std::vector<EndpointGid>> & announced,
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::vector<Endpoint> & discovered,
+  const std::set<std::string> & own_prefixes)
+{
+  for (const auto & e : discovered) {
+    if (!e.is_writer || e.dds_topic != "ros_discovery_info") {continue;}
+    if (own_prefixes.count(e.participant_guid_prefix) != 0) {continue;}
+    ParticipantPrefix participant{};
+    std::copy_n(e.guid_bytes.begin(), participant.size(), participant.begin());
+    if (live_participants.count(participant) != 0 && announced.count(participant) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::string incomplete_discovery_warning(
   const DiscoveryStatus & status, double quiet, double timeout, bool stats)
 {

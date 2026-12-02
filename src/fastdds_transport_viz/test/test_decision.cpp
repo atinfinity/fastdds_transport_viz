@@ -2939,6 +2939,55 @@ TEST(DiscoveryCompleteness, OnlyTheLivePartOfTheTableCounts)
   EXPECT_TRUE(*d.complete);   // the departed participant's endpoints are not missing
 }
 
+// announcements_pending() (#331): a one-shot run that stops on quiet before a node's
+// ros_discovery_info sample is read cannot judge completeness.
+
+namespace
+{
+
+Endpoint announcer(uint8_t participant_tag, const std::string & prefix_text)
+{
+  Endpoint e = discovered(gid(participant_tag, 3));
+  e.is_writer = true;
+  e.dds_topic = "ros_discovery_info";
+  e.participant_guid_prefix = prefix_text;
+  return e;
+}
+
+}  // namespace
+
+TEST(AnnouncementsPending, ALiveWriterWithoutASampleIsPending)
+{
+  EXPECT_TRUE(announcements_pending({}, {prefix(1)}, {announcer(1, "p1")}, {}));
+}
+
+TEST(AnnouncementsPending, AReadSampleIsNotPending)
+{
+  std::map<ParticipantPrefix, std::vector<EndpointGid>> announced{{prefix(1), {gid(1, 1)}}};
+  EXPECT_FALSE(announcements_pending(announced, {prefix(1)}, {announcer(1, "p1")}, {}));
+}
+
+TEST(AnnouncementsPending, TheToolsOwnAndDepartedParticipantsAreNotWaitedFor)
+{
+  // the tool's own participants, the separate reader participant on Humble included
+  EXPECT_FALSE(announcements_pending({}, {prefix(1)}, {announcer(1, "p1")}, {"p1"}));
+  // a participant that left keeps no promise of a sample
+  EXPECT_FALSE(announcements_pending({}, {}, {announcer(1, "p1")}, {}));
+}
+
+TEST(AnnouncementsPending, OnlyAWriterOnTheTopicCounts)
+{
+  Endpoint reader = announcer(1, "p1");
+  reader.is_writer = false;
+  Endpoint other = announcer(1, "p1");
+  other.dds_topic = "rt/chatter";
+  EXPECT_FALSE(announcements_pending({}, {prefix(1)}, {reader, other}, {}));
+  // a participant without that writer (not a ROS process) is never waited for
+  std::map<ParticipantPrefix, std::vector<EndpointGid>> announced{{prefix(1), {gid(1, 1)}}};
+  const std::vector<Endpoint> eps{announcer(1, "p1"), discovered(gid(2, 1))};
+  EXPECT_FALSE(announcements_pending(announced, {prefix(1), prefix(2)}, eps, {}));
+}
+
 // ROS_DISCOVERY_SERVER parsed with Fast DDS's rules (#86)
 TEST(DiscoveryServerEnv, DefaultsThePortAndReadsADomainIdBelow420)
 {

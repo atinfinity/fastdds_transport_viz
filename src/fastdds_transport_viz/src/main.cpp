@@ -1672,6 +1672,10 @@ int observe(int argc, char ** argv, Options & o)
     // waiting for one would burn --timeout on every run.
     size_t measurable_pairs = 0;
     std::set<std::string> own_prefixes;
+    // #331: whether an announcement is still to be read, rechecked when discovery or a
+    // ros_discovery_info sample changed something (the key of #135)
+    uint64_t announcements_key = UINT64_MAX;
+    bool announcements_unread = false;
     // Wait until --timeout, or until discovery has been quiet for --quiet
     // seconds (but never less than --quiet seconds in total).
     for (;; ) {
@@ -1687,7 +1691,26 @@ int observe(int argc, char ** argv, Options & o)
       // announcement can take longer than --quiet, which printed an empty table (#74).
       const bool quiet_now = o.quiet > 0 && elapsed >= o.quiet && since_last >= o.quiet &&
         observer.event_count() > 0;
-      if (!o.stats && quiet_now) {
+      // #331: discovery can go quiet before the nodes' ros_discovery_info samples are read
+      // (under load), and completeness could not be judged; a one-shot run waits for them up
+      // to kAnnouncementGraceSeconds past --quiet. --watch keeps the plain rule (#177): its
+      // next frame reads them.
+      bool announcements_hold = false;
+      if (quiet_now && names && !o.watch &&
+        since_last < o.quiet + fastdds_transport_viz::kAnnouncementGraceSeconds)
+      {
+        const uint64_t key = observer.event_count() + names->samples_taken();
+        if (key != announcements_key) {
+          announcements_key = key;
+          if (own_prefixes.empty()) {own_prefixes = own_participant_prefixes(domain);}
+          announcements_unread = fastdds_transport_viz::announcements_pending(
+            names->table().announced_by_participant(), observer.live_participants(),
+            observer.snapshot(), own_prefixes);
+        }
+        announcements_hold = announcements_unread;
+      }
+      const bool one_shot_quiet = quiet_now && !announcements_hold;
+      if (!o.stats && one_shot_quiet) {
         stopped_on = "quiet";
         break;
       }
@@ -1717,7 +1740,7 @@ int observe(int argc, char ** argv, Options & o)
           measured_instances = settle.measured_instances;
           measured_changed_s = elapsed;
         }
-        if (quiet_now && fastdds_transport_viz::stats_settled(
+        if (one_shot_quiet && fastdds_transport_viz::stats_settled(
             true, elapsed, settle.announced, settle.heard, measurable_pairs,
             settle.measured_instances, elapsed - measured_changed_s,
             std::max(o.quiet, fastdds_transport_viz::kStatsMeasuredQuietSeconds)))
