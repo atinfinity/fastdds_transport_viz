@@ -557,9 +557,11 @@ The build-and-test jobs other than Rolling's run on a CI deps image instead, whe
 `ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` installed
 (`.github/ci-deps/Dockerfile`), so that the job neither upgrades nor installs. The GUI rows have
 rqt and the others not, since rqt makes the Qt tests run. `.github/workflows/ci-deps-image.yml`
-builds one per row of the pull-request matrix every Monday, and on `main` when a `package.xml`
-or the image's definition changes; only `main` pushes, and the package is public, so that pull
-requests from forks can pull it. A job falls back to what it did before, upgrade and install:
+builds one per distribution, architecture and GUI flag of the pull-request matrix every Monday,
+and on `main` when a `package.xml` or the image's definition changes; only `main` pushes. The
+package is to be made public in its settings, so that pull requests from forks can pull it;
+until then the jobs stay on `ros:<distro>`. A job falls back to what it did before, upgrade and
+install:
 
 - on `ros:<distro>`, where the `changes` job could not find the image;
 - with an upgrade first, where the image is 8 days old or more (a manual run of `CI` sets the

@@ -3,11 +3,11 @@ name: CI deps image
 # The job containers of ci.yml's build-and-test (#276), on GHCR as
 # ghcr.io/<owner>/<repo>-ci-deps:<distro>-<arch>[-gui]: ros:<distro> with the packages
 # upgraded and the rosdep dependencies of src/ installed (.github/ci-deps/Dockerfile). One
-# image per row of the pull-request matrix: Humble has no arm64 row, and the GUI rows have
-# rqt, which must not be in the others (their Qt tests are left out, #258). Rolling stays on
-# ros:rolling. Rebuilt weekly, and when a package.xml or the image's definition changes on
-# main; only main pushes. A pull request job falls back to ros:<distro> and the upgrade when
-# the image is missing, 8 days old or more, or lacks a dependency (ci.yml).
+# image per distribution, architecture and GUI flag of the pull-request matrix: Humble has no
+# arm64 row, and the GUI rows have rqt, which must not be in the others (their Qt tests are
+# left out, #258). Rolling stays on ros:rolling. Rebuilt weekly, and when a package.xml or the image's definition changes on
+# main; only main pushes. A pull request job runs on ros:<distro> when the image is missing,
+# and upgrades on the image when it is 8 days old or more or lacks a dependency (ci.yml).
 on:
   schedule:
     - cron: "0 1 * * 1"   # Monday, before the Rolling run
