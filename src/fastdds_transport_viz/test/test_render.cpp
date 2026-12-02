@@ -346,6 +346,16 @@ TEST(RenderTable, SharedMemoryFooterAndWarnings)
     out.find(
       "\033[33m!shm-nearly-full\033[0m: Fast DDS cannot create segments when /dev/shm is full"),
     std::string::npos);
+  EXPECT_EQ(out.find("SHM segment of the profile"), std::string::npos);
+  // the profile's segment that no longer fits (#252); one that fits is not said
+  s.host.profile = ProfileLimits{};
+  s.host.profile->shm_segment_bytes = s.shm.free_bytes;
+  EXPECT_EQ(render_table(s, opt).find("SHM segment of the profile"), std::string::npos);
+  s.host.profile->shm_segment_bytes = 17179869184ull;
+  EXPECT_NE(
+    render_table(s, opt).find(
+      "is full; less is free than one SHM segment of the profile (17.2 GB)\n"),
+    std::string::npos);
   // the legend lists the shm warnings and the pair's reason codes
   EXPECT_NE(out.find("Reason codes:"), std::string::npos);
   EXPECT_NE(out.find("  shm-stale-files\n"), std::string::npos);
@@ -1692,6 +1702,21 @@ TEST(RenderSimple, AnOverflowNamesTheSocket)
   const auto out = render_table(s, simple_options());
   EXPECT_NE(out.find("(udp-receive-buffer-overflow):"), std::string::npos) << out;
   EXPECT_NE(out.find("7411"), std::string::npos) << out;
+}
+
+TEST(RenderSimple, AProfileAboveTheKernelsMaximumSaysTheRequest)   // #252
+{
+  auto s = snapshot();
+  s.host.present = true;
+  s.host.rmem_max = 4194304;
+  ProfileLimits profile;
+  profile.receive_buffer_bytes = 8388608;
+  s.host.profile = profile;
+  s.host.warnings = {"socket-buffer-too-small"};
+  const auto out = render_table(s, simple_options());
+  EXPECT_NE(
+    out.find("(socket-buffer-too-small): profile requests receive 8388608 > rmem_max 4194304"),
+    std::string::npos) << out;
 }
 
 TEST(RenderSimple, ATopicWithoutPairs)

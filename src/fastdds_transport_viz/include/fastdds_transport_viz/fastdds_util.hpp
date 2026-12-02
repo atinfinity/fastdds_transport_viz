@@ -7,9 +7,11 @@
 #define FASTDDS_TRANSPORT_VIZ__FASTDDS_UTIL_HPP_
 
 #include <limits>
+#include <optional>
 #include <string>
 
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
+#include <fastdds/dds/domain/qos/DomainParticipantQos.hpp>
 #include <fastdds/dds/subscriber/SampleInfo.hpp>
 #include <fastdds/dds/subscriber/Subscriber.hpp>
 #include <fastdds/dds/subscriber/qos/DataReaderQos.hpp>
@@ -38,6 +40,13 @@ eprosima::fastdds::rtps::LocatorList non_shm_unicast_locators(
 eprosima::fastdds::rtps::LocatorList probe_non_shm_unicast_locators(
   eprosima::fastdds::dds::Subscriber * subscriber, eprosima::fastdds::dds::Topic * topic,
   const eprosima::fastdds::dds::DataReaderQos & qos);
+
+/// What a participant with `qos` asks of its transports (#252): see ProfileLimits.
+ProfileLimits profile_limits(const eprosima::fastdds::dds::DomainParticipantQos & qos);
+/// profile_limits() of the default participant QoS, after the profiles of the environment are
+/// loaded (FASTDDS_DEFAULT_PROFILES_FILE, ...); unset when it leaves the transports as Fast DDS
+/// builds them in: no profile, or one that sets nothing of them.
+std::optional<ProfileLimits> default_profile_limits();
 
 /// Announced QoS -> model strings / kinds.
 std::string reliability_to_string(const eprosima::fastdds::dds::ReliabilityQosPolicy & q);

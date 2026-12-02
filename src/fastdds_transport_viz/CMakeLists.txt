@@ -202,6 +202,8 @@ if(BUILD_TESTING)
   ament_add_gtest(test_observers test/test_observers.cpp TIMEOUT 90)
   target_link_libraries(test_observers ${PROJECT_NAME}_lib ${PROJECT_NAME}_stats_types
     rmw_dds_common::rmw_dds_common__rosidl_generator_cpp)
+  target_compile_definitions(test_observers PRIVATE
+    FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
   find_package(launch_testing_ament_cmake REQUIRED)
   # Each launch test runs on a ROS domain of its own (#265), so that CTest can run them in

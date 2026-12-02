@@ -494,3 +494,54 @@ TEST(FastDdsUtil, LivelinessOwnershipAndDurations)
   liv.lease_duration.nanosec = 500000000u;
   EXPECT_DOUBLE_EQ(duration_seconds(liv.lease_duration), 2.5);
 }
+
+TEST(FastDdsUtil, ProfileLimitsFromAnXmlProfile)   // #252
+{
+  auto * factory = fdds::DomainParticipantFactory::get_instance();
+  const std::string file = std::string(FTV_SOURCE_DIR) + "/test/fixtures/profile_limits.xml";
+  ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(file)));
+  fdds::DomainParticipantQos qos;
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_user_transports", qos)));
+  auto limits = profile_limits(qos);
+  // the largest of the two UDP transports; a value left out is Fast DDS's default
+  EXPECT_EQ(limits.receive_buffer_bytes, 8388608u);
+  EXPECT_EQ(limits.send_buffer_bytes, 1048576u);
+  EXPECT_EQ(limits.max_message_bytes, 65500u);
+  EXPECT_EQ(limits.shm_segment_bytes, 33554432u);
+
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_builtin_sockets", qos)));
+  limits = profile_limits(qos);
+  // the built-in UDPv4 takes the sockets of the QoS; the built-in SHM is there too
+  EXPECT_EQ(limits.receive_buffer_bytes, 4194304u);
+  EXPECT_EQ(limits.send_buffer_bytes, 2097152u);
+  EXPECT_EQ(limits.max_message_bytes, 65500u);
+  EXPECT_TRUE(limits.shm_segment_bytes);
+
+  // no UDP transport: nothing is asked of the kernel's socket buffers
+  qos = fdds::DomainParticipantQos{};
+  qos.transport().use_builtin_transports = false;
+  EXPECT_EQ(profile_limits(qos), ProfileLimits{});
+
+  // the default participant profile: none, unless the environment names one
+  const auto unset = [](const char * name) {
+      const char * value = std::getenv(name);
+      return value == nullptr || *value == '\0';
+    };
+  if (unset("FASTDDS_DEFAULT_PROFILES_FILE") && unset("FASTRTPS_DEFAULT_PROFILES_FILE")) {
+    EXPECT_FALSE(default_profile_limits());
+  }
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_builtin_sockets", qos)));
+  ASSERT_TRUE(retcode_ok(factory->set_default_participant_qos(qos)));
+  const auto from_default = default_profile_limits();
+  ASSERT_TRUE(retcode_ok(factory->set_default_participant_qos(fdds::PARTICIPANT_QOS_DEFAULT)));
+  ASSERT_TRUE(from_default);
+  EXPECT_EQ(from_default->receive_buffer_bytes, 4194304u);
+  // a receive buffer alone is a profile too
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_listen_only", qos)));
+  ASSERT_TRUE(retcode_ok(factory->set_default_participant_qos(qos)));
+  const auto listen_only = default_profile_limits();
+  ASSERT_TRUE(retcode_ok(factory->set_default_participant_qos(fdds::PARTICIPANT_QOS_DEFAULT)));
+  ASSERT_TRUE(listen_only);
+  EXPECT_EQ(listen_only->receive_buffer_bytes, 4194304u);
+  EXPECT_EQ(listen_only->send_buffer_bytes, 0u);
+}

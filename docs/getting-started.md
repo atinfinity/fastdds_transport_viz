@@ -286,6 +286,7 @@ reason code.
 | `!shm-ipc-namespace-split` on a `NONE` pair | the two nodes have the same host id but different `/dev/shm` (host network, separate IPC namespaces), so the listener receives nothing although Fast DDS selected SHM or data-sharing. Give both containers `ipc: host`, or disable SHM (and data-sharing) on one side (`--advise` prints the remedy). |
 | `!shm-stale-files` | crashed processes left segments behind; `fastdds shm clean` removes them. |
 | `!udp-receive-buffer-overflow` | a node reads its UDP socket too slowly, and the kernel dropped datagrams; see [pitfalls.md](pitfalls.md#a-receive-buffer-that-overflows). |
+| `!socket-buffer-too-small` | the profile of the tool's environment asks for a UDP socket buffer above `net.core.rmem_max` or `wmem_max`, and the kernel gives less; see [pitfalls.md](pitfalls.md#a-receive-buffer-that-overflows). |
 | pairs the system does have are missing, or `warning: discovery was still in progress (...)` | the run stopped while the nodes were still announcing their endpoints: it ends after `--quiet` seconds without discovery events, and a large system falls silent between two batches. Re-run with the values the message names (`--quiet 3 --timeout 10` is a good start; with `--stats`, `--quiet 3 --timeout 60`). `--json` says the same in `discovery.complete` (`false`), and such a document is not worth diffing. |
 | the tool shows up as a node | it does not: its own node `/_transport_viz_<pid>` and participant are filtered out. If you see it, please open an issue with `--json` output. |
 

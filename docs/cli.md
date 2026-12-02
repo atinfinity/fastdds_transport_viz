@@ -184,7 +184,9 @@ they are.
   ports and data-sharing histories in it, stale leftovers, and whether the observed nodes
   share it at all.
 - **Kernel counters of the host.** What the kernel dropped or failed to reassemble during the
-  observation, and, where it is proven, [which node's socket overflowed](how-it-works.md#kernel-counters-of-the-host).
+  observation, where it is proven [which node's socket overflowed](how-it-works.md#kernel-counters-of-the-host),
+  and a socket buffer that the profile of the tool's environment asks for above the kernel's
+  maximum (`profile requests receive 8388608 > rmem_max 4194304`).
 - **Discovery load.** The participants, processes, hosts and endpoints there are, and with
   `--stats` [the metatraffic the nodes sent](how-it-works.md#discovery-load).
 

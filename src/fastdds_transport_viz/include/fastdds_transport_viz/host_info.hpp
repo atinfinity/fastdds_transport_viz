@@ -89,7 +89,8 @@ void attribute_overflows(
   const std::vector<HostParticipant> & participants,
   const std::set<std::string> & local_addresses);
 
-/// Sets the document-level warning codes from the figures.
+/// Sets the document-level warning codes from the figures, and socket-buffer-too-small when
+/// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`.
 void set_host_warnings(HostCounters & host);
 
 /// The baseline of every --watch frame.

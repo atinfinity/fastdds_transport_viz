@@ -215,7 +215,7 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
   if (info.stale_segments + info.stale_ports > 0) {
     info.warnings.push_back("shm-stale-files");
   }
-  add_capacity_warning(info);
+  add_capacity_warning(info, in.profile_segment_bytes);
   return info;
 }
 
@@ -276,10 +276,10 @@ std::optional<std::set<uint32_t>> held_port_locks(const std::string & fd_dir)
   return ports;
 }
 
-void add_capacity_warning(ShmInfo & info)
+void add_capacity_warning(ShmInfo & info, uint64_t segment_bytes)
 {
   if (info.total_bytes > 0 &&
-    (info.free_bytes < kNearlyFullFreeBytes ||
+    (info.free_bytes < kNearlyFullFreeBytes || info.free_bytes < segment_bytes ||
     static_cast<double>(info.used_bytes) >=
     kNearlyFullRatio * static_cast<double>(info.total_bytes)))
   {

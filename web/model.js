@@ -477,13 +477,17 @@
   function list(value) { return Array.isArray(value) ? value : []; }
 
   /** Shared memory of the environment transport_viz ran in (the `shm` object), as HTML. */
-  function shmText(shm, descriptions, remedies) {
+  function shmText(shm, descriptions, remedies, profile) {
     if (!shm || !shm.available) return '';
     const stale = shm.stale_segments + shm.stale_ports;
     const desc = descriptions || {};
     const rem = remedies || {};
     const tip = w => (desc[w] || '') + (rem[w] ? ` Fix: ${rem[w]}` : '');
-    const warnings = list(shm.warnings).map(w => `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>`).join(' ');
+    // the profile's SHM segment (#252, `host.profile`) that no longer fits
+    const segment = profile && typeof profile === 'object' ? profile.shm_segment_bytes : null;
+    const note = w => (w === 'shm-nearly-full' && Number.isFinite(segment) && Number.isFinite(shm.free_bytes) && segment > shm.free_bytes ?
+      `: less is free than one SHM segment of the profile (${escapeHtml(humanBytes(segment, 'B'))})` : '');
+    const warnings = list(shm.warnings).map(w => `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>${note(w)}`).join(' ');
     return `shared memory: ${escapeHtml(shm.path)} ${humanBytes(shm.used_bytes, 'B')} used of ${humanBytes(shm.total_bytes, 'B')}` +
       ` · Fast DDS ${humanBytes(shm.fastdds_bytes, 'B')} in ${shm.segments} segment(s), ${shm.ports} port(s), ${shm.datasharing_histories} data-sharing histor${shm.datasharing_histories === 1 ? 'y' : 'ies'}` +
       (shm.datasharing_notifications ? `, ${shm.datasharing_notifications} data-sharing notification(s)` : '') +
@@ -514,13 +518,20 @@
       const nodes = list(o.nodes).filter(n => typeof n === 'string' && n).join(', ') || `participant ${text(o.guid_prefix)}`;
       return `${nodes} lost at least ${number(o.drops)} datagram(s) on ${text(o.kind)} port ${number(o.port)}`;
     }).join('; ');
-    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0' };
+    // the socket buffers the profile requests above the kernel's maximum, as the CLI's profile_excess_text()
+    const profile = host.profile && typeof host.profile === 'object' ? host.profile : {};
+    const sysctl = host.sysctl && typeof host.sysctl === 'object' ? host.sysctl : {};
+    const capped = (r, m) => Number.isFinite(r) && Number.isFinite(m) && r > 0 && r > m;
+    const excess = [['receive', profile.receive_buffer_bytes, 'rmem_max', sysctl.rmem_max], ['send', profile.send_buffer_bytes, 'wmem_max', sysctl.wmem_max]]
+      .filter(([, r, , m]) => capped(r, m)).map(([w, r, n, m]) => `${w} ${r} > ${n} ${m}`).join(', ');
+    const note = { 'udp-receive-buffer-overflow': lost, 'ip-reassembly-failed': 'may not be DDS traffic', 'host-counters-unreadable': 'n/a is unknown, not 0', 'socket-buffer-too-small': 'the kernel caps the request, the sockets get less' };
     const warnings = list(host.warnings).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : '')).join(' · ');
     const others = host.other_host_participants;
     return escapeHtml(`host: the tool's network namespace over ${Number.isFinite(host.window_s) ? host.window_s.toFixed(1) : 'n/a'} s` +
       ` · UDP receive-buffer drops ${counts('udp', 'rcvbuf_errors')}, send-buffer errors ${counts('udp', 'sndbuf_errors')}` +
       `, failed IP reassemblies ${counts('ip', 'reasm_fails')} · net.core.rmem_max ${value('sysctl', 'rmem_max')}` +
+      (excess ? ` · profile requests ${excess}` : '') +
       ` · sockets of ${number(host.participants_checked)} of ${number(host.participants_checked + host.participants_unchecked)} participant(s) checked` +
       (others ? `; ${number(others)} on another host id` : '')) + (warnings ? ` · ${warnings}` : '');
   }

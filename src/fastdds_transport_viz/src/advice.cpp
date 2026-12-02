@@ -89,8 +89,8 @@ const std::set<std::string> & advice_prose_codes()
     "no-matching-reader", "no-matching-writer", "no-traffic-observed",
     "qos-incompatible-deadline", "qos-incompatible-liveliness", "qos-incompatible-ownership",
     "qos-incompatible-partition", "rtps-packets-lost", "rtps-sent-absent",
-    "same-host-locators-hidden", "shm-not-visible", "stats-samples-lost",
-    "type-hash-mismatch", "type-information-mismatch", "type-name-mismatch",
+    "same-host-locators-hidden", "shm-not-visible", "socket-buffer-too-small",
+    "stats-samples-lost", "type-hash-mismatch", "type-information-mismatch", "type-name-mismatch",
     "type-unbounded", "udp-receive-buffer-overflow"};
   return codes;
 }

@@ -40,6 +40,7 @@
     'shm-nearly-full': 'the shared-memory directory is nearly full',
     'shm-not-visible': 'the /dev/shm here is not the one of some nodes',
     'shm-stale-files': 'files of Fast DDS that nobody uses any more',
+    'socket-buffer-too-small': 'the profile asks for a socket buffer the kernel caps',
     'stats-not-enabled-on-writer': 'no statistics received from the writer\'s node',
     'stats-samples-lost': 'some traffic counters were lost',
     'stats-writer-instance-limit-suspected': 'the writer\'s statistics may be incomplete',

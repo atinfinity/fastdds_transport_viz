@@ -2646,9 +2646,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
         "Run 'fastdds shm clean' to remove the files whose owner is gone.", Severity::Warning}},
     {"shm-nearly-full", {
-        "The shared-memory directory is at least 90% full or has less than 16 MB free. Fast DDS "
-        "cannot create its segment when /dev/shm is full, so participants fail to start or fall "
-        "back to UDP.",
+        "The shared-memory directory is at least 90% full, has less than 16 MB free, or has less "
+        "free than one segment of the SHM transport (segment_size) the profile of the tool's "
+        "environment asks for. Fast DDS cannot create its segment when /dev/shm is full, so "
+        "participants fail to start or fall back to UDP.",
         "Free /dev/shm ('fastdds shm clean' removes stale Fast DDS files) or enlarge it; Docker's "
         "default is only 64 MB, so start the container with --shm-size or --ipc=host.",
         Severity::Warning}},
@@ -2690,6 +2691,20 @@ const std::map<std::string, CodeInfo> & explanations()
         "read here, or went backwards while the tool observed: they are unknown, not 0.",
         "Run the tool on Linux with a readable /proc, in the network namespace of the nodes.",
         Severity::Info}},
+    {"socket-buffer-too-small", {
+        "The default participant profile of the tool's environment (FASTRTPS_DEFAULT_PROFILES_FILE "
+        "on Fast DDS 2.x, FASTDDS_DEFAULT_PROFILES_FILE on 3.x) asks for a UDP socket buffer "
+        "larger than this host allows: a receiveBufferSize of a UDP "
+        "transport descriptor (listen_socket_buffer_size for the built-in transports) above "
+        "net.core.rmem_max, or a sendBufferSize (send_socket_buffer_size) above "
+        "net.core.wmem_max. The kernel caps the request at the maximum, so the sockets get less "
+        "than the profile says and overflow sooner. It is proven for the tool's own participant; "
+        "a node started with the same profile on this host gets the same cap. A request of 0 "
+        "takes the kernel's default and is never this finding.",
+        "Raise the maximum to the request, 'sysctl -w net.core.rmem_max=<bytes>' "
+        "(net.core.wmem_max for a send buffer), and keep it in a file of /etc/sysctl.d; or lower "
+        "the profile's value to the maximum.",
+        Severity::Warning}},
   };
   return m;
 }
@@ -2722,7 +2737,8 @@ bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
     "host-counters-unreadable", "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full",
-    "shm-not-visible", "shm-stale-files", "stats-samples-lost", "udp-receive-buffer-overflow"};
+    "shm-not-visible", "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost",
+    "udp-receive-buffer-overflow"};
   return codes.count(code) > 0;
 }
 

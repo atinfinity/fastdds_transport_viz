@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Socket buffers and an SHM segment that a profile asks for (#252, test_observers). -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>big_udp</transport_id>
+        <type>UDPv4</type>
+        <sendBufferSize>1048576</sendBufferSize>
+        <receiveBufferSize>8388608</receiveBufferSize>
+        <maxMessageSize>65000</maxMessageSize>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>small_udp</transport_id>
+        <type>UDPv4</type>
+        <receiveBufferSize>212992</receiveBufferSize>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>big_shm</transport_id>
+        <type>SHM</type>
+        <segment_size>33554432</segment_size>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="ftv_user_transports">
+      <rtps>
+        <userTransports>
+          <transport_id>big_udp</transport_id>
+          <transport_id>small_udp</transport_id>
+          <transport_id>big_shm</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_builtin_sockets">
+      <rtps>
+        <sendSocketBufferSize>2097152</sendSocketBufferSize>
+        <listenSocketBufferSize>4194304</listenSocketBufferSize>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_listen_only">
+      <rtps>
+        <listenSocketBufferSize>4194304</listenSocketBufferSize>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

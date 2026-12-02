@@ -434,6 +434,16 @@ HostCounters host_counters(const json & j)
   h.participants_checked = participants("participants_checked");
   h.participants_unchecked = participants("participants_unchecked");
   h.other_host_participants = participants("other_host_participants");
+  // absent in documents of earlier versions, null without a profile
+  const auto profile = j.find("profile");
+  if (profile != j.end() && !profile->is_null()) {
+    if (!profile->is_object()) {throw ParseError("'profile' is not an object");}
+    h.profile.emplace();
+    h.profile->receive_buffer_bytes = number("profile", "receive_buffer_bytes");
+    h.profile->send_buffer_bytes = number("profile", "send_buffer_bytes");
+    h.profile->max_message_bytes = number("profile", "max_message_bytes");
+    h.profile->shm_segment_bytes = number("profile", "shm_segment_bytes");
+  }
   h.warnings = at(j, "warnings", "host").get<std::vector<std::string>>();
   return h;
 }

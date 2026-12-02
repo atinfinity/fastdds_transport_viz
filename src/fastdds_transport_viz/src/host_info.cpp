@@ -327,10 +327,38 @@ void attribute_overflows(
   }
 }
 
+namespace
+{
+
+/// A request the kernel caps: above a known maximum. 0 asks for the kernel's default.
+bool capped(const std::optional<uint64_t> & request, const std::optional<uint64_t> & max)
+{
+  return request && max && *request > 0 && *request > *max;
+}
+
+}  // namespace
+
+std::string profile_excess_text(const HostCounters & host)
+{
+  std::string out;
+  if (!host.profile) {return out;}
+  const auto add = [&out](
+    const char * what, const std::optional<uint64_t> & request,
+    const char * sysctl, const std::optional<uint64_t> & max) {
+      if (!capped(request, max)) {return;}
+      out += (out.empty() ? "" : ", ") + std::string(what) + " " + std::to_string(*request) +
+        " > " + sysctl + " " + std::to_string(*max);
+    };
+  add("receive", host.profile->receive_buffer_bytes, "rmem_max", host.rmem_max);
+  add("send", host.profile->send_buffer_bytes, "wmem_max", host.wmem_max);
+  return out;
+}
+
 void set_host_warnings(HostCounters & host)
 {
   host.warnings.clear();
   if (!host.overflows.empty()) {host.warnings.push_back("udp-receive-buffer-overflow");}
+  if (!profile_excess_text(host).empty()) {host.warnings.push_back("socket-buffer-too-small");}
   if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
     host.warnings.push_back("ip-reassembly-failed");
   }

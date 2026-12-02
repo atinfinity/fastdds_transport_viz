@@ -130,6 +130,25 @@ def test_the_overflow_fixture_is_captured_from_the_kernel():
     validator.validate(doc)
 
 
+def test_the_host_profile_is_optional_and_nullable():
+    """host.profile (#252): absent before it existed, null without a profile, each value too."""
+    schema = load(SCHEMA)
+    doc = load(OVERFLOW)
+    validator = VALIDATOR(schema)
+    host = {k: v for k, v in doc['host'].items() if k != 'profile'}
+    profile = {'receive_buffer_bytes': 8388608, 'send_buffer_bytes': 0,
+               'max_message_bytes': None, 'shm_segment_bytes': None}
+    for value in (None, profile):
+        validator.validate({**doc, 'host': {**host, 'profile': value}})
+    validator.validate({**doc, 'host': host})
+    for key, bad in (('receive_buffer_bytes', -1), ('shm_segment_bytes', '1')):
+        broken = {**doc, 'host': {**host, 'profile': {**profile, key: bad}}}
+        assert list(validator.iter_errors(broken)), key
+    missing = {k: v for k, v in profile.items() if k != 'max_message_bytes'}
+    assert list(validator.iter_errors({**doc, 'host': {**host, 'profile': missing}}))
+    assert list(validator.iter_errors({**doc, 'host': {**host, 'profile': 4}}))
+
+
 def test_the_discovery_load():
     """`discovery_load` and the participant keys (#253): optional, null where not known."""
     part = {'packets': 1, 'bytes': 2.0, 'bytes_total': 3.0}
@@ -272,6 +291,7 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'max_loss': 1e300},
     {'topic': '.*', 'forbid_codes': ['shm-not-visible']},    # snapshot-level
     {'topic': '.*', 'forbid_codes': ['udp-receive-buffer-overflow']},
+    {'topic': '.*', 'forbid_codes': ['socket-buffer-too-small']},
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(

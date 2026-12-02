@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -351,4 +352,27 @@ TEST(ScanShm, CapacityWarning)
   info.total_bytes = 0;
   add_capacity_warning(info);
   EXPECT_TRUE(info.warnings.empty());
+}
+
+TEST(ScanShm, CapacityWarningForTheProfilesSegment)   // #252
+{
+  ShmInfo info;
+  info.total_bytes = 1ull << 30; info.used_bytes = 900ull << 20; info.free_bytes = 124ull << 20;
+  add_capacity_warning(info);
+  EXPECT_TRUE(info.warnings.empty());   // 124 MiB free, 88 % used
+  add_capacity_warning(info, 124ull << 20);
+  EXPECT_TRUE(info.warnings.empty());   // one segment still fits
+  add_capacity_warning(info, (124ull << 20) + 1);
+  EXPECT_TRUE(has(info.warnings, "shm-nearly-full"));
+  info.warnings.clear();
+  add_capacity_warning(info, 0);   // Fast DDS's own size: the 16 MiB rule alone
+  EXPECT_TRUE(info.warnings.empty());
+  // scan_shm takes the segment from its input
+  char dir[] = "/tmp/ftv_shm_profile_XXXXXX";
+  ASSERT_NE(::mkdtemp(dir), nullptr);
+  ShmScanInput in;
+  in.profile_segment_bytes = UINT64_MAX;
+  const auto scanned = scan_shm(dir, in);
+  EXPECT_TRUE(has(scanned.warnings, "shm-nearly-full"));
+  ::rmdir(dir);
 }

@@ -808,7 +808,7 @@
       statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
     // in the simple view a line of the machine is there when it warns (the CLI's rule)
     const warns = s => !simple() || !!(s && Array.isArray(s.warnings) && s.warnings.length);
-    d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies));
+    d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies, d.host && d.host.profile));
     d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
     d3.select('#discovery').text(simple() ? '' : discoveryText(d));
   }
