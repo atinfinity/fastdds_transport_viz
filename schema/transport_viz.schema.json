@@ -1857,6 +1857,53 @@
           "minimum": 0,
           "description": "participants on another host id: their counters are on that host"
         },
+        "profile": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "what the default participant profile of the tool's environment (FASTDDS_DEFAULT_PROFILES_FILE / FASTRTPS_DEFAULT_PROFILES_FILE) asks of the transports, read through Fast DDS (#252): the largest value among its UDP transports (the built-in one takes listen_socket_buffer_size / send_socket_buffer_size) and among its SHM transports. null: no profile, or one that leaves the transports as Fast DDS builds them in. Absent in documents of earlier versions. Proven for the tool's participant only, not for the nodes",
+          "required": [
+            "receive_buffer_bytes",
+            "send_buffer_bytes",
+            "max_message_bytes",
+            "shm_segment_bytes"
+          ],
+          "properties": {
+            "receive_buffer_bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "receiveBufferSize of a UDP transport; 0 takes net.core.rmem_default; null: no UDP transport"
+            },
+            "send_buffer_bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "sendBufferSize of a UDP transport; 0 takes net.core.wmem_default; null: no UDP transport"
+            },
+            "max_message_bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "maxMessageSize of a UDP transport; null: no UDP transport"
+            },
+            "shm_segment_bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "segment_size of an SHM transport; 0 leaves it to Fast DDS; null: no SHM transport"
+            }
+          }
+        },
         "warnings": {
           "type": "array",
           "items": {

@@ -193,6 +193,14 @@ json host_json(const HostCounters & h)
   out["participants_checked"] = h.participants_checked;
   out["participants_unchecked"] = h.participants_unchecked;
   out["other_host_participants"] = h.other_host_participants;
+  out["profile"] = nullptr;
+  if (h.profile) {
+    out["profile"] = {
+      {"receive_buffer_bytes", number(h.profile->receive_buffer_bytes)},
+      {"send_buffer_bytes", number(h.profile->send_buffer_bytes)},
+      {"max_message_bytes", number(h.profile->max_message_bytes)},
+      {"shm_segment_bytes", number(h.profile->shm_segment_bytes)}};
+  }
   out["warnings"] = h.warnings;
   return out;
 }

@@ -44,6 +44,7 @@ const std::map<std::string, std::string> & sentences()
       "/dev/shm looks different, yet there was other traffic"},
     {"shm-nearly-full", "the shared-memory directory is nearly full"},
     {"shm-stale-files", "files of Fast DDS that nobody uses any more"},
+    {"socket-buffer-too-small", "the profile asks for a socket buffer the kernel caps"},
     {"type-information-mismatch-but-delivered",
       "the message definitions look different, yet samples arrived"},
     {"type-name-mismatch-but-delivered", "the message types differ, yet samples arrived"},

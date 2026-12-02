@@ -957,8 +957,11 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
      << ", send-buffer errors " << counts(h.udp.sndbuf_errors, h.udp6.sndbuf_errors)
      << ", failed IP reassemblies " << counts(h.ip.reasm_fails, h.ip6.reasm_fails)
      << " | net.core.rmem_max "
-     << (h.rmem_max ? std::to_string(*h.rmem_max) : std::string("unreadable here"))
-     << " | sockets of " << h.participants_checked << " of "
+     << (h.rmem_max ? std::to_string(*h.rmem_max) : std::string("unreadable here"));
+  if (const auto excess = profile_excess_text(h); !excess.empty()) {
+    os << " | profile requests " << excess;
+  }
+  os << " | sockets of " << h.participants_checked << " of "
      << h.participants_checked + h.participants_unchecked << " participant(s) checked";
   if (h.other_host_participants) {
     os << "; " << h.other_host_participants << " on another host id: run the tool there";
@@ -974,6 +977,8 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
       os << ": may not be DDS traffic";
     } else if (w == "host-counters-unreadable") {
       os << ": n/a is unknown, not 0";
+    } else if (w == "socket-buffer-too-small") {
+      os << ": the kernel caps the request, the sockets get less";
     }
     os << "\n";
   }
@@ -1375,6 +1380,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
         for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
           text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
         }
+      } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
+        text += ": profile requests " + profile_excess_text(snap.host);
       }
       simple.problem(end, "", text, code);
     };
@@ -1741,6 +1748,11 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         }
       } else if (w == "shm-nearly-full") {
         os << ": Fast DDS cannot create segments when " << printable(shm.path) << " is full";
+        const auto & profile = snap.host.profile;
+        if (profile && profile->shm_segment_bytes.value_or(0) > shm.free_bytes) {
+          os << "; less is free than one SHM segment of the profile ("
+             << human_bytes(static_cast<double>(*profile->shm_segment_bytes), "B") << ")";
+        }
       }
       os << "\n";
     }

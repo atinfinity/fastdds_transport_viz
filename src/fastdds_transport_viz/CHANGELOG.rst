@@ -4,6 +4,14 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``socket-buffer-too-small`` (#252, warning, so ``doctor`` exits 1): the default participant
+  profile of the tool's environment, read through Fast DDS, asks for a UDP socket buffer above
+  ``net.core.rmem_max`` (``receiveBufferSize``, ``listen_socket_buffer_size``) or
+  ``net.core.wmem_max`` (``sendBufferSize``, ``send_socket_buffer_size``), which the kernel caps
+  without an error. The ``host:`` line says ``profile requests receive 8388608 > rmem_max
+  4194304``, the JSON ``host`` object has ``profile`` (null without a profile; ``schema_version``
+  stays 1), and ``shm-nearly-full`` also warns when less is free in ``/dev/shm`` than one SHM
+  segment of that profile.
 * The default text output of ``transport_viz``, ``diff`` and ``whatif`` changed (#299): it is now a
   simple view with a verdict per topic in words, and below it what is wrong with its pairs and how
   to fix it. The table of before, unchanged (on a terminal the title of ``--watch`` says

@@ -3,7 +3,10 @@
 
 #include "fastdds_transport_viz/discovery_observer.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,6 +19,16 @@
 #include "fastdds_transport_viz/fastdds_compat.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
 #include "fastdds_transport_viz/ros_names.hpp"
+
+#if FTV_FASTDDS_3
+#include <fastdds/rtps/transport/UDPTransportDescriptor.hpp>
+#include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
+#else
+#include <fastdds/rtps/transport/UDPTransportDescriptor.h>
+#include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
+#include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
+#endif
 
 namespace fastdds_transport_viz
 {
@@ -110,6 +123,58 @@ eprosima::fastdds::rtps::LocatorList probe_non_shm_unicast_locators(
     subscriber->delete_datareader(probe);
   }
   return out;
+}
+
+namespace
+{
+
+/// The larger of `field` and `value`; `value` when `field` is unset.
+void keep_largest(std::optional<uint64_t> & field, uint64_t value)
+{
+  field = field ? std::max(*field, value) : value;
+}
+
+}  // namespace
+
+ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
+{
+  namespace transport = eprosima::fastdds::rtps;
+  const auto & t = qos.transport();
+  ProfileLimits out;
+  for (const auto & d : t.user_transports) {
+    const auto udp = std::dynamic_pointer_cast<transport::UDPTransportDescriptor>(d);
+    const auto shm = std::dynamic_pointer_cast<transport::SharedMemTransportDescriptor>(d);
+    if (udp) {
+      keep_largest(out.receive_buffer_bytes, udp->receiveBufferSize);
+      keep_largest(out.send_buffer_bytes, udp->sendBufferSize);
+      keep_largest(out.max_message_bytes, udp->maxMessageSize);
+    } else if (shm) {
+      keep_largest(out.shm_segment_bytes, shm->segment_size());
+    }
+  }
+  if (t.use_builtin_transports) {
+    // UDPv4 and SHM, the socket buffers from the QoS (RTPSParticipantImpl), else defaults
+    const transport::UDPv4TransportDescriptor udp;
+    const transport::SharedMemTransportDescriptor shm;
+    keep_largest(out.receive_buffer_bytes, t.listen_socket_buffer_size);
+    keep_largest(out.send_buffer_bytes, t.send_socket_buffer_size);
+    keep_largest(out.max_message_bytes, udp.maxMessageSize);
+    keep_largest(out.shm_segment_bytes, shm.segment_size());
+  }
+  return out;
+}
+
+std::optional<ProfileLimits> default_profile_limits()
+{
+  auto * factory = dds::DomainParticipantFactory::get_instance();
+  factory->load_profiles();   // once per process; the default QoS is only set by it
+  const auto & t = factory->get_default_participant_qos().transport();
+  if (t.use_builtin_transports && t.user_transports.empty() &&
+    t.listen_socket_buffer_size == 0 && t.send_socket_buffer_size == 0)
+  {
+    return std::nullopt;
+  }
+  return profile_limits(factory->get_default_participant_qos());
 }
 
 namespace

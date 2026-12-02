@@ -47,6 +47,9 @@ struct ShmScanInput
   /// data-sharing file name -> reader GUID: the readers' notification segments, counted
   /// apart from the histories (fills ShmInfo::datasharing_notification_readers).
   std::map<std::string, std::string> datasharing_readers;
+  /// segment_size of the SHM transport the profile of the tool's environment asks for (#252);
+  /// 0: none, or Fast DDS's default.
+  uint64_t profile_segment_bytes{0};
 };
 
 /// Scan `path` (statvfs + directory listing + lock probes).
@@ -70,8 +73,9 @@ ShmVisibility participant_shm_visibility(
 /// listen on, including those no discovered endpoint announces. nullopt without procfs.
 std::optional<std::set<uint32_t>> held_port_locks(const std::string & fd_dir = "/proc/self/fd");
 
-/// Adds `shm-nearly-full` from total/used/free (90 % used or less than 16 MiB free).
-void add_capacity_warning(ShmInfo & info);
+/// Adds `shm-nearly-full` from total/used/free (90 % used or less than 16 MiB free), or when
+/// less is free than `segment_bytes`, one SHM segment of the profile (0: not checked).
+void add_capacity_warning(ShmInfo & info, uint64_t segment_bytes = 0);
 
 }  // namespace fastdds_transport_viz
 

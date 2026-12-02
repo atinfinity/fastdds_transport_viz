@@ -547,6 +547,23 @@ struct ShmInfo
 
 // ---- kernel counters of the tool's network namespace ------------------------------
 
+/// What the default participant profile of the tool's environment asks of the transports
+/// (#252), read through Fast DDS: the largest value among its UDP transports (the built-in one
+/// takes listen_socket_buffer_size / send_socket_buffer_size) and among its SHM transports.
+/// Unset: the profile has no such transport. A socket buffer of 0 leaves the size to the
+/// kernel (net.core.rmem_default / wmem_default); a segment of 0 to Fast DDS.
+struct ProfileLimits
+{
+  std::optional<uint64_t> receive_buffer_bytes, send_buffer_bytes, max_message_bytes;
+  std::optional<uint64_t> shm_segment_bytes;
+  bool operator==(const ProfileLimits & o) const
+  {
+    return receive_buffer_bytes == o.receive_buffer_bytes &&
+           send_buffer_bytes == o.send_buffer_bytes &&
+           max_message_bytes == o.max_message_bytes && shm_segment_bytes == o.shm_segment_bytes;
+  }
+};
+
 /// Changes of the kernel's UDP and IP counters while the tool observed (host_info.hpp). Unset:
 /// could not be read, or went backwards; never 0 then.
 struct HostCounters
@@ -577,6 +594,9 @@ struct HostCounters
   size_t participants_checked{0};     // every UDP unicast socket of it was found and compared
   size_t participants_unchecked{0};   // ... not: what its sockets dropped is unknown
   size_t other_host_participants{0};  // its counters are on another host
+  /// The profile of the tool's environment; unset: none, or one that leaves the transports
+  /// as Fast DDS builds them in. Proven for the tool's participant only, not for the nodes.
+  std::optional<ProfileLimits> profile;
   std::vector<std::string> warnings;
   bool unreadable{false};             // internal: some counter is unset that should not be
 };
@@ -594,6 +614,11 @@ std::string overflow_text(const HostCounters::Overflow & overflow);
 
 /// overflow_text() with the window: "... port 7411 (over 6.0 s)".
 std::string overflow_text(const HostCounters::Overflow & overflow, double window_s);
+
+/// The socket buffers the profile requests above what the kernel grants, as the host line
+/// says them: "receive 8388608 > rmem_max 4194304, send ..."; "" for none. A request of 0
+/// (the kernel's default) or an unknown sysctl is never one.
+std::string profile_excess_text(const HostCounters & host);
 
 /// The detail when `code` is udp-receive-buffer-overflow; nullopt for any other code.
 std::optional<OverflowDetail> overflow_detail(

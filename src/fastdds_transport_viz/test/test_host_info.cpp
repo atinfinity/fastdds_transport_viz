@@ -680,3 +680,115 @@ TEST(OwnUdpPorts, ThoseOfTheToolsSockets)   // #253
   expected.emplace(LocatorKind::UDPv6, 7416);
   EXPECT_EQ(*own_udp_ports(s), expected);
 }
+
+namespace
+{
+
+/// A profile that asks only for socket buffers (#252).
+ProfileLimits buffers(uint64_t receive, uint64_t send)
+{
+  ProfileLimits p;
+  p.receive_buffer_bytes = receive;
+  p.send_buffer_bytes = send;
+  p.max_message_bytes = 65500;
+  return p;
+}
+
+}  // namespace
+
+TEST_F(FakeProc, AProfileAboveTheKernelsMaximumIsSaid)   // #252
+{
+  write("/proc/sys/net/core/rmem_max", "4194304\n");
+  write("/proc/sys/net/core/wmem_max", "212992\n");
+  const auto s = sample_host(root);
+  auto h = host_delta(s, s);
+  set_host_warnings(h);
+  EXPECT_FALSE(has(h.warnings, "socket-buffer-too-small"));   // no profile, nothing to compare
+  h.profile = buffers(8388608, 0);
+  set_host_warnings(h);
+  EXPECT_TRUE(has(h.warnings, "socket-buffer-too-small"));
+  EXPECT_EQ(profile_excess_text(h), "receive 8388608 > rmem_max 4194304");
+  h.profile = buffers(4194304, 212993);   // equal is granted, one byte more is not
+  set_host_warnings(h);
+  EXPECT_EQ(profile_excess_text(h), "send 212993 > wmem_max 212992");
+  h.profile = buffers(8388608, 1048576);
+  EXPECT_EQ(
+    profile_excess_text(h), "receive 8388608 > rmem_max 4194304, send 1048576 > wmem_max 212992");
+  h.profile = buffers(4194304, 212992);
+  set_host_warnings(h);
+  EXPECT_FALSE(has(h.warnings, "socket-buffer-too-small"));
+}
+
+TEST_F(FakeProc, AKernelDefaultOrAnUnknownMaximumIsNoFinding)   // #252
+{
+  remove("/proc/sys/net/core/rmem_max");
+  files.erase(root + "/proc/sys/net/core/rmem_max");
+  write("/proc/sys/net/core/wmem_max", "212992\n");
+  const auto s = sample_host(root);
+  auto h = host_delta(s, s);
+  EXPECT_FALSE(h.rmem_max);
+  h.profile = buffers(8388608, 0);   // rmem_max unknown; 0 takes the kernel's default
+  set_host_warnings(h);
+  EXPECT_FALSE(has(h.warnings, "socket-buffer-too-small"));
+  EXPECT_EQ(profile_excess_text(h), "");
+  h.profile = ProfileLimits{};   // a profile without UDP: nothing is requested
+  set_host_warnings(h);
+  EXPECT_FALSE(has(h.warnings, "socket-buffer-too-small"));
+}
+
+TEST(HostProfile, WarnsInDoctorAndRendersInTableAndJson)   // #252
+{
+  auto snap = overflow_snapshot();
+  snap.host.rmem_max = 4194304;
+  snap.host.wmem_max = 212992;
+  snap.host.profile = buffers(8388608, 0);
+  snap.host.profile->shm_segment_bytes = 524288;
+  set_host_warnings(snap.host);
+  ASSERT_TRUE(has(snap.host.warnings, "socket-buffer-too-small"));
+  const auto out = render_table(snap, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      "| net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_max 4194304 | "
+      "sockets of "), std::string::npos) << out;
+  EXPECT_NE(
+    out.find("  !socket-buffer-too-small: the kernel caps the request, the sockets get less\n"),
+    std::string::npos) << out;
+
+  const auto text = render_json(snap, RenderOptions{});
+  for (const char * field : {"\"max_message_bytes\": 65500", "\"receive_buffer_bytes\": 8388608",
+      "\"send_buffer_bytes\": 0", "\"shm_segment_bytes\": 524288"})
+  {
+    EXPECT_NE(text.find(field), std::string::npos) << field << text;
+  }
+  const auto parsed = parse_json(text);
+  ASSERT_TRUE(parsed.host.profile);
+  EXPECT_EQ(*parsed.host.profile, *snap.host.profile);
+  EXPECT_EQ(render_json(parsed, RenderOptions{}), text);
+  EXPECT_EQ(render_table(parsed, RenderOptions{}), out);
+
+  const auto report = doctor_report(parsed, false);
+  EXPECT_EQ(report.exit_code(), 1);
+  const auto doctor = render_doctor(report, 10, false);
+  EXPECT_NE(doctor.find("socket-buffer-too-small      environment\n"), std::string::npos) << doctor;
+
+  // without a profile: null, and nothing said
+  snap.host.profile.reset();
+  set_host_warnings(snap.host);
+  const auto none = render_json(snap, RenderOptions{});
+  EXPECT_NE(none.find("\"profile\": null"), std::string::npos) << none;
+  EXPECT_FALSE(parse_json(none).host.profile);
+  EXPECT_EQ(render_table(snap, RenderOptions{}).find("profile requests"), std::string::npos);
+  // an unknown value stays unknown; what is no size is an error
+  snap.host.profile = ProfileLimits{};
+  const auto unknown = render_json(snap, RenderOptions{});
+  EXPECT_FALSE(parse_json(unknown).host.profile->receive_buffer_bytes);
+  for (const char * bad : {"\"profile\": 4", "\"profile\": {\"receive_buffer_bytes\": -1}",
+      "\"profile\": {\"receive_buffer_bytes\": 1.5}"})
+  {
+    std::string broken = unknown;
+    const auto at = broken.find("\"profile\": {");
+    ASSERT_NE(at, std::string::npos);
+    broken.replace(at, broken.find('}', at) + 1 - at, bad);
+    EXPECT_THROW(parse_json(broken), ParseError) << bad;
+  }
+}
