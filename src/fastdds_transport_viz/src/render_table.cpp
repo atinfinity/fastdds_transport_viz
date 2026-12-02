@@ -1576,7 +1576,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
       truncate_visible(paint("changes: ", BOLD, color) + watch->summary, opt.max_width));
   }
   if (!opt.filter_note.empty()) {
-    if (foot.empty()) {foot.push_back("");}
+    if (foot.empty() && !snap.topics.empty()) {foot.push_back("");}
     foot.push_back(truncate_visible(opt.filter_note, opt.max_width));
   } else if (snap.topics.empty()) {
     foot.push_back(

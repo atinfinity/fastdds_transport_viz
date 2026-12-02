@@ -1806,6 +1806,30 @@ TEST(RenderSimple, NothingDiscovered)
     render_table(s, simple_options()), "(no endpoints discovered in domain 7)\n");
 }
 
+TEST(RenderTable, TheFilterNoteIsALineOfTheFoot)   // #283
+{
+  const std::string note = "filter: --problems: 1 of 2 pairs";
+  WatchDecorations w;
+  w.summary = "none";
+  for (auto opt : {RenderOptions{}, simple_options()}) {
+    auto s = snapshot();
+    EXPECT_EQ(render_table(s, opt).find("filter:"), std::string::npos);
+    opt.filter_note = note;
+    auto out = render_table(s, opt);
+    EXPECT_NE(out.find("\n\n" + note + "\n"), std::string::npos) << out;
+    opt.watch = &w;
+    out = render_table(s, opt);
+    EXPECT_NE(out.find("\n\nchanges: none\n" + note + "\n"), std::string::npos) << out;
+    opt.watch = nullptr;
+    // a table the filter emptied is not one of a domain without endpoints
+    s.topics.clear();
+    out = render_table(s, opt);
+    EXPECT_NE(out.find(note + "\n"), std::string::npos) << out;
+    EXPECT_EQ(out.find("no endpoints discovered"), std::string::npos) << out;
+    EXPECT_EQ(out.find("check: ROS_DOMAIN_ID"), std::string::npos) << out;
+  }
+}
+
 TEST(RenderSimple, AServiceIsOneRow)
 {
   const auto lines = lines_of(render_table(service_snapshot(), simple_options()));
