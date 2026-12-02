@@ -1900,10 +1900,10 @@ int observe(int argc, char ** argv, Options & o)
                    << (o.all ? "  [all]" : "")
                    << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
             if (!o.topic_regex.empty()) {
-              header << "  [topic: " << fastdds_transport_viz::printable(o.topic_regex) << "]";
+              header << "  [topic: " << o.topic_regex << "]";   // the user's own argument
             }
             if (!o.node_regex.empty()) {
-              header << "  [node: " << fastdds_transport_viz::printable(o.node_regex) << "]";
+              header << "  [node: " << o.node_regex << "]";
             }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);
