@@ -722,11 +722,13 @@ private:
   /// What a profile that names the transports does to the other ways of choosing them.
   std::string replaces_transports() const
   {
-    return std::string("Replaces the transports FASTDDS_BUILTIN_TRANSPORTS or another profile "
-             "chose. ") + (target_ == AdviceTarget::Humble ?
-           "ROS_LOCALHOST_ONLY=1 adds its own transports to these, so with it the node listens on "
-           "every interface where it listened on 127.0.0.1 only." :
-           "ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect.");
+    std::string text =
+      "Replaces the transports FASTDDS_BUILTIN_TRANSPORTS or another profile chose. ";
+    text += target_ == AdviceTarget::Humble ?
+      "ROS_LOCALHOST_ONLY=1 adds its own transports to these, so with it the node listens on "
+      "every interface where it listened on 127.0.0.1 only." :
+      "ROS_AUTOMATIC_DISCOVERY_RANGE keeps its effect.";
+    return text;
   }
 
   /// A profiles file and the environment that makes the nodes read it; `condition` is the
@@ -758,7 +760,11 @@ private:
         if (p.writer && p.reader && p.writer->guid == row.writer_guid &&
           p.reader->guid == row.reader_guid)
         {
-          return {&t, &p, row.mtu};
+          Fragmenting f;
+          f.topic = &t;
+          f.pair = &p;
+          f.mtu = row.mtu;
+          return f;
         }
       }
     }
@@ -796,12 +802,14 @@ private:
       } else if (!profiled_.empty()) {
         no(f, kProfileTaken);
       } else if (kinds.count(LocatorKind::TCPv4) || kinds.count(LocatorKind::TCPv6)) {
-        no(f, "the node uses TCP, so its transports were chosen: set maxMessageSize in that "
+        no(
+          f, "the node uses TCP, so its transports were chosen: set maxMessageSize in that "
           "configuration by hand");
       } else if (!kinds.count(LocatorKind::UDPv4) && !kinds.count(LocatorKind::UDPv6)) {
         no(f, "the writer announces no UDP locator: which transport to size is not known");
       } else if (row.mtu < kSmallestMtu) {
-        no(f, "the MTU of the route is below " + std::to_string(kSmallestMtu) +
+        no(
+          f, "the MTU of the route is below " + std::to_string(kSmallestMtu) +
           ": no message size is advised for it");
       } else {
         rows.push_back(f);
@@ -818,7 +826,8 @@ private:
     }
     if (transports.size() > 1) {
       for (const auto & f : rows) {
-        no(f, "the writers' nodes announce different transports: one profiles file does not fit "
+        no(
+          f, "the writers' nodes announce different transports: one profiles file does not fit "
           "them all, use --node to take them one at a time");
       }
       return;
@@ -905,8 +914,8 @@ private:
     const std::string small = "socket-buffer-too-small";
     const std::string overflow = "udp-receive-buffer-overflow";
     const HostCounters & h = snap_.host;
-    const auto capped = [](const std::optional<uint64_t> & request,
-      const std::optional<uint64_t> & max) {
+    using Bytes = std::optional<uint64_t>;
+    const auto capped = [](const Bytes & request, const Bytes & max) {
         return request && max && *request > *max ? *request : uint64_t{0};
       };
     Scope s;

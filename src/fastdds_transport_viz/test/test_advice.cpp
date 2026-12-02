@@ -977,7 +977,8 @@ TEST(AdviceHost, NoCommandWithoutTheFigures)
   EXPECT_NE(a.prose[0].withheld.find("not in the document"), std::string::npos);
   EXPECT_FALSE(a.prose[0].overflow);
   EXPECT_EQ(a.prose[1].code, "udp-receive-buffer-overflow");
-  EXPECT_NE(a.prose[1].withheld.find("net.core.rmem_max of this host is not known"),
+  EXPECT_NE(
+    a.prose[1].withheld.find("net.core.rmem_max of this host is not known"),
     std::string::npos);
   ASSERT_TRUE(a.prose[1].overflow);
   // a request no sysctl can hold
