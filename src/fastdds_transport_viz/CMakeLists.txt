@@ -197,8 +197,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_advice ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_csv test/test_render_csv.cpp)
   target_link_libraries(test_render_csv ${PROJECT_NAME}_lib)
-  # real Fast DDS participants (no ROS nodes): conversions, error paths of the observers
-  ament_add_gtest(test_observers test/test_observers.cpp)
+  # real Fast DDS participants (no ROS nodes): conversions, error paths of the observers; 90 s,
+  # since its waits add up to 50 s on a loaded runner (#333)
+  ament_add_gtest(test_observers test/test_observers.cpp TIMEOUT 90)
   target_link_libraries(test_observers ${PROJECT_NAME}_lib ${PROJECT_NAME}_stats_types
     rmw_dds_common::rmw_dds_common__rosidl_generator_cpp)
 
