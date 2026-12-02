@@ -323,7 +323,8 @@ TEST(Expect, InvalidPoliciesThrow)
     "rules[1].max_loss");
   // codes of the host or the run, which no pair or topic carries: the rule could never fail
   for (const char * code : {"host-counters-unreadable", "interface-whitelist-unknown",
-      "ip-reassembly-failed", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
+      "ip-reassembly-failed", "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full",
+      "shm-not-visible",
       "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost",
       "udp-fragmentation-heavy", "udp-receive-buffer-overflow"})
   {

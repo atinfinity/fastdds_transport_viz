@@ -2816,6 +2816,22 @@ const std::map<std::string, CodeInfo> & explanations()
         "descriptor of the writer's participant to at most the MTU less 28 bytes (IPv4; 48 over "
         "IPv6). Or make the writer RELIABLE, or use one larger MTU along the whole path.",
         Severity::Info}},
+    {"multicast-unavailable", {
+        "The tool discovers by SIMPLE discovery, which finds the participants of other hosts by "
+        "multicast (239.255.0.1), it sees no participant of another host, and of the network "
+        "interfaces of this host that are up, loopback aside, none has the MULTICAST flag: a "
+        "tunnel or VPN interface (WireGuard, tun) or one with the flag turned off. It is a sign, "
+        "not a proof: the flag is what the interface says of itself, a host with no other host "
+        "to find looks the same, and a network can drop multicast with the flag set. Nodes of "
+        "this host find each other all the same. It is not reported with ROS_STATIC_PEERS, a "
+        "Discovery Server, or discovery kept on this host (ROS_AUTOMATIC_DISCOVERY_RANGE="
+        "LOCALHOST, ROS_LOCALHOST_ONLY=1) in the tool's environment, nor on a host with "
+        "loopback only.",
+        "Name the other hosts, ROS_STATIC_PEERS=<address>;... on every host (Jazzy and later; "
+        "initial peers in a profile on Humble), or use a Discovery Server "
+        "(ROS_DISCOVERY_SERVER) on the nodes and the tool. If the interface does carry "
+        "multicast, turn its flag on: 'ip link set <interface> multicast on'.",
+        Severity::Info}},
   };
   return m;
 }
@@ -2848,7 +2864,8 @@ bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
-    "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files",
+    "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
+    "shm-stale-files",
     "socket-buffer-too-small", "stats-samples-lost", "udp-fragmentation-heavy",
     "udp-receive-buffer-overflow"};
   return codes.count(code) > 0;

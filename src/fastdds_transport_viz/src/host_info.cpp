@@ -388,6 +388,9 @@ std::optional<std::vector<LocalInterface>> local_interfaces()
     i.name = ifa->ifa_name ? ifa->ifa_name : "";
     i.ipv6 = family == AF_INET6;
     i.running = (ifa->ifa_flags & IFF_RUNNING) != 0;
+    i.up = (ifa->ifa_flags & IFF_UP) != 0;
+    i.loopback = (ifa->ifa_flags & IFF_LOOPBACK) != 0;
+    i.multicast = (ifa->ifa_flags & IFF_MULTICAST) != 0;
     // the text Fast DDS's IPFinder compares the whitelist with
     char buf[NI_MAXHOST] = {};
     const socklen_t len = i.ipv6 ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in);
@@ -580,6 +583,42 @@ std::string fragmentation_text(const HostCounters & host)
          " IP fragments at MTU " + std::to_string(most->mtu);
 }
 
+bool relies_on_multicast(
+  const std::string & observer_protocol,
+  const std::function<std::string(const char *)> & env)
+{
+  if (observer_protocol != "SIMPLE") {return false;}
+  // rmw_fastrtps: named peers are found by unicast, and these ranges stay on this host
+  const std::string range = env("ROS_AUTOMATIC_DISCOVERY_RANGE");
+  return env("ROS_STATIC_PEERS").empty() && range != "LOCALHOST" && range != "OFF" &&
+         env("ROS_LOCALHOST_ONLY") != "1";
+}
+
+void set_multicast(HostCounters & host, const MulticastHost & here)
+{
+  host.multicast_interfaces.reset();
+  host.multicast_unavailable = false;
+  const auto interfaces = here.interfaces ? here.interfaces() : std::nullopt;
+  if (!interfaces) {return;}
+  // an interface has a row per address: counted once, by its name
+  std::set<std::string> networked, carrying;
+  for (const auto & i : *interfaces) {
+    if (!i.up || !i.running || i.loopback) {continue;}
+    networked.insert(i.name);
+    if (i.multicast) {carrying.insert(i.name);}
+  }
+  host.multicast_interfaces = carrying.size();
+  host.multicast_unavailable = here.relies_on_multicast && host.other_host_participants == 0 &&
+    !networked.empty() && carrying.empty();
+}
+
+std::string multicast_text(const HostCounters & host)
+{
+  const bool said = std::find(
+    host.warnings.begin(), host.warnings.end(), "multicast-unavailable") != host.warnings.end();
+  return said ? std::to_string(host.multicast_interfaces.value_or(0)) : "";
+}
+
 void set_host_warnings(HostCounters & host)
 {
   host.warnings.clear();
@@ -589,6 +628,7 @@ void set_host_warnings(HostCounters & host)
     host.warnings.push_back("interface-whitelist-unknown");
   }
   if (!fragmentation_text(host).empty()) {host.warnings.push_back("udp-fragmentation-heavy");}
+  if (host.multicast_unavailable) {host.warnings.push_back("multicast-unavailable");}
   if (host.ip.reasm_fails.value_or(0) > 0 || host.ip6.reasm_fails.value_or(0) > 0) {
     host.warnings.push_back("ip-reassembly-failed");
   }

@@ -1053,6 +1053,9 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
   if (const auto fragments = fragmentation_text(h); !fragments.empty()) {
     os << " | UDP datagrams in many IP fragments: " << printable(fragments);
   }
+  if (const auto multicast = multicast_text(h); !multicast.empty()) {
+    os << " | interfaces that carry multicast: " << multicast;
+  }
   os << " | sockets of " << h.participants_checked << " of "
      << h.participants_checked + h.participants_unchecked << " participant(s) checked";
   if (h.other_host_participants) {
@@ -1075,6 +1078,8 @@ void render_host(std::ostream & os, const HostCounters & h, bool color)
       os << ": no interface here has the entry, Fast DDS leaves it out";
     } else if (w == "udp-fragmentation-heavy") {
       os << ": one lost fragment loses the whole datagram";
+    } else if (w == "multicast-unavailable") {
+      os << ": SIMPLE discovery finds other hosts by multicast";
     }
     os << "\n";
   }

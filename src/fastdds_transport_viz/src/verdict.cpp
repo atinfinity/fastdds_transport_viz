@@ -57,6 +57,7 @@ const std::map<std::string, std::string> & sentences()
     {"host-counters-unreadable", "some network counters of the kernel are unknown"},
     {"ip-reassembly-failed", "IP fragments were not reassembled (maybe not DDS traffic)"},
     {"latency-clock-skew-suspected", "negative latency: the clocks of the hosts may differ"},
+    {"multicast-unavailable", "no network interface here carries multicast"},
     {"no-traffic-observed", "no packets seen while observing"},
     {"rtps-sent-absent", "some traffic counters did not arrive in time"},
     {"shm-not-visible", "the /dev/shm here is not the one of some nodes"},

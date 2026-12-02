@@ -97,6 +97,9 @@ struct LocalInterface
   std::string address;   // "192.168.1.5", "fe80::1%eth0": getnameinfo NI_NUMERICHOST, as Fast DDS
   bool ipv6{false};
   bool running{false};   // IFF_RUNNING: Fast DDS (IPFinder) skips an interface that is not
+  bool up{false};          // IFF_UP
+  bool loopback{false};    // IFF_LOOPBACK
+  bool multicast{false};   // IFF_MULTICAST: the interface says it carries multicast
 };
 
 /// The IPv4 and IPv6 addresses of the interfaces of this network namespace (getifaddrs); unset
@@ -142,10 +145,34 @@ struct FragmentationHost
 std::vector<HostCounters::Fragmentation> pair_fragmentation(
   const std::vector<TopicSummary> & topics, const FragmentationHost & host);
 
+/// Whether the tool's participant finds the participants of other hosts by multicast alone
+/// (#252): SIMPLE discovery (`observer_protocol`) that the environment neither keeps on this
+/// host (ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST or OFF, ROS_LOCALHOST_ONLY=1) nor gives named
+/// peers (ROS_STATIC_PEERS). `env` is getenv, injected for the tests; unset is "".
+bool relies_on_multicast(
+  const std::string & observer_protocol,
+  const std::function<std::string(const char *)> & env);
+
+/// What set_multicast() needs of this host, injected for the tests.
+struct MulticastHost
+{
+  std::function<std::optional<std::vector<LocalInterface>>()> interfaces;   // local_interfaces
+  bool relies_on_multicast{false};
+};
+
+/// Sets `host.multicast_interfaces`, the interfaces (by name) that are up and running, not
+/// loopback, and have IFF_MULTICAST, and whether multicast-unavailable holds (#252): discovery
+/// relies on multicast, `host.other_host_participants` is 0, and of the interfaces that are up
+/// and running and not loopback, at least one, none has the flag. A host with no such
+/// interface at all (only lo) has no network to find another host on and is no finding. Call
+/// it after attribute_overflows() and before set_host_warnings().
+void set_multicast(HostCounters & host, const MulticastHost & here);
+
 /// Sets the document-level warning codes from the figures, socket-buffer-too-small when
 /// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`, and
 /// interface-whitelist-unknown when it has whitelist entries no interface here has, and
-/// udp-fragmentation-heavy when a pair of `host.fragmentation` has kHeavyIpFragments or more.
+/// udp-fragmentation-heavy when a pair of `host.fragmentation` has kHeavyIpFragments or more,
+/// and multicast-unavailable when set_multicast() found it.
 void set_host_warnings(HostCounters & host);
 
 /// The baseline of every --watch frame.

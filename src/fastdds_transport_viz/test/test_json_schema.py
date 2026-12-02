@@ -171,6 +171,20 @@ def test_the_whitelist_of_the_profile_is_optional_and_nullable():
         assert list(validator.iter_errors(broken)), bad
 
 
+def test_the_multicast_interfaces_of_the_host_are_optional_and_nullable():
+    """host.multicast_interfaces (#252): absent in earlier documents, null, or a count."""
+    schema = load(SCHEMA)
+    doc = load(OVERFLOW)
+    validator = VALIDATOR(schema)
+    host = {k: v for k, v in doc['host'].items() if k != 'multicast_interfaces'}
+    validator.validate({**doc, 'host': host})
+    for value in (None, 0, 3):
+        validator.validate({**doc, 'host': {**host, 'multicast_interfaces': value}})
+    for bad in (-1, 1.5, '2', [], True):
+        broken = {**doc, 'host': {**host, 'multicast_interfaces': bad}}
+        assert list(validator.iter_errors(broken)), bad
+
+
 def test_the_fragmentation_of_the_host_is_optional_and_nullable():
     """host.fragmentation (#252): absent in earlier documents, null without --stats, or rows."""
     schema = load(SCHEMA)
@@ -349,6 +363,7 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'forbid_codes': ['socket-buffer-too-small']},
     {'topic': '.*', 'forbid_codes': ['interface-whitelist-unknown']},
     {'topic': '.*', 'forbid_codes': ['udp-fragmentation-heavy']},
+    {'topic': '.*', 'forbid_codes': ['multicast-unavailable']},
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(
