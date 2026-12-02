@@ -86,13 +86,16 @@
 
 /// Fast DDS 2.13 and later match an entry of interfaceWhiteList against the interface names
 /// too; 2.6 (Humble) against the addresses only (#252: a name filters out every interface
-/// there). They also have interface_allowlist, which this header tells.
+/// there). test_observers asks Fast DDS itself.
 #if FTV_FASTDDS_3 || (FASTRTPS_VERSION_MAJOR == 2 && FASTRTPS_VERSION_MINOR >= 13)
 #define FTV_WHITELIST_NAMES 1
 #else
 #define FTV_WHITELIST_NAMES 0
 #endif
-#if __has_include(<fastdds/rtps/transport/network/AllowedNetworkInterface.hpp>)
+/// Fast DDS 2.14 and later have interface_allowlist (AllowedNetworkInterface.hpp), which
+/// replaces interfaceWhiteList where it is set. One release after the names: the two macros
+/// differ on 2.13 alone, which no ROS 2 distribution ships.
+#if FTV_FASTDDS_3 || (FASTRTPS_VERSION_MAJOR == 2 && FASTRTPS_VERSION_MINOR >= 14)
 #define FTV_HAS_INTERFACE_ALLOWLIST 1
 #else
 #define FTV_HAS_INTERFACE_ALLOWLIST 0

@@ -673,23 +673,30 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   net.core.rmem_max=<bytes>` (`net.core.wmem_max` for a send buffer) up to the request, kept
   in a file of `/etc/sysctl.d`, or a lower value in the profile. It changes the exit code of
   `doctor`, as every warning does.
-- **`interface-whitelist-unknown`** (warning): an entry of the `interfaceWhiteList` of a UDP
-  transport of the same default profile (on Fast DDS 2.13 and later also of its
-  `interfaces`/`allowlist`) is on no interface of the tool's network namespace: neither an
-  address of one (an IPv6 address in any spelling) nor, on Fast DDS 2.13 and later, the name
-  of one (`getifaddrs`, so an interface that is down but exists has its name). Fast DDS
+- **`interface-whitelist-unknown`** (warning): an entry of the interface whitelist of a UDP
+  transport of the same default profile (its `interfaces`/`allowlist` on Fast DDS 2.14 and
+  later when it has one, which makes Fast DDS ignore its `interfaceWhiteList`; else its
+  `interfaceWhiteList`) is on no interface of the tool's network namespace that Fast DDS
+  would use: an interface counts only when it is running (`IFF_RUNNING`) and has an address
+  of the transport's family, as Fast DDS lists them, so an interface that is down or has no
+  address is unknown, and an IPv6 address in the whitelist of a UDPv4 transport (or the
+  reverse) is too. The entry is neither such an address, compared as text the way Fast DDS
+  compares it (`getnameinfo`; an IPv6 address up to its `%`, so `0:0:0:0:0:0:0:1` is not
+  `::1`), nor, on Fast DDS 2.13 and later, the name of such an interface. Fast DDS
   leaves such an entry out, and with no entry left it logs `All whitelist interfaces were
   filtered out` and the transport has no interface to send on. **Humble's Fast DDS 2.6
   compares addresses only**: a name such as `lo` or `eth0` is never matched there, so the
   tool counts every name as unknown below 2.13 (measured: a talker and listener whose only
   transport whitelists `lo` hear nothing on Humble, and every sample on Jazzy and Lyrical).
   An unknown address is printed as it is; an unknown name is printed only by its position
-  (`entry 3 of 3`), as the tool names no interface. Each entry is counted once, in the
-  order of the transports. It is proven for the tool's participant only, at the moment it
-  starts: an interface that comes up later, or a node with another profile or in another
+  (`entry 3 of 3`), as the tool names no interface. Each entry is counted once per family,
+  in the order of the transports. The interfaces are read once, when the tool starts, as the
+  profile is and as Fast DDS filters a whitelist once, when it creates the transport. It is
+  proven for the tool's participant only, at that moment: an interface that comes up later, or a node with another profile or in another
   namespace, is not seen. The fix: correct the entry to an address (or, on 2.13 and later,
   a name) of an interface of this host (`ip -brief address`), or start the nodes after the
-  interface is up. TCP transports are not checked.
+  interface is up. TCP transports, `blocklist` entries and the `netmask_filter` of an
+  `allowlist` entry are not checked.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
@@ -701,7 +708,7 @@ version). It names no network interface. Its `profile` is what the profile of th
 environment asks of the transports (`receive_buffer_bytes`, `send_buffer_bytes`,
 `max_message_bytes`, `shm_segment_bytes`, each the largest among the profile's transports of
 that kind, null without one; `whitelist_entries`, the number of distinct whitelist entries
-of its UDP transports, null without one; `whitelist_unknown`, the entries on no interface
+(per family) of its UDP transports, null without one; `whitelist_unknown`, the entries on no interface
 here as `{"position": 3, "address": null}`, the address of an address entry and null for a
 name, null when the interfaces could not be listed), and null without a profile, or with one
 that leaves the transports as Fast DDS builds them in; documents of earlier versions do not

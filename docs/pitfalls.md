@@ -301,8 +301,11 @@ left Fast DDS logs `[TRANSPORT Error] All whitelist interfaces were filtered out
 that is left out alone is not logged.
 
 Fast DDS keeps only the entries that are an interface of the host when the
-participant is created: a typo, an address of another machine, or an interface that is not up
-yet. **Humble's Fast DDS 2.6 compares addresses only**, so a name such as `lo` or `eth0`
+participant is created, among the running interfaces with an address of the transport's
+family: a typo, an address of another machine, another spelling of an IPv6 address, an IPv6
+address in the whitelist of a UDPv4 transport, or an interface that is not up yet or has no
+address is left out. On Fast DDS 2.14 and later an `<interfaces>`/`<allowlist>` of a transport
+replaces its `<interfaceWhiteList>`, which is then ignored. **Humble's Fast DDS 2.6 compares addresses only**, so a name such as `lo` or `eth0`
 never matches there; Fast DDS 2.13 and later (Jazzy, Lyrical) also take names. Measured with
 `demo_nodes_cpp` talker and listener whose only transport whitelists one entry: `127.0.0.1`
 delivered on all three distributions, `lo` on Jazzy and Lyrical but not on Humble, and an
@@ -324,8 +327,8 @@ An unknown address is printed; a name is printed only by its position (`entry 3 
 
 **Remedy.** Correct the entry to an address of an interface of this host (`ip -brief
 address`), on Fast DDS 2.13 and later also its name, or start the nodes after the interface is
-up. The tool reads only the profile it was started with and only at its start: start it with
-the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x,
+up. The tool reads only the profile it was started with, and it and the interfaces only at
+its start: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x,
 `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x) on the nodes' host and network namespace.
 
 **Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).

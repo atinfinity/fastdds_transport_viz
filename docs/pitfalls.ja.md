@@ -277,8 +277,11 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 `[TRANSPORT Error] All whitelist interfaces were filtered out` をログに出します。一部のエントリが
 省かれるだけならログは出ません。
 
-Fast DDS は participant の作成時に、ホストのインターフェースであるエントリだけを残します:
-書き間違い、別のマシンのアドレス、まだ立ち上がっていないインターフェースは省かれます。**Humble の
+Fast DDS は participant の作成時に、ホストの動作中で transport のファミリのアドレスを持つ
+インターフェースであるエントリだけを残します: 書き間違い、別のマシンのアドレス、IPv6 アドレスの別の書き方、
+UDPv4 transport のホワイトリストにある IPv6 アドレス、まだ立ち上がっていない、またはアドレスの無い
+インターフェースは省かれます。Fast DDS 2.14 以降では transport の `<interfaces>`/`<allowlist>` が
+`<interfaceWhiteList>` に代わり、そのとき `<interfaceWhiteList>` は無視されます。**Humble の
 Fast DDS 2.6 はアドレスしか比べない** ので、`lo` や `eth0` のような名前はそこでは一致しません。
 Fast DDS 2.13 以降 (Jazzy、Lyrical) は名前も受け付けます。`demo_nodes_cpp` の talker と listener の
 唯一の transport のホワイトリストを 1 つのエントリにして測りました: `127.0.0.1` は 3 つのディストリビューション
@@ -299,7 +302,7 @@ unknown なアドレスはそのまま出し、名前は位置だけで出しま
 
 **対処:** エントリをこのホストのインターフェースのアドレス (`ip -brief address`) に直す (Fast DDS 2.13 以降では
 名前も可)、またはインターフェースが立ち上がってからノードを起動します。ツールが読むのは自分の起動時の
-プロファイルだけで、調べるのも起動時だけです。ノードと同じホスト、同じネットワーク名前空間で、ノードの
+プロファイルだけで、プロファイルもインターフェースも起動時に 1 回だけ読みます。ノードと同じホスト、同じネットワーク名前空間で、ノードの
 プロファイルファイル (Fast DDS 2.x では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
 `FASTDDS_DEFAULT_PROFILES_FILE`) を指定してツールを起動してください。
 

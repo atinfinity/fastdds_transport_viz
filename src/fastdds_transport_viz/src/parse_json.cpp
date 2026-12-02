@@ -458,6 +458,13 @@ HostCounters host_counters(const json & j)
           if (entry.address.empty()) {throw ParseError("'address' is empty");}
         }
         if (entry.position == 0) {throw ParseError("'position' is 0");}
+        const auto total = h.profile->whitelist_entries;
+        if (total && entry.position > *total) {
+          throw ParseError("'position' is beyond 'whitelist_entries'");
+        }
+        for (const auto & seen : *h.profile->whitelist_unknown) {
+          if (seen.position == entry.position) {throw ParseError("'position' is repeated");}
+        }
         h.profile->whitelist_unknown->push_back(std::move(entry));
       }
     }

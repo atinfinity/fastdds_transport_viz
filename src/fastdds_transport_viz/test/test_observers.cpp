@@ -8,11 +8,14 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -23,11 +26,14 @@
 
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/domain/DomainParticipantFactory.hpp>
+#include <fastdds/dds/log/Log.hpp>
 #include <fastdds/dds/topic/TypeSupport.hpp>
 
 #if FTV_FASTDDS_3
+#include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
 #include "typesPubSubTypes.hpp"   // vendored statistics types (Fast DDS 3.x)
 #else
+#include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
 #include "typesPubSubTypes.h"     // vendored statistics types (Fast DDS 2.14)
 #endif
 
@@ -553,11 +559,12 @@ TEST(FastDdsUtil, TheWhitelistOfAnXmlProfile)   // #252
   ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(dir + "profile_whitelist.xml")));
   fdds::DomainParticipantQos qos;
   ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_whitelist", qos)));
-  // each entry once, in the order of the transports
+  // each entry once per family, in the order of the transports
   EXPECT_EQ(
     profile_whitelist(qos),
-    (std::vector<std::string>{"127.0.0.1", "10.9.9.9", "lo", "ftv_no_such_if"}));
-  EXPECT_EQ(profile_limits(qos).whitelist_entries, 4u);
+    (std::vector<ProfileWhitelistEntry>{{"127.0.0.1", false}, {"10.9.9.9", false},
+      {"lo", false}, {"ftv_no_such_if", false}, {"::1", true}, {"10.9.9.9", true}}));
+  EXPECT_EQ(profile_limits(qos).whitelist_entries, 6u);
   EXPECT_FALSE(profile_limits(qos).whitelist_unknown);   // that needs the host's interfaces
 
   ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_no_whitelist", qos)));
@@ -570,10 +577,80 @@ TEST(FastDdsUtil, TheWhitelistOfAnXmlProfile)   // #252
   EXPECT_FALSE(profile_limits(qos).whitelist_entries);
 
 #if FTV_HAS_INTERFACE_ALLOWLIST
-  // the allowlist of Fast DDS 2.13 and later, after the whitelist
+  // the allowlist of Fast DDS 2.14 and later: a transport with one ignores its whitelist
   ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(dir + "profile_allowlist.xml")));
   ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_allowlist", qos)));
-  EXPECT_EQ(profile_whitelist(qos), (std::vector<std::string>{"127.0.0.1", "lo", "10.9.9.9"}));
+  EXPECT_EQ(
+    profile_whitelist(qos),
+    (std::vector<ProfileWhitelistEntry>{{"lo", false}, {"10.9.9.9", false},
+      {"127.0.0.1", false}}));
   EXPECT_EQ(profile_limits(qos).whitelist_entries, 3u);
 #endif
+}
+
+namespace
+{
+
+/// The messages Fast DDS logs, kept for a test.
+class KeepLog : public fdds::LogConsumer
+{
+public:
+  struct Kept
+  {
+    std::mutex mutex;
+    std::vector<std::string> messages;
+  };
+  explicit KeepLog(std::shared_ptr<Kept> kept)
+  : kept_(std::move(kept)) {}
+  void Consume(const fdds::Log::Entry & entry) override
+  {
+    std::lock_guard<std::mutex> lock(kept_->mutex);
+    kept_->messages.push_back(entry.message);
+  }
+
+private:
+  std::shared_ptr<Kept> kept_;
+};
+
+/// Whether Fast DDS finds no interface for any entry of `whitelist`, the one whitelist of a
+/// UDPv4 transport of a participant it creates: it logs that it has filtered them all out.
+bool all_filtered_out(const std::shared_ptr<KeepLog::Kept> & kept, const std::string & whitelist)
+{
+  {
+    std::lock_guard<std::mutex> lock(kept->mutex);
+    kept->messages.clear();
+  }
+  auto * factory = fdds::DomainParticipantFactory::get_instance();
+  fdds::DomainParticipantQos qos;
+  qos.transport().use_builtin_transports = false;
+  auto udp = std::make_shared<eprosima::fastdds::rtps::UDPv4TransportDescriptor>();
+  udp->interfaceWhiteList.push_back(whitelist);
+  qos.transport().user_transports.push_back(udp);
+  auto * participant = factory->create_participant(205, qos);
+  if (participant != nullptr) {factory->delete_participant(participant);}
+  fdds::Log::Flush();
+  std::lock_guard<std::mutex> lock(kept->mutex);
+  return std::any_of(
+    kept->messages.begin(), kept->messages.end(), [](const std::string & m) {
+      return m.find("All whitelist interfaces were filtered out") != std::string::npos;
+    });
+}
+
+}  // namespace
+
+// A suite of its own, defined last, so that it runs last: the participants it creates leave
+// Fast DDS threads, after which the death test above could not fork safely.
+TEST(FastDdsWhitelist, ANameIsTakenFromFastDds213)   // #252
+{
+  // FTV_WHITELIST_NAMES says whether the Fast DDS this is built with matches a whitelist entry
+  // with the name of an interface (2.13 and later); here Fast DDS itself answers. The loopback
+  // is up in every network namespace, also a container with --network none.
+  auto kept = std::make_shared<KeepLog::Kept>();
+  fdds::Log::RegisterConsumer(std::unique_ptr<fdds::LogConsumer>(new KeepLog(kept)));
+  EXPECT_FALSE(all_filtered_out(kept, "127.0.0.1"));   // an address: every version
+  EXPECT_EQ(all_filtered_out(kept, "lo"), FTV_WHITELIST_NAMES == 0);
+  EXPECT_TRUE(all_filtered_out(kept, "ftv_no_such_if"));
+  // 2.13 took names, 2.14 brought the allowlist: the two macros agree on the Fast DDS of every
+  // ROS 2 distribution this supports (2.6, 2.14, 3.x), not on 2.13
+  EXPECT_EQ(FTV_WHITELIST_NAMES, FTV_HAS_INTERFACE_ALLOWLIST);
 }

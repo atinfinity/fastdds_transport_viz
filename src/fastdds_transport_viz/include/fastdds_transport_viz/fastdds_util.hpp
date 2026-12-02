@@ -45,12 +45,14 @@ eprosima::fastdds::rtps::LocatorList probe_non_shm_unicast_locators(
 /// What a participant with `qos` asks of its transports (#252): see ProfileLimits. Its
 /// whitelist_unknown stays unset: that needs the interfaces of the host (host_info.hpp).
 ProfileLimits profile_limits(const eprosima::fastdds::dds::DomainParticipantQos & qos);
-/// The distinct entries of interfaceWhiteList, then of interface_allowlist (Fast DDS 2.13 and
-/// later), of the UDP transports of `qos`, in order (#252).
-std::vector<std::string> profile_whitelist(
+/// The distinct entries of the interface whitelists of the UDP transports of `qos`, in order,
+/// each with the family of its transport (#252). A transport's interface_allowlist (Fast DDS 2.14
+/// and later) when it is not empty, else its interfaceWhiteList: Fast DDS ignores the whitelist
+/// of a transport with an allowlist.
+std::vector<ProfileWhitelistEntry> profile_whitelist(
   const eprosima::fastdds::dds::DomainParticipantQos & qos);
 /// profile_whitelist() of the default participant QoS, after the profiles are loaded.
-std::vector<std::string> default_profile_whitelist();
+std::vector<ProfileWhitelistEntry> default_profile_whitelist();
 /// profile_limits() of the default participant QoS, after the profiles of the environment are
 /// loaded (FASTDDS_DEFAULT_PROFILES_FILE, ...); unset when it leaves the transports as Fast DDS
 /// builds them in: no profile, or one that sets nothing of them.

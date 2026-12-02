@@ -552,6 +552,18 @@ struct ShmInfo
 /// takes listen_socket_buffer_size / send_socket_buffer_size) and among its SHM transports.
 /// Unset: the profile has no such transport. A socket buffer of 0 leaves the size to the
 /// kernel (net.core.rmem_default / wmem_default); a segment of 0 to Fast DDS.
+/// An entry of the interface whitelist of a UDP transport of a profile (#252), with the family
+/// of that transport: Fast DDS looks for it among the addresses of that family alone.
+struct ProfileWhitelistEntry
+{
+  std::string entry;       // "192.168.1.5", "fe80::1", "eth0"
+  bool ipv6{false};        // a UDPv6 transport
+  bool operator==(const ProfileWhitelistEntry & o) const
+  {
+    return entry == o.entry && ipv6 == o.ipv6;
+  }
+};
+
 struct ProfileLimits
 {
   /// An entry of the interface whitelists that no interface of this host has (#252). Only an
@@ -567,8 +579,9 @@ struct ProfileLimits
   };
   std::optional<uint64_t> receive_buffer_bytes, send_buffer_bytes, max_message_bytes;
   std::optional<uint64_t> shm_segment_bytes;
-  /// The distinct entries of interfaceWhiteList (and interface_allowlist where Fast DDS has it)
-  /// of the UDP transports; unset: no UDP transport.
+  /// The distinct entries (per family) of the interface whitelists of the UDP transports: the
+  /// interface_allowlist of one where Fast DDS has it and it is not empty, else its
+  /// interfaceWhiteList, as Fast DDS uses them; unset: no UDP transport.
   std::optional<uint64_t> whitelist_entries;
   /// Those of them no interface here has; unset: no UDP transport, the interfaces could not be
   /// listed, or a document from before this field.

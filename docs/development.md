@@ -349,10 +349,13 @@ run starts the longest first
 - `test_host_info`: gtest over the kernel counters of a fake `/proc` (deltas, unreadable or
   backwards counters, what is laid to which participant and what is not, the window, the
   renderers, a profile's socket buffers against the kernel's maximum, the entries of an interface
-  whitelist against a fixed list of interfaces and against the loopback of the namespace the
-  test runs in). `test_observers` reads such profiles from `test/fixtures/profile_limits.xml`
-  and `profile_whitelist.xml` through Fast DDS, and `profile_allowlist.xml` (an `allowlist`,
-  which Fast DDS 2.6 cannot load) only where Fast DDS has `interface_allowlist`.
+  whitelist against a fixed list of interfaces (running or not, per family) and against the
+  loopback of the namespace the test runs in). `test_observers` reads such profiles from
+  `test/fixtures/profile_limits.xml` and `profile_whitelist.xml` (a UDPv4 and a UDPv6
+  transport) through Fast DDS, and `profile_allowlist.xml` (an `allowlist`, which Fast DDS 2.6
+  cannot load and which replaces the whitelist of its transport) only where Fast DDS has
+  `interface_allowlist`; it also asks Fast DDS itself whether it takes `lo` as a whitelist
+  entry (its `All whitelist interfaces were filtered out` log), against `FTV_WHITELIST_NAMES`.
   `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
   that a counter of the machine is zero.
 - `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):

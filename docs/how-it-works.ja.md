@@ -624,21 +624,28 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   `/etc/sysctl.d` のファイルに残す、またはプロファイルの値を下げます。warning なので `doctor` の
   終了コードを変えます。
 - **`interface-whitelist-unknown`** (warning): 同じ既定のプロファイルの UDP transport の
-  `interfaceWhiteList` (Fast DDS 2.13 以降では `interfaces`/`allowlist` も) のエントリが、ツールの
-  ネットワーク名前空間のどのインターフェースにもありません: どれのアドレスでもなく (IPv6 アドレスは
-  どの書き方でも同じものとみなします)、Fast DDS 2.13 以降ではどれの名前でもない (`getifaddrs` で調べる
-  ので、存在するがダウンしているインターフェースの名前は知られています)。Fast DDS はそのエントリを省き、
+  ホワイトリスト (Fast DDS 2.14 以降で `interfaces`/`allowlist` があればそれで、そのとき Fast DDS は
+  `interfaceWhiteList` を無視します。無ければ `interfaceWhiteList`) のエントリが、ツールのネットワーク
+  名前空間の、Fast DDS が使うどのインターフェースにもありません。Fast DDS が数えるのは、動作中
+  (`IFF_RUNNING`) で transport のファミリのアドレスを持つインターフェースだけです。ダウンしている、
+  またはアドレスの無いインターフェースは unknown で、UDPv4 transport のホワイトリストにある IPv6
+  アドレス (またはその逆) も unknown です。エントリはそのようなアドレスでもなく (Fast DDS と同じく
+  文字列で比べます。`getnameinfo` の表記で、IPv6 アドレスは `%` の前まで。`0:0:0:0:0:0:0:1` は `::1`
+  ではありません)、Fast DDS 2.13 以降ではそのようなインターフェースの名前でもありません。Fast DDS はそのエントリを省き、
   エントリが 1 つも残らなければ `All whitelist interfaces were filtered out` をログに出し、その
   transport には送信に使えるインターフェースがありません。**Humble の Fast DDS 2.6 はアドレスしか
   比べません**: `lo` や `eth0` のような名前はそこでは一致しないので、ツールは 2.13 より前では名前を
   すべて unknown とします (測定: `lo` だけをホワイトリストに入れた transport だけを持つ talker と
   listener は、Humble では何も受け取らず、Jazzy と Lyrical ではすべてのサンプルを受け取りました)。
   unknown なアドレスはそのまま出しますが、unknown な名前は位置 (`entry 3 of 3`) だけで出します。
-  ツールはインターフェース名を出さないからです。エントリは transport の順に、1 回ずつ数えます。
-  証明できるのはツールの participant の、その開始時点についてだけです。後から立ち上がる
+  ツールはインターフェース名を出さないからです。エントリは transport の順に、ファミリごとに 1 回ずつ
+  数えます。インターフェースはツールの開始時に 1 回だけ、プロファイルと同じく読みます。Fast DDS も
+  transport を作るときに 1 回だけホワイトリストを絞り込みます。証明できるのはツールの participant の、
+  その時点についてだけです。後から立ち上がる
   インターフェースや、別のプロファイル・別の名前空間のノードは見えません。対処: エントリをこのホストの
   インターフェースのアドレス (2.13 以降では名前も可) に直す (`ip -brief address`)、またはインターフェースが
-  立ち上がってからノードを起動します。TCP の transport は調べません。
+  立ち上がってからノードを起動します。TCP の transport、`blocklist` のエントリ、`allowlist` の
+  エントリの `netmask_filter` は調べません。
 - **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
   諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
 - **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い
@@ -648,7 +655,7 @@ JSON では同じデータが `host` オブジェクトになります。無い�
 ネットワークインターフェース名は含みません。その `profile` は、ツールの環境のプロファイルが transport に
 求めるもの (`receive_buffer_bytes`、`send_buffer_bytes`、`max_message_bytes`、`shm_segment_bytes`。それぞれ
 その種類の transport の中で最大の値で、その種類が無ければ null。`whitelist_entries` は UDP transport の
-ホワイトリストの異なるエントリの数で、UDP transport が無ければ null。`whitelist_unknown` はここの
+ホワイトリストの (ファミリごとに) 異なるエントリの数で、UDP transport が無ければ null。`whitelist_unknown` はここの
 どのインターフェースにも無いエントリで、`{"position": 3, "address": null}` のように、アドレスのエントリは
 そのアドレス、名前は null。インターフェースを列挙できなければ null) です。プロファイルが無い、または transport を
 Fast DDS の組み込みのままにするプロファイルでは null で、以前のバージョンの文書にはそれが無いか、

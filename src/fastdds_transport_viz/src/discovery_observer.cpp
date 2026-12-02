@@ -23,10 +23,12 @@
 #if FTV_FASTDDS_3
 #include <fastdds/rtps/transport/UDPTransportDescriptor.hpp>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/UDPv6TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
 #else
 #include <fastdds/rtps/transport/UDPTransportDescriptor.h>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
+#include <fastdds/rtps/transport/UDPv6TransportDescriptor.h>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
 #endif
 
@@ -136,29 +138,35 @@ void keep_largest(std::optional<uint64_t> & field, uint64_t value)
 
 }  // namespace
 
-std::vector<std::string> profile_whitelist(const dds::DomainParticipantQos & qos)
+std::vector<ProfileWhitelistEntry> profile_whitelist(const dds::DomainParticipantQos & qos)
 {
   namespace transport = eprosima::fastdds::rtps;
-  std::vector<std::string> out;
-  const auto add = [&out](const std::string & entry) {
+  std::vector<ProfileWhitelistEntry> out;
+  const auto add = [&out](const ProfileWhitelistEntry & entry) {
       if (std::find(out.begin(), out.end(), entry) == out.end()) {out.push_back(entry);}
     };
   for (const auto & d : qos.transport().user_transports) {
     const auto udp = std::dynamic_pointer_cast<transport::UDPTransportDescriptor>(d);
     if (!udp) {continue;}
-    for (const auto & entry : udp->interfaceWhiteList) {
-      add(entry);
-    }
+    // the family whose addresses UDPv6Transport / UDPv4Transport look the entries up among
+    const bool ipv6 = std::dynamic_pointer_cast<transport::UDPv6TransportDescriptor>(d) != nullptr;
 #if FTV_HAS_INTERFACE_ALLOWLIST
-    for (const auto & entry : udp->interface_allowlist) {
-      add(entry.name);
+    // UDPv4Transport.cpp of 2.14 and 3.x: a non-empty allowlist is used, the whitelist ignored
+    if (!udp->interface_allowlist.empty()) {
+      for (const auto & entry : udp->interface_allowlist) {
+        add({entry.name, ipv6});
+      }
+      continue;
     }
 #endif
+    for (const auto & entry : udp->interfaceWhiteList) {
+      add({entry, ipv6});
+    }
   }
   return out;
 }
 
-std::vector<std::string> default_profile_whitelist()
+std::vector<ProfileWhitelistEntry> default_profile_whitelist()
 {
   auto * factory = dds::DomainParticipantFactory::get_instance();
   factory->load_profiles();

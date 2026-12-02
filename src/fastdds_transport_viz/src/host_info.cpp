@@ -5,6 +5,8 @@
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -377,16 +379,20 @@ std::optional<std::vector<LocalInterface>> local_interfaces()
   if (::getifaddrs(&ifs) != 0) {return std::nullopt;}
   std::vector<LocalInterface> out;
   for (auto * ifa = ifs; ifa != nullptr; ifa = ifa->ifa_next) {
+    if (ifa->ifa_addr == nullptr) {continue;}
+    const int family = ifa->ifa_addr->sa_family;
+    if (family != AF_INET && family != AF_INET6) {continue;}
     LocalInterface i;
     i.name = ifa->ifa_name ? ifa->ifa_name : "";
-    char buf[INET6_ADDRSTRLEN] = {};
-    if (ifa->ifa_addr != nullptr && ifa->ifa_addr->sa_family == AF_INET) {
-      const auto * sin = reinterpret_cast<const struct sockaddr_in *>(ifa->ifa_addr);
-      if (::inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf))) {i.address = buf;}
-    } else if (ifa->ifa_addr != nullptr && ifa->ifa_addr->sa_family == AF_INET6) {
-      const auto * sin6 = reinterpret_cast<const struct sockaddr_in6 *>(ifa->ifa_addr);
-      if (::inet_ntop(AF_INET6, &sin6->sin6_addr, buf, sizeof(buf))) {i.address = buf;}
+    i.ipv6 = family == AF_INET6;
+    i.running = (ifa->ifa_flags & IFF_RUNNING) != 0;
+    // the text Fast DDS's IPFinder compares the whitelist with
+    char buf[NI_MAXHOST] = {};
+    const socklen_t len = i.ipv6 ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in);
+    if (::getnameinfo(ifa->ifa_addr, len, buf, sizeof(buf), nullptr, 0, NI_NUMERICHOST) != 0) {
+      continue;
     }
+    i.address = buf;
     out.push_back(std::move(i));
   }
   ::freeifaddrs(ifs);
@@ -396,43 +402,43 @@ std::optional<std::vector<LocalInterface>> local_interfaces()
 namespace
 {
 
-/// The address `text` written the one way inet_ntop writes it; unset: no IPv4 / IPv6 address.
-std::optional<std::string> canonical_address(const std::string & text)
+/// Whether `text` is an IPv4 or IPv6 address, which may be printed; anything else is a name
+/// (#252).
+bool is_ip_address(const std::string & text)
 {
   unsigned char bytes[sizeof(struct in6_addr)];
-  char buf[INET6_ADDRSTRLEN] = {};
-  for (const int family : {AF_INET, AF_INET6}) {
-    if (::inet_pton(family, text.c_str(), bytes) == 1 &&
-      ::inet_ntop(family, bytes, buf, sizeof(buf)) != nullptr)
-    {
-      return std::string(buf);
-    }
-  }
-  return std::nullopt;
+  return ::inet_pton(AF_INET, text.c_str(), bytes) == 1 ||
+         ::inet_pton(AF_INET6, text.c_str(), bytes) == 1;
+}
+
+/// An IPv6 address up to its '%': UDPv6Transport::compare_ips of Fast DDS.
+std::string without_scope(const std::string & address)
+{
+  return address.substr(0, address.find('%'));
 }
 
 }  // namespace
 
 std::vector<ProfileLimits::WhitelistEntry> unknown_whitelist_entries(
-  const std::vector<std::string> & whitelist, const std::vector<LocalInterface> & interfaces,
-  bool names)
+  const std::vector<ProfileWhitelistEntry> & whitelist,
+  const std::vector<LocalInterface> & interfaces, bool names)
 {
-  std::set<std::string> addresses, interface_names;
-  for (const auto & i : interfaces) {
-    if (const auto a = canonical_address(i.address)) {addresses.insert(*a);}
-    interface_names.insert(i.name);
-  }
   std::vector<ProfileLimits::WhitelistEntry> out;
-  std::set<std::string> seen;
+  std::vector<ProfileWhitelistEntry> seen;
   size_t position = 0;
-  for (const auto & entry : whitelist) {
-    if (!seen.insert(entry).second) {continue;}
+  for (const auto & w : whitelist) {
+    if (std::find(seen.begin(), seen.end(), w) != seen.end()) {continue;}
+    seen.push_back(w);
     ++position;
-    if (const auto a = canonical_address(entry)) {
-      if (!addresses.count(*a)) {out.push_back({position, entry});}
-    } else if (!names || !interface_names.count(entry)) {
-      out.push_back({position, ""});
+    const bool address = is_ip_address(w.entry);
+    bool known = false;
+    for (const auto & i : interfaces) {
+      if (!i.running || i.ipv6 != w.ipv6) {continue;}
+      known = (names && i.name == w.entry) ||
+        (w.ipv6 ? without_scope(i.address) == without_scope(w.entry) : i.address == w.entry);
+      if (known) {break;}
     }
+    if (!known) {out.push_back({position, address ? w.entry : std::string()});}
   }
   return out;
 }

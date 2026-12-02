@@ -2790,9 +2790,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "the profile's value to the maximum.",
         Severity::Warning}},
     {"interface-whitelist-unknown", {
-        "An entry of an interface whitelist (interfaceWhiteList, or interface_allowlist on Fast "
-        "DDS 2.13 and later) of a UDP transport of the default participant profile of the tool's "
-        "environment is an address or a name no network interface of this host has. Fast DDS "
+        "An entry of an interface whitelist (interfaceWhiteList, or the interface_allowlist that "
+        "replaces it on Fast DDS 2.14 and later) of a UDP transport of the default participant "
+        "profile of the tool's environment is an address or a name no running network "
+        "interface of this host has with an address of the transport's family. Fast DDS "
         "leaves such an entry out; when no entry is left, the transport has no interface, logs "
         "'All whitelist interfaces were filtered out' and the participant does not communicate "
         "over it. Fast DDS before 2.13 (Humble's 2.6) takes addresses only, so there every name "
