@@ -98,6 +98,7 @@ def test_list_argv_all_options():
     # --csv is forwarded as is; the binary refuses it next to --json (#83)
     assert list_argv(parse(['--csv', '--watch'])) == ['--csv', '--watch']
     assert list_argv(parse(['--wide'])) == ['--wide']
+    assert list_argv(parse(['--all', '--no-fold'])) == ['--all', '--no-fold']   # #286
     assert list_argv(parse(['--view', 'detailed'])) == ['--view', 'detailed']
 
 
@@ -149,8 +150,8 @@ def test_doctor_options_match_binary_help():
     """`doctor` mirrors `list` without the table and watch options, plus --top."""
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
-        '--verbose', '--explain', '--locators', '--advise', '--csv', '--view', '--wide',
-        '--watch', '--interval'} | DOCTOR_ONLY
+        '--no-fold', '--verbose', '--explain', '--locators', '--advise', '--csv', '--view',
+        '--wide', '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
@@ -177,7 +178,8 @@ def test_advise_argv():
         '--target', 'humble']
     assert advise_argv(parse_advise(['doc.json', '--json'])) == ['advise', '--json', 'doc.json']
     assert advise_argv(parse_advise(['-'])) == ['advise', '-']
-    for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['a.json', 'b.json'],
+    for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['--no-fold'],
+                     ['a.json', 'b.json'],
                      ['--view', 'simple'],
                      ['--kind', 'yaml'], ['--target', 'foxy']):
         with pytest.raises(SystemExit):
@@ -219,7 +221,7 @@ def test_check_argv():
         'check', '--expect', 'p.json', '--expect', 'q.json']
     for rejected in ([], ['doc.json'], ['--expect', 'p', '-v'], ['--expect', 'p', '--csv'],
                      ['--expect', 'p', '--watch'], ['--expect', 'p', '--wide'],
-                     ['--expect', 'p', '--view', 'simple'],
+                     ['--expect', 'p', '--view', 'simple'], ['--expect', 'p', '--no-fold'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
@@ -237,8 +239,8 @@ def test_doctor_argv():
     assert doctor_argv(parse_doctor(['doc.json', '--top', '3'])) == [
         'doctor', '--top', '3', 'doc.json']
     assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
-    for rejected in (['-v'], ['--explain'], ['--locators'], ['--advise'], ['--csv'],
-                     ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
+    for rejected in (['-v'], ['--no-fold'], ['--explain'], ['--locators'], ['--advise'],
+                     ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_doctor(rejected)
@@ -257,10 +259,11 @@ def test_diff_argv_positionals_first_then_options():
     args = parse_diff(['before.json', 'after.json'])
     assert diff_argv(args) == ['diff', 'before.json', 'after.json']
     args = parse_diff(['--key', 'guid', '--changes-only', '--json', '--color', 'never',
-                       '--topic', '^/ch', '-v', '--view', 'detailed', '--wide', 'a.json', '-'])
+                       '--topic', '^/ch', '-v', '--view', 'detailed', '--wide', '--no-fold',
+                       'a.json', '-'])
     assert diff_argv(args) == [
-        'diff', 'a.json', '-', '--topic', '^/ch', '-v', '--json', '--color', 'never',
-        '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
+        'diff', 'a.json', '-', '--topic', '^/ch', '--no-fold', '-v', '--json', '--color',
+        'never', '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
     with pytest.raises(SystemExit):
         parse_diff(['--key', 'name', 'a', 'b'])
     with pytest.raises(SystemExit):

@@ -9,15 +9,16 @@ exit statuses. `--help` prints the options too. The first steps are in
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--all] [-v] [--explain] [--locators] [--advise] [--stats] [--json | --csv]
-                    [--color auto|always|never] [--view simple|detailed] [--wide]
-                    [--watch [--interval S]]
+                    [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
+                    [--json | --csv] [--color auto|always|never] [--view simple|detailed]
+                    [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [-v] [--explain] [--locators]
-                    [--advise] [--color auto|always|never] [--view simple|detailed] [--wide]
+                    [--topic REGEX] [--node REGEX] [--all] [--no-fold] [-v] [--explain]
+                    [--locators] [--advise] [--color auto|always|never]
+                    [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
-                      [--all] [-v] [--explain] [--locators] [--advise]
+                      [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
@@ -197,7 +198,7 @@ the other commands are in `ros2 transport <command> --help`.
 
 | Option | Effect |
 |---|---|
-| `-v` | expand writer → reader pairs under each topic |
+| `-v` | expand writer → reader pairs under each topic, and do not fold the services of a node (see `--all`) |
 | `--explain` | append a legend for the reason codes used |
 | `--locators` | add a line under each pair with the locator the tool selected and the locators that actually carried packets (implies `-v`; ignored with `--json`, which always carries them) |
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
@@ -206,8 +207,9 @@ the other commands are in `ros2 transport <command> --help`.
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
-| `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics |
-| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f`, arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
+| `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row |
+| `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
+| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators` or `--advise` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |

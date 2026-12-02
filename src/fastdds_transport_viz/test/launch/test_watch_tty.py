@@ -39,7 +39,11 @@ class TestWatchTty(TtyBase):
         self.assertIn('Reason codes:', out)
         t.key('a')
         out = t.read(2.5)
-        self.assertIn('[all]', out)
+        self.assertIn('[all, unfolded]', out)     # -v unfolds the services of a node (#286)
+        t.key('a')                                 # so a has no step that would change nothing
+        t.until(lambda s: '[detailed]' in s[0] and '[all' not in s[0])
+        t.key('a')
+        t.until(lambda s: '  [all, unfolded]  ' in s[0])
         t.key('p')
         out = t.read(2.5)
         self.assertIn('[PAUSED]', out)
@@ -91,6 +95,22 @@ class TestWatchTty(TtyBase):
         t.until(lambda s: detailed(s) and pairs(s))
         t.key('v')
         t.until(lambda s: detailed(s) and not pairs(s))
+        for title in ('  [all]  ', '  [all, unfolded]  ', '  [detailed]'):   # #286
+            t.key('a')
+            t.until(lambda s, title=title: title in s[0] and
+                    ('[all' in title or '[all' not in s[0]))
+        self.leave(t)
+
+    def test_the_a_key_keeps_no_fold(self):   # #286
+        self.wait_for_topic('/chatter')
+        t = Tty(30, 120, ['--no-fold'])
+        self.addCleanup(t.kill)
+        t.until(lambda s: s[0].startswith('transport_viz ') and '[all' not in s[0])
+        for _ in range(2):                         # off and all unfolded, never folded
+            t.key('a')
+            t.until(lambda s: '  [all, unfolded]' in s[0])
+            t.key('a')
+            t.until(lambda s: s[0].startswith('transport_viz ') and '[all' not in s[0])
         self.leave(t)
 
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):

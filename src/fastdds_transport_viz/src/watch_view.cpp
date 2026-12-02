@@ -146,7 +146,7 @@ const std::vector<std::string> & help_lines()
     "  d                   simple view, detailed view",
     "  v                   writer -> reader pairs",
     "  e                   legend: the reason codes explained",
-    "  a                   all topics (services, actions, raw DDS topics)",
+    "  a                   all topics (--all), then --no-fold too, then neither",
     "  l                   locators, with the pairs",
     "  f                   fixes, with the pairs and the legend",
     "  Down j, Up k        one line down, up",

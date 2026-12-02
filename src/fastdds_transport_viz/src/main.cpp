@@ -125,6 +125,7 @@ struct Options
   bool locators{false};
   bool advise{false};
   bool all{false};
+  bool no_fold{false};        // --no-fold: every service on a row of its own (#286)
   bool watch{false};
   double interval{2.0};
   std::string topic_regex;
@@ -198,8 +199,12 @@ void usage()
     "                     endpoints are kept too)\n"
     "  --all              include services/actions and non-ROS DDS topics; a service or an\n"
     "                     action is one SERVICE / ACTION row per client-server pair, not\n"
-    "                     its raw rq/ and rr/ topics\n"
-    "  -v, --verbose      expand writer -> reader pairs under each topic\n"
+    "                     its raw rq/ and rr/ topics; the parameter and type description\n"
+    "                     services of a node that no client calls are folded into one row\n"
+    "                     'SERVICE <node>/*'\n"
+    "  --no-fold          do not fold the services of a node (see --all)\n"
+    "  -v, --verbose      expand writer -> reader pairs under each topic (and do not fold\n"
+    "                     the services of a node)\n"
     "  --explain          print a legend for every reason code used\n"
     "  --locators         add a line under each pair with the locator the tool selected\n"
     "                     and the locators that actually carried packets (implies -v;\n"
@@ -235,9 +240,10 @@ void usage()
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
     "                     q quit, p pause, d simple or detailed view, v pairs, e legend,\n"
-    "                     a all, l locators, f fixes, arrows or j/k, PgUp/PgDn or b/Space,\n"
-    "                     Home/End or g/G scroll, ? help. With --json, emits one\n"
-    "                     compact document per line (JSON Lines) with a `changes` object\n"
+    "                     a all (folded, unfolded, off), l locators, f fixes, arrows or\n"
+    "                     j/k, PgUp/PgDn or b/Space, Home/End or g/G scroll, ? help. With\n"
+    "                     --json, emits one compact document per line (JSON Lines) with a\n"
+    "                     `changes` object\n"
     "  --interval <sec>   refresh period for --watch (default: 2)\n"
     "  --list-codes       list all reason codes with descriptions and remedies and exit\n"
     "  -h, --help         this help\n"
@@ -247,7 +253,7 @@ void usage()
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
-    "--topic, --node, --all, -v, --explain, --locators, --advise and:\n"
+    "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -259,8 +265,8 @@ void usage()
     "or changing anything: the decision rules run on the endpoints of the document as they\n"
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
-    "--color, --wide, --view, --topic, --node, --all, -v, --explain, --locators, --advise,\n"
-    "--changes-only and:\n"
+    "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
+    "--advise, --changes-only and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -386,6 +392,8 @@ bool parse(int argc, char ** argv, Options & o)
       o.wide = true;
     } else if (a == "--all") {
       o.all = true;
+    } else if (a == "--no-fold") {
+      o.no_fold = true;
     } else if (a == "-v" || a == "--verbose") {o.verbose = true;} else if (a == "--explain") {
       o.explain = true;
     } else if (a == "--locators") {
@@ -533,7 +541,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -550,7 +558,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -572,7 +580,7 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view"})
+        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -1349,6 +1357,7 @@ int run_diff(const Options & o)
 {
   RenderOptions ropt;
   ropt.verbose = o.verbose;
+  ropt.fold = !o.no_fold;
   ropt.explain = o.explain;
   ropt.locators = o.locators;
   ropt.advise = o.advise;
@@ -1396,6 +1405,7 @@ int run_whatif(const Options & o)
   namespace viz = fastdds_transport_viz;
   RenderOptions ropt;
   ropt.verbose = o.verbose;
+  ropt.fold = !o.no_fold;
   ropt.explain = o.explain;
   ropt.locators = o.locators;
   ropt.advise = o.advise;
@@ -1663,6 +1673,7 @@ int observe(int argc, char ** argv, Options & o)
 
     RenderOptions ropt;
     ropt.verbose = o.verbose;
+    ropt.fold = !o.no_fold;
     ropt.explain = o.explain;
     ropt.locators = o.locators;
     ropt.advise = o.advise;
@@ -1860,6 +1871,7 @@ int observe(int argc, char ** argv, Options & o)
       bool paused = false;
       bool quit = false;
       bool force = true;
+      bool unfolded_by_key = false;   // the a key's third state; a --no-fold given stays (#286)
       // the last frame, for a repaint that observes nothing: a scroll key, `?`, a resize
       std::string title;
       fastdds_transport_viz::TableParts parts;
@@ -1887,6 +1899,7 @@ int observe(int argc, char ** argv, Options & o)
             observer, resolver, names.get(), stats.get(), o, domain, elapsed, stopped_on,
             host_window, profile);
           ropt.verbose = o.verbose;
+          ropt.fold = !o.no_fold && !unfolded_by_key;
           ropt.explain = o.explain;
           ropt.locators = o.locators;
           ropt.advise = o.advise;
@@ -1908,10 +1921,13 @@ int observe(int argc, char ** argv, Options & o)
             set_width(ropt, o, cols);
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
+            // -v unfolds the services of a node as --no-fold does, the simple view has no -v
+            const bool unfolded = !ropt.fold || (o.verbose && !ropt.simple);
+            const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
-                   << (o.all ? "  [all]" : "")
+                   << all_title
                    << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
             if (!o.topic_regex.empty()) {
               header << "  [topic: " << o.topic_regex << "]";   // the user's own argument
@@ -1986,7 +2002,20 @@ int observe(int argc, char ** argv, Options & o)
           // in the simple view a detail key leaves it, with that detail on
           case 'v': case 'V': o.verbose = ropt.simple || !o.verbose; detail(); break;
           case 'e': case 'E': o.explain = ropt.simple || !o.explain; detail(); break;
-          case 'a': case 'A': o.all = !o.all; force = true; break;
+          case 'a': case 'A':
+            // off, all, all unfolded (#286); the last is skipped where the rows are unfolded
+            // anyway: after --no-fold, or with -v in the detailed view
+            if (!o.all) {
+              o.all = true;
+              unfolded_by_key = false;
+            } else if (!unfolded_by_key && !o.no_fold && (ropt.simple || !o.verbose)) {
+              unfolded_by_key = true;
+            } else {
+              o.all = false;
+              unfolded_by_key = false;
+            }
+            force = true;
+            break;
           case 'l': case 'L':
             o.locators = ropt.simple || !o.locators;
             if (o.locators) {o.verbose = true;}

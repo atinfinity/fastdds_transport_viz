@@ -807,6 +807,23 @@ std::string group_topic_cell(const DisplayRow & r)
          side_label(r.server);
 }
 
+/// What a folded row stands for (#286): the TYPE of the detailed view, after the name in the
+/// simple one.
+std::string folded_label(const DisplayRow & r)
+{
+  return "[" + std::to_string(r.folded) + " parameter / type description services]";
+}
+
+/// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise (#286).
+std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & opt)
+{
+  auto rows = display_rows(snap.topics);
+  if (!opt.fold || (opt.verbose && !opt.simple)) {   // the simple view has no -v
+    return rows;
+  }
+  return fold_infrastructure_services(std::move(rows));
+}
+
 std::string direction_transports(const GroupMembers & members, bool likely, bool color)
 {
   if (members.empty()) {
@@ -899,6 +916,9 @@ GroupStats group_stats(const DisplayRow & r)
 /// client-server pair.
 std::string anchor_key(const DisplayRow & r)
 {
+  if (r.folded > 0) {
+    return r.name + " " + r.replier;   // "<node>/* <server participant>"
+  }
   return r.topic != nullptr ? r.name : r.name + " " + r.requester + " " + r.replier;
 }
 
@@ -1228,7 +1248,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
 
-  const auto drows = display_rows(snap.topics);
+  const auto drows = table_rows(snap, opt);
   std::vector<RowPairs> row_verdicts;
   std::vector<std::vector<std::string>> rows = {
     {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
@@ -1256,7 +1276,8 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
         snap.stats.enabled && g.reliability_available, g.lost_available, g.lost_packets,
         g.resent);
       row = {
-        group_topic_cell(r), std::to_string(r.to_server.size()),
+        group_topic_cell(r) + (r.folded > 0 ? "  " + folded_label(r) : ""),
+        std::to_string(r.to_server.size()),
         std::to_string(r.to_client.size()), group_transports(r, color)};
     }
     any_latency = any_latency || latency != "-";
@@ -1449,7 +1470,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   if (watch) {header.insert(header.begin(), " ");}
   rows.push_back(header);
   // Services and actions are one row per client-server pair, plain topics one row each (#84).
-  const auto drows = display_rows(snap.topics);
+  const auto drows = table_rows(snap, opt);
   for (const auto & r : drows) {
     std::vector<std::string> row;
     if (r.topic != nullptr) {
@@ -1468,7 +1489,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     } else {
       const GroupStats g = group_stats(r);
       row = {
-        group_topic_cell(r), printable(r.type),
+        group_topic_cell(r), r.folded > 0 ? folded_label(r) : printable(r.type),
         // member pairs each way, so a complete service reads 1/1 and a complete action 3/5
         std::to_string(r.to_server.size()), std::to_string(r.to_client.size()),
         group_transports(r, color),

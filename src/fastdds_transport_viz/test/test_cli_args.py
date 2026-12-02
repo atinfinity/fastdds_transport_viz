@@ -53,7 +53,8 @@ def test_help_exits_zero_with_usage():
         r = run(flag)
         assert r.returncode == 0, r
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
-        for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all', '--explain',
+        for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all',
+                    '--no-fold', '--explain',
                     '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--view',
                     '--wide', '--watch', '--interval', '--list-codes', '--key',
                     '--changes-only', '--top', '--expect', '--kind', '--target', '--set'):
@@ -457,6 +458,32 @@ def test_an_action_is_ok_without_its_services():   # #299
         assert 'no way' not in out, out
 
 
+def test_the_services_of_a_node_fold_unless_asked():   # #286
+    sample = str(SAMPLES / 'sample_all.json')
+    for view in ('simple', 'detailed'):
+        folded = run_view(None, 'diff', '--all', '--view', view, sample, sample)
+        assert folded.returncode == 0 and folded.stderr == '', folded
+        rows = [line for line in folded.stdout.splitlines() if 'SERVICE ' in line]
+        assert len(rows) == 5, folded.stdout
+        assert all('/*  - -> /' in row for row in rows), rows
+        assert all('[7 parameter / type description services]' in row for row in rows), rows
+        unfolded = run_view(None, 'diff', '--all', '--no-fold', '--view', view, sample, sample)
+        assert unfolded.returncode == 0, unfolded
+        assert len(unfolded.stdout.splitlines()) == len(folded.stdout.splitlines()) + 30
+        assert '/*' not in unfolded.stdout
+        assert 'SERVICE /listener/get_parameters ' in unfolded.stdout
+    verbose = run_view(None, 'diff', '--all', '-v', sample, sample).stdout
+    assert '/*' not in verbose and 'SERVICE /listener/get_parameters ' in verbose
+    # whatif renders the same way
+    whatif = run_view(None, 'whatif', '--all', '--set', 'datasharing=off', sample).stdout
+    assert 'SERVICE /listener/*  - -> /listener' in whatif, whatif
+    # the documents and the CSV are not folded
+    for args in (('diff', '--json'), ('whatif', '--json', '--set', 'datasharing=off')):
+        both = [run(*args, '--all', *extra, sample, *(() if args[0] == 'whatif' else (sample,)))
+                for extra in ((), ('--no-fold',))]
+        assert both[0].stdout == both[1].stdout and '/listener/get_parameters' in both[0].stdout
+
+
 def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
     for path in (SAMPLE, SHM_SPLIT, AFTER):
         piped = run_view(None, 'diff', path, path).stdout
@@ -738,7 +765,7 @@ def test_whatif_errors_exit_2(tmp_path):
 
 def test_doctor_usage_errors_exit_3():
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'],
+                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('doctor', *flag)
         assert r.returncode == 3 and 'does not apply to doctor' in r.stderr, (flag, r)
@@ -890,7 +917,7 @@ def test_doctor_json_is_a_document_of_its_own():
 
 def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'],
+                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to check' in r.stderr, (flag, r)
@@ -1118,7 +1145,7 @@ def advise_json(*args):
 
 def test_advise_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'],
+                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)

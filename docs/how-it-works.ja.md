@@ -698,7 +698,7 @@ listener が現れ、UDP の listener が消えた直後の 1 フレーム:
 
 watch 中のキー: `q` 終了、
 `p` 一時停止/再開 (停止中の変化は再開時に強調)、`v` ペア行の切り替え、`e` 理由コード凡例の
-切り替え、`a` `--all` の切り替え、`l` `--locators` の切り替え、`f` `--advise` (対処) の切り替え、
+切り替え、`a` `--all`、`--all --no-fold`、オフの順の切り替え、`l` `--locators` の切り替え、`f` `--advise` (対処) の切り替え、
 `?` ヘルプ (どのキーでも閉じる)。stdin と stdout の両方が端末でない限り、フレームを順に出力します
 (`--color always` でなければエスケープシーケンス無し)。`--json` では各フレームが 1 つの JSON Lines 文書になり、`changes` オブジェクト
 (`added_pairs`、`removed_pairs`、`from`/`to` 付きの `changed_pairs`) が加わります。
@@ -740,7 +740,7 @@ ros2 transport diff before.json after.json
 消えたペアは `-` (以前のラベルを持つ薄い行。トピックごと消えた場合は薄いトピック行) です。
 表の後に `changes:` の要約行が続きます。一回きりの実行の表示オプションは比較の前に両方の文書へ
 適用されます: `--topic`、`--node`、`--all` (無ければ観測時と同じくサービスと生の DDS トピックは
-除外)、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--view`、`--wide`。ペアの行は
+除外)、`--no-fold`、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--view`、`--wide`。ペアの行は
 [detailed 表示](cli.ja.md#simple-and-detailed) のもので、simple 表示ではトピックの行に印が付きます。
 `--changes-only` は印か削除されたペアのあるトピックだけを残します。
 
@@ -828,7 +828,7 @@ participant のすべてのノードが対象になります。2 つの設定が
 その数を stderr に警告します。1 つのホスト内のペアが `NONE` に動き、片側の UDPv4 locator が隠れているかも
 しれないとき (Fast DDS < 2.10 の文書。そのホストに SHM とネットワークの locator の両方を示すエンドポイントが 1 つも無い) も警告します。表の下の行 (`shared memory:`、`host:`、`discovery:`) とその警告は観測時のままです。
 
-**出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`-v`、`--explain`、`--locators`、
+**出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`--no-fold`、`-v`、`--explain`、`--locators`、
 `--advise`、`--changes-only`、`--color`、`--view`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
 表示して数えるペアで、設定を当てるエンドポイントではありません。`--json` では、予測した判定を持つ文書に `diff` の `changes` オブジェクト (`key` は `guid`) を加えて
 出し、最初の数行は stderr に出ます。スキーマに適合し、
