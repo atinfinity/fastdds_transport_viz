@@ -4,6 +4,14 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--all`` folds the parameter and type description services of a node into one row (#286):
+  ``SERVICE /listener/*  - -> /listener`` with ``[7 parameter / type description services]`` (six on
+  Humble) in TYPE, or after the name in the simple view. Only the services rclcpp offers on every
+  node fold (``rcl_interfaces/srv/*Parameters*`` and ``GetTypeDescription``, by name and type), and
+  only those of one participant that no client calls, two or more of them; a service with a client
+  keeps its row. ``--no-fold`` or ``-v`` shows every service as before. The ``--watch`` key ``a``
+  goes from off to all, then all unfolded. ``--json``, ``--csv``, the web viewer and ``doctor`` are
+  unchanged.
 * The ``--json`` document has ``observed_at_ns`` (#319): the time of ``observed_at`` in ns since the
   Unix epoch, which has only the whole second (``schema_version`` stays 1). ``diff`` and ``whatif``
   keep that of the document they render; a document of an earlier version has none. A reader that
