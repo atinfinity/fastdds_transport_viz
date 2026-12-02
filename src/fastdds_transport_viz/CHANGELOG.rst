@@ -34,9 +34,11 @@ Forthcoming
 * On Humble ``transport_viz`` no longer crashes at exit now and then, after its output was written
   (#215): Fast DDS below 2.14.4 can call a reader that is already deleted when it delivers inside
   one process, so the tool turns that delivery off for itself.
-* On Lyrical and Rolling ``transport_viz --stats`` no longer hangs at exit now and then (#327): the
-  type lookup services of its two participants could wait for each other's locks forever. The tool
-  turns the delivery inside its process off there as well.
+* On Lyrical and Rolling with Fast DDS before 3.6.3 ``transport_viz`` (seen with ``--stats``) could
+  stall and then hang at exit now and then (#327): the type lookup services of its two participants
+  could wait for each other's locks forever. The tool turns the delivery inside its process off
+  there as well. It loads ``FASTRTPS_DEFAULT_PROFILES_FILE`` itself before that, as rmw_fastrtps
+  does, and drops the variable afterwards.
 * The table puts errors and warnings first in ``REASON`` (#281), then the other codes with a
   ``!``, then the rest. The order changed in every text output, pipes included; which codes there
   are did not. On a terminal the rows are shortened to its width: errors, warnings and codes
