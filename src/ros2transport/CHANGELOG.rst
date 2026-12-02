@@ -7,6 +7,9 @@ Forthcoming
 * ``ros2 transport list``, ``diff`` and ``whatif`` take ``--problems``, ``--transport LIST`` and
   ``--code LIST`` (#283) and pass them to the binary, which checks the names; see the changelog
   of ``fastdds_transport_viz``.
+* ``ros2 transport list``, ``diff`` and ``whatif`` take ``--summary`` and ``--no-summary`` (#285):
+  the summary line the table starts with on a terminal, see the changelog of
+  ``fastdds_transport_viz``.
 * ``ros2 transport list``, ``diff`` and ``whatif`` take ``--group`` and ``--group-all`` (#284): the
   pairs of a topic with the same transport, reason codes and hosts under one line, see the changelog
   of ``fastdds_transport_viz``.

@@ -196,6 +196,41 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   group when its mark has aged out. `--watch` has no key for it; start it with `--group`.
 - `--json` and `--csv` ignore it, and the simple view refuses it, as it does `-v`.
 
+### The summary line (`--summary`)
+
+On a terminal the table starts with one line that says what it holds, and a blank line:
+
+```console
+$ ros2 transport diff sample.json sample.json --summary
+4 topics, 28 pairs: SHM 17, UDPv4 10, DATA_SHARING 1 | 0 errors, 3 warnings | 1 host, 5 nodes
+
+TOPIC
+```
+
+- **Where.** By default only when the standard output is a terminal, so a pipe, a file and a
+  script get the text they got before. `--summary` prints it without a terminal too,
+  `--no-summary` never; of the two the one given last counts. It is on the table of `list`,
+  `--watch`, `diff` and `whatif`, in both views. `--json` and `--csv` ignore the two options,
+  and the document has no field for it; `doctor`, `check` and `advise` refuse them.
+- **What it counts** is what the table shows, so `--topic`, `--node` and `--all` change it. A
+  view without a topic has no summary line.
+  - Topics and pairs are those of the first line of `doctor`: DDS topics, so with `--all` a
+    service is its request and its reply topic.
+  - The transports are those of the `TRANSPORT` column, the one with the most pairs first and
+    `NONE` last. A likely one (`SHM?`) counts as its transport.
+  - Errors and warnings are the reason codes in use of each severity, not the pairs that have
+    them: the two numbers of the first line of `doctor`. `no errors or warnings` when there is
+    neither.
+  - Hosts are the `@host` labels of the endpoints of these topics, nodes their node names. An
+    endpoint without a node name counts with the node of its participant, and a participant
+    without any node name is one node.
+- **The bar.** With the colors on (`--color`), a second line draws the shares in the colors of
+  the transports, a block for each 1/40 of the pairs and at least one for a transport:
+  `SHM ████████████████████████  UDPv4 ██████████████  DATA_SHARING █`.
+- **`--watch`.** The line is redrawn with the table. On a terminal too small for the whole
+  frame the blank line under it goes first, and the line itself after the foot of the table
+  and before the line of the keys and the column header.
+
 ### The `REASON` column
 
 The codes of the column are ordered by what they say: the errors (the pair cannot communicate),
@@ -279,6 +314,8 @@ the other commands are in `ros2 transport <command> --help`.
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
 | `--group` | with the pairs: the pairs of a topic with the same member, transport and confidence, reason codes and hosts under one line that says them once, with the first 5 of them and `+N more`; a pair with a problem stays on its own and comes first, then a pair with a mark, see [Grouping the pairs](#grouping-the-pairs---group) (implies `-v`; ignored with `--json` and `--csv`) |
 | `--group-all` | `--group`, with every pair of a group listed |
+| `--summary` | start the table with a line that counts its topics, its pairs by transport, the error and warning codes, the hosts and the nodes, see [The summary line](#the-summary-line---summary); the default on a terminal; ignored with `--json` and `--csv` |
+| `--no-summary` | no summary line, on a terminal either; of `--summary` and `--no-summary` the last one counts |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
@@ -362,7 +399,9 @@ or removed (`-`) marked as in `--watch`, or with `--json` as the after document 
 `changes` object. Pairs are matched by node names (`--key node`, the default, so a restart
 of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
 `--changes-only` keeps only the topics that moved. `--group` groups the pairs that did not
-move ([Grouping the pairs](#grouping-the-pairs---group)). The exit status is 0 without changes, 1
+move ([Grouping the pairs](#grouping-the-pairs---group)), and `--summary` / `--no-summary` are
+those of `list` ([The summary line](#the-summary-line---summary)): the line counts the after
+document. The exit status is 0 without changes, 1
 with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
 way and highlights the result. Details in
 [How it works](how-it-works.md#comparing-two-snapshots).
@@ -376,7 +415,8 @@ in `diff`, with the reason code `whatif-setting`. The settings are `reliability=
 `durability=`, `datasharing=off` and `builtin_transports=UDPv4`; `@topic=`, `@node=` and `@role=`
 after one say which endpoints get it, and `--set` can be repeated. A setting whose outcome the
 document does not determine is refused with the reason. Measurements are left out. `--group`
-groups the pairs that do not move. The exit status
+groups the pairs that do not move, and the summary line (`--summary`, `--no-summary`) counts the
+prediction. The exit status
 is 0 when no pair moves, 1 when one does, 2 on an error. Details in
 [How it works](how-it-works.md#what-if-predicting-a-setting).
 
