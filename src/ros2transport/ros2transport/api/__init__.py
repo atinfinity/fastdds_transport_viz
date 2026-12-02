@@ -410,22 +410,13 @@ def whatif_argv(args):
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
 _DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--no-fold', '-v', '--verbose',
-                    '--explain', '--locators', '--advise', '--csv', '--view', '--wide',
-                    '--watch', '--interval')
+                    '--explain', '--locators', '--advise', '--group', '--group-all', '--csv',
+                    '--view', '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
         'problems', 'transport', 'code', 'no_fold', 'verbose', 'explain', 'locators', 'advise',
-        'csv', 'view', 'wide', 'watch', 'interval')) + (
-_DOCTOR_REJECTED = ('--no-fold', '-v', '--verbose', '--explain', '--locators', '--advise',
-                    '--group', '--group-all',
-                    '--csv', '--view', '--wide', '--watch', '--interval')
-_DOCTOR_OPTIONS = tuple(
-    o for o in _LIST_OPTIONS
-    if o[0] not in (
-        'no_fold', 'verbose', 'explain', 'locators', 'advise', 'group', 'group_all', 'csv', 'view',
-        'wide', 'watch',
-        'interval')) + (
+        'group', 'group_all', 'csv', 'view', 'wide', 'watch', 'interval')) + (
     ('top', '--top', True),
 )
 

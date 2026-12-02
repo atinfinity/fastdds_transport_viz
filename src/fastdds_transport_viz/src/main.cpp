@@ -277,11 +277,9 @@ void usage()
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
-    "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, and --problems,\n"
-    "--transport and --code, which choose what is shown of the after document and of the\n"
-    "removed pairs, not what is compared, and:\n"
     "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
-    "--group-all and:\n"
+    "--group-all, and --problems, --transport and --code, which choose what is shown of the\n"
+    "after document and of the removed pairs, not what is compared, and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -294,9 +292,8 @@ void usage()
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
-    "--advise, --changes-only, --problems, --transport and --code (the three choose what is\n"
-    "shown of the prediction) and:\n"
-    "--advise, --group, --group-all, --changes-only and:\n"
+    "--advise, --group, --group-all, --changes-only, --problems, --transport and --code (the\n"
+    "three choose what is shown of the prediction) and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -590,10 +587,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
-        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold"})
+        "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -610,10 +605,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
-        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold"})
+        "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -635,10 +628,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold", "--problems",
-        "--transport", "--code"})
         "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold"})
+        "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";

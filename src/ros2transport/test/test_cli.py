@@ -156,12 +156,8 @@ def test_doctor_options_match_binary_help():
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
         '--problems', '--transport', '--code', '--no-fold', '--verbose', '--explain',
-        '--locators', '--advise', '--csv', '--view', '--wide', '--watch', '--interval'} | \
-        DOCTOR_ONLY
-        '--problems', '--transport', '--code', '--no-fold', '--verbose', '--explain', '--locators', '--advise', '--csv', '--view',
-        '--no-fold', '--verbose', '--explain', '--locators', '--advise', '--group',
-        '--group-all', '--csv', '--view',
-        '--wide', '--watch', '--interval'} | DOCTOR_ONLY
+        '--locators', '--advise', '--group', '--group-all', '--csv', '--view', '--wide',
+        '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
