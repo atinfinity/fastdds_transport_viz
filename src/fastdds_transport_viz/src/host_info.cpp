@@ -566,8 +566,9 @@ std::vector<HostCounters::Fragmentation> pair_fragmentation(
   // a pair said twice keeps its most fragments
   std::sort(
     out.begin(), out.end(), [](const auto & a, const auto & b) {
-      return std::tie(a.writer_guid, a.reader_guid, b.ip_fragments) <
-             std::tie(b.writer_guid, b.reader_guid, a.ip_fragments);
+      const auto left = std::tie(a.writer_guid, a.reader_guid, b.ip_fragments);
+      const auto right = std::tie(b.writer_guid, b.reader_guid, a.ip_fragments);
+      return left < right;
     });
   out.erase(
     std::unique(
