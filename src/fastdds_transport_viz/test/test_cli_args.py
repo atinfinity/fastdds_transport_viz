@@ -484,6 +484,45 @@ def test_the_services_of_a_node_fold_unless_asked():   # #286
         assert both[0].stdout == both[1].stdout and '/listener/get_parameters' in both[0].stdout
 
 
+def test_all_lists_the_kinds_under_headings():   # #286
+    sample = str(SAMPLES / 'sample_all.json')
+    for view in ('simple', 'detailed'):
+        for fold in ((), ('--no-fold',)):
+            done = run_view(None, 'diff', '--all', *fold, '--view', view, sample, sample)
+            assert done.returncode == 0 and done.stderr == '', done
+            lines = done.stdout.splitlines()
+            # topics: under the column header, services: after a blank line
+            assert lines[1] == 'topics:', done.stdout
+            at = lines.index('services:')
+            assert lines[at - 1] == '', done.stdout
+            names = [line[3:] for line in lines[:lines.index('changes: none')]]
+            rows = [name for name in names if name.startswith(('/', 'SERVICE '))]
+            topics = ['/bounded', '/chatter', '/parameter_events', '/rosout']
+            assert [row.split()[0] for row in rows[:4]] == topics, done.stdout
+            assert all(row.startswith('SERVICE /') for row in rows[4:]), done.stdout
+            assert len(rows) == (39 if fold else 9), done.stdout
+            assert [i for i, name in enumerate(names) if name.startswith('SERVICE ')][0] > at
+            assert 'actions:' not in lines and 'non-ROS topics:' not in lines, done.stdout
+        # the topics alone have no heading: without --all, or what a filter leaves
+        for args in ((), ('--all', '--topic', '^/chatter$')):
+            out = run_view(None, 'diff', *args, '--view', view, sample, sample).stdout
+            assert 'topics:' not in out and '/chatter' in out, out
+    # a topic that is not of ROS comes last, and the one that is gone after it
+    out = run_view(None, 'diff', '--all', BEFORE, AFTER).stdout
+    lines = out.splitlines()
+    order = [lines.index(x) for x in ('topics:', 'non-ROS topics:', 'removed:')]
+    assert order == sorted(order), out
+    assert lines[order[1] + 1].startswith('   raw_topic '), out
+    assert lines[order[2] + 1].startswith('-  /old_topic '), out
+    assert 'topics:' not in run_view(None, 'diff', BEFORE, AFTER).stdout
+    # whatif renders the same way, the documents and the CSV have no heading
+    whatif = run_view(None, 'whatif', '--all', '--set', 'datasharing=off', sample).stdout
+    assert '\ntopics:\n' in whatif and '\n\nservices:\n' in whatif, whatif
+    for fmt in ('--json', '--csv'):
+        out = run('diff', fmt, '--all', sample, sample).stdout
+        assert 'topics:' not in out and 'services:' not in out
+
+
 def test_the_simple_view_fits_80_columns_and_the_terminal():   # #299
     for path in (SAMPLE, SHM_SPLIT, AFTER):
         piped = run_view(None, 'diff', path, path).stdout
