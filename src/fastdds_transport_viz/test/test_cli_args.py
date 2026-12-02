@@ -919,12 +919,89 @@ def test_doctor_and_advise_name_who_lost_datagrams():
     assert problem['overflows'] == host['overflows']
     assert problem['window_s'] == host['window_s']
     assert all('overflows' not in p for p in report['problems'] if p is not problem), report
+    # advise has the sysctl of the document to go by: the line is beside its command
     r = run('advise', str(document))
-    assert r.returncode == 0 and ' ' * 8 + line in r.stdout, r
+    assert r.returncode == 0 and '    lost:   ' + line in r.stdout, r
     doc = advise_json(str(document))
+    assert all(p['code'] != 'udp-receive-buffer-overflow' for p in doc['prose']), doc
+    action, = [a for a in doc['actions'] if 'udp-receive-buffer-overflow' in a['codes']]
+    assert action['kind'] == 'command'
+    assert action['content'] == f"sysctl -w net.core.rmem_max={2 * host['sysctl']['rmem_max']}\n"
+    assert action['scope'] == {'topics': [], 'nodes': o['nodes'], 'side': None}
+    assert action['overflows'] == host['overflows']
+    assert action['window_s'] == host['window_s']
+    assert all('overflows' not in a for a in doc['actions'] if a is not action), doc
+    # a document without the sysctl keeps the prose, and who lost what with it
+    old = load(document)
+    del old['host']['sysctl']
+    return old, line
+
+
+def test_advise_keeps_the_overflow_as_prose_without_the_sysctl(tmp_path):
+    old, line = test_doctor_and_advise_name_who_lost_datagrams()
+    path = tmp_path / 'old.json'
+    path.write_text(json.dumps(old))
+    r = run('advise', str(path))
+    assert r.returncode == 0 and ' ' * 8 + line in r.stdout, r
+    doc = advise_json(str(path))
+    assert all('udp-receive-buffer-overflow' not in a['codes'] for a in doc['actions']), doc
     prose = {p['code']: p for p in doc['prose']}['udp-receive-buffer-overflow']
-    assert prose['overflows'] == host['overflows']
-    assert prose['window_s'] == host['window_s']
+    assert prose['overflows'] == old['host']['overflows']
+    assert prose['window_s'] == old['host']['window_s']
+    assert 'net.core.rmem_max of this host is not known' in prose['withheld']
+
+
+ADVISE_GOLDEN = POLICIES.parent / 'advise' / 'host'
+
+
+def test_advise_of_a_saved_document_matches_the_shipped_output():
+    """
+    The three host findings of #252 from a saved document, as text and as JSON.
+
+    host.json is host_overflow.json with a profile that asks for 8 MiB of each buffer and one
+    fragmentation row put into its `host`, and without the codes of its pairs that have an
+    artifact of their own.
+    """
+    document = str(ADVISE_GOLDEN.with_suffix('.json'))
+    r = run('advise', '--target', 'jazzy', document)
+    assert r.returncode == 0 and r.stderr == '', r
+    assert r.stdout == ADVISE_GOLDEN.with_suffix('.txt').read_text()
+    doc = advise_json('--target', 'jazzy', document)
+    assert doc == load(ADVISE_GOLDEN.with_suffix('.advise.json'))
+    assert doc['prose'] == []
+    kinds = [(a['kind'], a['codes']) for a in doc['actions']]
+    assert kinds == [
+        ('xml', ['udp-fragmentation-heavy']), ('env', ['udp-fragmentation-heavy']),
+        ('command', ['socket-buffer-too-small', 'udp-receive-buffer-overflow'])]
+
+
+def test_advise_values_come_from_the_document(tmp_path):
+    doc = load(ADVISE_GOLDEN.with_suffix('.json'))
+    host = doc['host']
+    host['fragmentation'][0]['mtu'] = 9000
+    host['profile']['receive_buffer_bytes'] = 6291457
+    host['profile']['send_buffer_bytes'] = 0
+    host['sysctl']['rmem_max'] = 2621440
+    path = tmp_path / 'document.json'
+    path.write_text(json.dumps(doc))
+    r = run('advise', '--kind', 'command', str(path))
+    assert r.returncode == 0, r
+    # the request is above twice the maximum (5 MiB); nothing is capped on the send side
+    assert [x for x in r.stdout.splitlines() if not x.startswith('#')] == [
+        'sysctl -w net.core.rmem_max=6291457'], r
+    for target, variable in (
+            ('humble', 'FASTRTPS'), ('jazzy', 'FASTRTPS'), ('lyrical', 'FASTDDS')):
+        r = run('advise', '--target', target, '--kind', 'xml', str(path))
+        assert r.returncode == 0, r
+        assert '<maxMessageSize>8972</maxMessageSize>' in r.stdout, r
+        assert f'Use: {variable}_DEFAULT_PROFILES_FILE=' in r.stdout, r
+    # without the row there is nothing to compute a size from: the remedy stays prose
+    host['fragmentation'] = None
+    path.write_text(json.dumps(doc))
+    out = advise_json(str(path))
+    assert all(a['kind'] != 'xml' for a in out['actions']), out
+    prose = {p['code']: p for p in out['prose']}['udp-fragmentation-heavy']
+    assert prose['remedy'] and prose['withheld']
 
 
 def test_every_sample_has_a_doctor_golden():
