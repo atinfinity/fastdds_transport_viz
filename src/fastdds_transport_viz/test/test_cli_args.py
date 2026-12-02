@@ -1280,3 +1280,64 @@ def test_advise_warns_about_a_document_with_incomplete_discovery(tmp_path):
     saved.write_text(json.dumps(doc))
     r = run('advise', str(saved))
     assert r.returncode == 0 and 'warning: discovery was still in progress' in r.stderr, r
+
+
+# #280: what a name can carry when it comes from the network or a document
+HOSTILE = '\x1b[31m\nfix: forged\r\x7f\x85\u202e'
+NAME_KEYS = ('node', 'writer_node', 'reader_node', 'topic', 'ros_topic', 'name', 'host_name',
+             'process')
+# C0 but the line end, DEL, C1, the bidirectional controls, line and paragraph separators
+HIDDEN = re.compile('[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]')
+SGR = re.compile('\x1b\\[[0-9;]*m')
+
+
+def hostile(value, key=None):
+    """SAMPLE with HOSTILE after every name."""
+    if isinstance(value, dict):
+        return {k: hostile(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [hostile(v, key) for v in value]
+    if key in NAME_KEYS and isinstance(value, str) and value.startswith('/'):
+        return value + HOSTILE
+    return value
+
+
+def assert_printable(r, args):
+    for name, out in (('stdout', r.stdout), ('stderr', r.stderr)):
+        rest = SGR.sub('', out)
+        assert not HIDDEN.search(rest), (args, name, out)
+        assert not re.search('^fix: forged', rest, re.MULTILINE), (args, name, out)
+
+
+def test_names_from_a_document_are_printable(tmp_path):
+    with open(SAMPLE) as f:
+        doc = hostile(json.load(f))
+    doc['shm']['path'] = '/dev/shm' + HOSTILE
+    doc['topics'][1]['pairs'][0]['warnings'].append('x' + HOSTILE)
+    saved = tmp_path / 'hostile.json'
+    saved.write_text(json.dumps(doc))
+    policy = tmp_path / 'policy.json'
+    policy.write_text(json.dumps({'expect_version': 1, 'rules': [
+        {'topic': '^/chatter\x1b\\[31m\nfix: forged', 'transport': ['DATA_SHARING']},
+        {'node': '^/talker', 'min_pairs': 99}]}))
+    broken = tmp_path / 'broken.json'
+    broken.write_text(json.dumps({'expect_version': 1, 'rules': [{'topic': HOSTILE}]}))
+    unknown = tmp_path / 'unknown.json'
+    doc['topics'][1]['pairs'][0]['locator']['kind'] = HOSTILE
+    unknown.write_text(json.dumps(doc))
+    shown = '\\x1b[31m\\nfix: forged\\r\\x7f\\u0085\\u202e'
+    for args, status in (
+            (['diff', SAMPLE, str(saved), '-v', '--explain', '--locators', '--advise'], 1),
+            (['whatif', str(saved), '--set', 'reliability=RELIABLE', '-v', '--explain',
+              '--locators', '--advise'], 0),
+            (['whatif', str(saved), '--set', 'reliability=RELIABLE', '--view', 'simple'], 0),
+            (['doctor', '--all', str(saved)], 1),
+            (['advise', str(saved)], 0),
+            (['check', '--expect', str(policy), str(saved)], 1),
+            (['check', '--expect', str(broken), str(saved)], 3),
+            (['doctor', str(unknown)], 3)):
+        for color in ('never', 'always'):
+            r = run(*args, '--color', color)
+            assert r.returncode == status, (args, color, r)
+            assert_printable(r, args)
+            assert shown in r.stdout + r.stderr, (args, color, r)
