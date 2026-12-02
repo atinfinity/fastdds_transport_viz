@@ -453,16 +453,16 @@ TEST(RosDiscoveryInfoObserver, ReadsWhatAnRmwWrites)
   wanted[0] = 0x42;
   wanted[15] = 0x03;
   std::string name;
-  // Up to 30 s for discovery and delivery: within 1.5 s locally even with every core busy, but
-  // once over 10 s on a CI runner running 8 tests at a time (#333). The writer's match status is
-  // read only afterwards, to tell which of the two did not happen.
+  // Up to 30 s for discovery and delivery: about 1.5 s at most locally even with every core
+  // busy, but once over 10 s on a CI runner running 8 tests at a time (#333). The writer's match
+  // status is read only afterwards, to tell which of the two did not happen.
   for (int i = 0; i < 300 && name.empty(); ++i) {
     usleep(100 * 1000);
     names.poll();
     name = names.node_for_guid(wanted);
   }
   fdds::PublicationMatchedStatus matched;
-  ASSERT_TRUE(retcode_ok(writer->get_publication_matched_status(matched)));
+  EXPECT_TRUE(retcode_ok(writer->get_publication_matched_status(matched)));
   EXPECT_EQ(name, "/robot/talker") << "readers matched: " << matched.current_count <<
     ", samples taken: " << names.samples_taken();
   EXPECT_EQ(names.table().size(), 1u);
