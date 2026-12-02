@@ -321,6 +321,27 @@ test('hostText: an IPv6 counter that went backwards is n/a, absent IPv6 is not m
   assert.ok(M.hostText(host).includes('drops 0 (IPv6 n/a), send-buffer errors 0 (IPv6 0)'), M.hostText(host));
 });
 
+test('hostText, shmText: the profile above the kernel\'s maximum, and its SHM segment (#252)', () => {
+  const host = { sysctl: { rmem_max: 4194304, wmem_max: 212992 }, warnings: ['socket-buffer-too-small'],
+    profile: { receive_buffer_bytes: 8388608, send_buffer_bytes: 0, max_message_bytes: 65500, shm_segment_bytes: 33554432 } };
+  const html = M.hostText(host, { 'socket-buffer-too-small': 'too small' }, { 'socket-buffer-too-small': 'sysctl -w' });
+  assert.ok(html.includes('· net.core.rmem_max 4194304 · profile requests receive 8388608 &gt; rmem_max 4194304 · sockets of'), html);
+  assert.ok(html.includes('title="too small Fix: sysctl -w"><b>!socket-buffer-too-small</b></span>: the kernel caps the request, the sockets get less'), html);
+  host.profile.send_buffer_bytes = 212993;
+  assert.ok(M.hostText(host).includes('profile requests receive 8388608 &gt; rmem_max 4194304, send 212993 &gt; wmem_max 212992 ·'), M.hostText(host));
+  // a request of 0 is the kernel's default, an unknown maximum or a null profile says nothing
+  for (const h of [{ ...host, profile: null }, { ...host, profile: { receive_buffer_bytes: 0 } }, { ...host, sysctl: { rmem_max: null } },
+    { ...host, profile: { receive_buffer_bytes: '9' } }, { ...host, profile: 'x' },
+    { ...host, profile: { receive_buffer_bytes: 4194304, send_buffer_bytes: 212992 } }]) {
+    assert.ok(!M.hostText(h).includes('profile requests'), JSON.stringify(h));
+  }
+  const shm = { available: true, path: '/dev/shm', total_bytes: 1 << 30, used_bytes: 1053741824, free_bytes: 20000000, fastdds_bytes: 0, segments: 0, ports: 0, warnings: ['shm-nearly-full'] };
+  assert.ok(M.shmText(shm, {}, {}, host.profile).includes('<b>!shm-nearly-full</b></span>: less is free than one SHM segment of the profile (33.6 MB)'), M.shmText(shm, {}, {}, host.profile));
+  for (const p of [undefined, null, { shm_segment_bytes: null }, { shm_segment_bytes: 1 }]) {
+    assert.ok(!M.shmText(shm, {}, {}, p).includes('less is free'), JSON.stringify(p));
+  }
+});
+
 test('problems: the overflow is a problem of the environment, as doctor has it (#252)', () => {
   const doc = overflow();
   const row = M.problemsOf(doc, M.buildModel(doc).pairs).problems.find(p => p.code === 'udp-receive-buffer-overflow');
