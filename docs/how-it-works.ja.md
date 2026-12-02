@@ -686,9 +686,11 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   ペア、別ホストの writer (そこでツールを実行してください) は調べません。フラグメント数は Linux のものです:
   MTU から 28 バイト (IPv4。IPv6 では 48) 引いた大きさまでは 1 つ、それより大きければ MTU 1500 で
   1 フラグメントあたり UDP データグラムの 1480 バイト (IPv6 では 1448)。`doctor` の終了コードは変えません。
-  対処: IP ではなく Fast DDS にフラグメント化させる (writer の参加者の UDP transport の `maxMessageSize` を
-  MTU から 28 バイト (IPv6 では 48) 引いた値以下にする)、`RELIABLE` にする、または経路全体で 1 つの大きな
-  MTU を使います。
+  対処: IP ではなく Fast DDS にフラグメント化させる (writer の participant のプロパティ
+  `fastdds.max_message_size` を MTU から 28 バイト (IPv6 では 48) 引いた値以下にする)、`RELIABLE` にする、
+  または経路全体で 1 つの大きな MTU を使います。このプロパティが制限するのは participant が送る大きさ
+  だけです。transport descriptor の `maxMessageSize` は受信バッファの大きさも決めるので、それより大きな
+  データグラムは受信時に切り詰められます。
 - **`multicast-unavailable`** (info): ツールが `SIMPLE` discovery で動いていて (別ホストの participant を
   マルチキャスト 239.255.0.1 で見つけます)、別のホスト ID の participant が 1 つも見えず、このホストの
   立ち上がって動作中のネットワークインターフェース (ループバックを除く) が 1 つ以上あり、そのどれにも
@@ -720,7 +722,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
 JSON では同じデータが `host` オブジェクトになります。無い文書 (以前のバージョン) は何も述べていません。
 ネットワークインターフェース名は含みません。その `profile` は、ツールの環境のプロファイルが transport に
 求めるもの (`receive_buffer_bytes`、`send_buffer_bytes`、`max_message_bytes`、`shm_segment_bytes`。それぞれ
-その種類の transport の中で最大の値で、その種類が無ければ null。`whitelist_entries` は UDP transport の
+その種類の transport の中で最大の値で、その種類が無ければ null。プロファイルがそれより小さい
+プロパティ `fastdds.max_message_size` を設定していれば、`max_message_bytes` はその値です。participant が
+実際に送る大きさだからです。`whitelist_entries` は UDP transport の
 ホワイトリストの (ファミリごとに) 異なるエントリの数で、UDP transport が無ければ null。`whitelist_unknown` はここの
 どのインターフェースにも無いエントリで、`{"position": 3, "address": null}` のように、アドレスのエントリは
 そのアドレス、名前は null。インターフェースを列挙できなければ null) です。プロファイルが無い、または transport を
@@ -1264,7 +1268,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 
 | 種類 | 内容 | 対象 |
 |---|---|---|
-| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4)、`udp-fragmentation-heavy` (UDP transport の `maxMessageSize`) |
+| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4)、`udp-fragmentation-heavy` (participant のプロパティ `fastdds.max_message_size`) |
 | `env` | ノードを起動する場所で実行するシェルの行 | 上のファイルを読ませる行、`unset FASTDDS_BUILTIN_TRANSPORTS` (コメントアウトして出す。下記参照)、IPC 名前空間の分断に対する `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`、`FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`)、同梱の `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | `docker run` のオプション、または compose のサービスのキー | `shm-ipc-namespace-split`、`host-id-match-but-ip-differs` (`ipc: host`)、`shm-nearly-full` (`shm_size`) |
 | `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`)、`socket-buffer-too-small`、`udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
@@ -1313,14 +1317,18 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
   再起動までしか残りません。項目の note がこれらをすべて述べます。sysctl が持てる最大の
   2147483647 を超える値は出しません。
 - `udp-fragmentation-heavy`: `host.fragmentation` の行の IP フラグメントが 8 個以上の writer の
-  ノードに、プロファイルファイルを 1 つ出します。それぞれが通知している transport (SHM、UDPv4、
-  UDPv6) を持ち、UDP の transport には `<maxMessageSize>` を付けます。値は行の MTU から、UDPv4 では
-  28 バイト (IPv4 の 20 と UDP の 8)、UDPv6 では 48 バイト (40 と 8) を引いたものです。MTU 1500 なら
-  1472 と 1452 です。行が複数あれば最小の MTU を使います。Fast DDS はサンプルを、IP パケット 1 つに
-  収まるデータグラムに分けるようになります。**この値は、そのノードが受信できる最大のデータグラム
-  にもなります**。[検証ログ](verification-log.md#verification-results) (英語) の実行では、この
-  プロファイルの subscriber は、既定の大きさで送る publisher の 256 KiB のサンプルを 1 つも
-  受け取りませんでした。そのノードへ大きなサンプルを送るすべてのノードに、同じ値を設定してください。
+  ノードに、プロファイルファイルを 1 つ出します。participant のプロパティ
+  `fastdds.max_message_size` (`<rtps><propertiesPolicy><properties><property>`) を設定するもので、
+  値は行の MTU から 28 バイト (IPv4 の 20 と UDP の 8) を引いたものです。writer のどれかが UDPv6 の
+  locator を通知していれば 48 バイト (IPv6 の 40 と 8) を引きます。MTU 1500 なら 1472 か 1452 です。
+  行が複数あれば最小の MTU を使います。Fast DDS はサンプルを、IP パケット 1 つに収まるデータグラムに
+  分けるようになります。このプロパティは participant が送る RTPS メッセージの最大の大きさで、その
+  participant のすべてのトピックと transport に効きます (Fast DDS 2.6、2.14、3.x の
+  `RTPSParticipantImpl::setup_output_traffic`)。transport は指定せず、ノードが受信するものも
+  変えないので、必要なのは writer のノードだけです。advise は transport descriptor の
+  `<maxMessageSize>` を出しません。Fast DDS はその値で transport の受信バッファの大きさも決めるので、
+  それを設定したノードは、既定の大きさで送り続ける participant からの、それより大きなデータグラムを
+  すべて失います。
 
 **出さないもの。**
 
@@ -1335,9 +1343,8 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 - UDPv6 や TCP を使うノード (transport を選んで設定している) に SHM のプロファイルは出しません。
   また、別の項目がプロファイルファイルを与えるノードに 2 つ目は出しません。Fast DDS が読むのは
   プロセスごとに 1 つです。
-- `maxMessageSize` のプロファイルは、TCP を使うノード、UDP の locator を通知していないノード、
-  576 未満の MTU、通知している transport が異なる writer のノード (`--node` で 1 つずつ扱う)、
-  ほかの項目がすでにプロファイルファイルを出しているときには出しません。`host.fragmentation` の
+- メッセージの大きさのプロファイルは、576 未満の MTU と、ほかの項目がすでにプロファイル
+  ファイルを出しているときには出しません。`host.fragmentation` の
   ない文書 (`--stats` なしで保存したもの、以前のバージョンのもの) からも出しません。
 - `sysctl` の行は、`host.sysctl` のない文書、`socket-buffer-too-small` では `host.profile` のない
   文書からは出しません。対処は文章のまま、理由とともに残ります。
@@ -1371,8 +1378,9 @@ $ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml
 ```
 
 その種類の項目が無ければ stdout は空で、stderr にその旨が出ます。ノードがすでに持つプロファイル
-ファイルとの統合はしません。要素を手で書き写してください。プロファイルは `FASTDDS_BUILTIN_TRANSPORTS` や
-別のプロファイルが選んだ transport を置き換えます。`ROS_AUTOMATIC_DISCOVERY_RANGE` の効果は残ります。
+ファイルとの統合はしません。要素を手で書き写してください。transport を指定するプロファイル (SHM の
+もの) は `FASTDDS_BUILTIN_TRANSPORTS` や別のプロファイルが選んだ transport を置き換えます。メッセージの
+大きさのプロファイルは transport を指定しません。`ROS_AUTOMATIC_DISCOVERY_RANGE` の効果は残ります。
 Humble の `ROS_LOCALHOST_ONLY=1` は自身の transport を加えるので、127.0.0.1 だけで待ち受けていた
 ノードがすべてのインタフェースで待ち受けるようになります。
 

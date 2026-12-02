@@ -346,9 +346,11 @@ TEST(AdviceXml, EveryDocumentLoadsInFastDds)
         const std::string content = replaced(d, "\"advise_", "\"" + prefix);
         const std::string fresh = replaced(content, ">advise_", ">" + prefix);
         EXPECT_TRUE(load_xml(fresh)) << fresh;
-        // the load is a check: the same file with a transport Fast DDS does not know fails
+        // the load is a check: the same file with a transport, or an element of the
+        // participant, that Fast DDS does not know fails
         const std::string renamed = replaced(fresh, prefix, "bad_" + prefix);
-        const std::string bad = replaced(renamed, ">SHM<", ">ShM<");
+        const std::string bad = replaced(
+          replaced(renamed, ">SHM<", ">ShM<"), "propertiesPolicy>", "propertiesPolic>");
         EXPECT_FALSE(load_xml(bad)) << bad;
       }
     }
@@ -992,7 +994,8 @@ TEST(AdviceHost, NoCommandWithoutTheFigures)
 
 // ---- IP fragmentation
 
-/// The largest maxMessageSize among the UDP transports of the profile `xml` gives a participant.
+/// The largest message a participant with the profile `xml` sends, as the tool reads it; its
+/// transports are those Fast DDS builds in.
 uint64_t loaded_message_size(const std::string & xml, const std::string & prefix)
 {
   const std::string fresh = replaced(
@@ -1002,7 +1005,8 @@ uint64_t loaded_message_size(const std::string & xml, const std::string & prefix
   auto * factory = eprosima::fastdds::dds::DomainParticipantFactory::get_instance();
   EXPECT_TRUE(
     retcode_ok(factory->get_participant_qos_from_profile(prefix + "participant", qos)));
-  EXPECT_FALSE(qos.transport().use_builtin_transports);
+  EXPECT_TRUE(qos.transport().use_builtin_transports);
+  EXPECT_TRUE(qos.transport().user_transports.empty());
   return profile_limits(qos).max_message_bytes.value_or(0);
 }
 
@@ -1020,15 +1024,19 @@ TEST(AdviceFragmentation, TheMessageSizeIsOnePacketOfTheMtu)
     EXPECT_EQ(x.nodes, std::set<std::string>{"/w"});
     EXPECT_EQ(x.topics, std::set<std::string>{"/t"});
     EXPECT_EQ(x.side, "writer");
-    EXPECT_NE(x.content.find("<type>SHM</type>"), std::string::npos);
     EXPECT_NE(
       x.content.find(
-        "        <type>UDPv4</type>\n"
-        "        <maxMessageSize>1472</maxMessageSize>\n"), std::string::npos) << x.content;
-    EXPECT_EQ(x.content.find("UDPv6"), std::string::npos);
-    for (const char * part : {"BEST_EFFORT", "largest datagram these nodes then receive"}) {
+        "              <name>fastdds.max_message_size</name>\n"
+        "              <value>1472</value>\n"), std::string::npos) << x.content;
+    // no transport is named: a maxMessageSize of one would bound what the node receives too
+    for (const char * part : {"transport_descriptor", "maxMessageSize", "useBuiltinTransports"}) {
+      EXPECT_EQ(x.content.find(part), std::string::npos) << x.content;
+    }
+    for (const char * part : {"BEST_EFFORT", "what it receives and its transports stay"}) {
       EXPECT_NE(x.caveat.find(part), std::string::npos) << x.caveat;
     }
+    EXPECT_EQ(x.caveat.find("ROS_LOCALHOST_ONLY"), std::string::npos);
+    EXPECT_NE(x.apply.find("nodes of the writers"), std::string::npos);
     EXPECT_EQ(
       loaded_message_size(x.content, "f" + std::to_string(static_cast<int>(target)) + "_"),
       1472u);
@@ -1046,14 +1054,10 @@ TEST(AdviceFragmentation, Ipv6LeavesRoomForItsLargerHeader)
   fragment(s, 0, 1280, 50, {LocatorKind::UDPv4, LocatorKind::UDPv6});
   const auto xml = of_kind(s.advise(), AdviceKind::Xml);
   ASSERT_EQ(xml.size(), 1u);
-  EXPECT_EQ(xml[0].content.find("SHM"), std::string::npos);   // the writer announces none
-  EXPECT_NE(
-    xml[0].content.find("<type>UDPv4</type>\n        <maxMessageSize>1252</maxMessageSize>"),
-    std::string::npos) << xml[0].content;
-  EXPECT_NE(
-    xml[0].content.find("<type>UDPv6</type>\n        <maxMessageSize>1232</maxMessageSize>"),
-    std::string::npos) << xml[0].content;
-  EXPECT_EQ(loaded_message_size(xml[0].content, "f6_"), 1252u);
+  // one size for every transport of the participant: the larger header counts
+  EXPECT_NE(xml[0].content.find("<value>1232</value>"), std::string::npos) << xml[0].content;
+  EXPECT_NE(xml[0].content.find("less 48 bytes"), std::string::npos) << xml[0].content;
+  EXPECT_EQ(loaded_message_size(xml[0].content, "f6_"), 1232u);
 }
 
 TEST(AdviceFragmentation, TheSmallestMtuAmongThePairsAndOnlyTheHeavyOnes)
@@ -1067,8 +1071,9 @@ TEST(AdviceFragmentation, TheSmallestMtuAmongThePairsAndOnlyTheHeavyOnes)
   const auto xml = of_kind(s.advise(), AdviceKind::Xml);
   ASSERT_EQ(xml.size(), 1u);
   EXPECT_EQ(xml[0].nodes, (std::set<std::string>{"/w", "/w2"}));
-  EXPECT_NE(xml[0].content.find("<maxMessageSize>1372</maxMessageSize>"), std::string::npos);
-  EXPECT_NE(xml[0].content.find("the MTU 1400 of the route less 28 bytes"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("<value>1372</value>"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("the MTU 1400 of the"), std::string::npos);
+  EXPECT_NE(xml[0].content.find("less 28 bytes"), std::string::npos);
   // a document from before the rows, or a view without their pairs: nothing to compute from
   Scene bare({"different-host"}, Transport::UDPv4);
   bare.snap.host.warnings = {"udp-fragmentation-heavy"};
@@ -1099,18 +1104,10 @@ TEST(AdviceFragmentation, WithheldWhereOneProfileWouldBeWrong)
       }
       return std::string("no prose");
     };
-  Scene tcp({"different-host"}, Transport::UDPv4);
-  fragment(tcp, 0, 1500, 41, {LocatorKind::UDPv4, LocatorKind::TCPv4});
-  EXPECT_NE(withheld(tcp).find("uses TCP"), std::string::npos);
-
   Scene vendor({"different-host"}, Transport::UDPv4);
   fragment(vendor);
   vendor.endpoint(0).guid_bytes = {0x01, 0x10};
   EXPECT_EQ(withheld(vendor), "not a Fast DDS participant");
-
-  Scene none({"different-host"}, Transport::UDPv4);
-  fragment(none, 0, 1500, 41, {LocatorKind::SHM});
-  EXPECT_NE(withheld(none).find("no UDP locator"), std::string::npos);
 
   Scene tiny({"different-host"}, Transport::UDPv4);
   fragment(tiny, 0, 575, 110);
@@ -1119,15 +1116,21 @@ TEST(AdviceFragmentation, WithheldWhereOneProfileWouldBeWrong)
   fragment(small, 0, 576, 110);
   EXPECT_NE(
     of_kind(small.advise(), AdviceKind::Xml).at(0).content.find(
-      "<maxMessageSize>548</maxMessageSize>"), std::string::npos);
+      "<value>548</value>"), std::string::npos);
 
+  // the transports of the writers do not matter: TCP, none over UDP, or not the same ones
   Scene mixed({"different-host"}, Transport::UDPv4);
   mixed.add({"different-host"}, Transport::UDPv4, "/t2", "/w2", "/r2");
-  fragment(mixed, 0);
-  fragment(mixed, 1, 1500, 41, {LocatorKind::UDPv4});
-  EXPECT_NE(withheld(mixed).find("different transports"), std::string::npos);
-  EXPECT_EQ(mixed.advise().prose.size(), 1u);
-  EXPECT_EQ(mixed.advise().prose[0].topics, (std::set<std::string>{"/t", "/t2"}));
+  mixed.add({"different-host"}, Transport::UDPv4, "/t3", "/w3", "/r3");
+  fragment(mixed, 0, 1500, 41, {LocatorKind::UDPv4, LocatorKind::TCPv4});
+  fragment(mixed, 1, 1500, 41, {LocatorKind::SHM});
+  fragment(mixed, 2);
+  const Advice a = mixed.advise();
+  EXPECT_TRUE(a.prose.empty());
+  const auto xml = of_kind(a, AdviceKind::Xml);
+  ASSERT_EQ(xml.size(), 1u);
+  EXPECT_EQ(xml[0].nodes, (std::set<std::string>{"/w", "/w2", "/w3"}));
+  EXPECT_NE(xml[0].content.find("<value>1472</value>"), std::string::npos);
 }
 
 TEST(AdviceFragmentation, AdviseWritesOneProfilesFile)

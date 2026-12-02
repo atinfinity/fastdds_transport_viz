@@ -234,11 +234,12 @@ the exit code of `doctor`; no recorded run between two hosts has shown it yet.
 the socket buffers (`<sendBufferSize>` / `<receiveBufferSize>` of the transport descriptor,
 `net.core.rmem_max`), and use `RELIABLE` where samples must not be lost. The counter of the
 resend requests for fragments (nackfrags) is in the JSON `measured.reliability` object. For
-`udp-fragmentation-heavy`: a `maxMessageSize` of the writer's UDP transport of at most the MTU
-less 28 bytes (48 over IPv6), so that Fast DDS fragments instead of IP, or one larger MTU along
-the whole path. `ros2 transport advise --stats --kind xml` prints that profile with the number
-for the MTU of the row; a node with it receives no larger datagram either, so every node that
-sends it large samples needs the same size
+`udp-fragmentation-heavy`: the property `fastdds.max_message_size` of the writer's participant
+of at most the MTU less 28 bytes (48 over IPv6), so that Fast DDS fragments instead of IP, or
+one larger MTU along the whole path. `ros2 transport advise --stats --kind xml` prints that
+profile with the number for the MTU of the row. Only the writer's node needs it: the property
+bounds what a participant sends, while a `<maxMessageSize>` of a transport descriptor also
+sizes its receive buffers, and the node then loses every larger datagram sent to it
 ([advise](how-it-works.md#advise-configuration-to-apply)).
 
 **Read more.** [RTPS_LOST](statistics.md#rtps_lost),

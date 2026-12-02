@@ -215,11 +215,12 @@ info なので `doctor` の終了コードは変えません。2 台のホスト
 **対処:** `rtps-packets-lost` の対処のとおりです。回線 (Wi-Fi、MTU、スイッチ) を確認し、ソケットバッファ
 (transport descriptor の `<sendBufferSize>` / `<receiveBufferSize>`、`net.core.rmem_max`) を大きくし、失ってはいけないサンプルには
 `RELIABLE` を使います。フラグメントの再送要求 (nackfrag) の数は、JSON の `measured.reliability` にあります。
-`udp-fragmentation-heavy` には、writer の UDP transport の `maxMessageSize` を MTU から 28 バイト (IPv6 では 48) 引いた値以下にして
+`udp-fragmentation-heavy` には、writer の participant のプロパティ `fastdds.max_message_size` を MTU から 28 バイト (IPv6 では 48) 引いた値以下にして
 IP ではなく Fast DDS にフラグメント化させるか、経路全体で 1 つの大きな MTU を使います。
 `ros2 transport advise --stats --kind xml` は、行の MTU に合わせた数値でそのプロファイルを出します。
-そのノードはそれより大きなデータグラムを受信できなくもなるので、大きなサンプルを送ってくるすべての
-ノードに同じ値が必要です ([advise](how-it-works.ja.md#advise-適用できる設定))。
+必要なのは writer のノードだけです。このプロパティは participant が送る大きさを制限します。transport
+descriptor の `<maxMessageSize>` は受信バッファの大きさも決めるので、そのノードは自分宛てのそれより
+大きなデータグラムをすべて失います ([advise](how-it-works.ja.md#advise-適用できる設定))。
 
 **詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
 [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)、

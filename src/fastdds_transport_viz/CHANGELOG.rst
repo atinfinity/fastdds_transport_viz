@@ -13,13 +13,14 @@ Forthcoming
   ``overflows`` and ``window_s`` in the JSON (the entry in ``prose`` did, and still does when the
   command is withheld) and a ``lost:`` line in the text. Both are of kind ``command``, change
   one setting of the whole host and need root, which the action says. ``udp-fragmentation-heavy``
-  (``--stats``): a profiles file of kind ``xml`` for the writers' nodes, with the transports
-  they announce and ``maxMessageSize`` of the route's MTU less 28 bytes on UDPv4 and less 48 on
-  UDPv6. A node with it receives no larger datagram either: its note says to give the size to
-  every node that sends it large samples. Withheld, with the reason and the remedy as prose,
-  without the figures in the document, above 2147483647, for a node that uses TCP, an MTU
-  below 576, writers with different transports, or when another action writes the profiles
-  file. The advise schema gains the optional ``overflows`` and ``window_s`` of an action;
+  (``--stats``): a profiles file of kind ``xml`` for the writers' nodes, with the participant
+  property ``fastdds.max_message_size`` of the route's MTU less 28 bytes, or less 48 when a
+  writer announces UDPv6. The property bounds what the participant sends and names no
+  transport; a ``maxMessageSize`` of a transport descriptor is not advised, as it sizes the
+  receive buffers too, and the fix text of the code now says the property.
+  ``host.profile.max_message_bytes`` is the property where a profile sets a smaller one.
+  Withheld, with the reason and the remedy as prose, without the figures in the document,
+  above 2147483647, for an MTU below 576, or when another action writes the profiles file. The advise schema gains the optional ``overflows`` and ``window_s`` of an action;
   ``advise_version`` stays 1.
 * ``-v`` heads the cells of the pair rows (#284): a second header line, ``WRITER -> READER
   TRANSPORT  LATENCY  HZ  LOSS  REASON`` (with ``--stats`` also ``MEASURED``), indented like the

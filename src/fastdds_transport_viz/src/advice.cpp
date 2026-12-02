@@ -267,37 +267,23 @@ constexpr uint64_t kSmallestMtu = 576;
 constexpr uint64_t kSysctlLimit = 2147483647;
 constexpr uint64_t kMiB = 1048576;
 
-/// A participant profile with one transport of each of `kinds` (SHM, UDPv4, UDPv6), the UDP
-/// ones with a maxMessageSize that fits one IP packet of `mtu`: the MTU less the UDP header
-/// and the IP header, 20 bytes over IPv4 and 40 over IPv6.
-std::string message_size_profile(const std::set<LocatorKind> & kinds, uint64_t mtu)
+/// A participant profile with the property fastdds.max_message_size: the largest RTPS message
+/// the participant sends, on every transport. Unlike the maxMessageSize of a transport
+/// descriptor it leaves the receive buffers as they are (RTPSParticipantImpl::
+/// setup_output_traffic of Fast DDS 2.6, 2.14 and 3.x), and the transports as they were chosen.
+std::string message_size_profile(uint64_t bytes)
 {
-  std::string descriptors;
-  std::string ids;
-  const auto add = [&](LocatorKind kind, const char * id, uint64_t headers) {
-      if (!kinds.count(kind)) {return;}
-      descriptors +=
-        "      <transport_descriptor>\n"
-        "        <transport_id>" + std::string(id) + "</transport_id>\n"
-        "        <type>" + to_string(kind) + "</type>\n";
-      if (headers > 0) {
-        descriptors +=
-          "        <maxMessageSize>" + std::to_string(mtu - headers) + "</maxMessageSize>\n";
-      }
-      descriptors += "      </transport_descriptor>\n";
-      ids += "          <transport_id>" + std::string(id) + "</transport_id>\n";
-    };
-  add(LocatorKind::SHM, "advise_shm", 0);
-  add(LocatorKind::UDPv4, "advise_udpv4", kUdpIpv4Headers);
-  add(LocatorKind::UDPv6, "advise_udpv6", kUdpIpv6Headers);
   return
-    "    <transport_descriptors>\n" + descriptors +
-    "    </transport_descriptors>\n"
     "    <participant profile_name=\"advise_participant\" is_default_profile=\"true\">\n"
     "      <rtps>\n"
-    "        <userTransports>\n" + ids +
-    "        </userTransports>\n"
-    "        <useBuiltinTransports>false</useBuiltinTransports>\n"
+    "        <propertiesPolicy>\n"
+    "          <properties>\n"
+    "            <property>\n"
+    "              <name>fastdds.max_message_size</name>\n"
+    "              <value>" + std::to_string(bytes) + "</value>\n"
+    "            </property>\n"
+    "          </properties>\n"
+    "        </propertiesPolicy>\n"
     "      </rtps>\n"
     "    </participant>\n";
 }
@@ -771,10 +757,10 @@ private:
     return {};
   }
 
-  /// One profile for the writers of the pairs whose datagrams leave in kHeavyIpFragments or
-  /// more: the transports each of them announces, the UDP ones with a maxMessageSize of one IP
-  /// packet at the smallest MTU among the pairs. The view decides which pairs: a row whose pair
-  /// is hidden gets nothing.
+  /// One profile for the participants of the writers of the pairs whose datagrams leave in
+  /// kHeavyIpFragments or more: the property fastdds.max_message_size, one IP packet at the
+  /// smallest MTU among the pairs, with the IPv6 header when one of the writers announces a
+  /// UDPv6 locator. The view decides which pairs: a row whose pair is hidden gets nothing.
   void fragmentation()
   {
     const std::string code = "udp-fragmentation-heavy";
@@ -786,34 +772,25 @@ private:
       };
     static const std::vector<HostCounters::Fragmentation> none;
     std::vector<Fragmenting> rows;
-    std::set<std::set<LocatorKind>> transports;
+    bool ipv6 = false;
     for (const auto & row : snap_.host.fragmentation ? *snap_.host.fragmentation : none) {
       if (row.ip_fragments < kHeavyIpFragments) {continue;}
       const Fragmenting f = fragmenting(row);
       if (!f.pair) {continue;}
       const Endpoint & w = *f.pair->writer;
-      std::set<LocatorKind> kinds;
-      for (const auto & l : w.unicast) {
-        kinds.insert(l.kind);
-      }
-      kinds.erase(LocatorKind::Invalid);
       if (!is_fastdds(w)) {
         no(f, kNotFastDds);
       } else if (!profiled_.empty()) {
         no(f, kProfileTaken);
-      } else if (kinds.count(LocatorKind::TCPv4) || kinds.count(LocatorKind::TCPv6)) {
-        no(
-          f, "the node uses TCP, so its transports were chosen: set maxMessageSize in that "
-          "configuration by hand");
-      } else if (!kinds.count(LocatorKind::UDPv4) && !kinds.count(LocatorKind::UDPv6)) {
-        no(f, "the writer announces no UDP locator: which transport to size is not known");
       } else if (row.mtu < kSmallestMtu) {
         no(
           f, "the MTU of the route is below " + std::to_string(kSmallestMtu) +
           ": no message size is advised for it");
       } else {
         rows.push_back(f);
-        transports.insert(kinds);
+        for (const auto & l : w.unicast) {
+          ipv6 = ipv6 || l.kind == LocatorKind::UDPv6;
+        }
       }
     }
     if (rows.empty()) {
@@ -824,37 +801,33 @@ private:
       }
       return;
     }
-    if (transports.size() > 1) {
-      for (const auto & f : rows) {
-        no(
-          f, "the writers' nodes announce different transports: one profiles file does not fit "
-          "them all, use --node to take them one at a time");
-      }
-      return;
-    }
     Scope s;
     uint64_t mtu = rows[0].mtu;
     for (const auto & f : rows) {
       s.add(code, *f.topic, *f.pair->writer);
       mtu = std::min(mtu, f.mtu);
     }
+    const uint64_t headers = ipv6 ? kUdpIpv6Headers : kUdpIpv4Headers;
     AdviceAction x = make_action(AdviceKind::Xml, s);
     x.alternative_group = "udp-fragmentation";
     x.option = 1;
     x.content = xml_document(
       target_, x,
-      "Transports of the participant as its node announces them, with a maxMessageSize on\n"
-      "     UDP: the MTU " + std::to_string(mtu) + " of the route less " +
-      std::to_string(kUdpIpv4Headers) + " bytes (IPv4; " + std::to_string(kUdpIpv6Headers) +
-      " over IPv6), so that Fast DDS\n"
+      "The largest RTPS message the participant of the writer sends: the MTU " +
+      std::to_string(mtu) + " of the\n"
+      "     route less " + std::to_string(headers) + " bytes, the UDP and " +
+      (ipv6 ? "IPv6 headers (a writer announces UDPv6)" : "IPv4 headers (48 over IPv6)") +
+      ", so that Fast DDS\n"
       "     splits a sample into datagrams of one IP packet each and IP fragments none.",
-      message_size_profile(*transports.begin(), mtu));
-    x.apply = "Save as <FILE> and start the nodes with the environment that goes with it.";
+      message_size_profile(mtu - headers));
+    x.apply =
+      "Save as <FILE> and start the nodes of the writers with the environment that goes with "
+      "it.";
     x.placeholders = {"<FILE>"};
-    x.caveat = replaces_transports() + kOneFile +
-      " The size is also the largest datagram these nodes then receive: they hear nothing of a "
-      "sample another participant sends them over UDP in larger datagrams, so give every node "
-      "that sends them large samples the same size."
+    x.caveat = std::string(
+      "The property bounds what the participant sends, on every topic and transport of it; "
+      "what it receives and its transports stay as they are, so the readers need nothing.") +
+      kOneFile +
       " A sample still travels in as many datagrams: a BEST_EFFORT reader loses it when one of "
       "them is lost, a RELIABLE one asks for that part again. The MTU is that of the route as "
       "this host sees it, the smallest among the pairs: a smaller one further along the path "

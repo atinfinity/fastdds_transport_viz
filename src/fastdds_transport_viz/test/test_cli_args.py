@@ -993,7 +993,8 @@ def test_advise_values_come_from_the_document(tmp_path):
             ('humble', 'FASTRTPS'), ('jazzy', 'FASTRTPS'), ('lyrical', 'FASTDDS')):
         r = run('advise', '--target', target, '--kind', 'xml', str(path))
         assert r.returncode == 0, r
-        assert '<maxMessageSize>8972</maxMessageSize>' in r.stdout, r
+        assert '<value>8972</value>' in r.stdout, r
+        assert 'maxMessageSize' not in r.stdout, r
         assert f'Use: {variable}_DEFAULT_PROFILES_FILE=' in r.stdout, r
     # without the row there is nothing to compute a size from: the remedy stays prose
     host['fragmentation'] = None

@@ -540,6 +540,17 @@ TEST(FastDdsUtil, ProfileLimitsFromAnXmlProfile)   // #252
   EXPECT_EQ(limits.max_message_bytes, 65500u);
   EXPECT_TRUE(limits.shm_segment_bytes);
 
+  // the property fastdds.max_message_size bounds what the participant sends below its
+  // transports' size; a larger one, or one that is no number, changes nothing
+  const std::vector<std::pair<std::string, uint64_t>> properties{
+    {"1472", 1472}, {"70000", 65500}, {"many", 65500}};
+  for (const auto & [value, bytes] : properties) {
+    fdds::DomainParticipantQos with = qos;
+    with.properties().properties().emplace_back("fastdds.max_message_size", value);
+    EXPECT_EQ(profile_limits(with).max_message_bytes, bytes) << value;
+    EXPECT_EQ(profile_limits(with).receive_buffer_bytes, 4194304u);
+  }
+
   // no UDP transport: nothing is asked of the kernel's socket buffers
   qos = fdds::DomainParticipantQos{};
   qos.transport().use_builtin_transports = false;
