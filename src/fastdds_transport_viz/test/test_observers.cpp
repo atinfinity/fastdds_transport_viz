@@ -501,6 +501,23 @@ TEST(FastDdsUtil, LivelinessOwnershipAndDurations)
   EXPECT_DOUBLE_EQ(duration_seconds(liv.lease_duration), 2.5);
 }
 
+TEST(FastDdsUtil, AProfileWithInitialPeersOrAServerFindsByUnicast)   // #252
+{
+  auto * factory = fdds::DomainParticipantFactory::get_instance();
+  const std::string file = std::string(FTV_SOURCE_DIR) + "/test/fixtures/profile_discovery.xml";
+  ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(file)));
+  fdds::DomainParticipantQos qos;
+  EXPECT_FALSE(profile_finds_by_unicast(qos));
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_initial_peers", qos)));
+  EXPECT_TRUE(profile_finds_by_unicast(qos));
+  for (const char * name : {"ftv_client", "ftv_server", "ftv_super_client"}) {
+    ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile(name, qos))) << name;
+    EXPECT_TRUE(profile_finds_by_unicast(qos)) << name;
+  }
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_simple", qos)));
+  EXPECT_FALSE(profile_finds_by_unicast(qos));
+}
+
 TEST(FastDdsUtil, ProfileLimitsFromAnXmlProfile)   // #252
 {
   auto * factory = fdds::DomainParticipantFactory::get_instance();

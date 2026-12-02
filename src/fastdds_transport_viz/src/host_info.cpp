@@ -585,13 +585,20 @@ std::string fragmentation_text(const HostCounters & host)
 
 bool relies_on_multicast(
   const std::string & observer_protocol,
-  const std::function<std::string(const char *)> & env)
+  const std::function<std::string(const char *)> & env,
+  int fastdds_major, int fastdds_minor, bool profile_finds_by_unicast)
 {
-  if (observer_protocol != "SIMPLE") {return false;}
-  // rmw_fastrtps: named peers are found by unicast, and these ranges stay on this host
+  if (observer_protocol != "SIMPLE" || profile_finds_by_unicast) {return false;}
+  const bool localhost_only = fastdds_major < 3 && env("ROS_LOCALHOST_ONLY") == "1";
+  // Humble: rcl reads nothing else
+  if (fastdds_major < 2 || (fastdds_major == 2 && fastdds_minor < 10)) {return !localhost_only;}
+  if (localhost_only) {return false;}
   const std::string range = env("ROS_AUTOMATIC_DISCOVERY_RANGE");
-  return env("ROS_STATIC_PEERS").empty() && range != "LOCALHOST" && range != "OFF" &&
-         env("ROS_LOCALHOST_ONLY") != "1";
+  if (range == "SYSTEM_DEFAULT") {return true;}   // rmw adds no peer: Fast DDS's defaults
+  // a value rcl does not know is LOCALHOST for it
+  if (!range.empty() && range != "SUBNET") {return false;}
+  // SUBNET, also when unset: named peers are found by unicast
+  return env("ROS_STATIC_PEERS").find_first_not_of(';') == std::string::npos;
 }
 
 void set_multicast(HostCounters & host, const MulticastHost & here)

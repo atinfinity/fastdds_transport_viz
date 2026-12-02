@@ -1347,27 +1347,85 @@ TEST(Multicast, OnlyWhenDiscoveryReliesOnItAndNoOtherHostIsSeen)   // #252
   set_multicast(host, here);
   EXPECT_FALSE(host.multicast_unavailable);
   EXPECT_EQ(host.multicast_interfaces, 0u);
+}
 
-  using Env = std::map<std::string, std::string>;
-  const auto relies = [](const std::string & protocol, const Env & env) {
-      return relies_on_multicast(
-        protocol, [&env](const char * name) {
-          const auto it = env.find(name);
-          return it == env.end() ? std::string() : it->second;
-        });
-    };
-  EXPECT_TRUE(relies("SIMPLE", {}));
-  EXPECT_TRUE(relies("SIMPLE", {{"ROS_AUTOMATIC_DISCOVERY_RANGE", "SUBNET"}}));
-  EXPECT_TRUE(relies("SIMPLE", {{"ROS_LOCALHOST_ONLY", "0"}}));
-  EXPECT_TRUE(relies("SIMPLE", {{"ROS_STATIC_PEERS", ""}}));
-  // a Discovery Server, named peers, or discovery kept on this host
-  EXPECT_FALSE(relies("CLIENT", {}));
-  EXPECT_FALSE(relies("SUPER_CLIENT", {}));
-  EXPECT_FALSE(relies("", {}));
-  EXPECT_FALSE(relies("SIMPLE", {{"ROS_STATIC_PEERS", "192.168.1.9"}}));
-  EXPECT_FALSE(relies("SIMPLE", {{"ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST"}}));
-  EXPECT_FALSE(relies("SIMPLE", {{"ROS_AUTOMATIC_DISCOVERY_RANGE", "OFF"}}));
-  EXPECT_FALSE(relies("SIMPLE", {{"ROS_LOCALHOST_ONLY", "1"}}));
+namespace
+{
+using MulticastEnv = std::map<std::string, std::string>;
+
+// relies_on_multicast() of SIMPLE discovery without a profile, for Fast DDS major.minor
+bool relies(int major, int minor, const MulticastEnv & env, bool profile = false)
+{
+  return relies_on_multicast(
+    "SIMPLE", [&env](const char * name) {
+      const auto it = env.find(name);
+      return it == env.end() ? std::string() : it->second;
+    }, major, minor, profile);
+}
+
+const char kRange[] = "ROS_AUTOMATIC_DISCOVERY_RANGE";
+const char kPeers[] = "ROS_STATIC_PEERS";
+const char kLocalhost[] = "ROS_LOCALHOST_ONLY";
+}  // namespace
+
+TEST(Multicast, ADiscoveryServerOrAProfileThatNamesPeersDoesNotRelyOnIt)   // #252
+{
+  const auto none = [](const char *) {return std::string();};
+  for (const auto & version : {std::pair<int, int>{2, 6}, {2, 14}, {3, 6}}) {
+    EXPECT_TRUE(relies(version.first, version.second, {}));
+    EXPECT_FALSE(relies(version.first, version.second, {}, true));
+    for (const char * protocol : {"CLIENT", "SUPER_CLIENT", "SERVER", ""}) {
+      EXPECT_FALSE(
+        relies_on_multicast(protocol, none, version.first, version.second, false)) << protocol;
+    }
+  }
+}
+
+TEST(Multicast, HumbleReadsOnlyLocalhostOnly)   // #252
+{
+  // rcl of Humble has neither ROS_STATIC_PEERS nor ROS_AUTOMATIC_DISCOVERY_RANGE
+  EXPECT_TRUE(relies(2, 6, {{kPeers, "192.168.1.9"}}));
+  EXPECT_TRUE(relies(2, 6, {{kRange, "LOCALHOST"}}));
+  EXPECT_TRUE(relies(2, 6, {{kRange, "OFF"}}));
+  EXPECT_TRUE(relies(2, 6, {{kLocalhost, "0"}}));
+  EXPECT_TRUE(relies(2, 6, {{kLocalhost, "true"}}));   // only "1" enables it
+  EXPECT_FALSE(relies(2, 6, {{kLocalhost, "1"}}));
+}
+
+TEST(Multicast, JazzyAddsStaticPeersOnlyInTheRangesLocalhostAndSubnet)   // #252
+{
+  EXPECT_TRUE(relies(2, 14, {{kRange, "SUBNET"}}));
+  EXPECT_TRUE(relies(2, 14, {{kRange, "SYSTEM_DEFAULT"}}));
+  EXPECT_TRUE(relies(2, 14, {{kLocalhost, "0"}}));
+  EXPECT_TRUE(relies(2, 14, {{kPeers, ""}}));
+  EXPECT_TRUE(relies(2, 14, {{kPeers, ";"}}));
+  // unset is SUBNET, where rmw makes the peers initial peers
+  EXPECT_FALSE(relies(2, 14, {{kPeers, "192.168.1.9"}}));
+  EXPECT_FALSE(relies(2, 14, {{kPeers, "192.168.1.9"}, {kRange, "SUBNET"}}));
+  // SYSTEM_DEFAULT leaves Fast DDS's defaults: the peers are not added
+  EXPECT_TRUE(relies(2, 14, {{kPeers, "192.168.1.9"}, {kRange, "SYSTEM_DEFAULT"}}));
+  // discovery kept on this host; a value rcl does not know is LOCALHOST for it
+  EXPECT_FALSE(relies(2, 14, {{kRange, "LOCALHOST"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "OFF"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "localhost"}}));
+  EXPECT_FALSE(relies(2, 14, {{kRange, "subnet"}}));
+  // ROS_LOCALHOST_ONLY=1 prevails over the range and the peers
+  EXPECT_FALSE(relies(2, 14, {{kLocalhost, "1"}}));
+  EXPECT_FALSE(relies(2, 14, {{kLocalhost, "1"}, {kRange, "SYSTEM_DEFAULT"}}));
+  // Iron (Fast DDS 2.10) reads as Jazzy does
+  EXPECT_FALSE(relies(2, 10, {{kPeers, "192.168.1.9"}}));
+}
+
+TEST(Multicast, KiltedAndLyricalDoNotReadLocalhostOnly)   // #252
+{
+  for (const int minor : {2, 6}) {
+    EXPECT_TRUE(relies(3, minor, {{kLocalhost, "1"}}));
+    EXPECT_TRUE(relies(3, minor, {{kRange, "SYSTEM_DEFAULT"}, {kPeers, "192.168.1.9"}}));
+    EXPECT_FALSE(relies(3, minor, {{kPeers, "192.168.1.9"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "LOCALHOST"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "OFF"}}));
+    EXPECT_FALSE(relies(3, minor, {{kRange, "localhost"}}));
+  }
 }
 
 TEST(Multicast, IsInformationOnTheHostLineAndNeverNamesAnInterface)   // #252

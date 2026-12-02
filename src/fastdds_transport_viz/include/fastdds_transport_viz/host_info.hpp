@@ -146,12 +146,24 @@ std::vector<HostCounters::Fragmentation> pair_fragmentation(
   const std::vector<TopicSummary> & topics, const FragmentationHost & host);
 
 /// Whether the tool's participant finds the participants of other hosts by multicast alone
-/// (#252): SIMPLE discovery (`observer_protocol`) that the environment neither keeps on this
-/// host (ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST or OFF, ROS_LOCALHOST_ONLY=1) nor gives named
-/// peers (ROS_STATIC_PEERS). `env` is getenv, injected for the tests; unset is "".
+/// (#252): SIMPLE discovery (`observer_protocol`), no profile that names initial peers or
+/// another discovery protocol (`profile_finds_by_unicast`), and an environment that, as rcl
+/// and rmw_fastrtps of the distribution of Fast DDS `fastdds_major`.`fastdds_minor` read it,
+/// neither keeps discovery on this host nor adds named peers:
+/// - before 2.10 (Humble): only ROS_LOCALHOST_ONLY=1 counts; ROS_STATIC_PEERS and
+///   ROS_AUTOMATIC_DISCOVERY_RANGE are not read (rcl humble init.c:156-160, localhost.c:44-47);
+/// - 2.10 to 2.x (Iron, Jazzy): ROS_LOCALHOST_ONLY=1 is the range LOCALHOST without peers (rcl
+///   jazzy init.c:188-194), else the range of ROS_AUTOMATIC_DISCOVERY_RANGE: unset is SUBNET,
+///   a value rcl does not know is LOCALHOST (discovery_options.c:61-83); OFF and LOCALHOST stay
+///   on this host; ROS_STATIC_PEERS become initial peers with SUBNET only, not with
+///   SYSTEM_DEFAULT (rmw_fastrtps jazzy participant.cpp:222-224);
+/// - 3.x (Kilted, Lyrical): the same without ROS_LOCALHOST_ONLY, which rcl no longer reads
+///   (rcl kilted and lyrical init.c; rmw_fastrtps participant.cpp:244-246).
+/// `env` is getenv, injected for the tests; unset is "".
 bool relies_on_multicast(
   const std::string & observer_protocol,
-  const std::function<std::string(const char *)> & env);
+  const std::function<std::string(const char *)> & env,
+  int fastdds_major, int fastdds_minor, bool profile_finds_by_unicast);
 
 /// What set_multicast() needs of this host, injected for the tests.
 struct MulticastHost

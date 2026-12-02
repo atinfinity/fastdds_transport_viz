@@ -2823,14 +2823,17 @@ const std::map<std::string, CodeInfo> & explanations()
         "tunnel or VPN interface (WireGuard, tun) or one with the flag turned off. It is a sign, "
         "not a proof: the flag is what the interface says of itself, a host with no other host "
         "to find looks the same, and a network can drop multicast with the flag set. Nodes of "
-        "this host find each other all the same. It is not reported with ROS_STATIC_PEERS, a "
-        "Discovery Server, or discovery kept on this host (ROS_AUTOMATIC_DISCOVERY_RANGE="
-        "LOCALHOST, ROS_LOCALHOST_ONLY=1) in the tool's environment, nor on a host with "
-        "loopback only.",
-        "Name the other hosts, ROS_STATIC_PEERS=<address>;... on every host (Jazzy and later; "
-        "initial peers in a profile on Humble), or use a Discovery Server "
-        "(ROS_DISCOVERY_SERVER) on the nodes and the tool. If the interface does carry "
-        "multicast, turn its flag on: 'ip link set <interface> multicast on'.",
+        "this host find each other all the same. It is not reported with a Discovery Server, "
+        "with a profile that names initial peers or another discovery protocol, or when the "
+        "tool's environment, as rmw_fastrtps of this distribution reads it, names peers or "
+        "keeps discovery on this host: ROS_LOCALHOST_ONLY=1 (Humble, Jazzy); from Jazzy on "
+        "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST or OFF (or a value it does not know), and "
+        "ROS_STATIC_PEERS unless the range is SYSTEM_DEFAULT. Nor on a host with loopback "
+        "only.",
+        "Name the other hosts, ROS_STATIC_PEERS=<address>;... on every host (Jazzy and later, "
+        "range not SYSTEM_DEFAULT; initial peers in a profile on Humble), or use a Discovery "
+        "Server (ROS_DISCOVERY_SERVER). If the interface does carry multicast, turn its flag "
+        "on: 'ip link set <interface> multicast on'.",
         Severity::Info}},
   };
   return m;

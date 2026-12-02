@@ -696,15 +696,21 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   フラグはインターフェースの自己申告で、Linux は IPv4 ソケットがグループに参加したり送信したりするときに
   これを見ないので、Fast DDS は試みます。見つける相手のホストが無いだけのホストも同じに見えますし、
   フラグがあってもネットワークがマルチキャストを落とすことがあり (Wi-Fi のアクセスポイントに多い)、
-  それはツールには見えません。ツールの環境に `ROS_STATIC_PEERS`、Discovery Server、またはこのホストに
-  閉じた discovery (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` か `OFF`、`ROS_LOCALHOST_ONLY=1`) があれば
-  出しません。XML プロファイルの initial peers は調べません。ループバックしか無いホスト (`--network none` で
+  それはツールには見えません。Discovery Server を使うとき、ツールの環境のデフォルトの participant
+  プロファイルが initial peers (`initialPeersList`) や `SIMPLE` 以外の discovery プロトコルを指定するとき、
+  環境が相手を指定するかこのホストに discovery を閉じるときは出しません。環境は、ツールのディストリビューションの
+  `rcl` と `rmw_fastrtps` がノードのために読むとおりに読みます。Humble では `ROS_LOCALHOST_ONLY=1` だけです
+  (`ROS_STATIC_PEERS` と `ROS_AUTOMATIC_DISCOVERY_RANGE` はありません)。Jazzy では `ROS_LOCALHOST_ONLY=1`、
+  範囲が `LOCALHOST` か `OFF` (`localhost` のように `rcl` の知らない値は `LOCALHOST` として扱われます)、
+  そして範囲が `SUBNET` か未設定のときの `ROS_STATIC_PEERS` です (`SYSTEM_DEFAULT` では peer は加わりません)。
+  Kilted と Lyrical では同じですが、`ROS_LOCALHOST_ONLY` はもう読まれません。ループバックしか無いホスト (`--network none` で
   起動したコンテナ) は検出になりません。届く相手のホストが無く、同じホストのノードどうしは見つけ合えます。
   239.255.0.1 への経路が無いことも調べません。Fast DDS はマルチキャストのソケットごとにインターフェースを
   指定し、そのとき Linux は経路が無くても送るからです。`doctor` の終了コードは変えません。対処: 相手の
   ホストを指定するか Discovery Server を使う (どちらも
   [discovery が負荷になるとき](pitfalls.ja.md#when-discovery-is-the-load) にあります)、またはインターフェースが
-  実際にはマルチキャストを運ぶなら `ip link set <interface> multicast on`。
+  実際にはマルチキャストを運ぶなら `ip link set <interface> multicast on` (カーネルはフラグの変更を
+  デバイスのドライバに渡し、ドライバの受信フィルタはこれに依存することがあります。コードも出なくなります)。
 - **`ip-reassembly-failed`** (info): 名前空間で、カーネルがフラグメント化されたデータグラムの再構成を
   諦めました。DDS の通信とは限らないので、`doctor` の終了コードは変えません。
 - **`host-counters-unreadable`** (info): IPv4 のカウンタまたは `/proc/net/udp` が読めない (`/proc` の無い

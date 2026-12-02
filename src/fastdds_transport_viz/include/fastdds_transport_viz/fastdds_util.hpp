@@ -57,6 +57,12 @@ std::vector<ProfileWhitelistEntry> default_profile_whitelist();
 /// loaded (FASTDDS_DEFAULT_PROFILES_FILE, ...); unset when it leaves the transports as Fast DDS
 /// builds them in: no profile, or one that sets nothing of them.
 std::optional<ProfileLimits> default_profile_limits();
+/// Whether a participant with `qos` finds the others without multicast (#252): it names
+/// initial peers (`initialPeersList`), or its discovery protocol is not SIMPLE (CLIENT,
+/// SERVER, SUPER_CLIENT, BACKUP, NONE).
+bool profile_finds_by_unicast(const eprosima::fastdds::dds::DomainParticipantQos & qos);
+/// profile_finds_by_unicast() of the default participant QoS, after the profiles are loaded.
+bool default_profile_finds_by_unicast();
 
 /// Announced QoS -> model strings / kinds.
 std::string reliability_to_string(const eprosima::fastdds::dds::ReliabilityQosPolicy & q);

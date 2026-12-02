@@ -1752,6 +1752,22 @@ TEST(RenderSimple, HeavyFragmentationIsANoteWithTheWorstPair)   // #252
     std::string::npos) << out;
 }
 
+TEST(RenderSimple, NoMulticastFlagIsANote)   // #252
+{
+  auto s = snapshot();
+  s.host.present = true;
+  s.host.multicast_interfaces = 0;
+  s.host.warnings = {"multicast-unavailable"};
+  const auto out = render_table(s, simple_options());
+  // a note may be wrapped
+  EXPECT_NE(out.find("(multicast-unavailable)"), std::string::npos) << out;
+  EXPECT_NE(out.find("no network interface here has the multicast flag"), std::string::npos) <<
+    out;
+  // without the code nothing is said
+  s.host.warnings.clear();
+  EXPECT_EQ(render_table(s, simple_options()).find("multicast"), std::string::npos);
+}
+
 TEST(RenderSimple, ATopicWithoutPairs)
 {
   Snapshot s;

@@ -362,8 +362,10 @@ run starts the longest first
   another host, loopback, multicast, a local destination, an unknown route or a mean above the
   largest UDP payload give no row).
   `multicast-unavailable` is checked with injected interfaces (up, running, loopback,
-  `MULTICAST`; an interface counted once by its name) and an injected environment, and the
-  flags of the real `lo` only for being read.
+  `MULTICAST`; an interface counted once by its name) and an injected environment per
+  Fast DDS version (2.6, 2.10, 2.14, 3.x, as `rcl` and `rmw_fastrtps` of that distribution
+  read it), and the flags of the real `lo` only for being read; `test_observers` reads the
+  initial peers and the discovery protocol of `fixtures/profile_discovery.xml`.
   `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
   that a counter of the machine is zero.
 - `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):

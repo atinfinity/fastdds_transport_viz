@@ -752,16 +752,25 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   Linux does not look at it when an IPv4 socket joins a group or sends to one, so Fast DDS
   still tries. A host that has no other host to find looks the same, and a network can drop
   multicast with the flag set (many Wi-Fi access points), which the tool cannot see. It is
-  not reported with `ROS_STATIC_PEERS` set, with a Discovery Server, or with discovery kept
-  on this host (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` or `OFF`, `ROS_LOCALHOST_ONLY=1`)
-  in the tool's environment; initial peers in an XML profile are not looked at. A host with
+  not reported with a Discovery Server, nor when the default participant profile of the
+  tool's environment names initial peers (`initialPeersList`) or a discovery protocol other
+  than `SIMPLE`, nor when the environment names peers or keeps discovery on this host. The
+  environment is read as `rcl` and `rmw_fastrtps` of the tool's distribution read it for a
+  node: on Humble only `ROS_LOCALHOST_ONLY=1` counts (`ROS_STATIC_PEERS` and
+  `ROS_AUTOMATIC_DISCOVERY_RANGE` do not exist there); on Jazzy `ROS_LOCALHOST_ONLY=1`, a
+  range of `LOCALHOST` or `OFF` (a value `rcl` does not know, such as `localhost`, is
+  `LOCALHOST` for it), and `ROS_STATIC_PEERS` with the range `SUBNET` or unset, as
+  `SYSTEM_DEFAULT` does not add the peers; on Kilted and Lyrical the same without
+  `ROS_LOCALHOST_ONLY`, which is no longer read. A host with
   loopback only (a container started with `--network none`) is no finding: there is no other
   host to reach, and the nodes of one host find each other all the same. A missing route to
   239.255.0.1 is not looked at either: Fast DDS names the interface on every multicast
   socket, and Linux then sends without a route. It never changes the exit code of `doctor`.
   The fix: name the other hosts or use a Discovery Server
   ([When discovery is the load](pitfalls.md#when-discovery-is-the-load) has both), or, if
-  the interface does carry multicast, `ip link set <interface> multicast on`.
+  the interface does carry multicast, `ip link set <interface> multicast on`: the kernel
+  hands a change of the flag to the device's driver, whose receive filter may depend on it,
+  and the code no longer fires.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
