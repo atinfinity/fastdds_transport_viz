@@ -841,6 +841,15 @@ std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & 
   return rows;
 }
 
+/// The pair rows of one row of the table (-v) and what is printed under each of them.
+struct PairBlock
+{
+  std::vector<std::vector<std::string>> rows;
+  std::vector<std::vector<CodeItem>> codes;   // of the rows before the ghosts
+  std::vector<std::string> locator_lines;     // parallel to rows, "" when not shown
+  std::vector<std::vector<std::string>> fix_lines;   // parallel to rows, --advise
+};
+
 /// The headings of a table with rows of more than one kind (#286): "topics:", "actions:",
 /// "services:", "non-ROS topics:", and "removed:" over the rows of what is gone (a topic,
 /// or a member topic of a service or an action). A table of one kind has none. A heading
@@ -1614,7 +1623,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         std::vector<std::string> row = {
           mark_cell('-', color),
           paint(indent.substr(1) + g.writer_label + " -> " + g.reader_label, DIM, color),
-          paint(g.transport_label, DIM, color), "-", "-"};
+          paint(g.transport_label, DIM, color), "-", "", "-"};   // latency, rate, loss
         if (snap.stats.enabled) {row.push_back("");}
         row.push_back(paint("(removed)", DIM, color));
         out.push_back(row);
@@ -1629,6 +1638,97 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
       fitted_cell(row_codes[i], room_for_last(widths, opt.fit_width), color);
   }
   emit_row(parts.head, rows[0], widths, opt.max_width);
+
+  // The pair rows of -v, per row of the table. They are built before the first one is
+  // printed: their cells stand under one heading (#284), so all of them share its widths.
+  std::vector<PairBlock> blocks(opt.verbose ? drows.size() : 0);
+  for (size_t b = 0; b < blocks.size(); ++b) {
+    const auto & r = drows[b];
+    auto & pair_rows = blocks[b].rows;
+    auto & pair_codes = blocks[b].codes;
+    auto & locator_lines = blocks[b].locator_lines;
+    auto & fix_lines = blocks[b].fix_lines;
+    // A group's members are named here -- "send_goal", "reply" -- so that the per-direction
+    // reason codes the grouped row unions stay attributable to the member that raised them.
+    const auto add_pair = [&](const TopicSummary & t, const Pair & p) {
+        std::vector<std::string> row;
+        if (watch) {
+          auto it = watch->marks.find(pair_key(t, p));
+          row.push_back(mark_cell(it == watch->marks.end() ? ' ' : it->second, color));
+        }
+        const std::string member = printable(member_label(t));
+        row.push_back(
+          indent.substr(watch ? 1 : 0) + (member.empty() ? "" : member + " ") +
+          endpoint_label(snap, *p.writer, opt) + " -> " +
+          endpoint_label(snap, *p.reader, opt));
+        row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
+        row.push_back(
+          latency_label(
+            snap.stats.enabled && p.measured.latency_available,
+            p.measured.latency.mean(), p.measured.latency.max, true));
+        row.push_back(
+          rate_label(
+            snap.stats.enabled && p.measured.rate_available, p.measured.delivered_per_s,
+            p.measured.rate_lower_bound));
+        row.push_back(
+          loss_label(
+            snap.stats.enabled && p.measured.reliability.available,
+            p.measured.reliability.lost_available, p.measured.reliability.lost_packets,
+            p.measured.reliability.resent));
+        if (snap.stats.enabled) {
+          row.push_back("measured=" + measured_label(p));
+        }
+        row.push_back("");   // REASON, below
+        pair_rows.push_back(row);
+        std::vector<CodeItem> codes;
+        add_codes(codes, p.verdict);
+        pair_codes.push_back(ordered_codes(codes));
+        locator_lines.push_back(opt.locators ? locators_line(p) : "");
+        fix_lines.push_back(opt.advise ? fix_lines_for(p) : std::vector<std::string>{});
+      };
+    if (r.topic != nullptr) {
+      for (const auto & p : r.topic->pairs) {
+        add_pair(*r.topic, p);
+      }
+    } else {
+      for (const auto * dir : {&r.to_server, &r.to_client}) {
+        for (const auto & m : *dir) {
+          add_pair(*m.first, *m.second);
+        }
+      }
+    }
+    // Ghost pairs are gone, so their locators are stale by definition and there is nothing
+    // left to fix: no line for them.
+    for (const auto & g : ghost_rows_for(r.name)) {
+      pair_rows.push_back(g);
+      locator_lines.push_back("");
+      fix_lines.push_back({});
+    }
+  }
+  // "    WRITER -> READER  TRANSPORT  LATENCY  HZ  LOSS  MEASURED  REASON", indented as the
+  // rows under it. A table without a pair row has no such line.
+  std::vector<std::string> pair_header;
+  if (watch) {pair_header.push_back(" ");}
+  pair_header.push_back(indent.substr(watch ? 1 : 0) + "WRITER -> READER");
+  pair_header.insert(pair_header.end(), {"TRANSPORT", "LATENCY", "HZ", "LOSS"});
+  if (snap.stats.enabled) {pair_header.push_back("MEASURED");}
+  pair_header.push_back("REASON");
+  std::vector<size_t> pair_widths(pair_header.size(), 0);
+  bool any_pair = false;
+  const auto widen = [&pair_widths](const std::vector<std::string> & row) {
+      for (size_t i = 0; i < row.size() && i < pair_widths.size(); ++i) {
+        pair_widths[i] = std::max(pair_widths[i], visible_width(row[i]));
+      }
+    };
+  widen(pair_header);
+  for (const auto & block : blocks) {
+    for (const auto & row : block.rows) {
+      widen(row);
+      any_pair = true;
+    }
+  }
+  if (any_pair) {emit_row(parts.head, pair_header, pair_widths, opt.max_width);}
+
   const auto emit_body_row = [&](
     const std::vector<std::string> & row, const std::vector<size_t> & row_widths) {
       if (watch && row[0] != mark_cell(' ', color)) {parts.marked.push_back(parts.body.size());}
@@ -1637,75 +1737,17 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   size_t idx = 1;
   KindHeadings headings(drows, opt);
   for (const auto & r : drows) {
-    const auto ghost_rows = opt.verbose ?
-      ghost_rows_for(r.name) : std::vector<std::vector<std::string>>{};
     const size_t start = headings.before(r, parts.body);
     parts.anchors.push_back({start, anchor_key(r), false});
     emit_body_row(rows[idx++], widths);
     if (opt.verbose) {
-      std::vector<std::vector<std::string>> pair_rows;
-      std::vector<std::vector<CodeItem>> pair_codes;   // of the rows before the ghosts
-      std::vector<std::string> locator_lines;   // parallel to pair_rows, "" when not shown
-      std::vector<std::vector<std::string>> fix_lines;   // parallel to pair_rows, --advise
-      // A group's members are named here -- "send_goal", "reply" -- so that the per-direction
-      // reason codes the grouped row unions stay attributable to the member that raised them.
-      const auto add_pair = [&](const TopicSummary & t, const Pair & p) {
-          std::vector<std::string> row;
-          if (watch) {
-            auto it = watch->marks.find(pair_key(t, p));
-            row.push_back(mark_cell(it == watch->marks.end() ? ' ' : it->second, color));
-          }
-          const std::string member = printable(member_label(t));
-          row.push_back(
-            indent.substr(watch ? 1 : 0) + (member.empty() ? "" : member + " ") +
-            endpoint_label(snap, *p.writer, opt) + " -> " +
-            endpoint_label(snap, *p.reader, opt));
-          row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
-          row.push_back(
-            latency_label(
-              snap.stats.enabled && p.measured.latency_available,
-              p.measured.latency.mean(), p.measured.latency.max, true));
-          row.push_back(
-            rate_label(
-              snap.stats.enabled && p.measured.rate_available, p.measured.delivered_per_s,
-              p.measured.rate_lower_bound));
-          row.push_back(
-            loss_label(
-              snap.stats.enabled && p.measured.reliability.available,
-              p.measured.reliability.lost_available, p.measured.reliability.lost_packets,
-              p.measured.reliability.resent));
-          if (snap.stats.enabled) {
-            row.push_back("measured=" + measured_label(p));
-          }
-          row.push_back("");   // REASON, below
-          pair_rows.push_back(row);
-          std::vector<CodeItem> codes;
-          add_codes(codes, p.verdict);
-          pair_codes.push_back(ordered_codes(codes));
-          locator_lines.push_back(opt.locators ? locators_line(p) : "");
-          fix_lines.push_back(opt.advise ? fix_lines_for(p) : std::vector<std::string>{});
-        };
-      if (r.topic != nullptr) {
-        for (const auto & p : r.topic->pairs) {
-          add_pair(*r.topic, p);
-        }
-      } else {
-        for (const auto * dir : {&r.to_server, &r.to_client}) {
-          for (const auto & m : *dir) {
-            add_pair(*m.first, *m.second);
-          }
-        }
-      }
-      // Ghost pairs are gone, so their locators are stale by definition and there is nothing
-      // left to fix: no line for them.
-      for (const auto & g : ghost_rows) {
-        pair_rows.push_back(g);
-        locator_lines.push_back("");
-        fix_lines.push_back({});
-      }
       // The codes, locator and fix lines are emitted raw rather than as rows, so that their length
       // does not widen the pair rows' first column.
-      const auto pair_widths = column_widths(pair_rows);
+      PairBlock & block = blocks[&r - drows.data()];
+      auto & pair_rows = block.rows;
+      const auto & pair_codes = block.codes;
+      const auto & locator_lines = block.locator_lines;
+      const auto & fix_lines = block.fix_lines;
       for (size_t i = 0; i < pair_rows.size(); ++i) {
         std::vector<std::string> code_lines;
         if (i < pair_codes.size()) {

@@ -567,13 +567,14 @@ def test_rows_fit_the_terminal_unless_wide():   # #281
     assert run_on_terminal(145, 'diff', '--wide', *args[1:]) == piped
     assert run_on_terminal(1000, *args) == piped
 
-    # 90 columns are too few for the codes of a pair: the warning stays, the rest goes below
-    lines = run_on_terminal(90, 'diff', '-v', *args[1:]).split('\nchanges:')[0].splitlines()
+    # 100 columns are too few for the codes of a pair: the warning stays, the rest goes below.
+    # (The cells stand under their headings (#284), so the codes start at column 72.)
+    lines = run_on_terminal(100, 'diff', '-v', *args[1:]).split('\nchanges:')[0].splitlines()
     pair = next(i for i, line in enumerate(lines) if '/talker@local -> /listener@local' in line)
     assert lines[pair].endswith('  !shm-ipc-namespace-split'), lines
     assert lines[pair + 1].lstrip().startswith('codes: same-host-guid,'), lines
-    assert all(len(line) <= 90 for line in lines if '@' in line or 'codes: ' in line), lines
-    assert run_on_terminal(90, 'diff', '-v', '--wide', *args[1:]) == \
+    assert all(len(line) <= 100 for line in lines if '@' in line or 'codes: ' in line), lines
+    assert run_on_terminal(100, 'diff', '-v', '--wide', *args[1:]) == \
         run('diff', '-v', SHM_SPLIT, SHM_SPLIT).stdout
 
 

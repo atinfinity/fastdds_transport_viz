@@ -52,11 +52,12 @@ class TestWatchTtyScroll(TtyBase):
             self.assertEqual(len(lines), 16, lines)        # full, and no newline at its end
             self.assertEqual(lines[0], title)              # from the cache: nothing observed
             self.assertIn('TOPIC', lines[1])
+            self.assertIn('WRITER -> READER', lines[2])    # -v: the pair cells (#284)
             self.assertTrue(any(line.startswith('changes: ') for line in lines), lines)
             self.assertIn(self.KEYS, lines[-1])
             first, last, count = self.position(lines)
             for i in range(first, last + 1):
-                seen[i] = lines[2 + i - first]
+                seen[i] = lines[3 + i - first]
             if last == count:
                 break
             t.key(' ')
@@ -69,7 +70,7 @@ class TestWatchTtyScroll(TtyBase):
 
         t.key('g')
         lines = t.until(lambda s: (self.position(s) or (0,))[0] == 1 and self.KEYS in s[-1])
-        self.assertEqual(lines[2], seen[1])
+        self.assertEqual(lines[3], seen[1])
         t.key('G')
         lines = t.until(
             lambda s: (self.position(s) or (0, 0))[1] == count and self.KEYS in s[-1])
