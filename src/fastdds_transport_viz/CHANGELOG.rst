@@ -21,6 +21,12 @@ Forthcoming
   keeps its row. ``--no-fold`` or ``-v`` shows every service as before. The ``--watch`` key ``a``
   goes from off to all, then all unfolded. ``--json``, ``--csv``, the web viewer and ``doctor`` are
   unchanged.
+* A table with rows of more than one kind (``--all``) lists the kinds one after the other, each
+  under a heading and by name inside it (#286): ``topics:``, ``actions:``, ``services:``,
+  ``non-ROS topics:``, in both views, ``diff``, ``whatif`` and ``--watch``. A kind without rows has
+  no heading and a table of one kind has none, so the default output is unchanged. In ``diff`` and
+  ``--watch`` the topics that are gone stay last, under ``removed:``. ``--json``, ``--csv`` and the
+  web viewer are unchanged.
 * The ``--json`` document has ``observed_at_ns`` (#319): the time of ``observed_at`` in ns since the
   Unix epoch, which has only the whole second (``schema_version`` stays 1). ``diff`` and ``whatif``
   keep that of the document they render; a document of an earlier version has none. A reader that

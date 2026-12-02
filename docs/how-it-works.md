@@ -237,6 +237,15 @@ SERVICE /add_two_ints  /caller -> /add_two_ints_server   example_interfaces/srv/
 ACTION /fibonacci  /ftv_act_client -> /ftv_act_server    example_interfaces/action/Fibonacci  3   5     SHM -> SHM
 ```
 
+With rows of more than one kind, the text table lists the kinds one after the other, each
+under a heading and by name inside it
+([#286](https://github.com/atinfinity/fastdds_transport_viz/issues/286)): `topics:`,
+`actions:`, `services:`, `non-ROS topics:`. A kind without rows has no heading, and a table
+of one kind -- the default view, or what a filter leaves -- has none, so it reads as before.
+In `diff` and `--watch` the topics that are gone stay last, under `removed:`. A heading is a
+line of the table body: under `--watch` it scrolls with the rows and carries no mark.
+`--json`, `--csv` and the web viewer keep their order.
+
 The two sides are **directions of travel**, not request and reply: `PUBS` counts the member
 pairs going to the server and `SUBS` those coming back, which is what lets an action fit on
 one line (`feedback` and `status` travel back, like the three replies). A complete service

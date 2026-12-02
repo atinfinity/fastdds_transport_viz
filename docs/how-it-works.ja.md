@@ -218,6 +218,14 @@ SERVICE /add_two_ints  /caller -> /add_two_ints_server   example_interfaces/srv/
 ACTION /fibonacci  /ftv_act_client -> /ftv_act_server    example_interfaces/action/Fibonacci  3   5     SHM -> SHM
 ```
 
+2 種類以上の行があるとき、テキストの表は種類ごとに見出しを付けて順に並べ、その中は名前順です
+([#286](https://github.com/atinfinity/fastdds_transport_viz/issues/286)): `topics:`、
+`actions:`、`services:`、`non-ROS topics:`。行のない種類に見出しはなく、1 種類だけの表
+(既定の表示や、フィルタで残ったもの) には見出しがないので、これまでと同じ出力です。`diff` と
+`--watch` では、消えたトピックは最後の `removed:` の下に残ります。見出しは表の本体の 1 行で、
+`--watch` では行と一緒にスクロールし、マークは付きません。`--json`、`--csv`、Web ビューアの
+並びは変わりません。
+
 左右は要求と応答ではなく **データが流れる向き** です。`PUBS` はサーバへ向かうメンバーの
 ペア数、`SUBS` は戻ってくるメンバーのペア数で、これがアクションを 1 行に収められる理由です
 (`feedback` と `status` は 3 つの応答と同じくクライアント側へ戻ります)。完全なサービスは
