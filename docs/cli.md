@@ -121,7 +121,8 @@ The second header line names the cells of the pair rows, and the pair rows of ev
 aligned under it: a pair without a rate has a blank under `HZ`. A table without a pair row has
 no such line.
 
-That is a terminal of 155 columns; the same capture with its colors (`--color auto`, the default,
+That is a terminal of 155 columns: the row of the pair with a warning is longer (170 columns),
+as a warning always stays on its row. The same capture with its colors (`--color auto`, the default,
 has them when stdout is a terminal):
 
 ![colored table](images/example-table.svg)

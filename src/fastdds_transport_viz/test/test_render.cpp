@@ -2769,3 +2769,49 @@ TEST(RenderPairHeading, UnderWatchTheMarkColumnIsLeftFree)
     EXPECT_EQ(parts.body[2].substr(under(head, "REASON") - 2), "  (removed)") << parts.text();
   }
 }
+
+TEST(RenderPairHeading, MemberRowsAndTheLinesUnderAPair)
+{
+  // a topic with a pair that has a remedy, and a service with a client: "request", "reply"
+  Snapshot s = snapshot();
+  s.endpoints.push_back(ep(false, "R7", "/listener_udp", LocatorKind::UDPv4));
+  offer(s.endpoints, "/listener", kServerPrefix, {kNodeServices[0]});
+  const std::string service = std::string("listener/") + kNodeServices[0].name;
+  const std::string type =
+    std::string(kNodeServices[0].package) + "::srv::dds_::" + kNodeServices[0].type;
+  s.endpoints.push_back(
+    service_ep(
+      true, "C1", "/caller", "rq/" + service + "Request", type + "_Request_",
+      kClientPrefix));
+  s.endpoints.push_back(
+    service_ep(
+      false, "C2", "/caller", "rr/" + service + "Reply", type + "_Response_",
+      kClientPrefix));
+  s.topics = summarize(s.endpoints);
+  RenderOptions opt;
+  opt.verbose = opt.locators = opt.advise = true;
+  const auto parts = render_table_parts(s, opt);
+  ASSERT_EQ(parts.head.size(), 2u);
+  const std::string & head = parts.head[1];
+  size_t pairs = 0, members = 0, locators = 0, fixes = 0;
+  const size_t transport = under(head, "TRANSPORT"), reason = under(head, "REASON");
+  for (const auto & row : parts.body) {
+    // the lines under a pair are not cells: they keep their indent, whatever the widths
+    if (row.find("        locators: ") == 0) {++locators; continue;}
+    if (row.find("        fix ") == 0) {++fixes; continue;}
+    if (row.find("    ") != 0 || row.find(" -> ") == std::string::npos) {continue;}
+    ++pairs;
+    members += row.find("    request /caller@local -> /listener@local  ") == 0;
+    members += row.find("    reply /listener@local -> /caller@local  ") == 0;
+    // a member name is part of the first cell, so the other cells stay under their headings
+    ASSERT_GT(row.size(), reason) << row;
+    EXPECT_EQ(row.substr(transport - 2, 2), "  ") << row;
+    EXPECT_NE(row[transport], ' ') << row;
+    EXPECT_EQ(row.substr(reason - 2, 2), "  ") << row;
+    EXPECT_NE(row[reason], ' ') << row;
+  }
+  EXPECT_EQ(pairs, 4u) << parts.text();
+  EXPECT_EQ(members, 2u) << parts.text();
+  EXPECT_EQ(locators, 1u) << parts.text();
+  EXPECT_GE(fixes, 4u) << parts.text();
+}

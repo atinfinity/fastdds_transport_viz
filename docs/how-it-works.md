@@ -868,7 +868,8 @@ Every mark stays for three frames after the change, then the row returns to norm
 (ghost rows are dropped).
 
 A topic row carries the mark of its pairs; a `changes:` summary line follows the table.
-One frame, right after a new listener appeared and the UDP listener went away:
+One frame, right after a new listener appeared (`+`, and `changes: +1 pair`); the UDP listener
+went away a frame earlier, and its row is still there as a ghost (`-`):
 
 ![watch frame](images/example-watch.svg)
 

@@ -791,7 +791,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 どの印も変化から 3 フレーム残り、その後は通常の行に戻ります (消えたペアの行は削除)。
 
 トピック行にはそのペアの印が付き、表の後に `changes:` の要約行が出ます。新しい
-listener が現れ、UDP の listener が消えた直後の 1 フレーム:
+listener が現れた直後の 1 フレーム (`+` と `changes: +1 pair`)。UDP の listener はその前のフレームで
+消えており、その行はゴースト (`-`) として残っています:
 
 ![watch frame](images/example-watch.svg)
 

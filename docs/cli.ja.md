@@ -116,7 +116,8 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 ヘッダの 2 行目はペアの行のセルの見出しで、どのトピックのペアの行もその下に揃います。rate の
 ないペアは `HZ` の下が空白です。ペアの行がない表にこの行はありません。
 
-これは 155 桁の端末での出力です。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
+これは 155 桁の端末での出力です。warning は必ず行に残るので、warning のあるペアの行はそれより長く
+(170 桁) なっています。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
 
 ![colored table](images/example-table.svg)
 

@@ -12,7 +12,8 @@ Forthcoming
   has ``(removed)`` under ``REASON``. A table without a pair row has no such line. The cells,
   their order and the lines under a pair (``codes:``, locators, ``fix``) are unchanged, and so are
   ``--json``, ``--csv`` and the simple view; a script that reads the text of ``-v`` meets one more
-  line that begins with four blanks, and more blanks between the cells. A long pair label now
+  line, indented like a pair row (four blanks; seven under ``--watch``, ``diff`` and ``whatif``,
+  whose rows begin with a mark), and more blanks between the cells. A long pair label now
   widens the pair rows of every topic.
 * ``multicast-unavailable`` (#252, information, never changes the exit code of ``doctor``):
   the tool discovers by ``SIMPLE`` discovery, sees no participant of another host, and of

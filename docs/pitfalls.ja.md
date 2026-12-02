@@ -347,10 +347,10 @@ ros2 transport doctor --stats --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-    WRITER -> READER                                           TRANSPORT  LATENCY  HZ  LOSS  MEASURED       REASON
+    WRITER -> READER                                             TRANSPORT  LATENCY  HZ  LOSS  MEASURED       REASON
 /chatter  std_msgs/msg/String  1     12    SHM x12    -            0     !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)  SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
-    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)  SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_7@b25325af2d2e(70)    SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
+    /talker@b25325af2d2e(162) -> /listener_4@b25325af2d2e(71)    SHM        -            0     measured=none  !stats-writer-instance-limit-suspected,same-host-guid,datasharing-disabled-writer,both-shm-locators
 ...
 ```
 
