@@ -39,7 +39,7 @@ class TestWatchTty(TtyBase):
         self.assertIn('Reason codes:', out)
         t.key('a')
         out = t.read(2.5)
-        self.assertIn('[all]', out)
+        self.assertIn('[all, unfolded]', out)     # -v unfolds the services of a node (#286)
         t.key('p')
         out = t.read(2.5)
         self.assertIn('[PAUSED]', out)
@@ -91,6 +91,10 @@ class TestWatchTty(TtyBase):
         t.until(lambda s: detailed(s) and pairs(s))
         t.key('v')
         t.until(lambda s: detailed(s) and not pairs(s))
+        for title in ('  [all]  ', '  [all, unfolded]  ', '  [detailed]'):   # #286
+            t.key('a')
+            t.until(lambda s, title=title: title in s[0] and
+                    ('[all' in title or '[all' not in s[0]))
         self.leave(t)
 
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):

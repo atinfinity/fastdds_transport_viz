@@ -1920,11 +1920,13 @@ int observe(int argc, char ** argv, Options & o)
             set_width(ropt, o, cols);
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
+            // -v unfolds the services of a node as --no-fold does, the simple view has no -v
+            const bool unfolded = o.no_fold || (o.verbose && !ropt.simple);
+            const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
-                   << (!o.all ? "" : o.no_fold || (o.verbose && !ropt.simple) ?
-                   "  [all, unfolded]" : "  [all]")
+                   << all_title
                    << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
             if (!o.topic_regex.empty()) {
               header << "  [topic: " << o.topic_regex << "]";   // the user's own argument
