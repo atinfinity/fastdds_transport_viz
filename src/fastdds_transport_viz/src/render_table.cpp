@@ -842,10 +842,10 @@ std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & 
 }
 
 /// The headings of a table with rows of more than one kind (#286): "topics:", "actions:",
-/// "services:", "non-ROS topics:", and "removed:" over the rows of the topics that are gone.
-/// A table of one kind has none. A heading is a line of the body, after a blank line unless
-/// it is the first; the block of the row under it starts at the heading (RowAnchor), so the
-/// blank line ends the block above.
+/// "services:", "non-ROS topics:", and "removed:" over the rows of what is gone (a topic,
+/// or a member topic of a service or an action). A table of one kind has none. A heading
+/// is a line of the body, after a blank line unless it is the first; the block of the row
+/// under it starts at the heading (RowAnchor), so the blank line ends the block above.
 class KindHeadings
 {
 public:
@@ -866,7 +866,7 @@ public:
     return heading(rank, kNames[rank], body);
   }
 
-  /// The same before the row of a topic that is gone.
+  /// The same before a row of what is gone.
   size_t before_removed(std::vector<std::string> & body)
   {
     return heading(4, "removed:", body);

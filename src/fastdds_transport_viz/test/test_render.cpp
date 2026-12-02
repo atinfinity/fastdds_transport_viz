@@ -2493,6 +2493,46 @@ TEST(RenderHeadings, TopicsThenActionsThenServicesInBothViews)
   }
 }
 
+TEST(RenderHeadings, ByNameInsideAKind)
+{
+  // offered and published against the order of the names
+  Snapshot s = snapshot();
+  offer(s.endpoints, "/talker", kOtherServer, kNodeServices);
+  offer(s.endpoints, "/listener", kServerPrefix, kNodeServices);
+  offer(s.endpoints, "/listener", kServerPrefix, {{"add", "example_interfaces", "AddTwoInts"}});
+  Endpoint alpha = ep(true, "W8", "/talker", LocatorKind::SHM);
+  alpha.dds_topic = "rt/alpha";
+  alpha.ros_topic = "/alpha";
+  s.endpoints.push_back(alpha);
+  s.topics = summarize(s.endpoints);
+  const auto names = [](const std::string & out) {
+      std::vector<std::string> rows;
+      for (const auto & line : lines_of(out)) {
+        if (line.find("/") == 0 || line.find("SERVICE /") == 0) {
+          rows.push_back(line.substr(0, line.find("  ")));
+        }
+      }
+      return rows;
+    };
+  for (const bool simple : {false, true}) {
+    RenderOptions opt;
+    opt.simple = simple;
+    // the folded row first among the services of its node
+    const std::vector<std::string> folded = {
+      "/alpha", "/chatter", "SERVICE /listener/*", "SERVICE /listener/add", "SERVICE /talker/*"};
+    EXPECT_EQ(names(render_table(s, opt)), folded) << render_table(s, opt);
+    opt.fold = false;
+    const auto rows = names(render_table(s, opt));
+    ASSERT_EQ(rows.size(), 17u) << render_table(s, opt);
+    EXPECT_EQ(rows[0], "/alpha");
+    EXPECT_EQ(rows[1], "/chatter");
+    EXPECT_EQ(rows[2], "SERVICE /listener/add");
+    EXPECT_EQ(rows[9], "SERVICE /listener/set_parameters_atomically");
+    EXPECT_EQ(rows[10], "SERVICE /talker/describe_parameters");
+    EXPECT_TRUE(std::is_sorted(rows.begin() + 2, rows.end())) << render_table(s, opt);
+  }
+}
+
 TEST(RenderHeadings, ATableOfOneKindHasNone)
 {
   for (const bool simple : {false, true}) {
