@@ -90,6 +90,11 @@ together with that node's unpaired endpoints; the other side of a kept pair stay
 visible even if it does not match. Both filters combine with AND. An invalid regex is
 rejected at start-up (exit code 2).
 
+`--problems`, `--transport LIST` and `--code LIST` keep pairs the same way: those with an error
+or a warning, those on one of the transports, those that carry one of the reason codes. They
+combine with AND too, and a topic then counts the pairs that are shown; see
+[Filtering the pairs](cli.md#filtering-the-pairs).
+
 ### The ROS 2 type hash
 
 The rmw announces the hash of the message definition (REP-2011) in the endpoint's
@@ -932,7 +937,9 @@ one-shot run apply to both documents before the comparison: `--topic`, `--node`,
 (without it services and raw DDS topics are left out, as when observing), `--no-fold`, `-v`,
 `--explain`, `--locators`, `--advise`, `--color`, `--view`, `--wide`. The pair rows are part of the
 [detailed view](cli.md#simple-and-detailed); the simple one marks the topic rows. `--changes-only`
-keeps only the topics with a marked or removed pair.
+keeps only the topics with a marked or removed pair. `--problems`, `--transport` and `--code`
+apply after the comparison: they choose the rows, not what is compared
+([Filtering the pairs](cli.md#filtering-the-pairs)).
 
 **Matching pairs.** `--watch` matches a pair from one frame to the next by
 `(topic, writer GUID, reader GUID)`. Between two runs the nodes are usually restarted, and

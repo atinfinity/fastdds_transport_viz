@@ -54,6 +54,7 @@ def test_help_exits_zero_with_usage():
         assert r.returncode == 0, r
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all',
+                    '--problems', '--transport', '--code',
                     '--no-fold', '--explain',
                     '--locators', '--advise', '--group', '--group-all', '--stats', '--json',
                     '--csv', '--color', '--view',
@@ -374,6 +375,140 @@ def test_diff_filters_apply_to_both_documents():
     assert json.loads(r.stdout)['changes']['added_pairs'] == []
     r = run('diff', '--topic', '(', BEFORE, AFTER)
     assert r.returncode == 2, r
+
+
+def test_problems_transport_and_code_choose_the_pairs_shown():   # #283
+    def shown(*args):
+        r = run('diff', '--json', SAMPLE, SAMPLE, *args)
+        assert r.returncode == 0, (args, r)
+        topics = json.loads(r.stdout)['topics']
+        return {t['topic']: len(t['pairs']) for t in topics}, topics
+
+    everything, _ = shown()
+    assert everything == {
+        '/bounded': 1, '/chatter': 2, '/parameter_events': 25, '/rosout': 0}
+    shm, topics = shown('--transport', 'shm')
+    assert shm == {'/chatter': 1, '/parameter_events': 16}
+    fast = topics[0]['pairs'][0]['measured']['latency_s']['mean']
+    assert topics[0]['latency_s'] == fast
+    assert shown('--transport', 'data_sharing')[0] == {'/bounded': 1}
+    # any of a list, in any case; a topic without pairs has no transport
+    assert shown('--transport', 'SHM,udpv4')[0] == {'/chatter': 2, '/parameter_events': 25}
+    assert shown('--transport', 'TCPv4')[0] == {}
+    problems, topics = shown('--problems')
+    assert problems == {'/chatter': 1, '/parameter_events': 9}
+    # the topic is what is shown of it: the endpoints of the pairs, and their numbers
+    chatter = topics[0]
+    assert chatter['pairs'][0]['transport'] == 'UDPv4'
+    assert chatter['pairs'][0]['reader_node'] == '/listener_udp'
+    assert len(chatter['writers']) == 1 and len(chatter['readers']) == 1
+    assert chatter['readers'][0]['node'] == '/listener_udp', chatter['readers']
+    slow = chatter['pairs'][0]['measured']['latency_s']['mean']
+    assert chatter['latency_s'] == slow and slow > fast
+    # a code of a pair, or of a topic without pairs
+    assert shown('--code', 'reader-no-shm-locator')[0] == {
+        '/chatter': 1, '/parameter_events': 5}
+    assert shown('--code', 'no-matching-reader')[0] == {'/rosout': 0}
+    assert shown('--code', 'no-matching-reader,reader-no-shm-locator')[0] == {
+        '/chatter': 1, '/parameter_events': 5, '/rosout': 0}
+    # the options are ANDed, as --topic and --node are with them
+    assert shown('--problems', '--transport', 'SHM')[0] == {}
+    assert shown('--problems', '--code', 'no-matching-reader')[0] == {}
+    assert shown('--transport', 'UDPv4', '--code', 'reader-no-shm-locator',
+                 '--topic', 'chatter')[0] == {'/chatter': 1}
+
+
+def test_the_foot_counts_what_the_filter_hides():   # #283
+    r = run('diff', SAMPLE, SAMPLE, '--transport', 'SHM')
+    assert r.returncode == 0, r
+    lines = r.stdout.splitlines()
+    assert lines[1].split() == ['/chatter', '1', '1', 'SHM', 'x1', '199', 'µs', '0', 'ok:',
+                                'shared', 'memory'], r.stdout
+    assert lines[2].split()[:5] == ['/parameter_events', '4', '4', 'SHM', 'x16'], r.stdout
+    at = lines.index('changes: none')
+    assert lines[at + 1] == \
+        'filter: --transport SHM: 17 of 28 pairs, 0 of 1 topic without pairs', r.stdout
+    # in the detailed view too, and the options as they were understood
+    r = run('diff', '-v', SAMPLE, SAMPLE, '--code', 'reader-no-shm-locator', '--problems',
+            '--transport', 'udpv4,NONE,UDPv4')
+    assert 'filter: --problems --transport UDPv4,NONE --code reader-no-shm-locator: ' \
+        '6 of 28 pairs, 0 of 1 topic without pairs\n' in r.stdout, r.stdout
+    assert 'SHM' not in r.stdout.split('changes:')[0], r.stdout
+    # nothing left is not "no endpoints discovered"
+    for view in ('simple', 'detailed'):
+        r = run('diff', '--view', view, SAMPLE, SAMPLE, '--transport', 'TCPv4')
+        assert r.returncode == 0, r
+        assert 'filter: --transport TCPv4: 0 of 28 pairs, 0 of 1 topic without pairs\n' \
+            in r.stdout, r.stdout
+        assert 'no endpoints' not in r.stdout and '/chatter' not in r.stdout, r.stdout
+    # without a filter there is no such line
+    assert 'filter:' not in run('diff', SAMPLE, SAMPLE).stdout
+
+
+def test_the_filter_is_of_what_is_shown_not_of_what_is_compared():   # #283
+    whole = json.loads(run('diff', '--json', BEFORE, AFTER).stdout)
+    for args in (['--transport', 'UDPv4'], ['--transport', 'SHM'], ['--problems'],
+                 ['--transport', 'TCPv6'], ['--code', 'no-matching-reader']):
+        r = run('diff', '--json', BEFORE, AFTER, *args)
+        assert r.returncode == 1, (args, r)
+        assert json.loads(r.stdout)['changes'] == whole['changes'], args
+        r = run('diff', BEFORE, AFTER, *args)
+        assert r.returncode == 1, (args, r)
+        assert 'changes: +2 pairs  -2 pairs  ~1 changed\nfilter: ' in r.stdout, r.stdout
+    # a removed pair leaves its row if it passed in the document it is from
+    r = run('diff', '-v', '--wide', BEFORE, AFTER, '--transport', 'UDPv4')
+    assert '~      /talker@local -> /listener@local' in r.stdout, r.stdout
+    assert '-      /talker@local -> /listener_udp@host:0a0b0c0e' in r.stdout, r.stdout
+    assert '-  /old_topic' in r.stdout, r.stdout
+    assert '/listener2@local' not in r.stdout and '/cmd_vel' not in r.stdout, r.stdout
+    assert 'filter: --transport UDPv4: 1 of 5 pairs\n' in r.stdout, r.stdout
+    r = run('diff', '-v', '--wide', BEFORE, AFTER, '--transport', 'SHM')
+    assert '+      /talker@local -> /listener2@local' in r.stdout, r.stdout
+    assert '(removed)' not in r.stdout and '/listener_udp' not in r.stdout, r.stdout
+    assert '   /cmd_vel' in r.stdout, r.stdout
+    # --changes-only is of the rows that are left
+    r = run('diff', BEFORE, AFTER, '--transport', 'SHM', '--changes-only')
+    assert '+  /new_topic' in r.stdout and '/cmd_vel' not in r.stdout, r.stdout
+    # whatif: the prediction moves 17 pairs off shared memory, and says so with none shown
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--transport', 'SHM')
+    assert r.returncode == 1, r
+    assert 'changes: ~17 changed\nfilter: --transport SHM: 0 of 28 pairs, ' \
+        '0 of 1 topic without pairs\n' in r.stdout, r.stdout
+    r = run('whatif', SAMPLE, '--set', UDPV4, '--transport', 'UDPv4', '--json')
+    assert r.returncode == 1, r
+    doc = json.loads(r.stdout)
+    assert len(doc['changes']['changed_pairs']) == 17
+    assert sum(len(t['pairs']) for t in doc['topics']) == 27
+
+
+def test_filter_usage_errors_exit_2():   # #283
+    for args, message in (
+            (['--transport', 'UDP'], "--transport: unknown transport 'UDP' (one of UDPv4, "
+             'UDPv6, TCPv4, TCPv6, SHM, DATA_SHARING, NONE)'),
+            (['--transport', 'SHM,'], '--transport expects a comma separated list'),
+            (['--transport', ''], '--transport expects a comma separated list'),
+            (['--transport'], '--transport requires a value'),
+            (['--code', 'no-such-code'], "--code: unknown code 'no-such-code' (see "
+             'transport_viz --list-codes)'),
+            (['--code', 'shm-stale-files'], '--code: shm-stale-files is about the whole '
+             'observation'),
+            (['--code', ''], '--code expects a comma separated list'),
+            (['--code'], '--code requires a value')):
+        for command in ([], ['diff', BEFORE, AFTER], ['whatif', SAMPLE, '--set', UDPV4]):
+            r = run(*command, *args)
+            assert r.returncode == 2 and message in r.stderr, (command, args, r)
+            assert r.stdout == '', (command, args, r)
+
+
+def test_filter_on_a_live_run():   # #283
+    # real DDS: only the exit status (Fast DDS may complain on stderr while it leaves)
+    for args in (['--problems', '--code', 'same-host-guid'],
+                 ['--transport', 'SHM,UDPv4', '--json']):
+        r = run('--timeout', '0.5', '--quiet', '0', *args)
+        assert r.returncode == 0, (args, r)
+    r = run('--timeout', '0.5', '--quiet', '0', '--transport', 'SHM', '--csv')
+    assert r.returncode == 0, r
+    assert r.stdout.splitlines()[0].split(',') == CSV_HEADER, r.stdout
 
 
 def test_diff_reads_stdin_and_json_lines():
@@ -851,7 +986,8 @@ def test_whatif_errors_exit_2(tmp_path):
 
 def test_doctor_usage_errors_exit_3():
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'], ['--no-fold'],
+                 ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
+                 ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('doctor', *flag)
@@ -1082,7 +1218,8 @@ def test_doctor_json_is_a_document_of_its_own():
 
 def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'], ['--no-fold'],
+                 ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
+                 ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
@@ -1311,7 +1448,8 @@ def advise_json(*args):
 
 def test_advise_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
-                 ['-v'], ['--verbose'], ['--no-fold'],
+                 ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
+                 ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('advise', *flag, SAMPLE)

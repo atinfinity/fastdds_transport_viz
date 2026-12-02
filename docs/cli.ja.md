@@ -10,15 +10,18 @@
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                    [--problems] [--transport LIST] [--code LIST]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [--no-fold] [-v] [--explain]
+                    [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
+                    [--code LIST] [--all] [--no-fold] [-v] [--explain]
                     [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
+                      [--problems] [--transport LIST] [--code LIST]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
@@ -224,7 +227,8 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   `--json`、`ros2 transport` コマンド、web viewer (グラフと表、`transport_viz_web` によるライブ更新と
   受信済みフレームのタイムライン、`transport_viz_web --record` で録画したものの同じタイムラインでの
   再生)。`transport_viz_web` は最新の文書を Prometheus メトリクスとして `/metrics` でも提供します。
-- **絞り込み。** `--topic` / `--node` の正規表現フィルタ、使われたコードの説明を出す `--explain`、
+- **絞り込み。** `--topic` / `--node` の正規表現フィルタ、問題のあるペア・トランスポート・理由コードで
+  ペアを選ぶ `--problems` / `--transport` / `--code`、使われたコードの説明を出す `--explain`、
   そのコードを解消するには何を変えるかを出す `--advise`、全コードを一覧する `ros2 transport codes`。
 - **環境の共有メモリ。** `/dev/shm` の容量、そこにある Fast DDS のセグメント・ポート・data-sharing
   履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
@@ -258,12 +262,55 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
 | `--topic REGEX` | 名前が一致するトピックだけ表示する |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
+| `--problems` | エラーか警告のあるペアだけ表示する (`doctor` と simple ビューが数えるものと同じ)。大きなシステムで「何がおかしいか」への最短の答え |
+| `--transport LIST` | トランスポートがカンマ区切りのリストのどれかであるペアだけ表示する: `UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、`DATA_SHARING`、`NONE` (`TRANSPORT` 列と `check` のポリシーの名前。大文字小文字は問わない)。例: `--transport UDPv4,NONE` |
+| `--code LIST` | カンマ区切りの理由コード (`ros2 transport codes` で一覧できる) のどれかを理由か警告に持つペアと、それを持つペアのないトピック (`no-matching-reader`、`no-matching-writer`) だけ表示する。コードでない名前や、`shm-stale-files` のような観測全体についてのコードはエラー (終了コード 2)。[ペアの絞り込み](#filtering-the-pairs) 参照 |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する。rclcpp がどのノードにも用意するパラメータと型記述のサービス (`rcl_interfaces/srv/*Parameters*` と `type_description_interfaces/srv/GetTypeDescription`。名前と型の両方で判定) は、呼ぶクライアントがなく 2 つ以上あるとき、ノードごとに 1 行に畳む: `SERVICE /listener/*  - -> /listener`、TYPE は `[7 parameter / type description services]` (simple ビューでは名前の後ろ。Humble では 6)。クライアントのあるサービスは自分の行に残る。2 種類以上の行がある表は、種類ごとに見出しを付けて順に並べ、その中は名前順: `topics:`、`actions:`、`services:`、`non-ROS topics:` (`diff` と `--watch` では、消えたトピック、サービス、アクションに `removed:`)。行のない種類に見出しはなく、1 種類だけの表には見出しがない。`--json`、`--csv`、Web ビューアは変わらない |
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
 | `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
+
+## ペアの絞り込み {#filtering-the-pairs}
+
+`--problems`、`--transport`、`--code` は `--node` と同じくペアを選びます。ペアは指定されたすべての
+オプション (`--topic` と `--node` も含む) を満たす必要があり、リストの中はどれか 1 つに当てはまれば
+十分です。
+
+```console
+$ ros2 transport diff web/sample/diff_before.json web/sample/diff_after.json --problems
+   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+~  /chatter  1     1     UDPv4 x1   warning
+     ! /talker@local -> /listener@local: same host, but the reader has no shared
+       memory transport (reader-no-shm-locator)
+       ...
+
+changes: +2 pairs  -2 pairs  ~1 changed
+filter: --problems: 1 of 5 pairs
+```
+
+- **トピックは表示されている分だけ。** 残ったペアとそのエンドポイントだけを持つので、`PUBS`、`SUBS`、
+  `TRANSPORT`、`LATENCY`、`LOSS` はそのペアだけを数え、残るペアのないトピックには行がありません。
+  (このときトピックの損失パケット数は、participant の組ごとの最大値の合計です。Fast DDS は
+  エンドポイントの組ではなく participant の組ごとに数えるためです。) ペアのないトピックには
+  トランスポートがないので `--transport` では表示されません。`no-matching-*` のコードは持つので
+  `--code` で選べますが、`--problems` にとっては問題ではありません。
+- **表の下に、隠れている数が出ます。** `filter: --problems: 1 of 5 pairs` は、表示されているペアの数と、
+  `--topic`、`--node`、`--all` を適用した後のペアの数です。ペアのないトピックがあればその数も
+  同じように出ます。フィルタで空になった表にはこの行が出て、`(no endpoints discovered ...)` は
+  出ません。`--watch` ではタイトル行にもオプションが出ます。
+- **`--json` と `--csv` も同じように絞られます** (`--topic`、`--node`、`--changes-only` と同じ):
+  `topics` と、各トピックのペアとエンドポイントです。`endpoints`、`participants` など文書の残りは
+  そのままです。
+- **どちらのビューでも使えます。** `--problems` は `-v` を意味しません。
+- **変化は全体について。** `--watch`、`diff`、`whatif` では、フィルタは比較の後で行を選びます。
+  `changes:` の行、JSON の `changes`、`diff` と `whatif` の終了コードはフィルタがないときと同じです
+  ([web viewer](web-viewer.ja.md) のフィルタと同じ扱い)。消えたペアは、元の文書 (またはフレーム) で
+  フィルタを通っていれば `-` の行を残します。`--watch` でフィルタを通らなくなったペアは、ただ
+  消えます。
+- **`doctor`、`check`、`advise` では使えません。** `doctor` にはコードごとの問題と `--top` があり、
+  `check` のポリシーには `transport` と `forbid_codes` があります。
 
 ## 終了コード
 

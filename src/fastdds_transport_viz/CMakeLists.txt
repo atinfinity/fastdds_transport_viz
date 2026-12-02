@@ -38,6 +38,7 @@ add_library(${PROJECT_NAME}_core
   src/model.cpp
   src/decision.cpp
   src/host_info.cpp
+  src/pair_filter.cpp
   src/ros_names.cpp
   src/rmw_check.cpp
   src/shm_info.cpp
@@ -175,6 +176,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_verdict ${PROJECT_NAME}_core nlohmann_json::nlohmann_json)
   target_compile_definitions(test_verdict PRIVATE
     FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  ament_add_gtest(test_pair_filter test/test_pair_filter.cpp)
+  target_link_libraries(test_pair_filter ${PROJECT_NAME}_core)
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
   ament_add_gtest(test_host_info test/test_host_info.cpp)
@@ -237,7 +240,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
-  ament_add_pytest_test(test_cli_args test/test_cli_args.py)
+  # some 90 runs of the binary, a dozen of them live: over the default 60 s on a busy host
+  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 120)
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
