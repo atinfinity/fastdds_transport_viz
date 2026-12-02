@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cctype>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1863,4 +1864,199 @@ TEST(RenderSimple, MaxWidthTruncatesEveryLine)
   auto opt = simple_options();
   opt.max_width = 30;
   expect_width(render_table(s, opt), 30);
+}
+
+// ---- names from the network or a document (#280) -----------------------------------
+
+TEST(Printable, ShowsControlsAndKeepsTheRest)
+{
+  EXPECT_EQ(printable("/chatter_ü/日本/😀 a-b"), "/chatter_ü/日本/😀 a-b");
+  EXPECT_EQ(printable(""), "");
+  // C0 and DEL: the three common ones by name, the others by their byte
+  EXPECT_EQ(printable("a\nb\tc\rd"), "a\\nb\\tc\\rd");
+  EXPECT_EQ(printable("\x1b[31m"), "\\x1b[31m");
+  EXPECT_EQ(printable(std::string("x\0y", 3)), "x\\x00y");
+  EXPECT_EQ(printable("\x01\x1f\x7f"), "\\x01\\x1f\\x7f");
+  EXPECT_EQ(printable("a\\b"), "a\\\\b");
+  // C1, bidirectional controls, line and paragraph separators
+  EXPECT_EQ(printable("\xc2\x80\xc2\x85\xc2\x9f"), "\\u0080\\u0085\\u009f");
+  EXPECT_EQ(printable("\xc2\xa0"), "\xc2\xa0");   // a no-break space is no control
+  EXPECT_EQ(printable("\xe2\x80\xaa\xe2\x80\xae"), "\\u202a\\u202e");
+  EXPECT_EQ(printable("\xe2\x81\xa6\xe2\x81\xa9"), "\\u2066\\u2069");
+  EXPECT_EQ(printable("\xe2\x80\x8e\xe2\x80\x8f\xd8\x9c"), "\\u200e\\u200f\\u061c");
+  EXPECT_EQ(printable("\xe2\x80\xa8\xe2\x80\xa9"), "\\u2028\\u2029");
+  // invalid UTF-8, byte by byte
+  EXPECT_EQ(printable("\xff\xfe"), "\\xff\\xfe");
+  EXPECT_EQ(printable("a\x80z"), "a\\x80z");                         // a stray continuation
+  EXPECT_EQ(printable("\xc0\xaf"), "\\xc0\\xaf");                    // overlong
+  EXPECT_EQ(printable("\xe0\x80\xaf"), "\\xe0\\x80\\xaf");           // overlong
+  EXPECT_EQ(printable("\xed\xa0\x80"), "\\xed\\xa0\\x80");           // a surrogate
+  EXPECT_EQ(printable("\xf4\x90\x80\x80"), "\\xf4\\x90\\x80\\x80");  // above U+10FFFF
+  EXPECT_EQ(printable("a\xe2\x82"), "a\\xe2\\x82");                  // cut short
+  EXPECT_EQ(printable("\xe2\x82z"), "\\xe2\\x82z");
+}
+
+namespace
+{
+const char kHostile[] =
+  "/n\x1b[31m\nfix: forged\r\x7f\xc2\x85\xe2\x80\xae\xff\xc0\xaf\xed\xa0\x80\xe2\x82";
+
+/// `out` without the tool's own colors has no control character but the line ends, no
+/// bidirectional control and no invalid UTF-8.
+void expect_printable(const std::string & out)
+{
+  std::string rest;
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (out[i] == '\033' && i + 1 < out.size() && out[i + 1] == '[') {
+      size_t end = i + 2;
+      while (end < out.size() && (std::isdigit(static_cast<unsigned char>(out[end])) ||
+        out[end] == ';')) {++end;}
+      if (end < out.size() && out[end] == 'm') {
+        i = end;
+        continue;
+      }
+    }
+    if (out[i] != '\n' && out[i] != '\\') {rest += out[i];}
+  }
+  EXPECT_EQ(printable(rest), rest) << out;
+  EXPECT_EQ(out.find("\nfix: forged"), std::string::npos) << out;
+}
+
+/// The snapshot of snapshot() with `name` in every name, code and text it can carry.
+Snapshot named_snapshot(const std::string & name)
+{
+  Snapshot s;
+  s.local_host_id = {1, 2, 3, 4};
+  for (const bool writer : {true, false}) {
+    Endpoint e = ep(writer, writer ? "W1" : "R1", name + (writer ? "w" : "r"), LocatorKind::UDPv4);
+    e.dds_topic = "rt" + name;
+    e.ros_topic = name;
+    e.ros_type = name + "/msg/T";
+    e.host_name = name + "host";
+    e.process = name + "proc";
+    e.unicast[0].address = name + "addr";
+    s.endpoints.push_back(e);
+  }
+  s.topics = summarize(s.endpoints);
+  auto & topic = s.topics[0];
+  topic.unmatched_reasons = {name + "unmatched"};
+  auto & v = topic.pairs[0].verdict;
+  v.reasons.push_back(name + "reason");
+  v.warnings.push_back(name + "warning");
+  v.locator = s.endpoints[1].unicast[0];
+  s.stats.enabled = true;
+  s.stats.warnings = {name + "stats"};
+  s.shm.available = true;
+  s.shm.path = name + "shm";
+  s.shm.warnings = {"shm-nearly-full", name + "shm-warning"};
+  s.host.present = true;
+  HostCounters::Overflow overflow;
+  overflow.nodes = {name + "node"};
+  overflow.guid_prefix = name + "prefix";
+  overflow.kind = LocatorKind::UDPv4;
+  overflow.port = 7411;
+  overflow.drops = 3;
+  s.host.overflows = {overflow};
+  s.host.warnings = {"udp-receive-buffer-overflow", name + "host-warning"};
+  Participant server;
+  server.discovery_protocol = "SERVER";
+  server.name = name + "server";
+  server.guid_prefix = name + "server-prefix";
+  s.participants.push_back(server);
+  s.discovery.observer_protocol = name + "protocol";
+  return s;
+}
+}  // namespace
+
+TEST(RenderTable, NamesArePrintableAndRowsStayOneLine)   // #280
+{
+  const Snapshot hostile = named_snapshot(kHostile);
+  const Snapshot plain = named_snapshot("/n");
+  WatchDecorations w;
+  w.ghosts.push_back(
+    GhostPair{PairKey{hostile.topics[0].display_topic, "W9", "R9"}, kHostile,
+      endpoint_label(hostile, hostile.endpoints[0], {}),
+      endpoint_label(hostile, hostile.endpoints[1], {}), "UDPv4"});
+  w.ghosts.push_back(
+    GhostPair{PairKey{std::string(kHostile) + "gone", "W8", "R8"}, kHostile, "/a@local",
+      "/b@local", "SHM"});
+  WatchDecorations plain_w = w;
+  plain_w.ghosts[0].key.topic = plain.topics[0].display_topic;
+  plain_w.ghosts[0].writer_label = endpoint_label(plain, plain.endpoints[0], {});
+  plain_w.ghosts[0].reader_label = endpoint_label(plain, plain.endpoints[1], {});
+  plain_w.ghosts[1].key.topic = "/ngone";
+  for (const bool simple : {false, true}) {
+    for (const bool color : {false, true}) {
+      for (const bool watch : {false, true}) {
+        RenderOptions opt;
+        opt.simple = simple;
+        opt.wrap_width = 0;   // as many lines however long the names are
+        opt.verbose = opt.explain = opt.locators = opt.advise = !simple;
+        opt.color = color;
+        opt.watch = watch ? &w : nullptr;
+        const std::string out = render_table(hostile, opt);
+        SCOPED_TRACE(out);
+        expect_printable(out);
+        EXPECT_NE(out.find("\\x1b[31m\\nfix: forged\\r\\x7f\\u0085\\u202e\\xff\\xc0\\xaf"),
+          std::string::npos);
+        opt.watch = watch ? &plain_w : nullptr;
+        EXPECT_EQ(lines_of(out).size(), lines_of(render_table(plain, opt)).size());
+      }
+    }
+  }
+  // the escaped form is what is counted and cut
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.max_width = 40;
+  expect_width(render_table(hostile, opt), 40);
+}
+
+TEST(RenderDoctor, NamesArePrintable)   // #280
+{
+  const auto report = doctor_report(named_snapshot(kHostile), true);
+  for (const bool color : {false, true}) {
+    const std::string out = render_doctor(report, 100, color);
+    expect_printable(out);
+    EXPECT_NE(out.find("\\nfix: forged"), std::string::npos) << out;
+  }
+}
+
+TEST(RenderCheck, NamesArePrintable)   // #280
+{
+  ExpectRule rule;
+  rule.topic = "^/n\x1b\\[31m\nfix";   // a policy is a document too
+  rule.forbid_codes = {std::string(kHostile) + "reason"};
+  rule.transport = {Transport::SHM};
+  ExpectPolicy policy;
+  policy.rules.push_back(rule);
+  const auto report = check_expect(policy, named_snapshot(kHostile));
+  ASSERT_FALSE(report.ok());
+  for (const bool color : {false, true}) {
+    const std::string out = render_check(report, color);
+    expect_printable(out);
+    EXPECT_EQ(lines_of(out).size(), 2 + report.violations.size()) << out;
+  }
+}
+
+TEST(RenderAdvice, NamesArePrintable)   // #280
+{
+  Advice advice;
+  AdviceAction a;
+  a.codes = {"same-host-guid", kHostile};
+  a.topics = {kHostile};
+  a.nodes = {kHostile};
+  a.content = "export A=1\n";
+  advice.actions.push_back(a);
+  AdviceProse p;
+  p.code = kHostile;
+  p.topics = {kHostile};
+  HostCounters::Overflow overflow;
+  overflow.nodes = {kHostile};
+  p.overflow = OverflowDetail{{overflow}, 1.0};
+  advice.prose.push_back(p);
+  for (const bool color : {false, true}) {
+    const std::string out = render_advice(advice, color);
+    expect_printable(out);
+    EXPECT_NE(out.find("\\nfix: forged"), std::string::npos) << out;
+  }
 }
