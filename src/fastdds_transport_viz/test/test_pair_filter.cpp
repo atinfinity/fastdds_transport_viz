@@ -113,7 +113,7 @@ TEST_F(PairFilterTest, ProblemsAreWhatDoctorCounts)
   // a warning of severity info is none
   pair(a, Transport::UDPv4, {}, {"stats-not-enabled-on-writer"});
   ASSERT_EQ(severity("stats-not-enabled-on-writer"), Severity::Info);
-  // NONE that a delivery proves wrong is a warning, not an error: still a problem
+  // a warning that is not info, of a pair that is not NONE, is a problem too
   pair(topic("/b"), Transport::UDPv4, {}, {"rtps-packets-lost"});
   ASSERT_NE(severity("rtps-packets-lost"), Severity::Info);
   topic("/alone").unmatched_reasons = {"no-matching-reader"};
