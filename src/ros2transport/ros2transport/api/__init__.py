@@ -97,6 +97,17 @@ def add_list_arguments(parser, exclude=()):
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
     add(
+        '--summary', action='store_const', const='--summary', dest='summary',
+        help='print the summary line on top of the table without a terminal too: the topics and '
+             'pairs shown, the pairs of each transport, the error and warning codes in use (the '
+             'numbers of doctor), the hosts and nodes, and where the colors are on a bar of the '
+             'shares under it (default: only when stdout is a terminal, and a view without a '
+             'topic has none; ignored with --json and --csv)')
+    add(
+        '--no-summary', action='store_const', const='--no-summary', dest='summary',
+        help='no summary line, on a terminal either (of the two options the last one given '
+             'counts)')
+    add(
         '--json', action='store_true',
         help='emit JSON (schema_version 1) instead of a table')
     add(
@@ -181,7 +192,13 @@ def list_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv
+    return argv + _summary_argv(args)
+
+
+def _summary_argv(args):
+    """Return --summary or --no-summary, the one given last: they share a destination."""
+    value = getattr(args, 'summary', None)
+    return [value] if value else []
 
 
 # `diff` takes the view and rendering options of `list` (not the observation ones)
@@ -264,6 +281,17 @@ def add_diff_arguments(parser):
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
     parser.add_argument(
+        '--summary', action='store_const', const='--summary', dest='summary',
+        help='print the summary line on top of the table without a terminal too: the topics and '
+             'pairs shown, the pairs of each transport, the error and warning codes in use (the '
+             'numbers of doctor), the hosts and nodes, and where the colors are on a bar of the '
+             'shares under it (default: only when stdout is a terminal, and a view without a '
+             'topic has none; ignored with --json)')
+    parser.add_argument(
+        '--no-summary', action='store_const', const='--no-summary', dest='summary',
+        help='no summary line, on a terminal either (of the two options the last one given '
+             'counts)')
+    parser.add_argument(
         '--json', action='store_true',
         help='emit the after document plus a `changes` object (schema_version 1) instead of '
              'a table')
@@ -296,7 +324,7 @@ def diff_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv
+    return argv + _summary_argv(args)
 
 
 # `whatif` takes one document and the options of `diff` that fit a prediction (#250)
@@ -374,6 +402,17 @@ def add_whatif_arguments(parser):
         '--group-all', action='store_true',
         help='--group, with every pair of a group listed')
     parser.add_argument(
+        '--summary', action='store_const', const='--summary', dest='summary',
+        help='print the summary line on top of the table without a terminal too: the topics and '
+             'pairs shown, the pairs of each transport, the error and warning codes in use (the '
+             'numbers of doctor), the hosts and nodes, and where the colors are on a bar of the '
+             'shares under it (default: only when stdout is a terminal, and a view without a '
+             'topic has none; ignored with --json)')
+    parser.add_argument(
+        '--no-summary', action='store_const', const='--no-summary', dest='summary',
+        help='no summary line, on a terminal either (of the two options the last one given '
+             'counts)')
+    parser.add_argument(
         '--json', action='store_true',
         help='emit the predicted document plus a `changes` object (schema_version 1) instead '
              'of a table')
@@ -404,14 +443,14 @@ def whatif_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv
+    return argv + _summary_argv(args)
 
 
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
 _DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--no-fold', '-v', '--verbose',
-                    '--explain', '--locators', '--advise', '--group', '--group-all', '--csv',
-                    '--view', '--wide', '--watch', '--interval')
+                    '--explain', '--locators', '--advise', '--group', '--group-all', '--summary',
+                    '--no-summary', '--csv', '--view', '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
