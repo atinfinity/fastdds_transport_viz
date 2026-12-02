@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The ``--json`` document has ``observed_at_ns`` (#319): the time of ``observed_at`` in ns since the
+  Unix epoch, which has only the whole second (``schema_version`` stays 1). ``diff`` and ``whatif``
+  keep that of the document they render; a document of an earlier version has none. A reader that
+  makes it a double (JavaScript, jq before 1.7) rounds it by up to 128 ns.
 * ``socket-buffer-too-small`` (#252, warning, so ``doctor`` exits 1): the default participant
   profile of the tool's environment, read through Fast DDS, asks for a UDP socket buffer above
   ``net.core.rmem_max`` (``receiveBufferSize``, ``listen_socket_buffer_size``) or

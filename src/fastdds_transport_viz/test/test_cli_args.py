@@ -653,6 +653,40 @@ def test_whatif_reads_stdin_and_json_lines():
     assert r.stdout.startswith('what-if on stdin (observed ' + doc['observed_at']), r.stdout
 
 
+def test_observed_at_ns_is_the_observed_at_in_ns():   # #319
+    r = run('--json', '--timeout', '0.5', '--quiet', '0')
+    assert r.returncode == 0, r
+    doc = json.loads(r.stdout)
+    ns = doc['observed_at_ns']
+    assert isinstance(ns, int) and ns >= 0, doc
+    second = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(ns // 10 ** 9))
+    assert second == doc['observed_at'], (ns, doc['observed_at'])
+    assert abs(ns - time.time_ns()) < 60 * 10 ** 9
+
+
+def test_diff_and_whatif_keep_observed_at_ns(tmp_path):   # #319
+    ns_before, ns_after = 1789290000123456789, 1789290300987654321
+    before, after = tmp_path / 'before.json', tmp_path / 'after.json'
+    before.write_text(json.dumps({**load(pathlib.Path(BEFORE)), 'observed_at_ns': ns_before}))
+    after.write_text(json.dumps({**load(pathlib.Path(AFTER)), 'observed_at_ns': ns_after}))
+    r = run('diff', '--json', str(before), str(after))
+    assert r.returncode == 1, r
+    doc = json.loads(r.stdout)
+    assert doc['observed_at_ns'] == ns_after     # the after document's, exactly
+    assert doc['changes']['before'] == {'observed_at': '2026-09-13T09:00:00Z', 'domain': 0}
+    sample = tmp_path / 'sample.json'
+    sample.write_text(json.dumps({**load(pathlib.Path(SAMPLE)), 'observed_at_ns': ns_after}))
+    r = run('whatif', str(sample), '--set', UDPV4, '--json')
+    assert r.returncode == 1, r
+    assert json.loads(r.stdout)['observed_at_ns'] == ns_after
+    # a document of before #319 gives none
+    r = run('diff', '--json', BEFORE, AFTER)
+    assert 'observed_at_ns' not in json.loads(r.stdout)
+    after.write_text(json.dumps({**load(pathlib.Path(AFTER)), 'observed_at_ns': -1}))
+    r = run('diff', '--json', BEFORE, str(after))
+    assert r.returncode == 2 and 'observed_at_ns' in r.stderr, r
+
+
 def test_whatif_warns_when_this_version_decides_otherwise(tmp_path):
     doc = load(pathlib.Path(SAMPLE))
     pair = next(p for t in doc['topics'] if t['topic'] == '/chatter' for p in t['pairs']

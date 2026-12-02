@@ -26,6 +26,11 @@
     "observed_at": {
       "type": "string"
     },
+    "observed_at_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The time of observed_at in ns since the Unix epoch (UTC), of which observed_at is the whole second (#319); absent in documents of an earlier version. The value is above 2^53: a reader that makes it a double (JavaScript, jq before 1.7) rounds it by up to 128 ns until 2043."
+    },
     "observation_seconds": {
       "type": "number",
       "minimum": 0

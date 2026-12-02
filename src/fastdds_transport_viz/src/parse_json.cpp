@@ -580,6 +580,14 @@ Snapshot snapshot(const json & doc)
   Snapshot snap;
   snap.domain = at(doc, "domain", root).get<int>();
   snap.observed_at = at(doc, "observed_at", root).get<std::string>();
+  if (const auto ns = doc.find("observed_at_ns"); ns != doc.end()) {
+    if (!ns->is_number_unsigned() ||
+      ns->get<uint64_t>() > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+    {
+      throw ParseError("'observed_at_ns' is not a non-negative 64-bit integer");
+    }
+    snap.observed_at_ns = static_cast<int64_t>(ns->get<uint64_t>());
+  }
   snap.observation_seconds = at(doc, "observation_seconds", root).get<double>();
   snap.local_host_id = host_id(at(doc, "local_host_id", root).get<std::string>());
 

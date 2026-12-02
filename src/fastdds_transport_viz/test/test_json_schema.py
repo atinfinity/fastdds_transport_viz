@@ -183,6 +183,19 @@ def test_the_discovery_load():
         assert list(validator.iter_errors({**doc, 'discovery_load': {**summary, key: None}})), key
 
 
+def test_observed_at_ns():
+    """`observed_at_ns` (#319): optional, a non-negative integer, declared."""
+    schema = load(SCHEMA)
+    validator = VALIDATOR(schema)
+    older = load(REPO / 'web' / 'sample' / 'sample.json')
+    assert 'observed_at_ns' not in older and 'observed_at_ns' not in schema['required']
+    doc = {**older, 'observed_at_ns': 1789290000123456789}
+    validator.validate(doc)
+    assert undeclared_keys(doc, schema, schema, '') == []
+    for bad in (-1, 1.5, '1789290000123456789', None):
+        assert list(validator.iter_errors({**doc, 'observed_at_ns': bad})), bad
+
+
 def _resolve(node, schema):
     """Follow a local `$ref` to the node it names."""
     for _ in range(20):

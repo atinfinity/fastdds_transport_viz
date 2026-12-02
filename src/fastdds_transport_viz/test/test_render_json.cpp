@@ -7,7 +7,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -863,6 +865,47 @@ TEST(ParseJson, ABrokenDiscoveryLoadIsRejected)
   broken = doc;
   broken["participants"][0]["endpoints"]["writers"] = -1;
   EXPECT_THROW(parse_json(broken.dump()), ParseError);
+}
+
+TEST(RenderJson, ObservedAtNsOnlyWhenSet)   // #319
+{
+  auto s = snapshot();
+  auto doc = json::parse(render_json(s, RenderOptions{}));
+  EXPECT_FALSE(doc.contains("observed_at_ns"));   // a document of before #319 renders as it did
+  s.observed_at_ns = 1788652800123456789;         // 2026-09-06T00:00:00.123456789Z
+  doc = json::parse(render_json(s, RenderOptions{}));
+  ASSERT_TRUE(doc["observed_at_ns"].is_number_integer());
+  EXPECT_EQ(doc["observed_at_ns"].get<int64_t>(), 1788652800123456789);
+  EXPECT_EQ(doc["observed_at"], "2026-09-06T00:00:00Z");
+}
+
+TEST(ParseJson, ObservedAtNsRoundTripsExactly)   // #319
+{
+  auto s = snapshot();
+  EXPECT_FALSE(parse_json(render_json(s, RenderOptions{})).observed_at_ns);
+  // above 2^53, where a double would round it
+  for (const int64_t ns : {int64_t{0}, int64_t{1788652800123456789},
+      std::numeric_limits<int64_t>::max()})
+  {
+    s.observed_at_ns = ns;
+    const auto parsed = parse_json(render_json(s, RenderOptions{}));
+    ASSERT_TRUE(parsed.observed_at_ns) << ns;
+    EXPECT_EQ(*parsed.observed_at_ns, ns);
+    const auto again = json::parse(render_json(parsed, RenderOptions{}));
+    EXPECT_EQ(again["observed_at_ns"].get<int64_t>(), ns);
+  }
+}
+
+TEST(ParseJson, ABrokenObservedAtNsIsRejected)   // #319
+{
+  const auto doc = json::parse(render_json(snapshot(), RenderOptions{}));
+  for (const json & bad : {json(-1), json(1.5), json(1e18), json("1788652800123456789"),
+      json(true), json(nullptr), json(uint64_t{9223372036854775808u})})
+  {
+    auto broken = doc;
+    broken["observed_at_ns"] = bad;
+    EXPECT_THROW(parse_json(broken.dump()), ParseError) << bad.dump();
+  }
 }
 
 TEST(ParseJson, EndpointsWithoutSegmentVisibilityReadAsUnprobed)

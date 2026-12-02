@@ -212,6 +212,8 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   root["schema_version"] = 1;
   root["domain"] = snap.domain;
   root["observed_at"] = snap.observed_at;
+  // a key of its own, so schema_version stays 1 and a document of before #319 renders as it did
+  if (snap.observed_at_ns) {root["observed_at_ns"] = *snap.observed_at_ns;}
   root["observation_seconds"] = snap.observation_seconds;
   root["local_host_id"] = host_id_hex(snap.local_host_id);
   // How complete the observation behind this document is (#133): `complete` is null when

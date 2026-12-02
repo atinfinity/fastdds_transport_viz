@@ -702,9 +702,10 @@ bool simple_view(const Options & o)
   return true;
 }
 
-std::string now_iso8601()
+/// The whole second of `ns` (since the Unix epoch, not negative), as observed_at writes it.
+std::string iso8601(int64_t ns)
 {
-  std::time_t t = std::time(nullptr);
+  const std::time_t t = static_cast<std::time_t>(ns / 1000000000);
   char buf[32];
   std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&t));
   return buf;
@@ -1021,7 +1022,11 @@ Snapshot collect(
 
   Snapshot snap;
   snap.domain = domain;
-  snap.observed_at = now_iso8601();
+  // one clock reading for both keys: observed_at is the whole second of observed_at_ns (#319)
+  const int64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::system_clock::now().time_since_epoch()).count();
+  snap.observed_at = iso8601(now_ns);
+  snap.observed_at_ns = now_ns;
   snap.observation_seconds = observation_seconds;
   snap.local_host_id = observer.local_host_id();
   snap.discovery = std::move(discovery);
