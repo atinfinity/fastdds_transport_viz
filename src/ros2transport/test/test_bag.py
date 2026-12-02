@@ -88,6 +88,17 @@ def test_the_stamp_is_observed_at(observed_at, stamp):
     assert bag.document_stamp(line(observed_at=observed_at)) == stamp
 
 
+@pytest.mark.parametrize('observed_at_ns, stamp', [
+    (T0 * NS + 123456789, T0 * NS + 123456789),
+    (0, 0), (bag.MAX_STAMP, bag.MAX_STAMP),
+    # anything else is not a time in ns: the observed_at counts
+    (None, T0 * NS), (str(T0 * NS + 1), T0 * NS), (True, T0 * NS), (-1, T0 * NS),
+    (bag.MAX_STAMP + 1, T0 * NS), (float(T0 * NS), T0 * NS),
+])
+def test_the_stamp_is_observed_at_ns_where_it_is_there(observed_at_ns, stamp):   # #319
+    assert bag.document_stamp(line(observed_at_ns=observed_at_ns)) == stamp
+
+
 @pytest.mark.parametrize('not_a_document', [
     '[ros2run]: Interrupt', '{"schema_version": 1', '[]', '1', 'null', '{}', '[' * 100000,
     line(schema_version=2), line(topics=None), line(topics={}),
@@ -100,6 +111,12 @@ def test_no_document(not_a_document):
 def test_the_order_of_documents_of_one_second_is_kept():
     stamps = bag.Stamps()
     assert [stamps.place(s * NS) for s in (5, 5, 5, 6)] == [5 * NS, 5 * NS + 1, 5 * NS + 2, 6 * NS]
+    assert stamps.backwards == 0
+
+
+def test_a_stamp_1_ns_later_stays_after_equal_ones():   # #319
+    stamps = bag.Stamps()
+    assert [stamps.place(s) for s in (5, 5, 6, 9)] == [5, 6, 7, 9]
     assert stamps.backwards == 0
 
 
@@ -159,6 +176,21 @@ def test_bytes_that_are_no_text(tmp_path, capsys):
     assert run(path, '-o', tmp_path / 'bag') == 0
     assert 'lines skipped (not a document): 2' in capsys.readouterr().err
     assert len(read(tmp_path / 'bag')[1]) == 1
+
+
+def test_documents_of_one_second_in_the_order_of_their_ns(tmp_path, recording, capsys):   # #319
+    # documents of before #319 (whole seconds) before those of after it
+    lines = (line(0), line(0, observed_at_ns=T0 * NS + 250000000),
+             line(0, observed_at_ns=T0 * NS + 750000000), line(1),
+             line(1, observed_at_ns=(T0 + 1) * NS + 1))
+    assert run(recording(*lines), '-o', tmp_path / 'bag') == 0
+    assert 'older than' not in capsys.readouterr().err
+    assert read(tmp_path / 'bag')[1] == [
+        ('/transport_viz/document', lines[0], T0 * NS),
+        ('/transport_viz/document', lines[1], T0 * NS + 250000000),
+        ('/transport_viz/document', lines[2], T0 * NS + 750000000),
+        ('/transport_viz/document', lines[3], (T0 + 1) * NS),
+        ('/transport_viz/document', lines[4], (T0 + 1) * NS + 1)]
 
 
 def test_documents_older_than_the_one_before(tmp_path, recording, capsys):

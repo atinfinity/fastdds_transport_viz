@@ -4,6 +4,9 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport bag`` stamps a document with its ``observed_at_ns`` (#319), so the documents of
+  one second are placed among the data of that second; a recording of an earlier version keeps the
+  whole second of ``observed_at``.
 * ``ros2 transport list``, ``diff`` and ``whatif`` have ``--view simple|detailed`` (#299), and their
   default text output changed to the simple view; ``--view detailed`` or
   ``TRANSPORT_VIZ_VIEW=detailed`` gives the table of before.

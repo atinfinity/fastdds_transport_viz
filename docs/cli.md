@@ -303,7 +303,9 @@ ros2 transport list --watch --json | ros2 transport bag - -o run1_transport
 ```
 
 The bag has one topic, `/transport_viz/document` (`--topic`), of `std_msgs/msg/String`: one document
-per message, as recorded, at the time of its `observed_at`. Nothing is observed or published, and the
+per message, as recorded, at the time of its `observed_at_ns` (`observed_at` in nanoseconds), or
+of its `observed_at` in whole seconds in a recording of a version before that key
+([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)). Nothing is observed or published, and the
 recording stays what the viewer replays. Other lines are skipped and counted, and the bag is read back
 after writing.
 

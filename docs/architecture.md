@@ -195,7 +195,7 @@ sequenceDiagram
 ```mermaid
 classDiagram
     class Snapshot {
-        domain, observed_at, observation_seconds
+        domain, observed_at, observed_at_ns, observation_seconds
         local_host_id
         vector~Endpoint~ endpoints
         vector~Participant~ participants

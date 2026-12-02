@@ -278,7 +278,9 @@ ros2 transport list --watch --json | ros2 transport bag - -o run1_transport
 ```
 
 bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/document` (`--topic`) です。1 メッセージが
-録画した 1 文書で、時刻はその `observed_at` です。観測も publish もせず、録画は viewer で再生できるまま
+録画した 1 文書で、時刻はその `observed_at_ns` (ナノ秒の `observed_at`) です。このキーより前の版の
+録画 ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) では `observed_at` の秒単位の時刻になります。
+観測も publish もせず、録画は viewer で再生できるまま
 残ります。文書でない行は飛ばして数え、書いた bag は読み直して確かめます。
 
 | オプション | |

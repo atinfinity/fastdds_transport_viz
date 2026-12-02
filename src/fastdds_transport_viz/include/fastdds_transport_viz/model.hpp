@@ -783,6 +783,8 @@ struct Snapshot
 {
   int domain{0};
   std::string observed_at;      // ISO-8601 UTC
+  /// The same time in ns since the Unix epoch (#319); unset in documents from before it.
+  std::optional<int64_t> observed_at_ns;
   double observation_seconds{0.0};
   HostId local_host_id{};
   std::vector<Endpoint> endpoints;
