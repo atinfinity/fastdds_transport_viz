@@ -988,8 +988,6 @@ def test_doctor_usage_errors_exit_3():
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
                  ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
-                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('doctor', *flag)
@@ -1222,8 +1220,6 @@ def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
                  ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
-                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
@@ -1454,8 +1450,6 @@ def test_advise_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'], ['--problems'],
                  ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--code', 'bogus'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
-                 ['-v'], ['--verbose'], ['--no-fold'],
                  ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
                  ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
