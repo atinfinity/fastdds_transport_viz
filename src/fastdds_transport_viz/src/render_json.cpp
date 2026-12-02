@@ -199,7 +199,19 @@ json host_json(const HostCounters & h)
       {"receive_buffer_bytes", number(h.profile->receive_buffer_bytes)},
       {"send_buffer_bytes", number(h.profile->send_buffer_bytes)},
       {"max_message_bytes", number(h.profile->max_message_bytes)},
-      {"shm_segment_bytes", number(h.profile->shm_segment_bytes)}};
+      {"shm_segment_bytes", number(h.profile->shm_segment_bytes)},
+      {"whitelist_entries", number(h.profile->whitelist_entries)},
+      {"whitelist_unknown", nullptr}};
+    if (h.profile->whitelist_unknown) {
+      // an interface name is never written: only its position
+      json unknown = json::array();
+      for (const auto & e : *h.profile->whitelist_unknown) {
+        unknown.push_back(
+          {{"position", e.position},
+            {"address", e.address.empty() ? json(nullptr) : json(e.address)}});
+      }
+      out["profile"]["whitelist_unknown"] = std::move(unknown);
+    }
   }
   out["warnings"] = h.warnings;
   return out;

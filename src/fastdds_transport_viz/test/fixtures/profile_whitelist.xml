@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Interface whitelists that a profile has (#252, test_observers): an entry in two of them is
+     one entry. -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>udp_whitelist</transport_id>
+        <type>UDPv4</type>
+        <interfaceWhiteList>
+          <address>127.0.0.1</address>
+          <address>10.9.9.9</address>
+          <address>lo</address>
+        </interfaceWhiteList>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>udp_whitelist_too</transport_id>
+        <type>UDPv4</type>
+        <interfaceWhiteList>
+          <address>10.9.9.9</address>
+          <address>ftv_no_such_if</address>
+        </interfaceWhiteList>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>udp_open</transport_id>
+        <type>UDPv4</type>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="ftv_whitelist">
+      <rtps>
+        <userTransports>
+          <transport_id>udp_whitelist</transport_id>
+          <transport_id>udp_whitelist_too</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+    <participant profile_name="ftv_no_whitelist">
+      <rtps>
+        <userTransports>
+          <transport_id>udp_open</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

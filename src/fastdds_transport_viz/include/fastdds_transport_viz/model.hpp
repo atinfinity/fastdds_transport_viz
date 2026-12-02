@@ -554,13 +554,31 @@ struct ShmInfo
 /// kernel (net.core.rmem_default / wmem_default); a segment of 0 to Fast DDS.
 struct ProfileLimits
 {
+  /// An entry of the interface whitelists that no interface of this host has (#252). Only an
+  /// address is kept: an interface name is private, it is said by its position alone.
+  struct WhitelistEntry
+  {
+    size_t position{0};      // 1-based, among the whitelist_entries
+    std::string address;     // "" for an interface name
+    bool operator==(const WhitelistEntry & o) const
+    {
+      return position == o.position && address == o.address;
+    }
+  };
   std::optional<uint64_t> receive_buffer_bytes, send_buffer_bytes, max_message_bytes;
   std::optional<uint64_t> shm_segment_bytes;
+  /// The distinct entries of interfaceWhiteList (and interface_allowlist where Fast DDS has it)
+  /// of the UDP transports; unset: no UDP transport.
+  std::optional<uint64_t> whitelist_entries;
+  /// Those of them no interface here has; unset: no UDP transport, the interfaces could not be
+  /// listed, or a document from before this field.
+  std::optional<std::vector<WhitelistEntry>> whitelist_unknown;
   bool operator==(const ProfileLimits & o) const
   {
     return receive_buffer_bytes == o.receive_buffer_bytes &&
            send_buffer_bytes == o.send_buffer_bytes &&
-           max_message_bytes == o.max_message_bytes && shm_segment_bytes == o.shm_segment_bytes;
+           max_message_bytes == o.max_message_bytes && shm_segment_bytes == o.shm_segment_bytes &&
+           whitelist_entries == o.whitelist_entries && whitelist_unknown == o.whitelist_unknown;
   }
 };
 
@@ -619,6 +637,11 @@ std::string overflow_text(const HostCounters::Overflow & overflow, double window
 /// says them: "receive 8388608 > rmem_max 4194304, send ..."; "" for none. A request of 0
 /// (the kernel's default) or an unknown sysctl is never one.
 std::string profile_excess_text(const HostCounters & host);
+
+/// The entries of the profile's interface whitelists no interface here has, as the host line
+/// says them: an address as it is, a name by its position, "10.9.9.9, entry 3 of 3"; "" for
+/// none.
+std::string whitelist_unknown_text(const HostCounters & host);
 
 /// The detail when `code` is udp-receive-buffer-overflow; nullopt for any other code.
 std::optional<OverflowDetail> overflow_detail(

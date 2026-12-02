@@ -9,6 +9,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <fastdds/dds/core/policy/QosPolicies.hpp>
 #include <fastdds/dds/domain/qos/DomainParticipantQos.hpp>
@@ -41,8 +42,15 @@ eprosima::fastdds::rtps::LocatorList probe_non_shm_unicast_locators(
   eprosima::fastdds::dds::Subscriber * subscriber, eprosima::fastdds::dds::Topic * topic,
   const eprosima::fastdds::dds::DataReaderQos & qos);
 
-/// What a participant with `qos` asks of its transports (#252): see ProfileLimits.
+/// What a participant with `qos` asks of its transports (#252): see ProfileLimits. Its
+/// whitelist_unknown stays unset: that needs the interfaces of the host (host_info.hpp).
 ProfileLimits profile_limits(const eprosima::fastdds::dds::DomainParticipantQos & qos);
+/// The distinct entries of interfaceWhiteList, then of interface_allowlist (Fast DDS 2.13 and
+/// later), of the UDP transports of `qos`, in order (#252).
+std::vector<std::string> profile_whitelist(
+  const eprosima::fastdds::dds::DomainParticipantQos & qos);
+/// profile_whitelist() of the default participant QoS, after the profiles are loaded.
+std::vector<std::string> default_profile_whitelist();
 /// profile_limits() of the default participant QoS, after the profiles of the environment are
 /// loaded (FASTDDS_DEFAULT_PROFILES_FILE, ...); unset when it leaves the transports as Fast DDS
 /// builds them in: no profile, or one that sets nothing of them.

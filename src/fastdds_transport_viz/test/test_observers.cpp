@@ -545,3 +545,35 @@ TEST(FastDdsUtil, ProfileLimitsFromAnXmlProfile)   // #252
   EXPECT_EQ(listen_only->receive_buffer_bytes, 4194304u);
   EXPECT_EQ(listen_only->send_buffer_bytes, 0u);
 }
+
+TEST(FastDdsUtil, TheWhitelistOfAnXmlProfile)   // #252
+{
+  auto * factory = fdds::DomainParticipantFactory::get_instance();
+  const std::string dir = std::string(FTV_SOURCE_DIR) + "/test/fixtures/";
+  ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(dir + "profile_whitelist.xml")));
+  fdds::DomainParticipantQos qos;
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_whitelist", qos)));
+  // each entry once, in the order of the transports
+  EXPECT_EQ(
+    profile_whitelist(qos),
+    (std::vector<std::string>{"127.0.0.1", "10.9.9.9", "lo", "ftv_no_such_if"}));
+  EXPECT_EQ(profile_limits(qos).whitelist_entries, 4u);
+  EXPECT_FALSE(profile_limits(qos).whitelist_unknown);   // that needs the host's interfaces
+
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_no_whitelist", qos)));
+  EXPECT_TRUE(profile_whitelist(qos).empty());
+  EXPECT_EQ(profile_limits(qos).whitelist_entries, 0u);
+  // the built-in transports have no whitelist; no UDP transport, no count
+  qos = fdds::DomainParticipantQos{};
+  EXPECT_EQ(profile_limits(qos).whitelist_entries, 0u);
+  qos.transport().use_builtin_transports = false;
+  EXPECT_FALSE(profile_limits(qos).whitelist_entries);
+
+#if FTV_HAS_INTERFACE_ALLOWLIST
+  // the allowlist of Fast DDS 2.13 and later, after the whitelist
+  ASSERT_TRUE(retcode_ok(factory->load_XML_profiles_file(dir + "profile_allowlist.xml")));
+  ASSERT_TRUE(retcode_ok(factory->get_participant_qos_from_profile("ftv_allowlist", qos)));
+  EXPECT_EQ(profile_whitelist(qos), (std::vector<std::string>{"127.0.0.1", "lo", "10.9.9.9"}));
+  EXPECT_EQ(profile_limits(qos).whitelist_entries, 3u);
+#endif
+}

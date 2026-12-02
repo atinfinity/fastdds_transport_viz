@@ -1906,6 +1906,43 @@
               ],
               "minimum": 0,
               "description": "segment_size of an SHM transport; 0 leaves it to Fast DDS; null: no SHM transport"
+            },
+            "whitelist_entries": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "the distinct entries of the interface whitelists (interfaceWhiteList, and interface_allowlist on Fast DDS 2.13 and later) of its UDP transports; 0: none; null: no UDP transport. Absent in documents of earlier versions"
+            },
+            "whitelist_unknown": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "description": "the entries of whitelist_entries no network interface of the tool's host has (interface-whitelist-unknown); null: no UDP transport, or the interfaces could not be listed. Absent in documents of earlier versions",
+              "items": {
+                "type": "object",
+                "required": [
+                  "position",
+                  "address"
+                ],
+                "properties": {
+                  "position": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "1-based, among whitelist_entries"
+                  },
+                  "address": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "description": "the entry when it is an IPv4 or IPv6 address; null: an interface name, which is never written"
+                  }
+                }
+              }
             }
           }
         },

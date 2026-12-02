@@ -136,6 +136,35 @@ void keep_largest(std::optional<uint64_t> & field, uint64_t value)
 
 }  // namespace
 
+std::vector<std::string> profile_whitelist(const dds::DomainParticipantQos & qos)
+{
+  namespace transport = eprosima::fastdds::rtps;
+  std::vector<std::string> out;
+  const auto add = [&out](const std::string & entry) {
+      if (std::find(out.begin(), out.end(), entry) == out.end()) {out.push_back(entry);}
+    };
+  for (const auto & d : qos.transport().user_transports) {
+    const auto udp = std::dynamic_pointer_cast<transport::UDPTransportDescriptor>(d);
+    if (!udp) {continue;}
+    for (const auto & entry : udp->interfaceWhiteList) {
+      add(entry);
+    }
+#if FTV_HAS_INTERFACE_ALLOWLIST
+    for (const auto & entry : udp->interface_allowlist) {
+      add(entry.name);
+    }
+#endif
+  }
+  return out;
+}
+
+std::vector<std::string> default_profile_whitelist()
+{
+  auto * factory = dds::DomainParticipantFactory::get_instance();
+  factory->load_profiles();
+  return profile_whitelist(factory->get_default_participant_qos());
+}
+
 ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
 {
   namespace transport = eprosima::fastdds::rtps;
@@ -152,6 +181,7 @@ ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
       keep_largest(out.shm_segment_bytes, shm->segment_size());
     }
   }
+  if (out.receive_buffer_bytes) {out.whitelist_entries = profile_whitelist(qos).size();}
   if (t.use_builtin_transports) {
     // UDPv4 and SHM, the socket buffers from the QoS (RTPSParticipantImpl), else defaults
     const transport::UDPv4TransportDescriptor udp;
@@ -160,6 +190,8 @@ ProfileLimits profile_limits(const dds::DomainParticipantQos & qos)
     keep_largest(out.send_buffer_bytes, t.send_socket_buffer_size);
     keep_largest(out.max_message_bytes, udp.maxMessageSize);
     keep_largest(out.shm_segment_bytes, shm.segment_size());
+    // the built-in UDPv4 has no whitelist
+    if (!out.whitelist_entries) {out.whitelist_entries = 0;}
   }
   return out;
 }

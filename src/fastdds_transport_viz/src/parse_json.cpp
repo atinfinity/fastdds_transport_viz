@@ -443,6 +443,24 @@ HostCounters host_counters(const json & j)
     h.profile->send_buffer_bytes = number("profile", "send_buffer_bytes");
     h.profile->max_message_bytes = number("profile", "max_message_bytes");
     h.profile->shm_segment_bytes = number("profile", "shm_segment_bytes");
+    // later than the rest of the profile: absent in documents of earlier versions
+    h.profile->whitelist_entries = number("profile", "whitelist_entries");
+    const auto unknown = profile->find("whitelist_unknown");
+    if (unknown != profile->end() && !unknown->is_null()) {
+      if (!unknown->is_array()) {throw ParseError("'whitelist_unknown' is not an array");}
+      h.profile->whitelist_unknown.emplace();
+      for (const auto & e : *unknown) {
+        ProfileLimits::WhitelistEntry entry;
+        entry.position = count(at(e, "position", "whitelist_unknown"), "position");
+        const json address = at(e, "address", "whitelist_unknown");
+        if (!address.is_null()) {
+          entry.address = address.get<std::string>();
+          if (entry.address.empty()) {throw ParseError("'address' is empty");}
+        }
+        if (entry.position == 0) {throw ParseError("'position' is 0");}
+        h.profile->whitelist_unknown->push_back(std::move(entry));
+      }
+    }
   }
   h.warnings = at(j, "warnings", "host").get<std::vector<std::string>>();
   return h;

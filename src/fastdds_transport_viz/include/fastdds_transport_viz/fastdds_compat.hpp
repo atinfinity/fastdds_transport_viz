@@ -84,6 +84,20 @@
 #define FTV_LOCAL_READER_MAY_DANGLE 0
 #endif
 
+/// Fast DDS 2.13 and later match an entry of interfaceWhiteList against the interface names
+/// too; 2.6 (Humble) against the addresses only (#252: a name filters out every interface
+/// there). They also have interface_allowlist, which this header tells.
+#if FTV_FASTDDS_3 || (FASTRTPS_VERSION_MAJOR == 2 && FASTRTPS_VERSION_MINOR >= 13)
+#define FTV_WHITELIST_NAMES 1
+#else
+#define FTV_WHITELIST_NAMES 0
+#endif
+#if __has_include(<fastdds/rtps/transport/network/AllowedNetworkInterface.hpp>)
+#define FTV_HAS_INTERFACE_ALLOWLIST 1
+#else
+#define FTV_HAS_INTERFACE_ALLOWLIST 0
+#endif
+
 namespace fastdds_transport_viz
 {
 

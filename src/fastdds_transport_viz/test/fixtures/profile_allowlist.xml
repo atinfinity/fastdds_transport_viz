@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An interface allowlist beside the whitelist (#252, test_observers): Fast DDS 2.13 and later
+     only; 2.6 cannot load this file. -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>udp_allowlist</transport_id>
+        <type>UDPv4</type>
+        <interfaceWhiteList>
+          <address>127.0.0.1</address>
+        </interfaceWhiteList>
+        <interfaces>
+          <allowlist>
+            <interface name="lo"/>
+            <interface name="10.9.9.9" netmask_filter="AUTO"/>
+          </allowlist>
+        </interfaces>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="ftv_allowlist">
+      <rtps>
+        <userTransports>
+          <transport_id>udp_allowlist</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>
