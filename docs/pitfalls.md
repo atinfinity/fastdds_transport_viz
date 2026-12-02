@@ -236,7 +236,10 @@ the socket buffers (`<sendBufferSize>` / `<receiveBufferSize>` of the transport 
 resend requests for fragments (nackfrags) is in the JSON `measured.reliability` object. For
 `udp-fragmentation-heavy`: a `maxMessageSize` of the writer's UDP transport of at most the MTU
 less 28 bytes (48 over IPv6), so that Fast DDS fragments instead of IP, or one larger MTU along
-the whole path.
+the whole path. `ros2 transport advise --stats --kind xml` prints that profile with the number
+for the MTU of the row; a node with it receives no larger datagram either, so every node that
+sends it large samples needs the same size
+([advise](how-it-works.md#advise-configuration-to-apply)).
 
 **Read more.** [RTPS_LOST](statistics.md#rtps_lost),
 [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host),
@@ -290,7 +293,9 @@ the second, so the two can differ (1059 and 1044 here).
 **Remedy.** The fix text of the code: raise the socket's buffer (`<receiveBufferSize>` of the
 UDP transport descriptor), and on the host `net.core.rmem_max` to at least as much. A buffer
 only absorbs bursts; a process that is too slow on average needs shorter callbacks or less
-data.
+data. `ros2 transport advise` prints the `sysctl -w net.core.rmem_max=...` line with twice the
+largest buffer a socket can have now, up to a whole MiB. It is one setting for the whole host
+and needs root.
 
 **After the fix.** Not tried for this page. The number is to fall while the line still says
 that the sockets were checked (`3 of 3 participant(s)`); under a load like this one a few
@@ -306,7 +311,8 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 ```
 
 Raise the maximum to the request (`sysctl -w net.core.rmem_max=8388608`, kept in a file of
-`/etc/sysctl.d`), or lower the profile's value. The tool reads only the profile it was started
+`/etc/sysctl.d`), or lower the profile's value. `ros2 transport advise` prints the line with
+the profile's value; it changes the limit of every program on the host and needs root. The tool reads only the profile it was started
 with: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x
 (Humble, Jazzy), `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x). `ss -m` shows twice the capped value
 (`rb8388608` for an `rmem_max` of 4194304), since the kernel doubles it for its bookkeeping.

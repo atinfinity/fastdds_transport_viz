@@ -1366,10 +1366,10 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 
 | Kind | What it is | For |
 |---|---|---|
-| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile) |
+| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile), `udp-fragmentation-heavy` (a `maxMessageSize` on the UDP transports) |
 | `env` | shell lines to run where the node starts | the line that loads the file above, `unset FASTDDS_BUILTIN_TRANSPORTS` (commented out, see below), `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` for a split IPC namespace, `FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`), the shipped `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | an option of `docker run`, or a key of a compose service | `shm-ipc-namespace-split`, `host-id-match-but-ip-differs` (`ipc: host`), `shm-nearly-full` (`shm_size`) |
-| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`) |
+| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`), `socket-buffer-too-small`, `udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
 | `code` | the rclcpp and the rclpy line that changes a QoS policy | `qos-incompatible-reliability`, `qos-incompatible-durability` |
 
 An error or warning code with a remedy but without an artifact is listed under `no action`
@@ -1387,6 +1387,45 @@ way, so an artifact is a proposal:
   side, makes that node one without SHM: later runs list the first point for it. Do not apply
   it while the namespaces are separate.
 
+**The findings on the host.** Three codes of
+[the kernel counters](#kernel-counters-of-the-host) get an artifact with a number in it, taken
+from `host` of the observation or of the saved document:
+
+```
+[3] command  socket-buffer-too-small, udp-receive-buffer-overflow
+    nodes:  /large_array_sub
+    lost:   /large_array_sub lost at least 978 datagram(s) on UDPv4 port 7411 (over 6.0 s)
+
+        sysctl -w net.core.rmem_max=8388608
+        sysctl -w net.core.wmem_max=8388608
+```
+
+- `socket-buffer-too-small`: `net.core.rmem_max` and `net.core.wmem_max`, each only when the
+  profile asks for more than it, set to exactly what the profile asks for
+  (`host.profile.receive_buffer_bytes`, `send_buffer_bytes`). Nothing is rounded: that value
+  is the one the kernel no longer caps;
+- `udp-receive-buffer-overflow`: `net.core.rmem_max` set to twice the largest buffer a socket
+  can have now (the larger of `net.core.rmem_max` and `net.core.rmem_default`), rounded up to a
+  whole MiB (1048576 bytes): 4194304 gives 8388608, the kernel's 212992 gives 1048576. The
+  drops say that the buffer was too small, not by how much, so the value is a step to observe
+  again after, not a computed need. The command only raises the limit: the participant has to
+  ask for the buffer (`<listenSocketBufferSize>` of its profile, or `<receiveBufferSize>` of its
+  UDP transport descriptor), which `apply` says with the value. With both codes the line for
+  `rmem_max` has the larger of the two values;
+- both commands change one setting of the whole host, not of the nodes listed, and need root
+  (`sudo`); in a container that cannot write the sysctl, it is set on the host. They hold
+  until the reboot unless written into a file of `/etc/sysctl.d`. The note of the action says
+  all of this. A value above 2147483647, the most the sysctl holds, is not printed;
+- `udp-fragmentation-heavy`: one profiles file for the nodes of the writers whose row of
+  `host.fragmentation` has 8 or more IP fragments, with the transports each of them announces
+  (SHM, UDPv4, UDPv6) and on the UDP ones `<maxMessageSize>` of the MTU of the row less 28
+  bytes for UDPv4 (20 of IPv4, 8 of UDP) and less 48 for UDPv6 (40 and 8): 1472 and 1452 at an
+  MTU of 1500. With several rows it is the smallest MTU. Fast DDS then splits a sample into
+  datagrams of one IP packet each. **The size is also the largest datagram those nodes then
+  receive**: in the runs of the [verification log](verification-log.md#verification-results) a
+  subscriber with the profile received nothing of the 256 KiB samples of a publisher at the
+  default size. Give the same size to every node that sends them large samples.
+
 **What is not printed.**
 
 - nothing for a code that is a normal state (`different-host`, ...), for a pair whose samples
@@ -1399,6 +1438,12 @@ way, so an artifact is a proposal:
   tool's `/dev/shm`: they share it already;
 - no SHM profile for a node that uses UDPv6 or TCP, whose transports were chosen, and no
   second profiles file for a node that another action gives one: Fast DDS reads one per process;
+- no `maxMessageSize` profile for a node that uses TCP or announces no UDP locator, for an MTU
+  below 576, for writers whose nodes announce different transports (take them one at a time
+  with `--node`), or when another action already writes the profiles file; and none from a
+  document without `host.fragmentation` (saved without `--stats`, or by an earlier version);
+- no `sysctl` line from a document without `host.sysctl` or, for `socket-buffer-too-small`,
+  without `host.profile`: the remedy stays prose, with the reason;
 - no data-sharing profile. It is an optimization of a pair that already has SHM, and once in
   the tests a publisher started with a generated one (Jazzy, Fast DDS 2.14.6) aborted on
   "cannot publish data". It could not be reproduced and the cause is not known, so nothing is
@@ -1483,5 +1528,8 @@ be loaded when the binary starts exits 1. A discovery still in progress is a war
 for an action on the environment. `alternative_group` and `option` are null for an action that
 stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
 `withheld` is null for a code that never has an artifact, and `remedy` is null where the
-remedy itself is what is withheld. The entry of `udp-receive-buffer-overflow` in `prose` also
-has `overflows` and `window_s`, as in `doctor --json`, and its text the same lines.
+remedy itself is what is withheld. The action for `udp-receive-buffer-overflow` (or its entry
+in `prose`, when the command is withheld) also has `overflows` and `window_s`, as in
+`doctor --json`, and its text the same lines after `lost:`. Its `scope.nodes` are the nodes
+that lost datagrams, `participant <guid prefix>` for one without a known name, although the
+command is for the host; the action for `socket-buffer-too-small` alone has none.

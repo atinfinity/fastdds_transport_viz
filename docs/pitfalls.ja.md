@@ -217,6 +217,9 @@ info なので `doctor` の終了コードは変えません。2 台のホスト
 `RELIABLE` を使います。フラグメントの再送要求 (nackfrag) の数は、JSON の `measured.reliability` にあります。
 `udp-fragmentation-heavy` には、writer の UDP transport の `maxMessageSize` を MTU から 28 バイト (IPv6 では 48) 引いた値以下にして
 IP ではなく Fast DDS にフラグメント化させるか、経路全体で 1 つの大きな MTU を使います。
+`ros2 transport advise --stats --kind xml` は、行の MTU に合わせた数値でそのプロファイルを出します。
+そのノードはそれより大きなデータグラムを受信できなくもなるので、大きなサンプルを送ってくるすべての
+ノードに同じ値が必要です ([advise](how-it-works.ja.md#advise-適用できる設定))。
 
 **詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
 [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)、
@@ -265,7 +268,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 1059 (IPv6 0),
 
 **対処:** コードの対処のとおりです。ソケットのバッファ (UDP の transport descriptor の `<receiveBufferSize>`) を大きくし、ホストの
 `net.core.rmem_max` も同じ以上にします。バッファが吸収するのはまとまりだけです。平均して遅すぎるプロセスには、短いコールバックか
-少ないデータが必要です。どちらもこのページのためには試していません。
+少ないデータが必要です。どちらもこのページのためには試していません。`ros2 transport advise` は、
+いまソケットが持てる最大のバッファの 2 倍 (MiB 単位に切り上げ) で `sysctl -w net.core.rmem_max=...` の
+行を出します。ホスト全体の設定で、root が必要です。
 
 **直ったことの確認:** このページのためには試していません。ソケットが調べられたまま (`3 of 3 participant(s)`)、数が減るはずです。
 このような負荷では、少数のデータグラムと警告が残ることがあります。
@@ -280,7 +285,8 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 ```
 
 上限を要求まで上げる (`sysctl -w net.core.rmem_max=8388608`、`/etc/sysctl.d` のファイルに残す) か、
-プロファイルの値を下げます。ツールが読むのは自分の起動時のプロファイルだけです。ノードと同じ
+プロファイルの値を下げます。`ros2 transport advise` はプロファイルの値でその行を出します。ホストの
+すべてのプログラムの上限が変わり、root が必要です。ツールが読むのは自分の起動時のプロファイルだけです。ノードと同じ
 プロファイルファイル (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
 `FASTDDS_DEFAULT_PROFILES_FILE`) でツールを起動してください。カーネルは切り詰めた値を管理用に 2 倍にするので、
 `ss -m` には 2 倍の値 (`rmem_max` が 4194304 なら `rb8388608`) が出ます。

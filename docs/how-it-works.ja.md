@@ -1264,10 +1264,10 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 
 | 種類 | 内容 | 対象 |
 |---|---|---|
-| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4) |
+| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4)、`udp-fragmentation-heavy` (UDP transport の `maxMessageSize`) |
 | `env` | ノードを起動する場所で実行するシェルの行 | 上のファイルを読ませる行、`unset FASTDDS_BUILTIN_TRANSPORTS` (コメントアウトして出す。下記参照)、IPC 名前空間の分断に対する `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`、`FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`)、同梱の `statistics.xml` (`stats-writer-instance-limit-suspected`) |
 | `container` | `docker run` のオプション、または compose のサービスのキー | `shm-ipc-namespace-split`、`host-id-match-but-ip-differs` (`ipc: host`)、`shm-nearly-full` (`shm_size`) |
-| `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`) |
+| `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`)、`socket-buffer-too-small`、`udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
 | `code` | QoS ポリシーを変える rclcpp と rclpy の行 | `qos-incompatible-reliability`、`qos-incompatible-durability` |
 
 対処はあるが設定として出せないエラーや警告のコードは、その対処とともに `no action` に並びます。
@@ -1285,6 +1285,43 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
   ノードを SHM の無いノードにします。以後の実行は、そのノードに 1 つ目の項目を出します。名前空間が
   別々のあいだは適用しないでください。
 
+**ホストについての指摘。** [カーネルカウンタ](#kernel-counters-of-the-host)の 3 つのコードには、
+数値の入った設定を出します。数値は観測結果または保存済み文書の `host` から取ります:
+
+```
+[3] command  socket-buffer-too-small, udp-receive-buffer-overflow
+    nodes:  /large_array_sub
+    lost:   /large_array_sub lost at least 978 datagram(s) on UDPv4 port 7411 (over 6.0 s)
+
+        sysctl -w net.core.rmem_max=8388608
+        sysctl -w net.core.wmem_max=8388608
+```
+
+- `socket-buffer-too-small`: `net.core.rmem_max` と `net.core.wmem_max` のうち、プロファイルの要求が
+  上回っているものだけを、プロファイルが求める値そのもの (`host.profile.receive_buffer_bytes`、
+  `send_buffer_bytes`) にします。丸めません。カーネルが切り詰めなくなる値がそれだからです。
+- `udp-receive-buffer-overflow`: `net.core.rmem_max` を、いまソケットが持てる最大のバッファ
+  (`net.core.rmem_max` と `net.core.rmem_default` の大きいほう) の 2 倍にし、MiB (1048576 バイト)
+  単位に切り上げます。4194304 なら 8388608、カーネルの既定の 212992 なら 1048576 です。破棄から
+  わかるのはバッファが足りなかったことだけで、どれだけ足りないかはわかりません。この値は計算した
+  必要量ではなく、適用してからもう一度観測するための一歩です。コマンドは上限を上げるだけです。
+  participant がそのバッファを求める必要があり (プロファイルの `<listenSocketBufferSize>`、または
+  UDP の transport descriptor の `<receiveBufferSize>`)、`apply` がその値とともに述べます。両方の
+  コードがあるとき、`rmem_max` の行は 2 つの値の大きいほうです。
+- どちらのコマンドも、挙げたノードではなくホスト全体の設定を 1 つ変え、root (`sudo`) が必要です。
+  sysctl を書けないコンテナでは、ホストで設定します。`/etc/sysctl.d` のファイルに書かなければ、
+  再起動までしか残りません。項目の note がこれらをすべて述べます。sysctl が持てる最大の
+  2147483647 を超える値は出しません。
+- `udp-fragmentation-heavy`: `host.fragmentation` の行の IP フラグメントが 8 個以上の writer の
+  ノードに、プロファイルファイルを 1 つ出します。それぞれが通知している transport (SHM、UDPv4、
+  UDPv6) を持ち、UDP の transport には `<maxMessageSize>` を付けます。値は行の MTU から、UDPv4 では
+  28 バイト (IPv4 の 20 と UDP の 8)、UDPv6 では 48 バイト (40 と 8) を引いたものです。MTU 1500 なら
+  1472 と 1452 です。行が複数あれば最小の MTU を使います。Fast DDS はサンプルを、IP パケット 1 つに
+  収まるデータグラムに分けるようになります。**この値は、そのノードが受信できる最大のデータグラム
+  にもなります**。[検証ログ](verification-log.md#verification-results) (英語) の実行では、この
+  プロファイルの subscriber は、既定の大きさで送る publisher の 256 KiB のサンプルを 1 つも
+  受け取りませんでした。そのノードへ大きなサンプルを送るすべてのノードに、同じ値を設定してください。
+
 **出さないもの。**
 
 - 正常な状態のコード (`different-host` など)、サンプルの到着が確認できたペア、別ベンダの DDS の
@@ -1298,6 +1335,12 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 - UDPv6 や TCP を使うノード (transport を選んで設定している) に SHM のプロファイルは出しません。
   また、別の項目がプロファイルファイルを与えるノードに 2 つ目は出しません。Fast DDS が読むのは
   プロセスごとに 1 つです。
+- `maxMessageSize` のプロファイルは、TCP を使うノード、UDP の locator を通知していないノード、
+  576 未満の MTU、通知している transport が異なる writer のノード (`--node` で 1 つずつ扱う)、
+  ほかの項目がすでにプロファイルファイルを出しているときには出しません。`host.fragmentation` の
+  ない文書 (`--stats` なしで保存したもの、以前のバージョンのもの) からも出しません。
+- `sysctl` の行は、`host.sysctl` のない文書、`socket-buffer-too-small` では `host.profile` のない
+  文書からは出しません。対処は文章のまま、理由とともに残ります。
 - data-sharing のプロファイルは出しません。すでに SHM があるペアの最適化にすぎず、テスト中に一度、
   生成したプロファイルで起動した publisher (Jazzy、Fast DDS 2.14.6) が "cannot publish data" で
   異常終了しました。再現できず原因も不明なので、不具合ではない `datasharing-disabled-*` と `type-unbounded` には何も
@@ -1378,5 +1421,8 @@ advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--nod
 `scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
 null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
 中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
-対処そのものを控えたときの `remedy` は null です。`prose` の `udp-receive-buffer-overflow` は、
-`doctor --json` と同じ `overflows` と `window_s` も持ち、テキストにも同じ行が出ます。
+対処そのものを控えたときの `remedy` は null です。`udp-receive-buffer-overflow` の項目
+(コマンドを控えたときは `prose` の項目) は、`doctor --json` と同じ `overflows` と `window_s` も持ち、
+テキストでは `lost:` の後に同じ行が出ます。その `scope.nodes` は、コマンドがホストに対するもので
+あっても、データグラムを失ったノードです (名前のわからないものは `participant <guid prefix>`)。
+`socket-buffer-too-small` だけの項目では空です。
