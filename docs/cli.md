@@ -9,15 +9,18 @@ exit statuses. `--help` prints the options too. The first steps are in
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+                    [--problems] [--transport LIST] [--code LIST]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
-                    [--topic REGEX] [--node REGEX] [--all] [--no-fold] [-v] [--explain]
+                    [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
+                    [--code LIST] [--all] [--no-fold] [-v] [--explain]
                     [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
+                      [--problems] [--transport LIST] [--code LIST]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
@@ -244,7 +247,8 @@ they are.
   the frames received so far, and recordings made with `transport_viz_web --record`
   replayed on the same timeline). `transport_viz_web` also serves the latest document as
   Prometheus metrics on `/metrics`.
-- **Focus.** `--topic` / `--node` regex filters, `--explain` for the codes in use,
+- **Focus.** `--topic` / `--node` regex filters, `--problems`, `--transport` and `--code` for
+  the pairs with a problem, on a transport or with a reason code, `--explain` for the codes in use,
   `--advise` for what to change to get past them, `ros2 transport codes` for all of them.
 - **Shared memory of the environment.** Capacity of `/dev/shm`, the Fast DDS segments,
   ports and data-sharing histories in it, stale leftovers, and whether the observed nodes
@@ -280,12 +284,54 @@ the other commands are in `ros2 transport <command> --help`.
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
+| `--problems` | only the pairs with an error or a warning, as `doctor` and the simple view count them: the shortest answer to "what is wrong" in a large system |
+| `--transport LIST` | only the pairs whose transport is one of the comma separated list: `UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`, `SHM`, `DATA_SHARING`, `NONE` (the names of the `TRANSPORT` column and of a `check` policy, in any case); `--transport UDPv4,NONE` |
+| `--code LIST` | only the pairs that carry one of the comma separated reason codes (`ros2 transport codes` lists them), among their reasons or their warnings, and the topics without pairs that do (`no-matching-reader`, `no-matching-writer`). A name that is not a code, or a code about the whole observation such as `shm-stale-files`, is an error (exit status 2). See [Filtering the pairs](#filtering-the-pairs) |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row. A table with rows of more than one kind lists the kinds one after the other, each under a heading and by name inside it: `topics:`, `actions:`, `services:`, `non-ROS topics:` (and `removed:` for the topics, services and actions that are gone, in `diff` and `--watch`). A kind without rows has no heading, a table of one kind has none. `--json`, `--csv` and the web viewer are unchanged |
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
+
+## Filtering the pairs
+
+`--problems`, `--transport` and `--code` choose pairs, as `--node` does. A pair has to pass every
+one that is given, and `--topic` and `--node` as well; inside a list any entry is enough.
+
+```console
+$ ros2 transport diff web/sample/diff_before.json web/sample/diff_after.json --problems
+   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+~  /chatter  1     1     UDPv4 x1   warning
+     ! /talker@local -> /listener@local: same host, but the reader has no shared
+       memory transport (reader-no-shm-locator)
+       ...
+
+changes: +2 pairs  -2 pairs  ~1 changed
+filter: --problems: 1 of 5 pairs
+```
+
+- **A topic is what is shown of it.** It keeps the pairs that pass and their endpoints, so `PUBS`,
+  `SUBS`, `TRANSPORT`, `LATENCY` and `LOSS` count those pairs only, and a topic none of whose pairs
+  passes has no row. (The lost packets of the topic are then the highest count per pair of
+  participants, added up: Fast DDS counts them per participant pair, not per pair of endpoints.)
+  A topic without pairs has no transport, so `--transport` never shows it; it has its
+  `no-matching-*` code, which `--code` can ask for, and is no problem for `--problems`.
+- **The foot says what is hidden.** `filter: --problems: 1 of 5 pairs` counts the pairs shown and
+  the pairs there are after `--topic`, `--node` and `--all`, and likewise the topics without
+  pairs when there are any. A table the filter emptied has this line, not `(no endpoints
+  discovered ...)`. `--watch` has the options in its title line too.
+- **`--json` and `--csv` are pruned the same way**, as `--topic`, `--node` and `--changes-only`
+  prune them: `topics`, and with them the pairs and the endpoints of each topic. `endpoints`,
+  `participants` and the rest of the document stay whole.
+- **Both views take them.** `--problems` does not mean `-v`.
+- **Changes are of the whole picture.** In `--watch`, `diff` and `whatif` the filter chooses the
+  rows, after the comparison: the `changes:` line, `changes` of the JSON and the exit status of
+  `diff` and `whatif` are what they are without it (the [web viewer](web-viewer.md) treats its
+  filters the same way). A removed pair leaves its `-` row if it passed the filter in the
+  document, or the frame, it is from; a pair that stops passing under `--watch` just leaves.
+- **`doctor`, `check` and `advise` do not take them**: `doctor` has the problems by code and
+  `--top`, a policy of `check` has `transport` and `forbid_codes`.
 
 ## Exit statuses
 

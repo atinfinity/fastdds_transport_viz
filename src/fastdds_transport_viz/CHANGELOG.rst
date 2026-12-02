@@ -4,6 +4,20 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--problems``, ``--transport <list>`` and ``--code <list>`` choose the pairs that are shown
+  (#283): those with an error or a warning as ``doctor`` and the simple view count them, those
+  whose transport is one of a comma separated list (``UDPv4``, ``UDPv6``, ``TCPv4``, ``TCPv6``,
+  ``SHM``, ``DATA_SHARING``, ``NONE``, in any case), those that carry one of a list of reason
+  codes (and the topics without pairs that do). The three combine with AND, also with ``--topic``
+  and ``--node``, and filter by pair as ``--node`` does: a topic keeps the pairs that pass and
+  their endpoints, ``PUBS``, ``SUBS``, ``TRANSPORT``, ``LATENCY`` and ``LOSS`` count those, and a
+  topic left without a pair has no row. A line at the foot of the table counts the pairs shown
+  and the pairs there are, ``filter: --problems: 3 of 57 pairs``, and ``--watch`` names the
+  options in its title. Both views take them, ``--json`` and ``--csv`` are pruned the same way,
+  and in ``--watch``, ``diff`` and ``whatif`` they apply after the comparison, so the
+  ``changes`` and the exit status are those of the whole documents. An unknown transport or
+  code, and a code about the whole observation, exit with 2; ``doctor``, ``check`` and
+  ``advise`` do not take the options.
 * ``--group`` puts the pairs of a topic that agree under one line (#284), for ``list``, ``--watch``,
   ``diff`` and ``whatif``. It is opt-in and implies ``-v``; without it the output is unchanged. Pairs
   with the same member, transport and confidence, reason codes in order, writer host and reader

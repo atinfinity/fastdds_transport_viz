@@ -85,6 +85,10 @@ publisher だけ、または subscription だけのトピックは `-` と理由
 ともに残します。残ったペアの相手側は一致しなくても表示されます。2 つのフィルタは AND です。
 不正な正規表現は起動時に拒否されます (終了コード 2)。
 
+`--problems`、`--transport LIST`、`--code LIST` も同じようにペアを残します: エラーか警告のあるペア、
+リストのトランスポートのペア、リストの理由コードを持つペアです。これらも AND で、トピックは
+表示されているペアだけを数えます。[ペアの絞り込み](cli.ja.md#filtering-the-pairs) 参照。
+
 ### ROS 2 の type hash
 
 rmw はメッセージ定義のハッシュ (REP-2011) を、エンドポイントの USER_DATA に
@@ -849,7 +853,9 @@ ros2 transport diff before.json after.json
 適用されます: `--topic`、`--node`、`--all` (無ければ観測時と同じくサービスと生の DDS トピックは
 除外)、`--no-fold`、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--view`、`--wide`。ペアの行は
 [detailed 表示](cli.ja.md#simple-and-detailed) のもので、simple 表示ではトピックの行に印が付きます。
-`--changes-only` は印か削除されたペアのあるトピックだけを残します。
+`--changes-only` は印か削除されたペアのあるトピックだけを残します。`--problems`、`--transport`、
+`--code` は比較の後に適用され、比較の対象ではなく行を選びます
+([ペアの絞り込み](cli.ja.md#filtering-the-pairs))。
 
 **ペアの対応付け。** `--watch` はフレーム間でペアを `(トピック, writer GUID, reader GUID)` で
 対応付けます。2 回の実行の間にはたいていノードを再起動し、再起動のたびにエンドポイントの GUID
