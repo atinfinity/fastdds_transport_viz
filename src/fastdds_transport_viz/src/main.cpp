@@ -123,6 +123,8 @@ struct Options
   bool verbose{false};
   bool explain{false};
   bool locators{false};
+  bool group{false};       // --group, --group-all
+  bool group_all{false};   // --group-all: every pair of a group is listed
   bool advise{false};
   bool all{false};
   bool no_fold{false};        // --no-fold: every service on a row of its own (#286)
@@ -166,7 +168,7 @@ bool verdict_command(const Options & o)
 /// An option only the detailed view can follow.
 bool detail_flag(const Options & o)
 {
-  return o.verbose || o.explain || o.locators || o.advise;
+  return o.verbose || o.explain || o.locators || o.advise || o.group;
 }
 
 void usage()
@@ -214,6 +216,12 @@ void usage()
     "                     that have a remedy, and the remedy under each code of the legend\n"
     "                     (implies -v and --explain; ignored with --json, which always\n"
     "                     carries them as reason_code_remedies)\n"
+    "  --group            with the pairs (implies -v): the pairs of a topic with the same\n"
+    "                     transport, reason codes and hosts under one line that says them\n"
+    "                     once, with the first 5 of them and '+N more'; a pair with an\n"
+    "                     error, a warning or a mark stays on its own and comes first\n"
+    "                     (ignored with --json and --csv)\n"
+    "  --group-all        --group, with every pair of a group listed\n"
     "  --json             emit JSON (schema_version 1) instead of a table\n"
     "  --csv              emit CSV instead of a table: a header row, then one row per\n"
     "                     writer -> reader pair (RFC 4180 quoting, an empty cell where\n"
@@ -230,8 +238,8 @@ void usage()
     "  --view <mode>      simple|detailed: simple says in words whether the pairs of a topic\n"
     "                     communicate and what is wrong; detailed has the types, rates and\n"
     "                     reason codes of every topic (default: $TRANSPORT_VIZ_VIEW, else\n"
-    "                     simple; -v, --explain, --locators and --advise mean detailed;\n"
-    "                     ignored with --json and --csv)\n"
+    "                     simple; -v, --explain, --locators, --advise and --group mean\n"
+    "                     detailed; ignored with --json and --csv)\n"
     "  --wide             on a terminal, the rows of the table are shortened to its width:\n"
     "                     errors, warnings and codes with a '!' stay, the others give way to\n"
     "                     '+N codes' or go to a 'codes:' line below a pair; the simple view\n"
@@ -254,7 +262,8 @@ void usage()
     "prints the after document with the pairs that were added (+), changed (~) or removed\n"
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
-    "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise and:\n"
+    "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
+    "--group-all and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -267,7 +276,7 @@ void usage()
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
-    "--advise, --changes-only and:\n"
+    "--advise, --group, --group-all, --changes-only and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -400,6 +409,10 @@ bool parse(int argc, char ** argv, Options & o)
     } else if (a == "--locators") {
       o.locators = true;
       o.verbose = true;   // the line hangs under a pair row, which only -v prints
+    } else if (a == "--group" || a == "--group-all") {
+      o.group = true;
+      o.group_all = o.group_all || a == "--group-all";
+      o.verbose = true;   // a group is of pair rows
     } else if (a == "--advise") {
       o.advise = true;
       o.verbose = true;   // same: the fix lines hang under pair rows
@@ -542,7 +555,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
+        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
+        "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -559,7 +573,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
+        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
+        "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -581,7 +596,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--list-codes", "--wide", "--view", "--no-fold"})
+        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
+        "--no-fold"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -614,7 +630,7 @@ bool parse(int argc, char ** argv, Options & o)
     }
   }
   if (!o.json && !o.csv && o.view == "simple" && detail_flag(o)) {
-    std::cerr << "--view simple cannot show -v, --explain, --locators or --advise\n";
+    std::cerr << "--view simple cannot show -v, --explain, --locators, --advise or --group\n";
     return false;
   }
   return true;
@@ -1383,6 +1399,8 @@ int run_diff(const Options & o)
   ropt.fold = !o.no_fold;
   ropt.explain = o.explain;
   ropt.locators = o.locators;
+  ropt.group = o.group;
+  ropt.group_max = o.group_all ? 0 : ropt.group_max;
   ropt.advise = o.advise;
   ropt.simple = simple_view(o);
   ropt.live = false;
@@ -1431,6 +1449,8 @@ int run_whatif(const Options & o)
   ropt.fold = !o.no_fold;
   ropt.explain = o.explain;
   ropt.locators = o.locators;
+  ropt.group = o.group;
+  ropt.group_max = o.group_all ? 0 : ropt.group_max;
   ropt.advise = o.advise;
   ropt.simple = simple_view(o);
   ropt.live = false;
@@ -1699,6 +1719,8 @@ int observe(int argc, char ** argv, Options & o)
     ropt.fold = !o.no_fold;
     ropt.explain = o.explain;
     ropt.locators = o.locators;
+    ropt.group = o.group;
+    ropt.group_max = o.group_all ? 0 : ropt.group_max;
     ropt.advise = o.advise;
     ropt.simple = simple_view(o);
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
@@ -1935,6 +1957,8 @@ int observe(int argc, char ** argv, Options & o)
           ropt.fold = !o.no_fold && !unfolded_by_key;
           ropt.explain = o.explain;
           ropt.locators = o.locators;
+          ropt.group = o.group;
+          ropt.group_max = o.group_all ? 0 : ropt.group_max;
           ropt.advise = o.advise;
           // Ctrl-C during a slow collect: leave without painting a frame nobody waits for
           if (!rclcpp::ok()) {break;}

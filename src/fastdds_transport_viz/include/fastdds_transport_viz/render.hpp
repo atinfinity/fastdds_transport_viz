@@ -48,6 +48,11 @@ struct RenderOptions
   bool locators{false};    // add a "locators:" line under each pair row (implies verbose)
   bool advise{false};      // "fix <code>: ..." lines under each pair row and remedies in the
                            // legend (implies verbose and explain)
+  bool group{false};       // with verbose: the pairs of a row with an equal verdict and hosts
+                           // under one line (#284); a pair with an error, a warning, a "!"
+                           // code or a mark stays on its own, and comes first
+  size_t group_max{5};     // group: the pairs listed under a group, "+N more" for the others
+                           // (0 = all of them)
   bool compact{false};     // JSON: one line per document (JSON Lines), no indentation
   bool csv_no_header{false};   // CSV: rows only (the frames after the first of --watch --csv)
   bool color{false};       // ANSI colors for transports, warnings and marks

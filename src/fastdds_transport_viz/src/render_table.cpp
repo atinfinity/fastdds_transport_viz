@@ -841,14 +841,109 @@ std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & 
   return rows;
 }
 
-/// The pair rows of one row of the table (-v) and what is printed under each of them.
-struct PairBlock
+/// A pair row of -v and what is printed under it.
+struct PairLine
 {
-  std::vector<std::vector<std::string>> rows;
-  std::vector<std::vector<CodeItem>> codes;   // of the rows before the ghosts
-  std::vector<std::string> locator_lines;     // parallel to rows, "" when not shown
-  std::vector<std::vector<std::string>> fix_lines;   // parallel to rows, --advise
+  std::vector<std::string> cells;
+  std::vector<CodeItem> codes;
+  bool reason{true};                 // the last cell is REASON, filled from `codes`; false for
+                                     // a ghost and for a pair listed under its group
+  std::string locator_line;          // --locators, "" when not shown
+  std::vector<std::string> fix_lines;   // --advise
+  size_t more{0};                    // --group: "+N more" after this row
+  bool member_of_group{false};       // --group: listed under the line of its group
+  // --group
+  std::string group_key;             // equal for the pairs one line can stand for
+  bool own{false};                   // never in a group: an error, a warning, a "!" code, a mark
+  std::string member, hosts;         // of the group line: "request", "hostA -> hostB"
+  bool latency_available{false};
+  double latency{0.0};
 };
+
+/// The pair rows of one row of the table (-v).
+using PairBlock = std::vector<PairLine>;
+
+/// "199-231 µs", "950 µs-1.20 ms", or one value when the ends read the same.
+std::string latency_range(double low, double high)
+{
+  const std::string a = human_seconds(low), b = human_seconds(high);
+  if (a == b) {return a;}
+  const auto unit = [](const std::string & v) {
+      const auto at = v.rfind(' ');
+      return at == std::string::npos ? std::string() : v.substr(at);
+    };
+  return (unit(a) == unit(b) ? a.substr(0, a.size() - unit(a).size()) : a) + "-" + b;
+}
+
+/// --group (#284): the pairs of a row with the same member, transport, confidence, codes and
+/// hosts (and the same --advise lines) under one line that says them once.
+/// First the pairs that stand on their own, then the groups in the order of their first pair;
+/// a group of one is its pair. `max` pairs of a group are listed (0: all of them). The ghosts
+/// of --watch stay last.
+PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
+{
+  PairBlock out;
+  for (const auto & line : block) {
+    if (line.reason && line.own) {out.push_back(line);}
+  }
+  std::vector<std::vector<const PairLine *>> groups;
+  for (const auto & line : block) {
+    if (!line.reason || line.own) {continue;}
+    const auto it = std::find_if(
+      groups.begin(), groups.end(), [&line](const std::vector<const PairLine *> & g) {
+        return g.front()->group_key == line.group_key;
+      });
+    if (it == groups.end()) {groups.push_back({&line});} else {it->push_back(&line);}
+  }
+  for (const auto & g : groups) {
+    if (g.size() == 1) {
+      out.push_back(*g.front());
+      continue;
+    }
+    PairLine head = *g.front();
+    bool measured = false;
+    double low = 0.0, high = 0.0;
+    for (const auto * line : g) {
+      if (!line->latency_available) {continue;}
+      low = measured ? std::min(low, line->latency) : line->latency;
+      high = measured ? std::max(high, line->latency) : line->latency;
+      measured = true;
+    }
+    const std::string & label = head.cells[label_cell];
+    head.cells[label_cell] = label.substr(0, label.find_first_not_of(' ')) +
+      (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs, " +
+      head.hosts;
+    // TRANSPORT stays; LATENCY is the range of the pairs, their other cells are their own
+    head.cells[label_cell + 2] = measured ? latency_range(low, high) : "-";
+    for (size_t i = label_cell + 3; i < head.cells.size(); ++i) {
+      head.cells[i].clear();
+    }
+    // --locators: one line for the group when its pairs have the same one, else each pair
+    // keeps its own
+    const bool one_locator = std::all_of(
+      g.begin(), g.end(), [&head](const PairLine * line) {
+        return line->locator_line == head.locator_line;
+      });
+    if (!one_locator) {head.locator_line.clear();}
+    out.push_back(head);
+    const size_t shown = max == 0 ? g.size() : std::min(max, g.size());
+    for (size_t i = 0; i < shown; ++i) {
+      PairLine line = *g[i];
+      line.cells[label_cell].insert(0, "  ");
+      line.cells.pop_back();   // the codes are on the line of the group
+      line.reason = false;
+      line.member_of_group = true;
+      if (one_locator) {line.locator_line.clear();}
+      line.fix_lines.clear();
+      out.push_back(line);
+    }
+    out.back().more = g.size() - shown;
+  }
+  for (const auto & line : block) {
+    if (!line.reason) {out.push_back(line);}
+  }
+  return out;
+}
 
 /// The headings of a table with rows of more than one kind (#286): "topics:", "actions:",
 /// "services:", "non-ROS topics:", and "removed:" over the rows of what is gone (a topic,
@@ -1644,21 +1739,21 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   std::vector<PairBlock> blocks(opt.verbose ? drows.size() : 0);
   for (size_t b = 0; b < blocks.size(); ++b) {
     const auto & r = drows[b];
-    auto & pair_rows = blocks[b].rows;
-    auto & pair_codes = blocks[b].codes;
-    auto & locator_lines = blocks[b].locator_lines;
-    auto & fix_lines = blocks[b].fix_lines;
+    auto & block = blocks[b];
     // A group's members are named here -- "send_goal", "reply" -- so that the per-direction
     // reason codes the grouped row unions stay attributable to the member that raised them.
     const auto add_pair = [&](const TopicSummary & t, const Pair & p) {
-        std::vector<std::string> row;
+        PairLine line;
+        auto & row = line.cells;
+        char mark = ' ';
         if (watch) {
           auto it = watch->marks.find(pair_key(t, p));
-          row.push_back(mark_cell(it == watch->marks.end() ? ' ' : it->second, color));
+          if (it != watch->marks.end()) {mark = it->second;}
+          row.push_back(mark_cell(mark, color));
         }
-        const std::string member = printable(member_label(t));
+        line.member = printable(member_label(t));
         row.push_back(
-          indent.substr(watch ? 1 : 0) + (member.empty() ? "" : member + " ") +
+          indent.substr(watch ? 1 : 0) + (line.member.empty() ? "" : line.member + " ") +
           endpoint_label(snap, *p.writer, opt) + " -> " +
           endpoint_label(snap, *p.reader, opt));
         row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
@@ -1679,12 +1774,23 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           row.push_back("measured=" + measured_label(p));
         }
         row.push_back("");   // REASON, below
-        pair_rows.push_back(row);
-        std::vector<CodeItem> codes;
-        add_codes(codes, p.verdict);
-        pair_codes.push_back(ordered_codes(codes));
-        locator_lines.push_back(opt.locators ? locators_line(p) : "");
-        fix_lines.push_back(opt.advise ? fix_lines_for(p) : std::vector<std::string>{});
+        add_codes(line.codes, p.verdict);
+        line.codes = ordered_codes(line.codes);
+        if (opt.locators) {line.locator_line = locators_line(p);}
+        if (opt.advise) {line.fix_lines = fix_lines_for(p);}
+        if (opt.group) {
+          line.own = has_error(p.verdict) || kept_codes(line.codes) > 0 || mark != ' ';
+          line.hosts = printable(host_label(snap, *p.writer, opt)) + " -> " +
+            printable(host_label(snap, *p.reader, opt));
+          line.latency_available = snap.stats.enabled && p.measured.latency_available;
+          line.latency = p.measured.latency.mean();
+          line.group_key = line.member + '\n' + transport_label(p.verdict) + '\n' +
+            codes_cell(line.codes, false) + '\n' + line.hosts;
+          for (const auto & f : line.fix_lines) {
+            line.group_key += '\n' + f;
+          }
+        }
+        block.push_back(line);
       };
     if (r.topic != nullptr) {
       for (const auto & p : r.topic->pairs) {
@@ -1700,10 +1806,12 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     // Ghost pairs are gone, so their locators are stale by definition and there is nothing
     // left to fix: no line for them.
     for (const auto & g : ghost_rows_for(r.name)) {
-      pair_rows.push_back(g);
-      locator_lines.push_back("");
-      fix_lines.push_back({});
+      PairLine line;
+      line.cells = g;
+      line.reason = false;
+      block.push_back(line);
     }
+    if (opt.group) {block = grouped(block, opt.group_max, watch ? 1 : 0);}
   }
   // "    WRITER -> READER  TRANSPORT  LATENCY  HZ  LOSS  MEASURED  REASON", indented as the
   // rows under it. A table without a pair row has no such line.
@@ -1722,8 +1830,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     };
   widen(pair_header);
   for (const auto & block : blocks) {
-    for (const auto & row : block.rows) {
-      widen(row);
+    for (const auto & line : block) {
+      widen(line.cells);
       any_pair = true;
     }
   }
@@ -1743,34 +1851,37 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     if (opt.verbose) {
       // The codes, locator and fix lines are emitted raw rather than as rows, so that their length
       // does not widen the pair rows' first column.
-      PairBlock & block = blocks[&r - drows.data()];
-      auto & pair_rows = block.rows;
-      const auto & pair_codes = block.codes;
-      const auto & locator_lines = block.locator_lines;
-      const auto & fix_lines = block.fix_lines;
-      for (size_t i = 0; i < pair_rows.size(); ++i) {
+      for (auto & line : blocks[&r - drows.data()]) {
         std::vector<std::string> code_lines;
-        if (i < pair_codes.size()) {
-          const auto & codes = pair_codes[i];
+        if (line.reason) {
+          const auto & codes = line.codes;
           const bool fits = opt.fit_width == 0 || visible_width(codes_cell(codes, false)) <=
             room_for_last(pair_widths, opt.fit_width);
           const size_t shown = fits ? codes.size() : kept_codes(codes);
-          pair_rows[i].back() = codes_cell(codes, shown, color);
+          line.cells.back() = codes_cell(codes, shown, color);
           if (!fits) {
             code_lines = codes_lines(codes, locator_indent, opt.fit_width);
-            if (shown == 0) {pair_rows[i].pop_back();}   // no padding up to an empty cell
+            if (shown == 0) {line.cells.pop_back();}   // no padding up to an empty cell
           }
         }
-        emit_body_row(pair_rows[i], pair_widths);
-        for (const auto & line : code_lines) {
-          parts.body.push_back(truncate_visible(line, opt.max_width));
+        emit_body_row(line.cells, pair_widths);
+        for (const auto & code_line : code_lines) {
+          parts.body.push_back(truncate_visible(code_line, opt.max_width));
         }
-        if (!locator_lines[i].empty()) {
+        if (!line.locator_line.empty()) {
           parts.body.push_back(
-            truncate_visible(locator_indent + locator_lines[i], opt.max_width));
+            truncate_visible(
+              locator_indent + (line.member_of_group ? "  " : "") + line.locator_line,
+              opt.max_width));
         }
-        for (const auto & f : fix_lines[i]) {
+        for (const auto & f : line.fix_lines) {
           parts.body.push_back(truncate_visible(locator_indent + f, opt.max_width));
+        }
+        if (line.more > 0) {   // as far in as the pairs of the group
+          parts.body.push_back(
+            truncate_visible(
+              locator_indent.substr(2) + "+" + std::to_string(line.more) + " more",
+              opt.max_width));
         }
       }
     }

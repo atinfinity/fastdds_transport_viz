@@ -55,7 +55,8 @@ def test_help_exits_zero_with_usage():
         assert r.stdout.startswith('Usage: transport_viz [options]'), r.stdout
         for opt in ('--domain', '--timeout', '--quiet', '--topic', '--node', '--all',
                     '--no-fold', '--explain',
-                    '--locators', '--advise', '--stats', '--json', '--csv', '--color', '--view',
+                    '--locators', '--advise', '--group', '--group-all', '--stats', '--json',
+                    '--csv', '--color', '--view',
                     '--wide', '--watch', '--interval', '--list-codes', '--key',
                     '--changes-only', '--top', '--expect', '--kind', '--target', '--set'):
             assert opt in r.stdout, opt
@@ -419,14 +420,14 @@ def test_view_option_variable_and_detail_options():   # #299
         assert run_view('full', *args).stderr == '', args
 
     # an option that only the detailed view follows means the detailed view
-    for flag in ('-v', '--explain', '--locators', '--advise'):
+    for flag in ('-v', '--explain', '--locators', '--advise', '--group', '--group-all'):
         want = run_view(None, 'diff', '--view', 'detailed', flag, *files).stdout
         assert run_view('simple', 'diff', flag, *files).stdout == want, flag
         assert 'TYPE' in want.splitlines()[0]
         r = run_view(None, 'diff', '--view', 'simple', flag, *files)
         assert (r.returncode, r.stdout) == (2, ''), r
         assert r.stderr == \
-            '--view simple cannot show -v, --explain, --locators or --advise\n'
+            '--view simple cannot show -v, --explain, --locators, --advise or --group\n'
         # the JSON has no views: nothing to contradict
         assert run_view(None, 'diff', '--json', '--view', 'simple', flag, *files).stdout == \
             run_view(None, 'diff', '--json', *files).stdout
@@ -806,7 +807,8 @@ def test_whatif_errors_exit_2(tmp_path):
 def test_doctor_usage_errors_exit_3():
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
+                 ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
+                 ['--list-codes']):
         r = run('doctor', *flag)
         assert r.returncode == 3 and 'does not apply to doctor' in r.stderr, (flag, r)
     for value in ('-1', 'x', '1.5', ''):
@@ -1036,7 +1038,8 @@ def test_doctor_json_is_a_document_of_its_own():
 def test_check_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
+                 ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
+                 ['--list-codes']):
         r = run('check', '--expect', PASS, *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to check' in r.stderr, (flag, r)
     r = run('check', SAMPLE)
@@ -1264,7 +1267,8 @@ def advise_json(*args):
 def test_advise_usage_errors_exit_3(tmp_path):
     for flag in (['--watch'], ['--interval', '1'], ['--csv'], ['--wide'], ['--view', 'simple'],
                  ['-v'], ['--verbose'], ['--no-fold'],
-                 ['--explain'], ['--locators'], ['--advise'], ['--list-codes']):
+                 ['--explain'], ['--locators'], ['--advise'], ['--group'], ['--group-all'],
+                 ['--list-codes']):
         r = run('advise', *flag, SAMPLE)
         assert r.returncode == 3 and 'does not apply to advise' in r.stderr, (flag, r)
     for flag in (['--domain', '1'], ['--timeout', '1'], ['--quiet', '1'], ['--stats']):

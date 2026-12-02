@@ -2815,3 +2815,198 @@ TEST(RenderPairHeading, MemberRowsAndTheLinesUnderAPair)
   EXPECT_EQ(locators, 1u) << parts.text();
   EXPECT_GE(fixes, 4u) << parts.text();
 }
+
+namespace
+{
+/// /chatter with `readers` more SHM readers on this host and two UDP readers on another host.
+Snapshot many_readers_snapshot(size_t readers)
+{
+  Snapshot s = stats_snapshot();
+  s.endpoints[0].unicast.push_back(Locator{LocatorKind::UDPv4, "10.0.0.1", 7411});
+  for (size_t i = 0; i < readers; ++i) {
+    auto r = ep(false, "RG" + std::to_string(i), "/reader_" + std::to_string(i), LocatorKind::SHM);
+    r.unicast[0].port = static_cast<uint32_t>(7420 + i);
+    s.endpoints.push_back(r);
+  }
+  for (const char * name : {"/far_a", "/far_b"}) {
+    auto r = ep(false, std::string("RF") + name, name, LocatorKind::UDPv4);
+    r.host_id = {9, 9, 9, 9};
+    s.endpoints.push_back(r);
+  }
+  s.topics = summarize(s.endpoints);
+  return s;
+}
+
+std::vector<std::string> grouped_body(const Snapshot & s, RenderOptions opt)
+{
+  opt.verbose = opt.group = true;
+  return render_table_parts(s, opt).body;
+}
+
+size_t starting(const std::vector<std::string> & lines, const std::string & start)
+{
+  return static_cast<size_t>(std::count_if(
+           lines.begin(), lines.end(),
+           [&start](const std::string & l) {return l.find(start) == 0;}));
+}
+}  // namespace
+
+TEST(RenderPairGroup, EqualPairsUnderOneLineAndMoreAboveTheThreshold)
+{
+  const Snapshot s = many_readers_snapshot(7);
+  RenderOptions opt;
+  opt.verbose = true;
+  // not asked for: every pair is a row with its codes
+  const auto plain = render_table_parts(s, opt);
+  EXPECT_EQ(plain.text().find(" pairs, "), std::string::npos);
+  EXPECT_EQ(starting(plain.body, "    /talker@local -> "), 10u);
+
+  opt.group = true;
+  const auto parts = render_table_parts(s, opt);
+  const auto & body = parts.body;
+  ASSERT_EQ(body.size(), 11u) << parts.text();
+  // the codes once, on the line of the group; the first 5 pairs, then how many are left
+  EXPECT_EQ(body[1].find("    8 pairs, local -> local  "), 0u) << body[1];
+  EXPECT_NE(
+    body[1].find("same-host-guid,datasharing-disabled-writer,both-shm-locators"),
+    std::string::npos);
+  EXPECT_EQ(body[2].find("      /talker@local -> /listener@local  "), 0u) << body[2];
+  EXPECT_EQ(starting(body, "      /talker@local -> "), 7u);
+  EXPECT_EQ(body[7], "      +3 more");
+  // two pairs are a group as well, and all of it is listed
+  EXPECT_EQ(body[8].find("    2 pairs, local -> host:09090909  "), 0u) << body[8];
+  EXPECT_EQ(count_of(parts.text(), " more"), 1u);
+  // the cells of a group and of its pairs stand under the headings; a pair has no codes
+  const std::string & head = parts.head[1];
+  const size_t transport = under(head, "TRANSPORT"), reason = under(head, "REASON");
+  const size_t measured = under(head, "MEASURED");
+  for (size_t i = 1; i < body.size(); ++i) {
+    if (i == 7) {continue;}
+    EXPECT_NE(body[i][transport], ' ') << body[i];
+    EXPECT_EQ(body[i][transport - 1], ' ') << body[i];
+    if (body[i].find(" pairs, ") != std::string::npos) {
+      EXPECT_NE(body[i][reason], ' ') << body[i];
+      EXPECT_EQ(body[i].find("measured="), std::string::npos) << body[i];
+    } else {
+      EXPECT_EQ(body[i].find("measured="), measured) << body[i];
+      EXPECT_EQ(body[i].find("same-host-guid"), std::string::npos) << body[i];
+      EXPECT_EQ(body[i].find("different-host"), std::string::npos) << body[i];
+    }
+  }
+
+  // --group-all
+  opt.group_max = 0;
+  const auto all = render_table_parts(s, opt);
+  EXPECT_EQ(all.body.size(), 13u) << all.text();
+  EXPECT_EQ(all.text().find(" more"), std::string::npos);
+  EXPECT_EQ(starting(all.body, "      /talker@local -> "), 10u);
+}
+
+TEST(RenderPairGroup, APairWithAWarningStaysOnItsOwnAndComesFirst)
+{
+  Snapshot s = many_readers_snapshot(3);
+  // the last SHM pair and the last pair of all
+  s.topics[0].pairs[3].verdict.warnings.push_back("shm-port-collision");
+  auto & none = s.topics[0].pairs[5].verdict;
+  none.transport = Transport::None;
+  none.reasons = {"no-common-transport"};
+  const auto body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 8u);
+  EXPECT_EQ(body[1].find("    /talker@local -> /reader_2@local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("shm-port-collision"), std::string::npos) << body[1];
+  EXPECT_EQ(body[2].find("    /talker@local -> /far_b@host:09090909  "), 0u) << body[2];
+  EXPECT_NE(body[2].find("no-common-transport"), std::string::npos) << body[2];
+  EXPECT_EQ(body[3].find("    3 pairs, local -> local  "), 0u) << body[3];
+  // what is left of the other group is one pair: an ordinary row, with its codes
+  EXPECT_EQ(body[7].find("    /talker@local -> /far_a@host:09090909  "), 0u) << body[7];
+  EXPECT_NE(body[7].find("different-host"), std::string::npos) << body[7];
+}
+
+TEST(RenderPairGroup, TheLatencyOfAGroupIsTheRangeOfItsPairs)
+{
+  Snapshot s = many_readers_snapshot(2);
+  const double means[] = {0.000231, 0.000199, 0.000210};
+  for (size_t i = 0; i < 3; ++i) {
+    s.topics[0].pairs[i].measured.latency_available = true;
+    s.topics[0].pairs[i].measured.latency.add(means[i]);
+  }
+  auto body = grouped_body(s, RenderOptions());
+  EXPECT_NE(body[1].find("  199-231 µs  "), std::string::npos) << body[1];
+  EXPECT_NE(body[2].find("  231 µs"), std::string::npos) << body[2];
+  // no pair of the other group is measured
+  EXPECT_NE(body[5].find("UDPv4      -  "), std::string::npos) << body[5];
+  s.topics[0].pairs[0].measured.latency.add(0.003);
+  body = grouped_body(s, RenderOptions());
+  EXPECT_NE(body[1].find("  199 µs-1.62 ms  "), std::string::npos) << body[1];
+}
+
+TEST(RenderPairGroup, LocatorsOnceWhenEqualAndTheFixLinesOnce)
+{
+  const Snapshot s = many_readers_snapshot(2);
+  RenderOptions opt;
+  opt.locators = opt.advise = true;
+  const auto body = grouped_body(s, opt);
+  // every SHM reader has its own port: a line under each pair of the group
+  EXPECT_EQ(starting(body, "          locators: SHM port "), 3u);
+  // the pairs of the other host are reached at one address: a line for the group
+  EXPECT_EQ(starting(body, "        locators: UDPv4 10.0.0.1:7411"), 1u);
+  // a remedy belongs to a code, and the codes are on the line of the group
+  EXPECT_EQ(starting(body, "        fix datasharing-disabled-writer: "), 1u);
+  EXPECT_EQ(starting(body, "        fix different-host: "), 1u);
+  EXPECT_EQ(starting(body, "          fix "), 0u);
+}
+
+TEST(RenderPairGroup, UnderWatchAMarkedPairAndAGhostAreNotInAGroup)
+{
+  const Snapshot s = many_readers_snapshot(3);
+  WatchDecorations w;
+  w.marks[pair_key(s.topics[0], s.topics[0].pairs[2])] = '+';
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/chatter", "W1", "R9"}, "std_msgs/msg/String",
+      "/talker@local", "/old_listener@local", "SHM"});
+  RenderOptions opt;
+  opt.watch = &w;
+  const auto body = grouped_body(s, opt);
+  ASSERT_EQ(body.size(), 10u);
+  EXPECT_EQ(body[1].find("+      /talker@local -> /reader_1@local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("same-host-guid"), std::string::npos) << body[1];
+  // the line of a group has no mark
+  EXPECT_EQ(body[2].find("       3 pairs, local -> local  "), 0u) << body[2];
+  EXPECT_EQ(body[3].find("         /talker@local -> /listener@local  "), 0u) << body[3];
+  EXPECT_EQ(body[6].find("       2 pairs, local -> host:09090909  "), 0u) << body[6];
+  EXPECT_EQ(body[9].find("-      /talker@local -> /old_listener@local  "), 0u) << body[9];
+}
+
+TEST(RenderPairGroup, TheMemberOfAServiceIsPartOfTheGroup)
+{
+  // two clients of one service: two "request" pairs and two "reply" pairs
+  Snapshot s = snapshot();
+  offer(s.endpoints, "/listener", kServerPrefix, {kNodeServices[0]});
+  const std::string service = std::string("listener/") + kNodeServices[0].name;
+  const std::string type =
+    std::string(kNodeServices[0].package) + "::srv::dds_::" + kNodeServices[0].type;
+  for (const char * node : {"/caller_a", "/caller_b"}) {
+    s.endpoints.push_back(
+      service_ep(
+        true, std::string("CW") + node, node, "rq/" + service + "Request",
+        type + "_Request_", kClientPrefix));
+    s.endpoints.push_back(
+      service_ep(
+        false, std::string("CR") + node, node, "rr/" + service + "Reply",
+        type + "_Response_", kClientPrefix));
+  }
+  s.topics = summarize(s.endpoints);
+  // the endpoints above share a port: give every pair a verdict that is no problem
+  for (auto & t : s.topics) {
+    for (auto & p : t.pairs) {
+      p.verdict.transport = Transport::SHM;
+      p.verdict.reasons = {"same-host-guid"};
+      p.verdict.warnings.clear();
+    }
+  }
+  const auto body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(starting(body, "    request 2 pairs, local -> local  "), 1u);
+  EXPECT_EQ(starting(body, "    reply 2 pairs, local -> local  "), 1u);
+  EXPECT_EQ(starting(body, "      request /caller_"), 2u);
+  EXPECT_EQ(starting(body, "      reply /listener@local -> /caller_"), 2u);
+}
