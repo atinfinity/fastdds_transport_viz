@@ -91,7 +91,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
   still cut at the edge).
 
 The detailed view, the rest of this page, has every topic with its type, rates and reason codes.
-`--view detailed` selects it, and so do `-v`, `--explain`, `--locators` and `--advise`;
+`--view detailed` selects it, and so do `-v`, `--explain`, `--locators`, `--advise` and `--group`;
 `TRANSPORT_VIZ_VIEW=detailed` makes it the default (`--view` wins over the variable). In `--watch`
 the key `d` switches between the two. `diff` and `whatif` have both views. `--json`, `--csv`,
 `doctor`, `check` and `advise` have none, and for them nothing depends on this; a script that reads
@@ -136,6 +136,62 @@ The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table
 - With `--stats`, the **measurement** comes from the Fast DDS statistics module and shows
   the transport that actually carried packets.
 - Every verdict carries reason codes; `--explain` describes them.
+
+### Grouping the pairs (`--group`)
+
+A topic with one writer and thirty readers has thirty pair rows under `-v`, most of them with the
+same transport and the same codes. `--group` (implies `-v`) puts the pairs of a topic that agree
+under one line, which says what they share once. Here on a saved document, in a prediction
+(`whatif`), which has no measurements and three blanks more in front for the marks:
+
+```
+$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+       WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
+       /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
+       ... (the other 8 UDPv4 pairs, each with a warning)
+       4 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                               SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /talker@6dfc8fe8f981(201) -> /talker@6dfc8fe8f981(201)            SHM        -            -
+         /listener@6dfc8fe8f981(202) -> /listener@6dfc8fe8f981(202)        SHM        -            -
+       12 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                              SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /listener@6dfc8fe8f981(202)     SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         +7 more
+```
+
+- **What makes a group.** The member of a service or an action (`request`, `reply`, …), the
+  transport with its confidence (`SHM` and `SHM?` are two groups), the reason codes in their
+  order, and the host of the writer and of the reader. Two pairs or more are a group; a pair
+  that agrees with no other is an ordinary pair row.
+- **A problem is never inside a group.** A pair with an error, a warning or a `!` code stays a
+  row of its own, with its codes, and these rows come first under the topic. So does, with
+  `--stats`, a pair whose measurement is one to look at: a loss or a resend, `measured=none`, or no
+  rate although its writer publishes statistics and another pair of the topic has a rate. On a
+  topic that is idle during the observation no pair has a rate, which says nothing about any of
+  them: its pairs group as usual. The groups follow in the order of their first pair.
+- **The line of a group** has the number of pairs and the two hosts under `WRITER -> READER`, the
+  transport, the lowest and the highest mean latency of its pairs and the highest of their maxima
+  under `LATENCY` (`199-231 µs (max 268 µs)`; `-` when none is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
+  blank.
+- **The pairs of a group** follow, two blanks further in, with their own measured cells and
+  without the codes. The first 5 are listed and `+N more` counts the others; a group of 5 or
+  fewer has no such line. `--group-all` lists every pair. The other pairs are in `-v` without
+  `--group`, and in `--json`.
+- **`--locators`.** A group whose pairs have the same locator line has it once, under the line of
+  the group. Otherwise each listed pair keeps its own line: the SHM port of every reader is
+  another, so a group of SHM pairs has a line per pair.
+- **`--advise`.** The `fix` lines belong to the codes, so they are printed once, under the line
+  of the group.
+- **`--watch`, `diff` and `whatif`.** A pair with a mark (`+`, `~`) stays a row of its own, after
+  the pairs with a problem, and a removed pair (`-`) stays last: the line of a group never has a
+  mark, and what a mark points at is never hidden behind `+N more`. In `--watch` a pair joins its
+  group when its mark has aged out. `--watch` has no key for it; start it with `--group`.
+- `--json` and `--csv` ignore it, and the simple view refuses it, as it does `-v`.
 
 ### The `REASON` column
 
@@ -217,6 +273,8 @@ the other commands are in `ros2 transport <command> --help`.
 | `--explain` | append a legend for the reason codes used |
 | `--locators` | add a line under each pair with the locator the tool selected and the locators that actually carried packets (implies `-v`; ignored with `--json`, which always carries them) |
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
+| `--group` | with the pairs: the pairs of a topic with the same member, transport and confidence, reason codes and hosts under one line that says them once, with the first 5 of them and `+N more`; a pair with a problem stays on its own and comes first, then a pair with a mark, see [Grouping the pairs](#grouping-the-pairs---group) (implies `-v`; ignored with `--json` and `--csv`) |
+| `--group-all` | `--group`, with every pair of a group listed |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
@@ -226,7 +284,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
-| `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators` or `--advise` when it is `simple`, ignored with `--json` and `--csv` |
+| `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
 
 ## Exit statuses
@@ -257,7 +315,8 @@ anything: the after snapshot is printed with the pairs that were added (`+`), ch
 or removed (`-`) marked as in `--watch`, or with `--json` as the after document plus a
 `changes` object. Pairs are matched by node names (`--key node`, the default, so a restart
 of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
-`--changes-only` keeps only the topics that moved. The exit status is 0 without changes, 1
+`--changes-only` keeps only the topics that moved. `--group` groups the pairs that did not
+move ([Grouping the pairs](#grouping-the-pairs---group)). The exit status is 0 without changes, 1
 with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
 way and highlights the result. Details in
 [How it works](how-it-works.md#comparing-two-snapshots).
@@ -270,7 +329,8 @@ its endpoints as they are and with the setting, and the pairs that move are mark
 in `diff`, with the reason code `whatif-setting`. The settings are `reliability=`,
 `durability=`, `datasharing=off` and `builtin_transports=UDPv4`; `@topic=`, `@node=` and `@role=`
 after one say which endpoints get it, and `--set` can be repeated. A setting whose outcome the
-document does not determine is refused with the reason. Measurements are left out. The exit status
+document does not determine is refused with the reason. Measurements are left out. `--group`
+groups the pairs that do not move. The exit status
 is 0 when no pair moves, 1 when one does, 2 on an error. Details in
 [How it works](how-it-works.md#what-if-predicting-a-setting).
 

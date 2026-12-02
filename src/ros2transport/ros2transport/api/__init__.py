@@ -73,6 +73,17 @@ def add_list_arguments(parser, exclude=()):
              'remedy, and the remedy under each code of the legend (implies -v and --explain; '
              'ignored with --json, which always carries them as reason_code_remedies)')
     add(
+        '--group', action='store_true',
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json and --csv)')
+    add(
+        '--group-all', action='store_true',
+        help='--group, with every pair of a group listed')
+    add(
         '--json', action='store_true',
         help='emit JSON (schema_version 1) instead of a table')
     add(
@@ -96,8 +107,8 @@ def add_list_arguments(parser, exclude=()):
         '--view', choices=['simple', 'detailed'], metavar='MODE',
         help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
              'what is wrong; detailed has the types, rates and reason codes of every topic '
-             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
-             'mean detailed; ignored with --json and --csv)')
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators, --advise and '
+             '--group mean detailed; ignored with --json and --csv)')
     add(
         '--wide', action='store_true',
         help='on a terminal, the rows of the table are shortened to its width: errors, '
@@ -131,6 +142,8 @@ _LIST_OPTIONS = (
     ('explain', '--explain', False),
     ('locators', '--locators', False),
     ('advise', '--advise', False),
+    ('group', '--group', False),
+    ('group_all', '--group-all', False),
     ('json', '--json', False),
     ('csv', '--csv', False),
     ('stats', '--stats', False),
@@ -212,6 +225,17 @@ def add_diff_arguments(parser):
         help="add a 'fix <code>: ...' line under each pair for its reason codes that have a "
              'remedy (implies -v and --explain)')
     parser.add_argument(
+        '--group', action='store_true',
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json)')
+    parser.add_argument(
+        '--group-all', action='store_true',
+        help='--group, with every pair of a group listed')
+    parser.add_argument(
         '--json', action='store_true',
         help='emit the after document plus a `changes` object (schema_version 1) instead of '
              'a table')
@@ -227,8 +251,8 @@ def add_diff_arguments(parser):
         '--view', choices=['simple', 'detailed'], metavar='MODE',
         help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
              'what is wrong; detailed has the types, rates and reason codes of every topic '
-             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
-             'mean detailed; ignored with --json)')
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators, --advise and '
+             '--group mean detailed; ignored with --json)')
     parser.add_argument(
         '--wide', action='store_true',
         help='do not shorten the rows of the table to the width of the terminal')
@@ -299,6 +323,17 @@ def add_whatif_arguments(parser):
         help="add a 'fix <code>: ...' line under each pair for its reason codes that have a "
              'remedy (implies -v and --explain)')
     parser.add_argument(
+        '--group', action='store_true',
+        help='with the pairs (implies -v): the pairs of a topic with the same member, '
+             'transport, confidence, reason codes and hosts under one line that says them once, '
+             "with the first 5 of them and '+N more'; a pair with a problem (an error, a warning, "
+             "a '!' code; with --stats a loss, a resend, measured=none or no rate where "
+             'another pair of the topic has one) stays on its own and comes first, then a '
+             'pair with a mark (ignored with --json)')
+    parser.add_argument(
+        '--group-all', action='store_true',
+        help='--group, with every pair of a group listed')
+    parser.add_argument(
         '--json', action='store_true',
         help='emit the predicted document plus a `changes` object (schema_version 1) instead '
              'of a table')
@@ -310,8 +345,8 @@ def add_whatif_arguments(parser):
         '--view', choices=['simple', 'detailed'], metavar='MODE',
         help='simple|detailed: simple says in words whether the pairs of a topic communicate and '
              'what is wrong; detailed has the types, rates and reason codes of every topic '
-             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators and --advise '
-             'mean detailed; ignored with --json)')
+             '(default: $TRANSPORT_VIZ_VIEW, else simple; -v, --explain, --locators, --advise and '
+             '--group mean detailed; ignored with --json)')
     parser.add_argument(
         '--wide', action='store_true',
         help='do not shorten the rows of the table to the width of the terminal')
@@ -335,11 +370,13 @@ def whatif_argv(args):
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256)
 _DOCTOR_REJECTED = ('--no-fold', '-v', '--verbose', '--explain', '--locators', '--advise',
+                    '--group', '--group-all',
                     '--csv', '--view', '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
-        'no_fold', 'verbose', 'explain', 'locators', 'advise', 'csv', 'view', 'wide', 'watch',
+        'no_fold', 'verbose', 'explain', 'locators', 'advise', 'group', 'group_all', 'csv', 'view',
+        'wide', 'watch',
         'interval')) + (
     ('top', '--top', True),
 )

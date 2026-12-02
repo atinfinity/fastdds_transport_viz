@@ -408,6 +408,9 @@ locator がツールに届かないので、`UDPv4 (hidden by Fast DDS < 2.10)` 
 選ばれた locator にパケットが 1 つも流れなかった場合 (reader が広告した別の locator、典型的には
 マルチホームのホストの別インターフェースを通った場合) は、`!measured-locator-mismatch` が付きます。
 
+`--group` では、グループのペアの `locators:` 行がすべて同じなら、グループの行の下に 1 行だけ出します。
+違う場合は、表示する各ペアが自分の行を持ちます。
+
 `--locators` は `-v` を暗黙に有効化し、`--json` では無視されます。JSON は同じ情報を常に
 `pairs[].locator` と `pairs[].measured.locators[]` に持っているためです。各エンドポイントが広告した
 locator も、`--stats` 無しの discovery だけで `--json` に出ています。

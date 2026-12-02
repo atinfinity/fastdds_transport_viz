@@ -88,7 +88,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
   ほかの列は切り詰めません (`--watch` では行は端末の右端で切れます)。
 
 detailed 表示 (このページの以下の説明) は、すべてのトピックを型、レート、理由コードとともに示します。
-`--view detailed` のほか、`-v`、`--explain`、`--locators`、`--advise` でも detailed 表示になります。
+`--view detailed` のほか、`-v`、`--explain`、`--locators`、`--advise`、`--group` でも detailed 表示になります。
 `TRANSPORT_VIZ_VIEW=detailed` は既定を変えます (`--view` が優先)。`--watch` ではキー `d` で切り替えます。`diff` と
 `whatif` にも両方の表示があります。`--json`、`--csv`、`doctor`、`check`、`advise` に表示の区別はなく、影響はありません。
 表の文字列を読むスクリプトでは、どちらの表示かを明示してください。
@@ -130,6 +130,59 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 - `--stats` を付けると、Fast DDS の statistics モジュールから **実測** を取り、実際にパケットを
   運んだ transport を表示します。
 - すべての判定に理由コードが付きます。`--explain` で説明を表示できます。
+
+### ペアをまとめる (`--group`) {#grouping-the-pairs---group}
+
+writer が 1 つで reader が 30 あるトピックは、`-v` でペアの行が 30 行になり、その大半は transport
+も理由コードも同じです。`--group` (`-v` を暗黙に有効化) は、トピックのペアのうち内容が一致するものを
+1 行にまとめ、共通の内容を 1 度だけ出します。次は保存した文書に対する予測 (`whatif`) の例です。
+予測に実測は無く、行頭には印のための空白が 3 つ増えます。
+
+```
+$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+       WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
+   /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
+       /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
+       ... (the other 8 UDPv4 pairs, each with a warning)
+       4 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                               SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators,intra-process
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /talker@6dfc8fe8f981(201) -> /talker@6dfc8fe8f981(201)            SHM        -            -
+         /listener@6dfc8fe8f981(202) -> /listener@6dfc8fe8f981(202)        SHM        -            -
+       12 pairs, 6dfc8fe8f981 -> 6dfc8fe8f981                              SHM        -                  same-host-guid,datasharing-disabled-writer,both-shm-locators
+         /bounded_sub@6dfc8fe8f981(198) -> /bounded_pub@6dfc8fe8f981(199)  SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         /bounded_sub@6dfc8fe8f981(198) -> /listener@6dfc8fe8f981(202)     SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  SHM        -            -
+         /bounded_pub@6dfc8fe8f981(199) -> /talker@6dfc8fe8f981(201)       SHM        -            -
+         +7 more
+```
+
+- **グループの条件。** サービスやアクションの member (`request`、`reply` など)、確度を含む
+  transport (`SHM` と `SHM?` は別のグループ)、理由コードとその順序、writer のホストと reader の
+  ホストが一致すること。2 ペア以上でグループになり、ほかと一致しないペアは通常のペアの行です。
+- **問題のあるペアはグループに入りません。** error、warning、`!` 付きコードのあるペアは、
+  コード付きの単独の行のままで、トピックの下の先頭に並びます。`--stats` では、実測に注意が必要な
+  ペアも同じ扱いです: loss や resend がある、`measured=none` である、writer が statistics を
+  出していて同じトピックのほかのペアには rate があるのに rate が無い、のいずれかです。観測中に
+  データが流れないトピックはどのペアにも rate が無く、それだけでは何も分からないので、ペアは
+  通常どおりグループになります。グループはその後に、最初のペアの順で続きます。
+- **グループの行** は、`WRITER -> READER` の下にペア数と 2 つのホスト、transport、`LATENCY` の下に
+  ペアの平均 latency の最小と最大、および max の最大 (`199-231 µs (max 268 µs)`。実測が無ければ `-`)、`REASON` の下に理由コードを出します。
+  `HZ`、`LOSS`、`MEASURED` はペアごとの値なので空白です。
+- **グループのペア** は、その下に空白 2 つ分だけ字下げして、ペアごとの実測のセルを付け、理由コード
+  なしで並びます。先頭の 5 ペアを出し、残りは `+N more` で数えます。5 ペア以下のグループにこの行は
+  ありません。`--group-all` はすべてのペアを出します。残りのペアは `--group` なしの `-v` と
+  `--json` で見られます。
+- **`--locators`。** ペアの locator 行がすべて同じグループは、グループの行の下に 1 度だけ出します。
+  違う場合は、表示する各ペアが自分の行を持ちます。SHM のポートは reader ごとに違うので、SHM の
+  グループはペアごとに 1 行になります。
+- **`--advise`。** `fix` 行は理由コードに対するものなので、グループの行の下に 1 度だけ出します。
+- **`--watch`、`diff`、`whatif`。** 印 (`+`、`~`) の付いたペアは単独の行のままで、問題のあるペアの
+  後に並びます。削除されたペア (`-`) は最後のままです。グループの行に印は付かず、印の指すペアが
+  `+N more` に隠れることもありません。`--watch` では、印が消えたペアがグループに入ります。
+  `--watch` に切り替えのキーは無いので、`--group` を付けて起動します。
+- `--json` と `--csv` では無視され、simple 表示では `-v` と同じくエラーになります。
 
 ### `REASON` 列 {#the-reason-column}
 
@@ -198,6 +251,8 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `--explain` | 使われている理由コードの凡例を末尾に付ける |
 | `--locators` | ツールが選んだ locator と、実際にパケットを運んだ locator をペアごとに 1 行追加する (`-v` を暗黙に有効化。`--json` では無視され、JSON は常に同じ情報を持つ) |
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
+| `--group` | ペアの行をまとめる: member、transport と confidence、理由コード、ホストが同じトピックのペアを 1 行にし、共通の内容を 1 度だけ出して、先頭の 5 ペアと `+N more` を続ける。問題のあるペアは単独のまま先頭に並び、印のあるペアがその後に続く。[ペアをまとめる](#grouping-the-pairs---group) を参照 (`-v` を暗黙に有効化。`--json` と `--csv` では無視される) |
+| `--group-all` | `--group` と同じで、グループのすべてのペアを出す |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
@@ -207,7 +262,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
 | `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
-| `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise` と同時に指定するとエラー。`--json` と `--csv` では無視される |
+| `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
 
 ## 終了コード
@@ -235,7 +290,8 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 スナップショットを `--watch` と同じ印 (追加 `+`、変更 `~`、削除 `-`) 付きの表で出すか、`--json`
 なら後の文書に `changes` オブジェクトを加えて出します。ペアはノード名で対応付けるので
 (`--key node`、既定)、ノードの再起動は変化になりません。GUID で対応付ける `--key guid` は
-`--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。終了コードは
+`--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。`--group` は変化の無いペアをまとめます
+([ペアをまとめる](#grouping-the-pairs---group))。終了コードは
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
 [仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
@@ -247,7 +303,7 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 状態とで判定ルールを適用し、動くペアに `diff` と同じ印 (`~`) と理由コード `whatif-setting` を
 付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
 後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
-結果が決まらない設定は、理由を示して拒否します。実測は除きます。終了コードは、動くペアが無ければ 0、
+結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。終了コードは、動くペアが無ければ 0、
 あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-設定の予測)。
 
 ## `doctor`: コードごとの報告

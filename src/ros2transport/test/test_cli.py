@@ -90,10 +90,12 @@ def test_list_argv_empty():
 def test_list_argv_all_options():
     args = parse(['--domain', '7', '--timeout', '2.5', '--quiet', '0', '--topic', '^/ch',
                   '--node', 'talker', '--all', '-v', '--explain', '--locators', '--advise',
-                  '--json', '--stats', '--color', 'never', '--watch', '--interval', '1'])
+                  '--group', '--group-all', '--json', '--stats', '--color', 'never', '--watch',
+                  '--interval', '1'])
     assert list_argv(args) == [
         '--domain', '7', '--timeout', '2.5', '--quiet', '0', '--topic', '^/ch',
-        '--node', 'talker', '--all', '-v', '--explain', '--locators', '--advise', '--json',
+        '--node', 'talker', '--all', '-v', '--explain', '--locators', '--advise', '--group',
+        '--group-all', '--json',
         '--stats', '--color', 'never', '--watch', '--interval', '1']
     # --csv is forwarded as is; the binary refuses it next to --json (#83)
     assert list_argv(parse(['--csv', '--watch'])) == ['--csv', '--watch']
@@ -150,7 +152,8 @@ def test_doctor_options_match_binary_help():
     """`doctor` mirrors `list` without the table and watch options, plus --top."""
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
-        '--no-fold', '--verbose', '--explain', '--locators', '--advise', '--csv', '--view',
+        '--no-fold', '--verbose', '--explain', '--locators', '--advise', '--group',
+        '--group-all', '--csv', '--view',
         '--wide', '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
@@ -240,6 +243,7 @@ def test_doctor_argv():
         'doctor', '--top', '3', 'doc.json']
     assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
     for rejected in (['-v'], ['--no-fold'], ['--explain'], ['--locators'], ['--advise'],
+                     ['--group'], ['--group-all'],
                      ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json']):
         with pytest.raises(SystemExit):
