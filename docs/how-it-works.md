@@ -640,7 +640,10 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   size a socket has. `profile requests receive 8388608 > rmem_max 4194304` follows it when
   the profile asks for more than the kernel allows (`socket-buffer-too-small`, below), and
   `unknown in the profile's interface whitelist: 10.9.9.9, entry 3 of 3` when an entry of its
-  interface whitelist is on no interface here (`interface-whitelist-unknown`, below).
+  interface whitelist is on no interface here (`interface-whitelist-unknown`, below). With
+  `--stats`, `UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP
+  fragments at MTU 1500` follows when a writer here sends datagrams the kernel splits into 8
+  or more IP fragments (`udp-fragmentation-heavy`, below).
 - **The window** is the observation in a one-shot run (`list`, `doctor`, `check`, `advise`,
   `--observe`), and with `--watch`, also as JSON Lines, so in a recording and in the web
   viewer's live stream, the last ten seconds or a little more; less in the first frames, and
@@ -709,6 +712,28 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   a name) of an interface of this host (`ip -brief address`), or start the nodes after the
   interface is up. TCP transports, `blocklist` entries and the `netmask_filter` of an
   `allowlist` entry are not checked.
+- **`udp-fragmentation-heavy`** (information, `--stats` only): a writer with the tool's host
+  id sends UDP datagrams to a reader on another host that Linux splits into 8 or more IP
+  fragments. One lost fragment loses the whole datagram: with `BEST_EFFORT` the sample is
+  lost, with `RELIABLE` the datagram is sent again. **The size is a mean, "about"**: the
+  pair's bytes to the reader's remote UDP unicast locators (`RTPS_SENT`) over the DATA and
+  DATA_FRAG submessages of the writer (`DATA_COUNT`). Fast DDS counts one `DATA_COUNT` per
+  submessage and destination locator and sends each in a datagram of its own, so this is
+  about the bytes of one datagram, not of a sample: a sample above `maxMessageSize` is
+  several DATA_FRAG datagrams. `RTPS_SENT` counts the whole participant to that locator, so
+  another writer of the same participant to the same reader participant adds its bytes; a
+  writer with readers at several locators counts them all in `DATA_COUNT`, which lowers the
+  mean. The MTU is that of the network interface the route to the reader's locator leaves
+  by (`/sys/class/net/<interface>/mtu`): the tool connects a UDP socket to the locator, which
+  sends nothing, and looks its source address up among the interfaces; the interface is
+  never named. Not the path MTU: a smaller MTU further along fragments again. A destination
+  of this host goes over loopback and is no finding; a multicast locator, a pair without a
+  route, or a writer on another host (run the tool there) is not looked at. The fragments are
+  Linux's: one datagram up to the MTU less 28 bytes (IPv4; 48 over IPv6), else 1480 bytes of
+  the UDP datagram per fragment at MTU 1500 (1448 over IPv6). It never changes the exit code
+  of `doctor`. The fix: let Fast DDS fragment instead of IP, a `maxMessageSize` of the UDP
+  transport of the writer's participant of at most the MTU less 28 bytes (48 over IPv6); or
+  `RELIABLE`; or one larger MTU along the whole path.
 - **`ip-reassembly-failed`** (information): the kernel gave up reassembling a fragmented
   datagram in the namespace. It may not be DDS traffic, so it never changes the exit code of
   `doctor`.
@@ -724,9 +749,12 @@ that kind, null without one; `whitelist_entries`, the number of distinct whiteli
 here as `{"position": 3, "address": null}`, the address of an address entry and null for a
 name, null when the interfaces could not be listed), and null without a profile, or with one
 that leaves the transports as Fast DDS builds them in; documents of earlier versions do not
-have it, or not its `whitelist_*` keys. Commands that read a document (`diff`, `whatif`, and `check`,
+have it, or not its `whitelist_*` keys. Its `fragmentation` lists the pairs whose datagrams
+leave in two or more IP fragments as `{"writer_guid", "reader_guid", "mtu", "sample_bytes",
+"ip_fragments"}`, the MTU without the interface's name; `[]` for none, null without `--stats`
+or when the interfaces could not be listed, absent in documents of earlier versions. Commands that read a document (`diff`, `whatif`, and `check`,
 `doctor` or `advise` with a file) use its `host` object and never the counters of the machine
-they run on. `check` refuses the five codes in `forbid_codes`, like every code that is on no
+they run on. `check` refuses the six codes in `forbid_codes`, like every code that is on no
 pair.
 
 Outputs elsewhere in these pages that were captured before this line existed do not show it.
@@ -1127,7 +1155,8 @@ and at least one **assertion**, which every selected pair has to satisfy:
   warnings, and no selected topic among its unmatched reasons (`no-matching-reader`). The
   snapshot-level codes, about the host or the run (`shm-not-visible`, `shm-stale-files`,
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
-  `interface-whitelist-unknown`, `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
+  `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `ip-reassembly-failed`,
+  `host-counters-unreadable`, `stats-samples-lost`,
   `rtps-sent-absent`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in

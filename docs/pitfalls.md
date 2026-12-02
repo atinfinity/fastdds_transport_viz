@@ -193,7 +193,10 @@ not at all, typically over Wi-Fi.
 
 A message larger than the transport's maximum message size is sent in fragments. A
 best-effort reader loses the whole message with one fragment; a reliable one waits for the
-resend. The tool has no code for fragmentation: what it shows is the loss of the link.
+resend. With `maxMessageSize` above the MTU, Fast DDS's fragment is in turn split by IP, and
+one lost IP fragment loses the whole datagram. What the tool shows is the loss of the link,
+and, with `--stats` on the writer's host, the datagrams that leave in 8 or more IP fragments
+(`udp-fragmentation-heavy`, information).
 
 **Reproduce.** Not reproduced for this page, hence no output. Two machines are set up as in
 [Two physical hosts](development.md#two-physical-hosts); a lossy link between two containers
@@ -214,12 +217,28 @@ pair between them shows it. The recorded runs
 
 Both runs used small messages; a run with large ones has not been recorded.
 
+With `--stats` on the writer's host, a pair whose datagrams leave in 8 or more IP fragments
+adds to the `host:` line, in this form (the values are an example, not a recorded run):
+
+```
+host: ... | UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500 | ...
+  !udp-fragmentation-heavy: one lost fragment loses the whole datagram
+```
+
+The size is a mean of the pair's datagrams, the MTU that of the interface the route to the
+reader leaves by, and the fragments those Linux sends. It is information and never changes
+the exit code of `doctor`; no recorded run between two hosts has shown it yet.
+
 **Remedy.** The fix text of `rtps-packets-lost`: check the link (Wi-Fi, MTU, switch), raise
 the socket buffers (`<sendBufferSize>` / `<receiveBufferSize>` of the transport descriptor,
 `net.core.rmem_max`), and use `RELIABLE` where samples must not be lost. The counter of the
-resend requests for fragments (nackfrags) is in the JSON `measured.reliability` object.
+resend requests for fragments (nackfrags) is in the JSON `measured.reliability` object. For
+`udp-fragmentation-heavy`: a `maxMessageSize` of the writer's UDP transport of at most the MTU
+less 28 bytes (48 over IPv6), so that Fast DDS fragments instead of IP, or one larger MTU along
+the whole path.
 
 **Read more.** [RTPS_LOST](statistics.md#rtps_lost),
+[Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host),
 [The LATENCY, HZ and LOSS columns](how-it-works.md#the-latency-hz-and-loss-columns).
 
 ## A receive buffer that overflows

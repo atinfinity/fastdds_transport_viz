@@ -172,7 +172,9 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
   ツールの環境のプロファイルがカーネルの上限より大きく求めるソケットバッファ
   (`profile requests receive 8388608 > rmem_max 4194304`)、そのインターフェースのホワイトリストのうち
   ここのどのインターフェースにも無いエントリ (`unknown in the profile's interface whitelist:
-  10.9.9.9, entry 3 of 3`。名前は位置だけ)。
+  10.9.9.9, entry 3 of 3`。名前は位置だけ)、`--stats` なら多くの IP フラグメントで出ていくここの writer の
+  データグラム (`UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP
+  fragments at MTU 1500`)。
 - **discovery の負荷。** participant、プロセス、ホスト、エンドポイントの数と、`--stats` なら
   [ノードが送った metatraffic の量](how-it-works.ja.md#discovery-load)。
 

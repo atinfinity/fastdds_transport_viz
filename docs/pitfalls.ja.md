@@ -181,8 +181,10 @@ changes: ~1 changed
 **症状:** 小さなメッセージは問題ないのに、画像や点群が遅れる、途切れる、またはまったく届かない。Wi-Fi 越しでよく起きます。
 
 transport の最大メッセージサイズより大きいメッセージは、フラグメントに分けて送られます。フラグメントが 1 つ失われると、
-best-effort の reader はメッセージ全体を失い、reliable の reader は再送を待ちます。フラグメント化を示すコードはありません。
-ツールが示すのは、回線での損失です。
+best-effort の reader はメッセージ全体を失い、reliable の reader は再送を待ちます。`maxMessageSize` が MTU より大きいと、
+Fast DDS のフラグメントがさらに IP で分けられ、IP フラグメントが 1 つ失われるとデータグラム全体が失われます。
+ツールが示すのは、回線での損失と、writer のホストで `--stats` を付けたときは、8 個以上の IP フラグメントで出ていくデータグラム
+(`udp-fragmentation-heavy`、info) です。
 
 **再現:** このページのためには再現していないため、出力はありません。2 台のマシンの準備は
 [Two physical hosts](development.md#two-physical-hosts) (英語) のとおりです。2 つのコンテナ間でパケットを落とすには、
@@ -198,11 +200,25 @@ best-effort の reader はメッセージ全体を失い、reliable の reader �
 
 どちらも小さなメッセージでの実行です。大きなメッセージでの実行の記録はありません。
 
+writer のホストで `--stats` を付けると、データグラムが 8 個以上の IP フラグメントで出ていくペアは `host:` 行に次の形で
+加わります (値は例で、記録した実行ではありません):
+
+```
+host: ... | UDP datagrams in many IP fragments: 1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500 | ...
+  !udp-fragmentation-heavy: one lost fragment loses the whole datagram
+```
+
+大きさはペアのデータグラムの平均、MTU は reader への経路が出ていくインターフェースのもの、フラグメント数は Linux が送る数です。
+info なので `doctor` の終了コードは変えません。2 台のホスト間の記録済みの実行で、これが出たものはまだありません。
+
 **対処:** `rtps-packets-lost` の対処のとおりです。回線 (Wi-Fi、MTU、スイッチ) を確認し、ソケットバッファ
 (transport descriptor の `<sendBufferSize>` / `<receiveBufferSize>`、`net.core.rmem_max`) を大きくし、失ってはいけないサンプルには
 `RELIABLE` を使います。フラグメントの再送要求 (nackfrag) の数は、JSON の `measured.reliability` にあります。
+`udp-fragmentation-heavy` には、writer の UDP transport の `maxMessageSize` を MTU から 28 バイト (IPv6 では 48) 引いた値以下にして
+IP ではなく Fast DDS にフラグメント化させるか、経路全体で 1 つの大きな MTU を使います。
 
 **詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
+[ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)、
 [LATENCY 列、HZ 列、LOSS 列](how-it-works.ja.md#latency-列hz-列loss-列)
 
 ## あふれる受信バッファ {#a-receive-buffer-that-overflows}
