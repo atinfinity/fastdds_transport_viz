@@ -23,12 +23,14 @@ Forthcoming
   and a blank line. A pipe or a file has it only with ``--summary``, so what a script reads is
   unchanged; ``--no-summary`` leaves it out on a terminal too, and of the two the last one counts.
   It is on the table of ``list``, ``--watch``, ``diff`` and ``whatif``, in both views, and counts
-  what the table shows: topics and pairs and the error and warning codes as the first line of
-  ``doctor``, the pairs of each transport (the most first, ``NONE`` last), and the hosts and nodes
-  of the endpoints. With the colors on a second line draws the shares as a bar. A view without a
-  topic has none. ``--json`` and ``--csv`` ignore the options and the document is unchanged;
-  ``doctor``, ``check`` and ``advise`` refuse them. Under ``--watch`` on a small terminal the blank line gives
-  way first, and the line itself after the foot and before the keys and the column header.
+  what the table shows, after ``--topic``, ``--node``, ``--all`` and the pair filters: topics and
+  pairs and the error and warning codes as the first line of ``doctor``, the pairs of each
+  transport (the most first, ``NONE`` last), and the hosts and nodes of the endpoints. With the
+  colors on a second line draws the shares as a bar. A view without a topic has none. ``--json``
+  and ``--csv`` ignore the options and the document is unchanged; ``doctor``, ``check`` and
+  ``advise`` refuse them. A line wider than the terminal breaks at a ``|``. Under ``--watch`` it
+  is cut instead, and on a small terminal the blank line gives way first, and the line itself
+  after the foot and before the keys and the column header.
 * ``--group`` puts the pairs of a topic that agree under one line (#284), for ``list``, ``--watch``,
   ``diff`` and ``whatif``. It is opt-in and implies ``-v``; without it the output is unchanged. Pairs
   with the same member, transport and confidence, reason codes in order, writer host and reader

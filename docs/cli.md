@@ -211,9 +211,11 @@ TOPIC
   script get the text they got before. `--summary` prints it without a terminal too,
   `--no-summary` never; of the two the one given last counts. It is on the table of `list`,
   `--watch`, `diff` and `whatif`, in both views. `--json` and `--csv` ignore the two options,
-  and the document has no field for it; `doctor`, `check` and `advise` refuse them.
-- **What it counts** is what the table shows, so `--topic`, `--node` and `--all` change it. A
-  view without a topic has no summary line.
+  and the document has no field for it; `doctor`, `check` and `advise` refuse them. Where the
+  line is wider than the terminal it breaks at a ` | `; under `--watch` it is cut instead.
+- **What it counts** is what the table shows, so `--topic`, `--node`, `--all`, `--problems`,
+  `--transport`, `--code` and `--changes-only` change it. A view without a topic has no summary
+  line.
   - Topics and pairs are those of the first line of `doctor`: DDS topics, so with `--all` a
     service is its request and its reply topic.
   - The transports are those of the `TRANSPORT` column, the one with the most pairs first and

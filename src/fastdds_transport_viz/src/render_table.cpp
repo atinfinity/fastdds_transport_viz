@@ -1756,7 +1756,26 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
   }
   line += " | " + plural(summary.hosts, "host", "hosts") + ", " +
     plural(summary.nodes, "node", "nodes");
-  std::vector<std::string> lines = {truncate_visible(line, opt.max_width)};
+  std::vector<std::string> lines;
+  if (opt.max_width == 0 && opt.fit_width > 0 && visible_width(line) > opt.fit_width) {
+    // a one-shot table on a narrow terminal: the parts on lines of their own where the line
+    // would wrap, so nothing is lost (--watch cuts to max_width instead)
+    size_t start = 0;
+    for (;; ) {
+      const size_t bar_at = line.find(" | ", start);
+      const size_t length = bar_at == std::string::npos ? bar_at : bar_at - start;
+      const std::string part = line.substr(start, length);
+      if (!lines.empty() && visible_width(lines.back() + " | " + part) <= opt.fit_width) {
+        lines.back() += " | " + part;
+      } else {
+        lines.push_back(part);
+      }
+      if (bar_at == std::string::npos) {break;}
+      start = bar_at + 3;
+    }
+  } else {
+    lines.push_back(truncate_visible(line, opt.max_width));
+  }
   if (color && !bar.empty()) {lines.push_back(truncate_visible(bar, opt.max_width));}
   return lines;
 }

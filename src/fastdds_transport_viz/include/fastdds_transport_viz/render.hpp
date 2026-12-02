@@ -182,7 +182,8 @@ ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt);
 
 /// "42 topics, 310 pairs: SHM 190, UDPv4 96, NONE 12 | 2 errors, 1 warning | 3 hosts, 18
 /// nodes", and with opt.color a second line, the bar of the shares: "SHM ██████  UDPv4 ███",
-/// a block per 1/40 of the pairs and at least one per transport. Cut to opt.max_width.
+/// a block per 1/40 of the pairs and at least one per transport. Cut to opt.max_width; wider
+/// than opt.fit_width without it, broken into lines at the " | ".
 std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt);
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt);

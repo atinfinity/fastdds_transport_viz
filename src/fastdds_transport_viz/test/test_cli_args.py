@@ -802,7 +802,10 @@ def test_summary_line_on_a_terminal_or_when_asked():   # #285
     assert run_on_terminal(1000, *args, '--view', 'detailed', '--no-summary') == detailed
     assert run_on_terminal(
         1000, *args, '--view', 'detailed', '--no-summary', '--summary') == on_terminal
-    assert run_on_terminal(80, *args).startswith(summary + '\n\n   TOPIC')   # the simple view
+    # the simple view; 80 columns break the line at the ' | ' that would not fit
+    narrow = summary.rsplit(' | ', 1)
+    assert len(narrow[0]) <= 80 < len(summary), summary
+    assert run_on_terminal(80, *args).startswith('\n'.join(narrow) + '\n\n   TOPIC')
     assert run(*args, '--summary', '--no-summary').stdout == piped.stdout
     # with the colors the bar of the shares, the widest for the most pairs
     colored = run('diff', SAMPLE, SAMPLE, '--color', 'always', '--summary').stdout.splitlines()
