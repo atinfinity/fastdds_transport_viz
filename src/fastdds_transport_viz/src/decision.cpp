@@ -1270,9 +1270,10 @@ void judge_measured(Verdict & v, const MeasuredFacts & f)
           "datasharing-confirmed-no-data-submessages");
       } else {
         // DATA left through a transport although only data-sharing readers exist:
-        // Fast DDS did not use zero-copy. Report what was measured.
-        v.transport = f.transports.empty() ? Transport::SHM : f.transports.front();
-        v.confidence = f.transports.empty() ? Confidence::Likely : Confidence::Certain;
+        // Fast DDS did not use zero-copy. Report what was measured: `transports` is not empty
+        // here, because a delivery without a packet to the reader is confirmed above (#309).
+        v.transport = f.transports.front();
+        v.confidence = Confidence::Certain;
         replace_code(
           v.reasons, "datasharing-unverified-by-traffic",
           "datasharing-data-submessages-sent");
