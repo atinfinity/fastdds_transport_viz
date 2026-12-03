@@ -1,6 +1,10 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""Run ``transport_viz --watch --json`` and emit its documents; no threads."""
+"""
+Run ``transport_viz --watch --json`` and emit its documents; no threads.
+
+And ``transport_viz doctor`` on one of them, for its report.
+"""
 import json
 
 from python_qt_binding.QtCore import QObject
@@ -13,6 +17,9 @@ MAX_LINE = 64 * 1024 * 1024     # bytes of one document
 MAX_STDERR = 2000               # bytes kept of what the binary said last
 TERM_MS = 3000                  # for the end after SIGTERM
 KILL_MS = 1000
+# the report on a document on stdin; --all: nothing of the document is left out again
+DOCTOR = ['doctor', '--json', '--all', '-']
+NOT_FOUND = 'cannot find transport_viz: is the workspace sourced?'
 
 
 def arguments(domain=None, stats=False, every=False, interval=2):
@@ -61,7 +68,7 @@ class Runner(QObject):
             return
         binary = find_binary()
         if not binary:
-            self.stopped.emit('cannot find transport_viz: is the workspace sourced?')
+            self.stopped.emit(NOT_FOUND)
             return
         self._buffer = bytearray()
         self._scanned = 0
@@ -140,3 +147,105 @@ class Runner(QObject):
     def _error(self, error):
         if self._process is not None and error == QProcess.ProcessError.FailedToStart:
             self._end(f'cannot run {self._process.program()}: {self._process.errorString()}')
+
+
+class Doctor(QObject):
+    """
+    The report of ``transport_viz doctor`` on a document, one child at a time.
+
+    The binary groups the codes, rates them and counts their pairs, as on the command line.
+    """
+
+    # the report, or None and why there is none
+    reported = Signal(object, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._process = None
+        self._out = bytearray()
+        self._next = None       # the document that waits for the child to end
+
+    @property
+    def running(self):
+        """Return whether there is a child."""
+        return self._process is not None
+
+    def report(self, document):
+        """Ask for the report on a document; while one is made, only the latest waits."""
+        if self._process is not None:
+            self._next = document
+            return
+        binary = find_binary()
+        if not binary:
+            self.reported.emit(None, NOT_FOUND)
+            return
+        try:
+            data = json.dumps(document).encode()
+        except (TypeError, ValueError, RecursionError):
+            self.reported.emit(None, 'cannot write the document')
+            return
+        self._out = bytearray()
+        process = QProcess(self)
+        process.readyReadStandardOutput.connect(self._read)
+        process.finished.connect(self._finished)
+        process.errorOccurred.connect(self._error)
+        self._process = process
+        process.start(binary, DOCTOR)
+        process.write(data)
+        process.closeWriteChannel()
+
+    def stop(self):
+        """End the child and forget what waits; nothing is reported."""
+        self._next = None
+        self._close()
+
+    def _close(self):
+        process, self._process = self._process, None
+        if process is None:
+            return
+        process.blockSignals(True)
+        if process.state() != QProcess.ProcessState.NotRunning:
+            process.kill()
+            process.waitForFinished(KILL_MS)
+        process.deleteLater()
+
+    def _end(self, document, why):
+        self._close()
+        self.reported.emit(document, why)
+        # a receiver may have asked again
+        if self._next is not None and self._process is None:
+            document, self._next = self._next, None
+            self.report(document)
+
+    def _read(self):
+        if self._process is None:
+            return
+        self._out += bytes(self._process.readAllStandardOutput())
+        if len(self._out) > MAX_LINE:
+            self._end(None, f'a report of more than {MAX_LINE} bytes')
+
+    def _finished(self, code, status):
+        if self._process is None:
+            return
+        self._read()
+        if self._process is None:
+            return
+        said = bytes(self._process.readAllStandardError())[-MAX_STDERR:]
+        said = said.decode(errors='replace').strip()
+        # 0, 1 and 2 are the verdict of the report
+        if status == QProcess.ExitStatus.CrashExit or code not in (0, 1, 2):
+            crashed = status == QProcess.ExitStatus.CrashExit
+            why = 'transport_viz doctor ' + ('crashed' if crashed else f'exited with {code}')
+            self._end(None, f'{why}: {said}' if said else why)
+            return
+        try:
+            document = json.loads(bytes(self._out))
+        except (ValueError, RecursionError):
+            self._end(None, 'transport_viz doctor printed no report')
+            return
+        self._end(document, '')
+
+    def _error(self, error):
+        if self._process is not None and error == QProcess.ProcessError.FailedToStart:
+            self._end(
+                None, f'cannot run {self._process.program()}: {self._process.errorString()}')

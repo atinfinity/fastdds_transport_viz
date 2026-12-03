@@ -465,8 +465,9 @@ run starts the longest first
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.
 - `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
-  `web/sample`, values of the wrong type) needs no Qt. `test_runner.py` (fake `transport_viz`: its
-  documents, its end, no child left behind) and `test_widget.py` need it; without Qt they are left
+  `web/sample`, the rows of a report of `doctor`, values of the wrong type) needs no Qt.
+  `test_runner.py` (fake `transport_viz`: its documents, its end, no child left behind, its report of
+  `doctor`; the report of the real one on `web/sample/sample.json`) and `test_widget.py` need it; without Qt they are left
   out with a skip that says so, with `FTV_REQUIRE_QT=1` that is a failure. `ci.yml` installs Qt in
   two jobs only, Humble (Qt 5) and Lyrical (Qt 6), because it takes about 90 s; so does the
   x86_64 job of `rolling.yml`
@@ -763,15 +764,17 @@ of the whole host. `--repeats`, `--window` and `--cells` make a shorter trial. T
 
 ## Quality declaration
 
-Two packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
+The three packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
 Windows 10): [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md),
-[`ros2transport`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/ros2transport/QUALITY_DECLARATION.md), and the
+[`ros2transport`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/ros2transport/QUALITY_DECLARATION.md),
+[`rqt_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_transport_viz/QUALITY_DECLARATION.md), and the
 [security policy](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md)
-([#87](https://github.com/atinfinity/fastdds_transport_viz/issues/87)). They state facts about
+([#87](https://github.com/atinfinity/fastdds_transport_viz/issues/87),
+[#315](https://github.com/atinfinity/fastdds_transport_viz/issues/315)). They state facts about
 this repository, so keep them true: update them in the same pull request when a change
 touches what they declare - the public API or its versioning, a runtime dependency in
 `package.xml`, the supported distributions or platforms (the CI matrix), the required checks
-or the security policy. `rqt_transport_viz` declares none.
+or the security policy.
 
 ## Documentation site
 
@@ -814,6 +817,12 @@ verification nodes in the dev container, captures `transport_viz --color always`
 fitted, the `--watch` frames without a terminal), and `scripts/ansi2svg.py` renders the ANSI colors as SVG. Re-run
 the script (Docker host) after changing the table layout or the palette and commit the
 `.ansi` and `.svg` files; it is not part of CI.
+
+`docs/images/rqt-panel.png` (used by `rqt.md`) is the panel itself with `web/sample/sample.json`
+and the report of the built `transport_viz doctor`, rendered without a display
+(`QT_QPA_PLATFORM=offscreen`) by `scripts/rqt_screenshot.py`. Render it again after changing the
+columns or the tabs of the panel, on Jazzy, in the `gui` container with the workspace built and
+sourced: `python3 scripts/rqt_screenshot.py`; it is not part of CI.
 
 The sample of both READMEs is also real output, from one Jazzy container with a build of `main`
 and a `ROS_DOMAIN_ID` without other nodes: the commands shown, then `doctor` once more. Repeat

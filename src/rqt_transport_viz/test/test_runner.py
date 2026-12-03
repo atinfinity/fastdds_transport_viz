@@ -1,13 +1,18 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """The child process: its documents, its end, and that none is left behind."""
+import json
+import pathlib
 import sys
 import time
 
 import need_qt as qt
 import pytest
+from ros2transport.api import find_binary
+from rqt_transport_viz import model
 from rqt_transport_viz import runner as module
 from rqt_transport_viz.runner import arguments
+from rqt_transport_viz.runner import Doctor
 from rqt_transport_viz.runner import Runner
 
 assert qt.APP                   # QProcess needs an application
@@ -180,3 +185,145 @@ def test_no_input(child, seen):
     seen.start([])
     qt.wait_until(lambda: seen.got)
     assert seen.got == ['']
+
+
+@pytest.fixture
+def doctor():
+    """Return a doctor and what it reported."""
+    d = Doctor()
+    d.got = []
+    d.reported.connect(lambda report, why: d.got.append((report, why)))
+    yield d
+    d.stop()
+
+
+# the child says what it was given
+ECHO = 'out(json.dumps({"argv": sys.argv[1:], "document": json.load(sys.stdin)}))\n'
+
+
+def test_doctor(child, doctor):
+    child(ECHO)
+    doctor.report({'topics': [], 'name': '\u3042\x00'})
+    assert doctor.running
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [({
+        'argv': ['doctor', '--json', '--all', '-'],
+        'document': {'topics': [], 'name': '\u3042\x00'}}, '')]
+    assert not doctor.running
+
+
+@pytest.mark.parametrize('code', [1, 2])
+def test_the_verdict_of_doctor_is_no_failure(child, doctor, code):
+    child(f'out("[]")\nsys.stderr.write("a note")\nsys.exit({code})')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [([], '')]
+
+
+def test_doctor_says_why_there_is_no_report(child, doctor):
+    child('out("{}")\nsys.stderr.write("x" * 5000 + " not valid JSON")\nsys.exit(3)')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    ((report, why),) = doctor.got
+    assert report is None and why.startswith('transport_viz doctor exited with 3: xxx')
+    assert why.endswith('not valid JSON') and len(why) < 2100
+
+
+def test_doctor_that_prints_no_report(child, doctor):
+    child('out("{")')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [(None, 'transport_viz doctor printed no report')]
+
+
+def test_doctor_that_crashes(child, doctor):
+    child('os.kill(os.getpid(), signal.SIGKILL)')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [(None, 'transport_viz doctor crashed')]
+
+
+def test_doctor_that_does_not_read(child, doctor):
+    child('out("[1]")')
+    doctor.report({'topics': ['x' * 1000] * 5000})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [([1], '')]
+
+
+def test_doctor_without_a_binary(child, doctor, monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'find_binary', lambda: None)
+    doctor.report({})
+    assert doctor.got == [(None, 'cannot find transport_viz: is the workspace sourced?')]
+    monkeypatch.undo()
+    child('')
+    (tmp_path / 'fake_transport_viz').chmod(0o644)
+    doctor.report({})
+    qt.wait_until(lambda: len(doctor.got) == 2)
+    assert doctor.got[1][0] is None and doctor.got[1][1].startswith('cannot run ')
+    assert not doctor.running
+
+
+def test_only_the_latest_document_waits_for_doctor(child, doctor):
+    child('time.sleep(0.3)\n' + ECHO)
+    for number in range(4):
+        doctor.report({'number': number})
+    qt.wait_until(lambda: len(doctor.got) == 2)
+    for _ in range(20):
+        qt.APP.processEvents()
+    assert [report['document']['number'] for report, _ in doctor.got] == [0, 3]
+    assert not doctor.running
+
+
+def test_a_receiver_may_ask_doctor_again(child, doctor):
+    child(ECHO)
+    doctor.reported.connect(
+        lambda report, _: report['document'] < 2 and doctor.report(report['document'] + 1))
+    doctor.report(0)
+    qt.wait_until(lambda: len(doctor.got) == 3)
+    assert [report['document'] for report, _ in doctor.got] == [0, 1, 2]
+
+
+def test_a_report_without_an_end(child, doctor, monkeypatch):
+    monkeypatch.setattr(module, 'MAX_LINE', 100000)
+    child('while True:\n    out("x" * 10000)')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [(None, 'a report of more than 100000 bytes')]
+    assert not doctor.running
+
+
+def test_doctor_stop(child, doctor, tmp_path):
+    child(f'open({str(tmp_path / "pid")!r}, "w").write(str(os.getpid()))\ntime.sleep(60)')
+    doctor.report({})
+    doctor.report({'waits': True})
+    qt.wait_until(lambda: (tmp_path / 'pid').exists() and (tmp_path / 'pid').read_text())
+    pid = int((tmp_path / 'pid').read_text())
+    doctor.stop()
+    assert qt.gone(pid) and not doctor.running
+    for _ in range(20):
+        qt.APP.processEvents()
+    assert doctor.got == []
+    doctor.stop()
+
+
+SAMPLE = pathlib.Path(__file__).resolve().parents[3] / 'web' / 'sample' / 'sample.json'
+
+
+@pytest.mark.skipif(
+    not (SAMPLE.is_file() and find_binary()), reason='no transport_viz or no web/sample here')
+def test_the_doctor_of_the_binary(doctor):
+    """What the real ``transport_viz doctor`` says of a document on its stdin."""
+    doctor.report(json.loads(SAMPLE.read_text()))
+    qt.wait_until(lambda: doctor.got)
+    ((report, why),) = doctor.got
+    assert why == ''
+    problems, summary = model.report(report)
+    assert summary == 'worst: warning | 0 errors, 3 warnings, 12 info | 28 pairs, 4 topics'
+    assert [(p.severity, p.code, p.pairs, p.topics) for p in problems[:3]] == [
+        ('warning', 'reader-no-shm-locator', '6', '2'),
+        ('warning', 'writer-no-shm-locator', '5', '1'),
+        ('warning', 'shm-stale-files', '0', '0')]
+    lines = problems[0].detail.splitlines()
+    assert lines[0] == 'reader-no-shm-locator [warning]'
+    assert lines[2].startswith('    fix: Enable SHM on the reader')
+    assert lines[4:] == ['pairs: 6, topics: 2', '    /chatter', '    /parameter_events']

@@ -1,6 +1,8 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """The panel with a runner that starts nothing, and the plugin."""
+import json
+
 import need_qt as qt
 import pytest
 from python_qt_binding.QtCore import QObject
@@ -8,6 +10,7 @@ from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtCore import Signal
 from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QWidget
+from ros2transport.api import find_binary
 from rqt_transport_viz import plugin as plugin_module
 from rqt_transport_viz import widget as module
 from rqt_transport_viz.plugin import TransportPlugin
@@ -35,10 +38,26 @@ class FakeRunner(QObject):
         self.running = False
 
 
+class FakeDoctor(QObject):
+
+    reported = Signal(object, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.asked = []
+        self.stops = 0
+
+    def report(self, document):
+        self.asked.append(document)
+
+    def stop(self):
+        self.stops += 1
+
+
 @pytest.fixture
 def panel():
     runner = FakeRunner()
-    w = TransportWidget(runner=runner)
+    w = TransportWidget(runner=runner, doctor=FakeDoctor())
     w.fake = runner
     w.resize(1000, 600)
     w.show()
@@ -68,13 +87,27 @@ def two():
 def test_rows(panel):
     show(panel, *two())
     a, b = tops(panel)
-    assert cells(a) == ['/a', 'SHM', '', '', '', '']
-    assert cells(a.child(0)) == ['/talker -> /listener', 'SHM', 'certain', '', '+2', '']
+    assert cells(a) == ['/a', 'SHM', '', '', '', '', '', '']
+    assert cells(a.child(0)) == [
+        '/talker -> /listener', 'SHM', 'certain', '', '', '', '+2', '']
     assert a.isExpanded() and b.childCount() == 2
     assert b.child(0).background(0).color() == module.PROBLEM_COLOR
     assert b.background(0).color() == module.PROBLEM_COLOR
     assert b.child(1).background(0).style() == Qt.BrushStyle.NoBrush
     assert '2 topics, 3 pairs, 1 with problems' in panel.status.text()
+
+
+def test_the_measured_numbers(panel):
+    measured = {
+        'available': True, 'transports': ['UDPv4'], 'latency_s': {'mean': 0.00021},
+        'delivered_per_s': 120.2, 'delivered_per_s_lower_bound': True}
+    show(panel, docs.topic('/a', [docs.pair(measured=measured), docs.pair('w2')],
+                           latency_s=0.00021), stats={'enabled': True})
+    (a,) = tops(panel)
+    assert [panel.tree.headerItem().text(i) for i in (3, 4, 5)] == ['Measured', 'Latency', 'Hz']
+    assert cells(a)[3:6] == ['', '210 µs', '']
+    assert cells(a.child(0))[3:6] == ['UDPv4', '210 µs', '≥120']
+    assert cells(a.child(1))[3:6] == ['-', '-', '-']
 
 
 def test_waiting(panel):
@@ -218,7 +251,7 @@ def test_every_document_of_a_read_counts(panel):
     panel.fake.documents.emit([
         docs.document(*two(), changes=docs.changes(added_pairs=[key])),
         docs.document(*two(), changes=docs.changes())], 0)
-    assert tops(panel)[0].child(0).text(5) == '+'
+    assert tops(panel)[0].child(0).text(7) == '+'
 
 
 def test_markup_is_text(panel):
@@ -249,9 +282,11 @@ def test_settings(panel):
     panel.filter.setText('/x')
     panel.problems.setChecked(True)
     panel.splitter.setSizes([100, 400])
+    panel.tabs.setCurrentWidget(panel.doctor)
     saved = Settings()
     panel.save(saved)
-    other = TransportWidget(runner=FakeRunner())
+    assert saved['tab'] == 1
+    other = TransportWidget(runner=FakeRunner(), doctor=FakeDoctor())
     other.resize(panel.size())
     other.show()
     # as a settings file gives them back
@@ -273,15 +308,134 @@ def test_settings_of_nothing_and_of_junk(panel):
     other.restore(Settings())
     assert other.arguments() == start == ['--watch', '--json', '--interval', '2']
     other.restore(Settings(
-        {'domain': 'x', 'interval': [], 'stats': 'x', 'all': 3, 'splitter': 'x'}))
+        {'domain': 'x', 'interval': [], 'stats': 'x', 'all': 3, 'splitter': 'x', 'tab': 'x'}))
     assert other.arguments() == start
+    other.restore(Settings({'tab': '7'}))
+    assert other.tabs.currentWidget() is other.details
     other.restore(Settings({'domain': '9999', 'interval': '-4'}))
     assert (other.domain.value(), other.interval.value()) == (232, 1)
 
 
 def test_closing_ends_the_child(panel):
+    stops = panel._doctor.stops
     panel.close()
     assert not panel.fake.running
+    assert panel._doctor.stops == stops + 1
+
+
+def report_cells(panel):
+    tree = panel.report_tree
+    return [[tree.topLevelItem(i).text(c) for c in range(len(module.REPORT_COLUMNS))]
+            for i in range(tree.topLevelItemCount())]
+
+
+def test_the_report_is_asked_for_while_it_is_to_be_seen(panel):
+    doctor = panel._doctor
+    show(panel, *two())
+    show(panel, *two())
+    assert doctor.asked == []
+    panel.tabs.setCurrentWidget(panel.doctor)
+    assert doctor.asked == [docs.document(*two())]
+    # once for a document
+    panel.tabs.setCurrentWidget(panel.details)
+    panel.tabs.setCurrentWidget(panel.doctor)
+    panel.filter.setText('/a')
+    assert len(doctor.asked) == 1
+    show(panel, docs.topic('/c'))
+    assert doctor.asked[1:] == [docs.document(docs.topic('/c'))]
+    # not for what is no document
+    panel.fake.documents.emit([{'x': 1}], 1)
+    assert len(doctor.asked) == 2
+    panel.tabs.setCurrentWidget(panel.details)
+    show(panel, *two())
+    assert len(doctor.asked) == 2
+
+
+def test_no_report_before_a_document(panel):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    assert panel._doctor.asked == []
+    show(panel, *two())
+    assert len(panel._doctor.asked) == 1
+
+
+def test_the_report(panel):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    show(panel, *two())
+    panel._doctor.reported.emit(docs.REPORT, '')
+    assert [panel.report_tree.headerItem().text(i) for i in range(4)] == [
+        'Severity', 'Code', 'Pairs', 'Topics']
+    assert report_cells(panel) == [
+        ['error', 'split', '3', '2'], ['warning', 'stale', '0', '0'],
+        ['info', 'one-host', '5', '3']]
+    # the worst one, until another is chosen
+    assert panel.report_details.toPlainText().splitlines() == [
+        'split [error]', '    It is split.', '    fix: Join it.', '',
+        'pairs: 3, topics: 2', '    /a', '    /b']
+    colours = [panel.report_tree.topLevelItem(i).background(0) for i in range(3)]
+    assert colours[0].color() == colours[1].color() == module.PROBLEM_COLOR
+    assert colours[2].style() == Qt.BrushStyle.NoBrush
+    assert panel.report_status.text() == (
+        'worst: error | 1 errors, 1 warnings, 1 info | 5 pairs, 3 topics')
+    # the chosen code outlives a report
+    panel._doctor.reported.emit({**docs.REPORT, 'problems': docs.REPORT['problems'][::-1]}, '')
+    assert panel.report_details.toPlainText().startswith('one-host [info]')
+    panel.report_tree.setCurrentItem(panel.report_tree.topLevelItem(1))
+    assert panel.report_details.toPlainText().startswith('stale [warning]\n    Old files.')
+    panel.report_details.selectAll()
+    panel._doctor.reported.emit(docs.REPORT, '')
+    assert panel.report_tree.currentItem().text(1) == 'stale'
+    assert [row[1] for row in report_cells(panel)] == ['split', 'stale', 'one-host']
+    assert panel.report_details.textCursor().hasSelection()
+    # and is not there for ever
+    panel._doctor.reported.emit({**docs.REPORT, 'problems': docs.REPORT['problems'][:1]}, '')
+    assert panel.report_details.toPlainText().startswith('split [error]')
+    panel._doctor.reported.emit(docs.REPORT, '')
+    assert panel.report_tree.currentItem().text(1) == 'stale'
+
+
+def test_no_report(panel):
+    panel._doctor.reported.emit(docs.REPORT, '')
+    panel._doctor.reported.emit(
+        None, 'transport_viz doctor exited with 3: <b>no</b>\n' + 'x' * 2000)
+    assert report_cells(panel) == [] and panel.report_details.toPlainText() == ''
+    said = panel.report_status
+    assert said.text().startswith('transport_viz doctor exited with 3: <b>no</b> x')
+    assert len(said.text()) == 1000 and said.textFormat() == Qt.TextFormat.PlainText
+    panel._doctor.reported.emit({'problems': 3}, '')
+    assert report_cells(panel) == [] and said.text() == 'unexpected report'
+
+
+def test_a_restart_forgets_the_report(panel):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    show(panel, *two())
+    panel._doctor.reported.emit(docs.REPORT, '')
+    stops = panel._doctor.stops
+    panel.start()
+    assert panel._doctor.stops == stops + 1
+    assert report_cells(panel) == [] and panel.report_status.text() == ''
+    show(panel, *two())
+    assert len(panel._doctor.asked) == 2
+    # and a stop keeps it
+    panel._doctor.reported.emit(docs.REPORT, '')
+    panel.stop()
+    assert len(report_cells(panel)) == 3
+
+
+def test_the_report_of_the_binary():
+    """The panel with the real ``transport_viz doctor``, where there is one."""
+    if not (docs.SAMPLES.is_dir() and find_binary()):
+        pytest.skip('no transport_viz or no web/sample here')
+    w = TransportWidget(runner=FakeRunner())
+    w.tabs.setCurrentWidget(w.doctor)
+    w.start()
+    w._runner.documents.emit([json.loads((docs.SAMPLES / 'sample.json').read_text())], 0)
+    qt.wait_until(lambda: w.report_status.text())
+    assert w.report_status.text() == (
+        'worst: warning | 0 errors, 3 warnings, 12 info | 28 pairs, 4 topics')
+    assert w.report_tree.topLevelItemCount() == 15
+    assert w.report_tree.topLevelItem(0).text(1) == 'reader-no-shm-locator'
+    assert 'fix: Enable SHM on the reader' in w.report_details.toPlainText()
+    w.close()
 
 
 class Context:
@@ -303,7 +457,7 @@ def test_plugin(monkeypatch):
 
         def __init__(self):
             runners.append(FakeRunner())
-            super().__init__(runner=runners[-1])
+            super().__init__(runner=runners[-1], doctor=FakeDoctor())
 
     monkeypatch.setattr(plugin_module, 'TransportWidget', Panel)
     monkeypatch.setattr(plugin_module.Plugin, '__init__', lambda self, _: QObject.__init__(self))
