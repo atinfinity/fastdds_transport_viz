@@ -832,9 +832,10 @@ struct DiscoveryLoadInputs
 /// SIMPLE participants, the tool's own aside, at which discovery-participants-high is reported
 /// (#253). From the scale verification (#74, docs/verification-log.md "Scale results"): the
 /// smallest rung of the synthetic ladder, 40 processes of one node each, at which a
-/// participant that had just started (the tool) had not finished discovering within its
-/// default 3 s on every distribution measured (Humble, Jazzy, Kilted, Lyrical: 3.0 to 3.1 s,
-/// the timeout); at 20 it had on Jazzy (1.4 to 2.5 s).
+/// participant that had just started (the tool) finished discovering within its default 3 s
+/// on none of the distributions measured (Humble, Jazzy, Kilted, Lyrical: 3.0 to 3.1 s, the
+/// timeout; on Kilted it saw 37 of the 40). At 20 it finished on Jazzy (1.4 to 2.5 s) and
+/// not on Lyrical (3.0 s).
 inline constexpr size_t kDiscoveryParticipantsHigh = 40;
 
 /// How much there is to discover, and the metatraffic measured (#253). The tool's own

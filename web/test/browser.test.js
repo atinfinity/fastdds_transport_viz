@@ -1379,6 +1379,31 @@ test('simple: a quiet machine has no line; a note and a likely verdict are told'
   assert.ok(card.includes('note: no packets seen while observing'), card);
 }));
 
+test('simple: the discovery line is there when it warns, with the code and its fix (#253)', opts, withSimple('?src=sample/sample.json', async (page) => {
+  assert.equal(await page.text('#discovery'), '');
+  const code = 'discovery-participants-high';
+  const doc = load('sample.json');
+  doc.discovery_load = { participants: 40, protocols: { SIMPLE: 40 }, participant_pairs: 1560, endpoints: 2000, warnings: [code] };
+  doc.reason_code_severities[code] = 'warning';
+  doc.reason_code_descriptions[code] = 'many <b>';
+  doc.reason_code_remedies[code] = 'fewer';
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the dropped document');
+  assert.equal(await page.text('#discovery'),
+    // sample.json has statistics, and this load no traffic
+    `discovery: 40 participants (SIMPLE), 1560 pairs, 2000 endpoints · metatraffic not measured: no participant reports RTPS_SENT · !${code}: 40 or more SIMPLE participants, each discovers every other one`);
+  assert.equal(await page.evaluate(shown('#discovery')), true);
+  assert.equal(await page.evaluate('document.querySelector("#discovery .code.warn").title'), 'many <b> Fix: fewer');
+  assert.equal(await page.count('#discovery b b'), 0);
+  // without the warning the line of the simple view is gone again
+  doc.discovery_load.warnings = [];
+  const again = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(again, 'the document without the warning');
+  assert.equal(await page.text('#discovery'), '');
+}));
+
 test('simple: the verdict sorts topics the worst first; another view without the column sorts by topic', opts, withSimple('?src=sample/sample.json', async (page) => {
   const doc = load('sample.json');
   const of = name => doc.topics.find(t => t.topic === name);

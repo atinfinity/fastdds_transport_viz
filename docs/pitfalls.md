@@ -624,9 +624,10 @@ warning  discovery-participants-high  environment
          fix: Have fewer participants (the nodes of one process share one: a component container, or a launch file that composes them), or use a Discovery Server, whose clients exchange discovery data with the server and not with each other: ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later.
 ```
 
-With 39 processes there is no such line and `doctor` exits with 0. The 40 are where the
-[scale verification](development.md#scale-verification) saw discovery take the 3 s the tool
-waits by default ([where the number comes from](how-it-works.md#discovery-load)): a sign that
+With 39 processes there is no such line and `doctor` exits with 0. 40 is the smallest size
+at which, in the [scale verification](development.md#scale-verification), discovery ran into
+the 3 s the tool waits by default on every distribution measured; at 20 it did on Lyrical
+only ([where the number comes from](how-it-works.md#discovery-load)): a sign that
 the first two rows below are worth it, not a proof that something is wrong.
 
 | Remedy | Where | What to set |

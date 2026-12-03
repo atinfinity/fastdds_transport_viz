@@ -14,9 +14,9 @@ Forthcoming
   line is now also in the simple view when it warns. ``check`` refuses the code in
   ``forbid_codes``, as it does every code of no pair. The 40 are from the scale verification
   (#74): the smallest synthetic system (40 processes of one node each, 1000 topics, one 8-CPU
-  host) in which the tool, a participant that had just started, had not finished discovering
-  within its default 3 s on any of Humble, Jazzy, Kilted and Lyrical; with 20 processes it had
-  on Jazzy. A sign, not a proof: nothing is measured for it, clients of a Discovery Server are
+  host) in which the tool, a participant that had just started, finished discovering within
+  its default 3 s on none of Humble, Jazzy, Kilted and Lyrical (on Kilted it saw 37 of the 40);
+  with 20 processes it finished on Jazzy and not on Lyrical. A sign, not a proof: nothing is measured for it, clients of a Discovery Server are
   not counted, and a system of this size can work well.
 * ``--watch --publish`` also publishes every frame on ``/transport_viz/document`` as a
   ``std_msgs/msg/String``, the one-line document of ``--watch --json``, so that ``ros2 bag record``
