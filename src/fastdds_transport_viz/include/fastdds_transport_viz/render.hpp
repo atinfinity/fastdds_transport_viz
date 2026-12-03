@@ -79,6 +79,10 @@ struct RenderOptions
   /// rows of what is gone (--watch, diff) are not among them. The table only: the caller
   /// orders the topics of a JSON or CSV document.
   RowOrder order;
+  /// --watch with a measured --sort key (#283): the rows of an earlier frame in their order,
+  /// by the key a row keeps from frame to frame (table_row_keys()). The rows keep that order;
+  /// a row that is not in it comes after them, in the order of the key. Empty: by the key.
+  std::vector<std::string> held_rows;
   /// --matrix (#285): instead of the table, the pairs counted between the hosts, nodes or
   /// processes of their writers (rows) and readers (columns). Unset: the table. Both views
   /// give way to it; the caller does not combine it with the options of a view
@@ -177,6 +181,8 @@ struct TableParts
   std::vector<size_t> marked;        // the lines of the body with a mark of --watch, ascending
   size_t summary{0};                 // the first lines of the head that are the summary (#285)
                                      // and the blank line under it
+  std::vector<size_t> foot_kept;     // the lines of the foot that give way last, ascending:
+                                     // the rows --top left out, what a filter hid (#283)
 
   /// All of it, as render_table() prints it.
   std::string text() const;
@@ -208,6 +214,10 @@ ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt);
 /// a block per 1/40 of the pairs and at least one per transport. Cut to opt.max_width; wider
 /// than opt.fit_width without it, broken into lines at the " | ".
 std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt);
+
+/// The rows of the table in their order, before --top, by the key a row keeps from frame to
+/// frame: what RenderOptions::held_rows takes.
+std::vector<std::string> table_row_keys(const Snapshot & snap, const RenderOptions & opt);
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt);
 std::string render_table(const Snapshot & snap, const RenderOptions & opt);

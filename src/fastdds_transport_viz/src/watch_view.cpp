@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fastdds_transport_viz/watch_view.hpp"
@@ -55,6 +57,31 @@ struct Layout
   size_t keys{1};
 };
 
+/// The foot in `budget` lines: the lines it keeps (TableParts::foot_kept) first, then the
+/// others from the top, in their order, and a line that counts the rest. One line is a kept
+/// one where there is one: it says more than the count.
+std::vector<std::string> cut_foot(
+  const std::vector<std::string> & foot, const std::vector<bool> & kept, size_t budget)
+{
+  if (budget == 0) {return {};}
+  const size_t wanted = static_cast<size_t>(std::count(kept.begin(), kept.end(), true));
+  size_t keep_room = std::min(budget - 1, wanted);
+  size_t other_room = budget - 1 - keep_room;
+  if (budget == 1 && wanted > 0) {keep_room = 1;}
+  std::vector<std::string> out;
+  for (size_t i = 0; i < foot.size(); ++i) {
+    size_t & room = kept[i] ? keep_room : other_room;
+    if (room > 0) {
+      out.push_back(foot[i]);
+      --room;
+    }
+  }
+  if (out.size() < budget) {
+    out.push_back("… +" + std::to_string(foot.size() - out.size()) + " lines");
+  }
+  return out;
+}
+
 size_t scroll_lines(const TableParts & parts)
 {
   return parts.body.size() + parts.legend.size();
@@ -80,15 +107,22 @@ Layout layout(const TableParts & parts, size_t rows)
   const auto without_foot = [&l]() {return l.title + l.head.size() + l.position + l.keys;};
   const size_t fixed = without_foot() + wanted;
   const size_t budget = rows > fixed ? rows - fixed : 0;
-  if (l.foot.size() > budget) {
-    l.foot.erase(std::remove(l.foot.begin(), l.foot.end(), std::string()), l.foot.end());
+  std::vector<bool> kept(l.foot.size(), false);
+  for (const size_t i : parts.foot_kept) {
+    if (i < kept.size()) {kept[i] = true;}
   }
   if (l.foot.size() > budget) {
-    const size_t kept = budget > 0 ? budget - 1 : 0;
-    const size_t cut = l.foot.size() - kept;
-    l.foot.resize(kept);
-    if (budget > 0) {l.foot.push_back("… +" + std::to_string(cut) + " lines");}
+    std::vector<std::string> foot;
+    std::vector<bool> foot_kept;
+    for (size_t i = 0; i < l.foot.size(); ++i) {
+      if (l.foot[i].empty()) {continue;}
+      foot.push_back(l.foot[i]);
+      foot_kept.push_back(kept[i]);
+    }
+    l.foot = std::move(foot);
+    kept = std::move(foot_kept);
   }
+  if (l.foot.size() > budget) {l.foot = cut_foot(l.foot, kept, budget);}
   if (without_foot() + wanted > rows && summary <= l.head.size()) {
     l.head.erase(l.head.begin(), l.head.begin() + static_cast<std::ptrdiff_t>(summary));
   }
@@ -145,9 +179,10 @@ std::string position_line(const TableParts & parts, size_t top, size_t region)
   return s;
 }
 
-const std::vector<std::string> & help_lines()
+/// The keys of --watch; --matrix takes q, p, a, the filters and the scroll keys only (#359).
+const std::vector<std::string> & help_lines(bool matrix)
 {
-  static const std::vector<std::string> lines = {
+  static const std::vector<std::string> table = {
     "Keys",
     "  q                   quit (Ctrl-C too)",
     "  p                   pause, resume",
@@ -157,6 +192,9 @@ const std::vector<std::string> & help_lines()
     "  a                   all topics (--all), then --no-fold too, then neither",
     "  l                   locators, with the pairs",
     "  f                   fixes, with the pairs and the legend",
+    "  /                   topics by a regex (--topic): Enter applies, Esc cancels",
+    "  w                   only the pairs with a problem (--problems), or all",
+    "  s                   sort: name, transport, latency, hz, loss, bytes, severity",
     "  Down j, Up k        one line down, up",
     "  PgDn Space, PgUp b  one page down, up",
     "  Home g, End G       the first, the last line",
@@ -165,13 +203,25 @@ const std::vector<std::string> & help_lines()
     "  +                   a pair appeared",
     "  ~                   a pair changed: transport, confidence, locators, warnings",
     "  -                   a pair disappeared"};
-  return lines;
+  static const std::vector<std::string> of_matrix = {
+    "Keys",
+    "  q                   quit (Ctrl-C too)",
+    "  p                   pause, resume",
+    "  a                   all topics (--all), then --no-fold too, then neither",
+    "  /                   topics by a regex (--topic): Enter applies, Esc cancels",
+    "  w                   only the pairs with a problem (--problems), or all",
+    "  Down j, Up k        one line down, up",
+    "  PgDn Space, PgUp b  one page down, up",
+    "  Home g, End G       the first, the last line",
+    "  ?                   this help"};
+  return matrix ? of_matrix : table;
 }
 
-std::vector<std::string> compose_help(const std::string & title, size_t rows)
+std::vector<std::string> compose_help(const std::string & title, bool matrix, size_t rows)
 {
   std::vector<std::string> out = {title, ""};
-  out.insert(out.end(), help_lines().begin(), help_lines().end());
+  const auto & help = help_lines(matrix);
+  out.insert(out.end(), help.begin(), help.end());
   if (rows > 0 && out.size() + 2 > rows) {   // a small terminal: title, then what fits
     out.erase(out.begin() + 1);
     if (out.size() > rows) {
@@ -200,7 +250,7 @@ KeyEvent parse_key(const std::string & buf, size_t & consumed)
   const char kind = buf[1];
   if (is_control(kind)) {   // ESC, then a key such as Ctrl-C
     consumed = 1;
-    return {Key::Other};
+    return {Key::Escape};
   }
   if (kind != '[' && kind != 'O') {   // Alt and a key
     consumed = 2;
@@ -284,7 +334,7 @@ std::vector<std::string> compose(
 {
   std::vector<std::string> out;
   if (view.help) {
-    out = compose_help(title, rows);
+    out = compose_help(title, view.matrix, rows);
   } else {
     const Layout l = layout(parts, rows);
     const size_t top = l.fits ? 0 : std::min(view.top, last_top(parts, l.region));
@@ -313,6 +363,40 @@ std::vector<std::string> compose(
     line = truncate_visible(line, cols);
   }
   return out;
+}
+
+Edit edit_line(std::string & text, const KeyEvent & event)
+{
+  if (event.key == Key::Escape) {return Edit::Cancel;}
+  if (event.key != Key::Char) {return Edit::Typing;}
+  const char c = event.ch;
+  if (c == '\r' || c == '\n') {return Edit::Apply;}
+  if (c == 0x7F || c == '\b') {   // Backspace: the bytes of the last UTF-8 character
+    while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) {
+      text.pop_back();
+    }
+    if (!text.empty()) {text.pop_back();}
+  } else if (!is_control(c)) {
+    text += c;
+  }
+  return Edit::Typing;
+}
+
+std::string prompt_line(const std::string & text, const std::string & error)
+{
+  return " topic regex: " + text + "_   " +
+         (error.empty() ? "Enter applies, Esc cancels, empty shows all" : error);
+}
+
+bool SortHold::resort(const std::optional<SortKey> & key)
+{
+  if (!key || !measured_key(*key)) {
+    age_ = 0;
+    return true;
+  }
+  const bool due = age_ == 0;
+  age_ = (age_ + 1) % WatchState::kHoldFrames;
+  return due;
 }
 
 std::string paint_sequence(const std::vector<std::string> & lines)

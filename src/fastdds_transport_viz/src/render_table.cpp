@@ -755,6 +755,24 @@ std::vector<std::string> cut_lines(const std::string & text, size_t max_width)
   return out;
 }
 
+/// The lines of the foot that say what the table leaves out, the rows --top cut and the pairs
+/// a filter hid (#283): on a short terminal they give way last (TableParts::foot_kept).
+void keep_in_foot(TableParts & parts, size_t hidden_rows, const RenderOptions & opt)
+{
+  std::vector<std::string> notes;
+  if (hidden_rows > 0) {
+    notes.push_back(truncate_visible(more_rows_note(hidden_rows), opt.max_width));
+  }
+  if (!opt.filter_note.empty()) {
+    notes.push_back(truncate_visible(opt.filter_note, opt.max_width));
+  }
+  for (size_t i = 0; i < parts.foot.size(); ++i) {
+    if (std::find(notes.begin(), notes.end(), parts.foot[i]) != notes.end()) {
+      parts.foot_kept.push_back(i);
+    }
+  }
+}
+
 /// Mark column for --watch: "+" / "~" / "-" painted, or a space.
 std::string mark_cell(char mark, bool color)
 {
@@ -832,10 +850,20 @@ int kind_rank(TopicKind kind)
   return 3;
 }
 
+/// The topic, or the two sides of a service or action: its rows share the name, one for each
+/// client-server pair.
+std::string anchor_key(const DisplayRow & r)
+{
+  if (r.folded > 0) {
+    return r.name + " " + r.replier;   // "<node>/* <server participant>"
+  }
+  return r.topic != nullptr ? r.name : r.name + " " + r.requester + " " + r.replier;
+}
+
 /// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise, the
-/// kinds one after the other and by name inside a kind (#286), or by the key of --sort (#283).
-/// All of them: --top cuts afterwards (shown_rows), what a row says of the other rows of its
-/// service is said of these.
+/// kinds one after the other and by name inside a kind (#286), or by the key of --sort (#283),
+/// or as an earlier frame had them (held_rows). All of them: --top cuts afterwards
+/// (shown_rows), what a row says of the other rows of its service is said of these.
 std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & opt)
 {
   auto rows = display_rows(snap.topics);
@@ -843,6 +871,20 @@ std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & 
     rows = fold_infrastructure_services(std::move(rows));
   }
   if (opt.order.sort) {sort_rows(rows, *opt.order.sort);}
+  if (!opt.held_rows.empty()) {
+    std::map<std::string, size_t> rank;
+    for (size_t i = 0; i < opt.held_rows.size(); ++i) {
+      rank.emplace(opt.held_rows[i], i);   // the first row of a key, as its anchor
+    }
+    const auto rank_of = [&rank](const DisplayRow & r) {
+        const auto it = rank.find(anchor_key(r));
+        return it != rank.end() ? it->second : rank.size();
+      };
+    std::stable_sort(
+      rows.begin(), rows.end(), [&rank_of](const DisplayRow & a, const DisplayRow & b) {
+        return rank_of(a) < rank_of(b);
+      });
+  }
   std::stable_sort(
     rows.begin(), rows.end(), [](const DisplayRow & a, const DisplayRow & b) {
       return kind_rank(a.kind) < kind_rank(b.kind);
@@ -1071,16 +1113,6 @@ std::vector<CodeItem> group_reasons(const DisplayRow & r)
     }
   }
   return ordered_codes(out);
-}
-
-/// The topic, or the two sides of a service or action: its rows share the name, one for each
-/// client-server pair.
-std::string anchor_key(const DisplayRow & r)
-{
-  if (r.folded > 0) {
-    return r.name + " " + r.replier;   // "<node>/* <server participant>"
-  }
-  return r.topic != nullptr ? r.name : r.name + " " + r.requester + " " + r.replier;
 }
 
 char row_mark(const DisplayRow & r, const WatchDecorations & w)
@@ -1644,6 +1676,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     foot.push_back("");
     foot.insert(foot.end(), end.begin(), end.end());
   }
+  keep_in_foot(parts, hidden_rows, opt);
   return parts;
 }
 
@@ -1849,6 +1882,15 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
   }
   if (color && !bar.empty()) {lines.push_back(truncate_visible(bar, opt.max_width));}
   return lines;
+}
+
+std::vector<std::string> table_row_keys(const Snapshot & snap, const RenderOptions & opt)
+{
+  std::vector<std::string> keys;
+  for (const auto & r : table_rows(snap, opt)) {
+    keys.push_back(anchor_key(r));
+  }
+  return keys;
 }
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
@@ -2284,6 +2326,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   }
 
   parts.foot = cut_lines(os.str(), opt.max_width);
+  keep_in_foot(parts, hidden_rows, opt);
 
   if (opt.explain) {
     os.str("");
