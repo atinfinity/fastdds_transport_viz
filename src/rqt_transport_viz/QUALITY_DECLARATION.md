@@ -72,6 +72,7 @@ Level 3 has no testing requirement. The package has, run by `colcon test` in CI:
 
 - pytest tests of the rows and the details made from a document and from a report of `doctor`, with every sample document of the repository and with values of the wrong type; they need no Qt;
 - pytest tests of the child processes with a fake binary (its documents, its report, its end, none left behind), and of the report of the real `transport_viz doctor` on a sample document;
+- pytest tests of the other sources: a file of documents and the events of a stream, which need no Qt, and the connection to a server on the loopback (its documents, a lost connection, what is no stream) and to the real `transport_viz_web` with a fake binary;
 - pytest tests of the panel without a display: the controls, the rows, the tabs and the saved settings;
 - `flake8` and `pep257`.
 

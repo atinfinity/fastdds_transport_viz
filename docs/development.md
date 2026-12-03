@@ -465,7 +465,9 @@ run starts the longest first
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.
 - `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
-  `web/sample`, the rows of a report of `doctor`, values of the wrong type) needs no Qt.
+  `web/sample`, the rows of a report of `doctor`, values of the wrong type) and `test_source.py` (a
+  file of documents, the events of a stream) need no Qt. `test_stream.py` (a server on the loopback:
+  its documents, a lost connection, what is no stream; the events of the real `web/serve.py`) needs it.
   `test_runner.py` (fake `transport_viz`: its documents, its end, no child left behind, its report of
   `doctor`; the report of the real one on `web/sample/sample.json`) and `test_widget.py` need it; without Qt they are left
   out with a skip that says so, with `FTV_REQUIRE_QT=1` that is a failure. `ci.yml` installs Qt in

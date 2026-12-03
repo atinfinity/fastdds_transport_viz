@@ -54,8 +54,9 @@ Three packages:
   lookup (used by its tests with a fake binary).
 - `rqt_transport_viz` (Python): an rqt panel ([rqt.md](rqt.md)) that runs
   `transport_viz --watch --json` and shows its documents. `model.py` is the only file that reads
-  them and has no Qt in it; `runner.py` is the child process, `widget.py` the panel. It is not in
-  the published image, which has no Qt.
+  them and has no Qt in it; `runner.py` is the child process, `widget.py` the panel. `source.py`
+  (no Qt) reads a file of documents and the events of a stream, and `stream.py` is the connection
+  to `/events` of a `transport_viz_web`. It is not in the published image, which has no Qt.
 
 Inside the C++ package the sources are split into two libraries:
 
@@ -372,8 +373,10 @@ src/ros2transport/
                                    live launch test (test_list_live.py)
 src/rqt_transport_viz/
   rqt_transport_viz/               model.py (document -> rows, no Qt), runner.py (the child),
-                                   widget.py, plugin.py, main.py
-  test/                            test_model.py without Qt, test_runner.py and test_widget.py with
+                                   source.py (a file, the events of a stream, no Qt), stream.py
+                                   (/events of a transport_viz_web), widget.py, plugin.py, main.py
+  test/                            test_model.py and test_source.py without Qt, test_runner.py,
+                                   test_stream.py and test_widget.py with
 src/fastdds_transport_viz/
   include/fastdds_transport_viz/   model.hpp, decision.hpp, discovery_observer.hpp,
                                    ros_discovery_info_observer.hpp, ros_graph_resolver.hpp,

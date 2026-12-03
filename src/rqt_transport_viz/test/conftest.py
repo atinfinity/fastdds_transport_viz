@@ -15,7 +15,7 @@ import pytest
 HAS_QT = all(importlib.util.find_spec(m) for m in ('python_qt_binding', 'rqt_gui_py'))
 # FTV_REQUIRE_QT=1 makes a missing Qt a failure: the files fail to import it
 LEFT_OUT = [] if HAS_QT or os.environ.get('FTV_REQUIRE_QT') == '1' else [
-    'test_runner.py', 'test_widget.py']
+    'test_runner.py', 'test_stream.py', 'test_widget.py']
 
 if int(pytest.__version__.split('.')[0]) >= 7:
     @pytest.hookimpl(tryfirst=True)
