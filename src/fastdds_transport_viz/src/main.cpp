@@ -40,6 +40,7 @@
 #include <fastdds/dds/log/StdoutErrConsumer.hpp>
 
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/string.hpp"
 #include "rmw/error_handling.h"
 #include "rmw/rmw.h"
 
@@ -138,6 +139,9 @@ struct Options
   bool no_fold{false};        // --no-fold: every service on a row of its own (#286)
   bool watch{false};
   double interval{2.0};
+  bool publish{false};        // --watch --publish: every document on a topic too (#318)
+  // the name that topic resolved to: collect() leaves it out, with the readers it has
+  std::string publish_topic;
   std::string topic_regex;
   std::string node_regex;
   fastdds_transport_viz::PairFilter filter;   // --problems, --transport, --code (#283)
@@ -311,6 +315,12 @@ void usage()
     "                     the scroll keys and ?. With --json, emits one compact document\n"
     "                     per line (JSON Lines) with a `changes` object\n"
     "  --interval <sec>   refresh period for --watch (default: 2)\n"
+    "  --publish          with --watch: also publish every frame as the one-line document\n"
+    "                     of --watch --json, a std_msgs/msg/String on\n"
+    "                     /transport_viz/document (reliable, keep last 1), so that\n"
+    "                     `ros2 bag record` has it next to the data; the table, --json or\n"
+    "                     --csv on stdout stay as they are. The topic is the tool's own:\n"
+    "                     it is in no document, with its readers\n"
     "  --list-codes       list all reason codes with descriptions and remedies and exit\n"
     "  -h, --help         this help\n"
     "\n"
@@ -469,6 +479,8 @@ bool parse(int argc, char ** argv, Options & o)
       }
     } else if (a == "--interval") {
       o.interval = std::atof(need(i, "--interval"));
+    } else if (a == "--publish") {
+      o.publish = true;
     } else if (a == "--view") {
       o.view = need(i, "--view");
       if (o.view != "simple" && o.view != "detailed") {
@@ -597,6 +609,11 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.json && o.csv) {
     std::cerr << "--json and --csv are exclusive: pick one output format\n";
+    return false;
+  }
+  if (o.publish && !o.watch) {
+    std::cerr << "--publish applies to --watch only: one document is gone before a recorder "
+      "has found its topic\n";
     return false;
   }
   if (o.command == "diff") {
@@ -1155,6 +1172,11 @@ Snapshot collect(
     hp.ports_hidden = hp.ports_hidden || fastdds_transport_viz::udp_ports_hidden(e);
     if (!e.node_name.empty()) {hp.nodes.insert(e.node_name);}
     if (e.host_id != local_host) {other_host_prefixes.insert(e.participant_guid_prefix);}
+    // --publish (#318): the topic of the documents is there because of the tool. Its writer
+    // is on our own participant and went above; a recorder's reader stays out with it.
+    if (!o.publish_topic.empty() && e.dds_topic == "rt" + o.publish_topic) {
+      continue;
+    }
     if (!o.all) {
       // Default view: ROS topics only. Services (rq/rr) and raw DDS topics need --all.
       if (e.ros_topic.empty() || e.dds_topic.rfind("rt/", 0) != 0) {
@@ -1880,6 +1902,15 @@ int observe(int argc, char ** argv, Options & o)
       stats = std::make_unique<fastdds_transport_viz::StatsObserver>(observer.participant());
       stats->set_rate_window(o.watch);   // --watch: last kStatsRateWindowSeconds only
     }
+    // --publish (#318): on the node, so on a participant own_participant_prefixes() names and
+    // collect() leaves out. Reliable for a document of many fragments, keep last 1 and
+    // volatile: a slow or late recorder gets the newest document, never a queue of old ones.
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr document_pub;
+    if (o.publish) {
+      document_pub = node->create_publisher<std_msgs::msg::String>(
+        "/transport_viz/document", rclcpp::QoS(1));
+      o.publish_topic = document_pub->get_topic_name();   // after a remap of --ros-args
+    }
     cli_noise.restore();
 
     RenderOptions ropt;
@@ -2149,8 +2180,20 @@ int observe(int argc, char ** argv, Options & o)
           apply_row_order(snap, o, ropt);
           prof.emit("update", t);
           t = prof.now();
+          // the line of --watch --json, whatever stdout shows
+          std::string document;
+          if (o.json || document_pub) {
+            RenderOptions json_opt = ropt;
+            json_opt.compact = true;
+            document = fastdds_transport_viz::render_json(snap, json_opt);
+          }
+          if (document_pub) {
+            std_msgs::msg::String msg;
+            msg.data = document.substr(0, document.size() - 1);   // without the newline
+            document_pub->publish(msg);
+          }
           if (o.json || o.csv) {
-            const std::string out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
+            const std::string out = o.json ? document :
               fastdds_transport_viz::render_csv(snap, ropt);
             ropt.csv_no_header = true;   // the header row once, then rows only
             prof.emit("render", t, {{"bytes", out.size()}, {"lines", line_count(out)}});

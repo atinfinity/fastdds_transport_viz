@@ -61,7 +61,7 @@ def test_help_exits_zero_with_usage():
                     '--no-fold', '--explain',
                     '--locators', '--advise', '--group', '--group-all', '--stats', '--json',
                     '--csv', '--color', '--view',
-                    '--wide', '--watch', '--interval', '--list-codes', '--key',
+                    '--wide', '--watch', '--interval', '--publish', '--list-codes', '--key',
                     '--changes-only', '--top', '--expect', '--kind', '--target', '--set'):
             assert opt in r.stdout, opt
         assert 'transport_viz diff <before.json> <after.json>' in r.stdout
@@ -157,6 +157,19 @@ def test_watch_csv_prints_the_header_once():
     assert rows and rows[0] == CSV_HEADER, out
     assert CSV_HEADER not in rows[1:], out
     assert '\033[' not in out, 'no terminal screen for CSV'
+
+
+def test_publish_applies_to_watch_only():
+    # #318: before anything is observed; a command says its own status, or refuses --watch
+    for args, status in ((['--publish'], 2), (['--json', '--publish'], 2),
+                         (['doctor', '--publish'], 3), (['advise', '--publish'], 3),
+                         (['diff', BEFORE, AFTER, '--publish'], 2)):
+        r = run(*args)
+        assert r.returncode == status, (args, r)
+        assert r.stderr.startswith('--publish applies to --watch only'), (args, r)
+        assert r.stdout == '', (args, r)
+    r = run('doctor', '--watch', '--publish')
+    assert r.returncode == 3 and '--watch does not apply to doctor' in r.stderr, r
 
 
 def test_explain_ros_args_and_default_timeout():
