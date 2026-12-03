@@ -637,7 +637,7 @@
       return `${predicted}
         <h3>Measured and other codes</h3><div>${escapeHtml(measured)}${reports}</div>${codes(path.rest)}`;
     }
-    const measuredEnd = end => `<b>${escapeHtml(MEASURED_ENDS[end] || `${end}:`)}</b> ${chip(p.transport)}`;
+    const measuredEnd = end => `<b>${escapeHtml(Object.hasOwn(MEASURED_ENDS, end) ? MEASURED_ENDS[end] : `${end}:`)}</b> ${chip(p.transport)}`;
     const kept = judged.end !== 'replaced' && reports ? `<div class="muted">the predicted path ends at ${escapeHtml(path.end)}${reports}</div>` : '';
     const neither = path.rest.filter(c => judged.rest.includes(c));
     return `${predicted}

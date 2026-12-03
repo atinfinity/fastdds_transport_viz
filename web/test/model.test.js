@@ -1029,6 +1029,9 @@ test('pathFacts: what the statistics measured, for the facts of the measured tab
   assert.deepEqual(M.pathFacts('delivery', vp, doc), [['reader', `delivered, ${vp.pair.measured.delivered_samples} latency samples`]]);
   assert.match(M.pathFacts('traffic', vp, doc)[0][1], /^to the reader: UDPv4 .* pkt/);
   assert.deepEqual(M.pathFacts('data_count', vp, doc), [['writer', `${vp.pair.measured.data_submessages} DATA sent through a transport`]]);
+  // a delivery is the reader's: it is a fact also when the writer publishes no statistics
+  assert.deepEqual(M.pathFacts('delivery', { pair: { measured: { available: false, delivered: true } } }, doc),
+    [['reader', 'delivered']]);
   const idle = { pair: { measured: { available: true, delivered: false, transports: [], data_submessages: 0 } } };
   assert.deepEqual(['delivery', 'traffic', 'data_count'].map(f => M.pathFacts(f, idle, doc)[0][1]),
     ['no delivery measured', 'to the reader: none', '0 DATA sent through a transport']);

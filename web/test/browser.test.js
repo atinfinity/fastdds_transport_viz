@@ -637,6 +637,11 @@ test('measured path: below the predicted one on a dashed rail, with its end and 
   await selectPair(page, doc, () => true);
   assert.match(await page.text('#panel .path > li.end'), /predicted:\s*DATA_SHARING/);
   assert.match(await page.text('#panel .path-measured > li.end'), /replaced by\s*SHM[^]*measured-shm-traffic/);
+  // the steps after the replacement are not asked: a dotted rail on the dashed one
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#panel .path-measured > li.skipped")]
+    .map(li => getComputedStyle(li).borderLeftStyle)`), ['dotted']);
+  // replaced: the measured end says it, with no line of a predicted end that differs
+  assert.doesNotMatch(await page.text('#panel .pair.selected'), /the predicted path ends at/);
   assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Other codes', 'Writer', 'Reader']);
   const codes = await page.evaluate('[...document.querySelectorAll("#panel .pair.selected .code > b")].map(b => b.textContent)');
   for (const c of doc.topics[0].pairs[0].reasons) assert.equal(codes.filter(x => x.includes(c)).length, 1, c);

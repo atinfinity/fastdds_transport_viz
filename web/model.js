@@ -1118,7 +1118,8 @@
       case 'stats_writer':
         return [['writer', !measured ? missing : measured.available ? 'publishes statistics' : 'publishes no statistics']];
       case 'delivery':
-        return [['reader', !measured || !measured.available ? missing : measured.delivered
+        // HISTORY_LATENCY of the reader: there also when the writer publishes no statistics
+        return [['reader', !measured || typeof measured.delivered !== 'boolean' ? missing : measured.delivered
           ? `delivered${typeof measured.delivered_samples === 'number' ? `, ${measured.delivered_samples} latency samples` : ''}` : 'no delivery measured']];
       case 'traffic':
         return [['writer', !measured || !measured.available || !Array.isArray(measured.transports) ? missing : `to the reader: ${measuredText(measured, vp.pair.reasons)}`]];
