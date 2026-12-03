@@ -422,7 +422,9 @@ scripts/                           integration_test.sh (Docker scenarios),
                                    (scale verification, #74), overhead_measure.py (#261),
                                    multicast_stamping_test.sh +
                                    multicast_stamping_report.py + whitelist_profile.py (the #130
-                                   multicast stamping rig), build_docs.py (this site, #243)
+                                   multicast stamping rig), build_docs.py (this site, #243),
+                                   check_commit_subjects.py + its test (Conventional Commits
+                                   in CI, #326)
 docker/, compose.yaml              development / verification containers
 docs/, zensical.toml               this site (English source, *.ja.md translations)
 ```

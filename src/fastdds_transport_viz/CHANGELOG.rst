@@ -19,6 +19,10 @@ Forthcoming
   with 20 processes it finished on Jazzy and, in all runs but one, not on Lyrical. A sign, not a
   proof: nothing is measured for it, clients of a Discovery Server are not counted, and a system
   of this size can work well.
+* CI: the subject of every non-merge commit of a pull request has to be a Conventional Commit
+  (``feat``, ``fix``, ``docs``, ``test``, ``ci``, ``build``, ``refactor``, ``perf``, ``style`` or
+  ``chore``, an optional scope, ``!`` for a breaking change), which ``CI result`` counts;
+  ``scripts/check_commit_subjects.py`` is the check, and ``CONTRIBUTING.md`` has the rule (#326).
 * ``--watch --publish`` also publishes every frame on ``/transport_viz/document`` as a
   ``std_msgs/msg/String``, the one-line document of ``--watch --json``, so that ``ros2 bag record``
   has the transports in the bag of the data (#318). The topic is that of ``ros2 transport bag``.
