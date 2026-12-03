@@ -961,6 +961,79 @@ test('decisionPath: tables this viewer cannot read', () => {
   assert.equal(at({ version: 1, start: 'a', steps: [{ id: 'a', outcomes: [{ id: 'x', codes: 5, end: 'SHM' }] }] }).unknown.id, 'a');
 });
 
+// ---------------------------------------------------------------- measured path (#309)
+
+const VERDICTS = ['confirmed', 'replaced', 'unchanged'];
+
+test('measuredPath: the shared cases, as measured_path() of the binary walks them', () => {
+  for (const c of fixture('decision_path', 'measured_cases.json')) {
+    for (const pair of [{ reasons: c.codes, warnings: [] }, { reasons: [], warnings: c.codes }, { reasons: c.codes, warnings: c.codes }]) {
+      const p = M.measuredPath({ decision_rules: RULES }, pair);
+      assert.deepEqual(p.asked.map(a => [a.step.id, a.outcome.id]), c.steps, c.name);
+      assert.equal(p.unknown ? p.unknown.id : '', c.unknown, c.name);
+      assert.equal(p.end, c.end, c.name);
+      assert.deepEqual(p.rest, c.rest, c.name);
+      const shown = [...p.asked.flatMap(a => a.codes), ...p.endCodes, ...p.rest];
+      assert.deepEqual([...shown].sort(), [...c.codes].sort(), `${c.name}: every code once`);
+    }
+  }
+});
+
+test('measuredPath: every pair of the samples with statistics ends, and the two paths claim every code', () => {
+  let judged = 0;
+  for (const name of RULED) {
+    const doc = load(name);
+    if (!(doc.stats && doc.stats.enabled === true)) continue;
+    for (const pair of doc.topics.flatMap(t => t.pairs)) {
+      const p = M.measuredPath(doc, pair);
+      assert.equal(p.unknown, null, name);
+      assert.ok(VERDICTS.includes(p.end), `${name}: ${p.end}`);
+      assert.deepEqual(M.decisionPath(doc, pair).rest.filter(c => p.rest.includes(c)), [], name);
+      judged++;
+    }
+  }
+  assert.ok(judged > 0);
+});
+
+test('measuredPath: tables this viewer cannot read, and the predicted path does not change', () => {
+  const pair = { reasons: ['different-host', 'common-udpv4-locator', 'measured-udpv4-traffic'], warnings: [] };
+  const at = rules => M.measuredPath({ decision_rules: rules }, pair);
+  const { measured, ...before } = RULES;   // a table of the #257 binary
+  for (const rules of [undefined, null, before, { ...RULES, version: 2 }, { ...RULES, measured: 3 }, { ...RULES, measured: { ...measured, steps: 'x' } }]) {
+    assert.equal(at(rules), null);
+  }
+  assert.equal(M.measuredPath(null, pair), null);
+  assert.equal(M.measuredPath({ decision_rules: RULES }, null), null);
+  assert.equal(at({ ...RULES, measured: { ...measured, start: 'nowhere' } }).unknown.id, 'nowhere');
+  assert.deepEqual(M.decisionPath({ decision_rules: before }, pair), M.decisionPath({ decision_rules: RULES }, pair));
+  assert.equal(at(RULES).end, 'confirmed');
+  // a measured kind is an end note too: shown once, at the step that claims it first
+  const p = at(RULES);
+  assert.deepEqual([p.asked.find(a => a.step.id === 'traffic').codes, p.endCodes], [['measured-udpv4-traffic'], []]);
+});
+
+test('pathFacts: what the statistics measured, for the facts of the measured table', () => {
+  const doc = load('sample.json');
+  const vp = M.buildModel(doc).pairs.find(v => v.pair.transport === 'UDPv4' && v.pair.measured && v.pair.measured.delivered && v.pair.measured.packets);
+  const facts = ['stats_writer', 'delivery', 'traffic', 'data_count'];
+  for (const fact of new Set(RULES.measured.steps.flatMap(s => s.facts))) {
+    const rows = M.pathFacts(fact, vp, doc);
+    assert.ok(rows.length >= 1, fact);
+    for (const [label, text] of rows) assert.ok(label && text && !/undefined|null|not in this document/.test(text), `${fact}: ${text}`);
+    if (!facts.includes(fact)) continue;
+    for (const pair of [{}, { measured: { available: false } }]) {
+      const missing = M.pathFacts(fact, { pair }, doc).map(([, text]) => text);
+      assert.deepEqual(missing, [fact === 'stats_writer' && pair.measured ? 'publishes no statistics' : 'not in this document'], fact);
+    }
+  }
+  assert.deepEqual(M.pathFacts('delivery', vp, doc), [['reader', `delivered, ${vp.pair.measured.delivered_samples} latency samples`]]);
+  assert.match(M.pathFacts('traffic', vp, doc)[0][1], /^to the reader: UDPv4 .* pkt/);
+  assert.deepEqual(M.pathFacts('data_count', vp, doc), [['writer', `${vp.pair.measured.data_submessages} DATA sent through a transport`]]);
+  const idle = { pair: { measured: { available: true, delivered: false, transports: [], data_submessages: 0 } } };
+  assert.deepEqual(['delivery', 'traffic', 'data_count'].map(f => M.pathFacts(f, idle, doc)[0][1]),
+    ['no delivery measured', 'to the reader: none', '0 DATA sent through a transport']);
+});
+
 test('pathFacts: what the endpoints announce, and what the document does not have', () => {
   const doc = load('sample.json');
   const vp = M.buildModel(doc).pairs.find(v => v.pair.transport === 'UDPv4' && v.writer && v.reader);
