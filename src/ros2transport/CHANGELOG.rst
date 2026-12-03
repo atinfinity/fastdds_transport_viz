@@ -4,6 +4,11 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list``, ``diff`` and ``whatif`` take ``--sort KEY`` and ``--top N`` (#283) and
+  pass them to the binary, which checks the key; ``doctor`` keeps its own ``--top``. See the
+  changelog of ``fastdds_transport_viz``. ``ros2 transport check`` and ``advise`` take neither,
+  and no longer accept a shortened option name: ``--top 3`` was read as ``--topic 3``, and is
+  now a usage error (exit status 2), as every other abbreviation of an option of the two.
 * ``ros2 transport list``, ``diff`` and ``whatif`` take ``--problems``, ``--transport LIST`` and
   ``--code LIST`` (#283) and pass them to the binary, which checks the names; see the changelog
   of ``fastdds_transport_viz``.

@@ -95,6 +95,11 @@ or a warning, those on one of the transports, those that carry one of the reason
 combine with AND too, and a topic then counts the pairs that are shown; see
 [Filtering the pairs](cli.md#filtering-the-pairs).
 
+`--sort KEY` then orders the rows that are left, and `--top N` keeps the first N: by the
+farthest transport, the slowest pair, the highest rate, the losses, the bytes or the worst
+problem of a row, the rows without the value last and equal rows by name; see
+[Sorting the rows](cli.md#sorting-the-rows).
+
 ### The ROS 2 type hash
 
 The rmw announces the hash of the message definition (REP-2011) in the endpoint's
@@ -939,7 +944,8 @@ one-shot run apply to both documents before the comparison: `--topic`, `--node`,
 [detailed view](cli.md#simple-and-detailed); the simple one marks the topic rows. `--changes-only`
 keeps only the topics with a marked or removed pair. `--problems`, `--transport` and `--code`
 apply after the comparison: they choose the rows, not what is compared
-([Filtering the pairs](cli.md#filtering-the-pairs)).
+([Filtering the pairs](cli.md#filtering-the-pairs)), and so do `--sort` and `--top`
+([Sorting the rows](cli.md#sorting-the-rows)).
 
 **Matching pairs.** `--watch` matches a pair from one frame to the next by
 `(topic, writer GUID, reader GUID)`. Between two runs the nodes are usually restarted, and

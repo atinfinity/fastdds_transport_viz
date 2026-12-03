@@ -40,6 +40,7 @@ add_library(${PROJECT_NAME}_core
   src/host_info.cpp
   src/pair_filter.cpp
   src/ros_names.cpp
+  src/row_sort.cpp
   src/rmw_check.cpp
   src/shm_info.cpp
   src/verdict.cpp
@@ -178,6 +179,8 @@ if(BUILD_TESTING)
     FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_pair_filter test/test_pair_filter.cpp)
   target_link_libraries(test_pair_filter ${PROJECT_NAME}_core)
+  ament_add_gtest(test_row_sort test/test_row_sort.cpp)
+  target_link_libraries(test_row_sort ${PROJECT_NAME}_core)
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
   ament_add_gtest(test_host_info test/test_host_info.cpp)

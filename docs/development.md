@@ -255,6 +255,9 @@ run starts the longest first
 
 - `test_decision`: gtest over the pure decision logic, the statistics overlay and name
   demangling.
+- `test_row_sort`: gtest over `--sort` and `--top` (#283): the keys and the error for another,
+  the value of a topic and of a service row for each key, the rows without it last, equal rows
+  by name, and the line that counts the rows left out. The command line is in `test_cli_args`.
 - `test_render`: gtest over the table renderer (visible width, truncation, colors, watch
   marks and ghost rows, every `measured=` cell value, the statistics and shared-memory
   footers, the `--explain` legend, host labels), the `doctor` text report (#247) and the
@@ -316,7 +319,7 @@ run starts the longest first
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
   `transport_viz diff` on the fixture pair `web/sample/diff_before.json` /
-  `diff_after.json` (node vs GUID key, `--changes-only`, the `--json` shape, filters, stdin
+  `diff_after.json` (node vs GUID key, `--changes-only`, the `--json` shape, filters, `--sort` and `--top`, stdin
   and JSON Lines input, colors, every exit status); `transport_viz doctor`'s rejected
   options and `--top` values (exit 3), its `--json` shape, and saved documents, whose reports
   have to be those in `web/test/fixtures/doctor/` (#256); `transport_viz check`'s usage

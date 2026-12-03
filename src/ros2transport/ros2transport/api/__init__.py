@@ -60,6 +60,17 @@ def add_list_arguments(parser, exclude=()):
              '. The three combine and apply to --json and --csv too; a topic counts the '
              'pairs shown, and a line at the foot of the table counts them before and after')
     add(
+        '--sort', metavar='KEY',
+        help='order the rows by name (default), transport, latency, hz, loss, bytes or '
+             'severity: what there is to look at comes first (the farthest transport, the '
+             'slowest, the busiest, the most lost, errors before warnings), a row without '
+             'the value last, equal rows by name')
+    add(
+        '--top', type=int, metavar='N',
+        help='show at most this many rows of the table, the rest counted in a line at its '
+             'foot (with --json and --csv: the first N topics). With --watch both are of every '
+             'frame')
+    add(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
              'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
@@ -163,6 +174,8 @@ _LIST_OPTIONS = (
     ('problems', '--problems', False),
     ('transport', '--transport', True),
     ('code', '--code', True),
+    ('sort', '--sort', True),
+    ('top', '--top', True),
     ('all', '--all', False),
     ('no_fold', '--no-fold', False),
     ('verbose', '-v', False),
@@ -246,6 +259,16 @@ def add_diff_arguments(parser):
         help='only show the pairs that carry one of the comma separated reason codes (see '
              'transport_viz --list-codes), and the topics without pairs that do'
              '. The three choose what is shown, not what is compared')
+    parser.add_argument(
+        '--sort', metavar='KEY',
+        help='order the rows by name (default), transport, latency, hz, loss, bytes or '
+             'severity: what there is to look at comes first (the farthest transport, the '
+             'slowest, the busiest, the most lost, errors before warnings), a row without '
+             'the value last, equal rows by name')
+    parser.add_argument(
+        '--top', type=int, metavar='N',
+        help='show at most this many rows of the table, the rest counted in a line at its '
+             'foot (with --json and --csv: the first N topics). Neither changes what is compared')
     parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
@@ -368,6 +391,16 @@ def add_whatif_arguments(parser):
              'transport_viz --list-codes), and the topics without pairs that do'
              '. The three choose what is shown, not what is compared')
     parser.add_argument(
+        '--sort', metavar='KEY',
+        help='order the rows by name (default), transport, latency, hz, loss, bytes or '
+             'severity: what there is to look at comes first (the farthest transport, the '
+             'slowest, the busiest, the most lost, errors before warnings), a row without '
+             'the value last, equal rows by name')
+    parser.add_argument(
+        '--top', type=int, metavar='N',
+        help='show at most this many rows of the table, the rest counted in a line at its '
+             'foot (with --json and --csv: the first N topics). Neither changes what is compared')
+    parser.add_argument(
         '--all', action='store_true',
         help='include services/actions and non-ROS DDS topics (a service or an action is one '
              'SERVICE / ACTION row per client-server pair, not its raw rq/ and rr/ topics; '
@@ -447,15 +480,17 @@ def whatif_argv(args):
 
 
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
-# table (#247, #256)
-_DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--no-fold', '-v', '--verbose',
-                    '--explain', '--locators', '--advise', '--group', '--group-all', '--summary',
-                    '--no-summary', '--csv', '--view', '--wide', '--watch', '--interval')
+# table (#247, #256); its --top is of the codes of the report, not of the rows of a table
+_DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--sort', '--no-fold', '-v',
+                    '--verbose', '--explain', '--locators', '--advise', '--group', '--group-all',
+                    '--summary', '--no-summary', '--csv', '--view', '--wide', '--watch',
+                    '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
-        'problems', 'transport', 'code', 'no_fold', 'verbose', 'explain', 'locators', 'advise',
-        'group', 'group_all', 'csv', 'view', 'wide', 'watch', 'interval')) + (
+        'problems', 'transport', 'code', 'sort', 'top', 'no_fold', 'verbose', 'explain',
+        'locators', 'advise', 'group', 'group_all', 'csv', 'view', 'wide', 'watch',
+        'interval')) + (
     ('top', '--top', True),
 )
 
@@ -466,7 +501,7 @@ def add_doctor_arguments(parser):
         'document', metavar='DOCUMENT', nargs='?',
         help="a --json document of transport_viz to report on instead of observing ('-' reads "
              'stdin; a JSON Lines file of --watch --json counts by its last document)')
-    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json', '--top'))
     parser.add_argument(
         '--json', action='store_true',
         help='emit the report as a JSON document of its own (doctor_version 1) with every '
@@ -497,6 +532,8 @@ _CHECK_OPTIONS = tuple(o for o in _DOCTOR_OPTIONS if o[0] != 'top')
 
 def add_check_arguments(parser):
     """Mirror the options of ``transport_viz check`` (see its ``--help``)."""
+    # --top and --sort of `list` are not options here, and must not be read as --topic (#283)
+    parser.allow_abbrev = False
     parser.add_argument(
         'document', metavar='DOCUMENT', nargs='?',
         help="a --json document of transport_viz to check instead of observing ('-' reads "
@@ -505,7 +542,7 @@ def add_check_arguments(parser):
         '--expect', metavar='FILE', required=True, action='append',
         help='the policy: {"expect_version": 1, "rules": [...]}, see '
              'schema/transport_viz_expect.schema.json')
-    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json', '--top'))
     parser.add_argument(
         '--json', action='store_true',
         help='emit the result as a JSON document of its own (check_version 1) with every '
@@ -538,11 +575,13 @@ _ADVISE_OPTIONS = _CHECK_OPTIONS + (
 
 def add_advise_arguments(parser):
     """Mirror the options of ``transport_viz advise`` (see its ``--help``)."""
+    # --top and --sort of `list` are not options here, and must not be read as --topic (#283)
+    parser.allow_abbrev = False
     parser.add_argument(
         'document', metavar='DOCUMENT', nargs='?',
         help="a --json document of transport_viz to advise on instead of observing ('-' reads "
              'stdin; a JSON Lines file of --watch --json counts by its last document)')
-    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json',))
+    add_list_arguments(parser, exclude=_DOCTOR_REJECTED + ('--json', '--top'))
     parser.add_argument(
         '--json', action='store_true',
         help='emit the actions as a JSON document of its own (advise_version 1)')

@@ -60,6 +60,7 @@
 #include "fastdds_transport_viz/parse_json.hpp"
 #include "fastdds_transport_viz/render.hpp"
 #include "fastdds_transport_viz/rmw_check.hpp"
+#include "fastdds_transport_viz/row_sort.hpp"
 #include "fastdds_transport_viz/ros_discovery_info_observer.hpp"
 #include "fastdds_transport_viz/ros_graph_resolver.hpp"
 #include "fastdds_transport_viz/shm_info.hpp"
@@ -136,6 +137,7 @@ struct Options
   std::string topic_regex;
   std::string node_regex;
   fastdds_transport_viz::PairFilter filter;   // --problems, --transport, --code (#283)
+  fastdds_transport_viz::RowOrder order;      // --sort, --top (#283)
   bool list_codes{false};
   enum class Color { Auto, Always, Never } color{Color::Auto};
   // `transport_viz diff <before> <after>`: compare two saved --json documents
@@ -147,7 +149,8 @@ struct Options
   bool changes_only{false};
   std::string view;                 // "simple", "detailed" or "" (not given)
   bool wide{false};                 // never shorten the rows of the table
-  size_t top{10};                   // doctor: error and warning entries shown
+  size_t top{10};                   // doctor: error and warning entries shown; the rows
+                                    // of the table are order.top
   std::string expect_file;          // check: the policy
   fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
   std::optional<fastdds_transport_viz::AdviceKind> kind;       // advise: only this kind, raw
@@ -213,6 +216,15 @@ void usage()
     "                     to --json and --csv too. A topic counts the pairs shown and is\n"
     "                     dropped without one; a line at the foot of the table counts the\n"
     "                     pairs before and after\n"
+    "  --sort <key>       order the rows by name (the default), transport (NONE first, then\n"
+    "                     UDP, TCP, SHM, DATA_SHARING), latency (the slowest first), hz (the\n"
+    "                     highest rate first), loss (the most lost packets first), bytes (the\n"
+    "                     most bytes sent first) or severity (errors, then warnings). Rows\n"
+    "                     without the value (nothing measured: no --stats) come last, equal\n"
+    "                     rows stay by name; with --all, inside each kind of row. --watch\n"
+    "                     orders every frame anew\n"
+    "  --top <n>          show at most this many rows of the table, the rest counted. With\n"
+    "                     --json and --csv the two order `topics` and keep its first <n>\n"
     "  --all              include services/actions and non-ROS DDS topics; a service or an\n"
     "                     action is one SERVICE / ACTION row per client-server pair, not\n"
     "                     its raw rq/ and rr/ topics; the parameter and type description\n"
@@ -288,9 +300,9 @@ void usage()
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
     "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
-    "--group-all, --summary, --no-summary, and --problems, --transport and --code, which\n"
-    "choose what is shown of the after document and of the removed pairs, not what is\n"
-    "compared, and:\n"
+    "--group-all, --summary, --no-summary, --sort, --top, and --problems, --transport and\n"
+    "--code, which choose what is shown of the after document and of the removed pairs, not\n"
+    "what is compared, and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -303,8 +315,9 @@ void usage()
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
-    "--advise, --group, --group-all, --summary, --no-summary, --changes-only, --problems,\n"
-    "--transport and --code (the three choose what is shown of the prediction) and:\n"
+    "--advise, --group, --group-all, --summary, --no-summary, --changes-only, --sort, --top,\n"
+    "--problems, --transport and --code (the three choose what is shown of the prediction)\n"
+    "and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -422,6 +435,15 @@ bool parse(int argc, char ** argv, Options & o)
           o.filter.codes = fastdds_transport_viz::parse_code_list(list);
         }
       } catch (const fastdds_transport_viz::PairFilterError & e) {
+        std::cerr << e.what() << "\n";
+        return false;
+      }
+    } else if (a == "--sort") {
+      const std::string key = need(i, "--sort");
+      if (verdict_command(o)) {continue;}   // refused below, whatever it says
+      try {
+        o.order.sort = fastdds_transport_viz::parse_sort_key(key);
+      } catch (const fastdds_transport_viz::RowSortError & e) {
         std::cerr << e.what() << "\n";
         return false;
       }
@@ -603,7 +625,8 @@ bool parse(int argc, char ** argv, Options & o)
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--sort"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -614,14 +637,14 @@ bool parse(int argc, char ** argv, Options & o)
       std::cerr << "doctor takes at most one document: transport_viz doctor [<document.json>]\n";
       return false;
     }
-  } else if (seen.count("--top")) {
-    std::cerr << "--top applies to 'transport_viz doctor' only\n";
-    return false;
+  } else if (seen.count("--top") && !verdict_command(o)) {
+    o.order.top = o.top;   // of the rows of the table (#283)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--sort", "--top"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -644,7 +667,8 @@ bool parse(int argc, char ** argv, Options & o)
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--sort", "--top"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -1408,6 +1432,21 @@ void apply_pair_filter(Snapshot & snap, const Options & o, RenderOptions & ropt)
   }
 }
 
+/// --sort and --top (#283) on a snapshot about to be shown, after the filters: the table
+/// orders and counts its rows itself, the topics of a JSON or CSV document are ordered here.
+/// Under --watch --json / --csv the snapshot cut here is the one ws.keep() stores. That is
+/// fine: the changes of the next frame are computed by ws.diff() from the pair states of the
+/// whole snapshot, taken before the cut, and the stored snapshot is only read for the rows of
+/// removed pairs, which the table draws and a JSON or CSV document does not. For the table
+/// the snapshot is left whole and the renderer cuts.
+void apply_row_order(Snapshot & snap, const Options & o, RenderOptions & ropt)
+{
+  ropt.order = o.order;
+  if (!o.json && !o.csv) {return;}
+  if (o.order.sort) {fastdds_transport_viz::sort_topics(snap.topics, *o.order.sort);}
+  if (o.order.top && snap.topics.size() > *o.order.top) {snap.topics.resize(*o.order.top);}
+}
+
 /// Read a saved --json document ('-' = stdin) for `transport_viz <verb>`; false (after a
 /// message) when it cannot be read or parsed. A JSON Lines file counts by its last document.
 bool load_document(const std::string & path, const char * verb, const char * use, Snapshot & out)
@@ -1501,6 +1540,7 @@ int run_diff(const Options & o)
   if (o.changes_only) {
     fastdds_transport_viz::keep_changed_topics(after, deco);
   }
+  apply_row_order(after, o, ropt);
   if (o.json) {
     std::cout << fastdds_transport_viz::render_json(after, ropt) << std::flush;
   } else {
@@ -1577,6 +1617,7 @@ int run_whatif(const Options & o)
   if (o.changes_only) {
     viz::keep_changed_topics(snap, deco);
   }
+  apply_row_order(snap, o, ropt);
   if (o.json) {
     std::cout << viz::render_json(snap, ropt) << std::flush;
   } else {
@@ -1984,6 +2025,7 @@ int observe(int argc, char ** argv, Options & o)
         rc = report.exit_code();
       } else {
         apply_pair_filter(snap, o, ropt);
+        apply_row_order(snap, o, ropt);
         set_width(ropt, o, terminal_columns());   // of now, not of the start
         out = o.json ? fastdds_transport_viz::render_json(snap, ropt) :
           o.csv ? fastdds_transport_viz::render_csv(snap, ropt) :
@@ -2042,6 +2084,7 @@ int observe(int argc, char ** argv, Options & o)
           // after the comparison: the frame that is kept is the one shown, so a pair that
           // goes away leaves its '-' row only when it was in sight
           apply_pair_filter(snap, o, ropt);
+          apply_row_order(snap, o, ropt);
           prof.emit("update", t);
           t = prof.now();
           if (o.json || o.csv) {
@@ -2072,6 +2115,9 @@ int observe(int argc, char ** argv, Options & o)
             }
             if (o.filter.active()) {
               header << "  [" << o.filter.text() << "]";
+            }
+            if (o.order.active()) {
+              header << "  [" << o.order.text() << "]";
             }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);

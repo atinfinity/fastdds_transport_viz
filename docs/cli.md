@@ -9,18 +9,18 @@ exit statuses. `--help` prints the options too. The first steps are in
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--problems] [--transport LIST] [--code LIST]
+                    [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
-                    [--code LIST] [--all] [--no-fold] [-v] [--explain]
-                    [--locators] [--advise] [--color auto|always|never]
+                    [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
+                    [--explain] [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
-                      [--problems] [--transport LIST] [--code LIST]
+                      [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
@@ -214,8 +214,8 @@ TOPIC
   and the document has no field for it; `doctor`, `check` and `advise` refuse them. Where the
   line is wider than the terminal it breaks at a ` | `; under `--watch` it is cut instead.
 - **What it counts** is what the table shows, so `--topic`, `--node`, `--all`, `--problems`,
-  `--transport`, `--code` and `--changes-only` change it. A view without a topic has no summary
-  line.
+  `--transport`, `--code` and `--changes-only` change it. `--sort` and `--top` do not: it also
+  counts the rows that `--top` hides. A view without a topic has no summary line.
   - Topics and pairs are those of the first line of `doctor`: DDS topics, so with `--all` a
     service is its request and its reply topic.
   - The transports are those of the `TRANSPORT` column, the one with the most pairs first and
@@ -285,7 +285,8 @@ they are.
   replayed on the same timeline). `transport_viz_web` also serves the latest document as
   Prometheus metrics on `/metrics`.
 - **Focus.** `--topic` / `--node` regex filters, `--problems`, `--transport` and `--code` for
-  the pairs with a problem, on a transport or with a reason code, `--explain` for the codes in use,
+  the pairs with a problem, on a transport or with a reason code, `--sort` and `--top` for the
+  slowest, busiest or worst rows first and only those, `--explain` for the codes in use,
   `--advise` for what to change to get past them, `ros2 transport codes` for all of them.
 - **Shared memory of the environment.** Capacity of `/dev/shm`, the Fast DDS segments,
   ports and data-sharing histories in it, stale leftovers, and whether the observed nodes
@@ -326,6 +327,8 @@ the other commands are in `ros2 transport <command> --help`.
 | `--problems` | only the pairs with an error or a warning, as `doctor` and the simple view count them: the shortest answer to "what is wrong" in a large system |
 | `--transport LIST` | only the pairs whose transport is one of the comma separated list: `UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`, `SHM`, `DATA_SHARING`, `NONE` (the names of the `TRANSPORT` column and of a `check` policy, in any case); `--transport UDPv4,NONE` |
 | `--code LIST` | only the pairs that carry one of the comma separated reason codes (`ros2 transport codes` lists them), among their reasons or their warnings, and the topics without pairs that do (`no-matching-reader`, `no-matching-writer`). A name that is not a code, or a code about the whole observation such as `shm-stale-files`, is an error (exit status 2). See [Filtering the pairs](#filtering-the-pairs) |
+| `--sort KEY` | order the rows by `name` (the default), `transport`, `latency`, `hz`, `loss`, `bytes` or `severity`, what there is to look at first; a row without the value comes last. See [Sorting the rows](#sorting-the-rows) |
+| `--top N` | show at most N rows of the table and count the rest in a line at its foot, `+52 more rows (raise --top)`; with `--json` and `--csv`, the first N topics |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row. A table with rows of more than one kind lists the kinds one after the other, each under a heading and by name inside it: `topics:`, `actions:`, `services:`, `non-ROS topics:` (and `removed:` for the topics, services and actions that are gone, in `diff` and `--watch`). A kind without rows has no heading, a table of one kind has none. `--json`, `--csv` and the web viewer are unchanged |
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
@@ -370,7 +373,66 @@ filter: --problems: 1 of 5 pairs
   filters the same way). A removed pair leaves its `-` row if it passed the filter in the
   document, or the frame, it is from; a pair that stops passing under `--watch` just leaves.
 - **`doctor`, `check` and `advise` do not take them**: `doctor` has the problems by code and
-  `--top`, a policy of `check` has `transport` and `forbid_codes`.
+  a `--top` of its own, a policy of `check` has `transport` and `forbid_codes`.
+
+## Sorting the rows
+
+`--sort KEY` orders the rows of the table and `--top N` keeps the first N of them, for `list`
+(also with `--watch`), `diff` and `whatif`. Without `--sort` the rows are by name, as before.
+
+```console
+$ ros2 transport diff web/sample/sample.json web/sample/sample.json --sort latency --top 2 -v
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+   /chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  210 µs       0     reader-no-shm-locator,...
+   ...
+   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   127 µs       0     same-host-guid,...
+   ...
+
+changes: none
++2 more rows (raise --top)
+```
+
+| Key | First | The value of a row |
+|---|---|---|
+| `name` | `/a` before `/b` | its name; the default |
+| `transport` | `NONE`, then `UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`, `SHM`, `DATA_SHARING` | the transport of its pair that is the farthest from zero-copy: one pair over UDP among ten in shared memory puts the row with UDP |
+| `latency` | the slowest | the `LATENCY` cell: the mean latency of its slowest pair (`--stats`) |
+| `hz` | the highest rate | the delivered rate of its fastest pair (`--stats`) |
+| `loss` | the most lost | the `LOSS` cell: lost packets, then resent samples (`--stats`) |
+| `bytes` | the most bytes | the bytes its writers sent to its readers while observing, all pairs added up (`--stats`) |
+| `severity` | errors, then warnings, then the rest | the worst problem of its pairs as `--problems` and `doctor` count them, then the number of pairs that have one |
+
+- **Every key but `name` puts what there is to look at first.** There is no ascending order.
+- **A row without the value comes last, and nothing is refused.** `--sort latency` without
+  `--stats`, or on a document saved without it, leaves the order by name; with it, the topics
+  nothing was measured on follow the measured ones. A topic without pairs has no transport and is
+  last for `--sort transport`; for `--sort severity` it is among "the rest".
+- **Equal rows stay by name**, so the order is the same from one run to the next.
+- **With `--all` the kinds stay together**: `topics:`, `actions:`, `services:` and `non-ROS
+  topics:` keep their headings and their order, and the rows are sorted inside each (a kind all
+  of whose rows `--top` cuts has no heading, as a kind without rows has none). A `SERVICE`
+  or `ACTION` row has the values of its request and reply topics together.
+- **`--top N` counts rows of the whole table**, in the order it has, whatever their kind, and
+  the pairs under a row (`-v`) stay with it. The line `+52 more rows (raise --top)` comes after
+  the `changes:` line and before the `filter:` line; there is none when nothing is left out.
+  `--top 0` shows the foot alone. `--top` works without `--sort`: the first rows by name.
+- **After the filters.** `--topic`, `--node`, `--problems`, `--transport` and `--code` choose
+  the pairs, the rows are sorted by what is left of them, and `--top` cuts last.
+  `--problems --sort severity --top 10` is the ten worst topics.
+- **`--json` and `--csv`**: `topics` is ordered by the same key, topic by topic (a service is
+  its `rq/` and `rr/` topics there, each with its own value), and `--top N` keeps the first N
+  topics. Nothing in the document says that it was cut.
+- **`--watch` orders every frame anew**, so a row moves when its value does, and the title line
+  names the options: `[--sort latency --top 5]`. There is no key to change the order while it
+  runs yet.
+- **Changes are of the whole picture**, as with the filters: the `changes:` line, `changes` of
+  the JSON and the exit status of `diff` and `whatif` are what they are without the two. The
+  rows of what is gone (`-  /old_topic ... (removed)`) are not rows of the table: they are
+  neither counted nor cut, except those of a topic that `--top` hides.
+- **`doctor` has its own `--top`**, of the codes of its report, and no `--sort`; `check` and
+  `advise` take neither: `transport_viz` exits with status 3, `ros2 transport check` and
+  `advise` with 2 and the usage error of the command line (`unrecognized arguments`). The two
+  do not take a shortened option name either, so `--top 3` is never read as `--topic 3`.
 
 ## Exit statuses
 

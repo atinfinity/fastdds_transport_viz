@@ -10,18 +10,18 @@
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
-                    [--problems] [--transport LIST] [--code LIST]
+                    [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
-                    [--code LIST] [--all] [--no-fold] [-v] [--explain]
-                    [--locators] [--advise] [--color auto|always|never]
+                    [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
+                    [--explain] [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
-                      [--problems] [--transport LIST] [--code LIST]
+                      [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
@@ -205,8 +205,8 @@ TOPIC
   ありません。`doctor`、`check`、`advise` ではエラーになります。端末より長い行は ` | ` の位置で
   折り返します。`--watch` では折り返さずに切り詰めます。
 - **数える対象** は表に出ているものなので、`--topic`、`--node`、`--all`、`--problems`、
-  `--transport`、`--code`、`--changes-only` で変わります。トピックが 1 つも無い表にサマリー行は
-  ありません。
+  `--transport`、`--code`、`--changes-only` で変わります。`--sort` と `--top` では変わらず、
+  `--top` で隠れた行も数えます。トピックが 1 つも無い表にサマリー行はありません。
   - トピックとペアは `doctor` の 1 行目と同じです。DDS トピックを数えるので、`--all` ではサービスは
     request と reply の 2 トピックです。
   - transport は `TRANSPORT` 列のもので、ペアの多い順、`NONE` は最後です。推定 (`SHM?`) は
@@ -262,7 +262,8 @@ TOPIC
   受信済みフレームのタイムライン、`transport_viz_web --record` で録画したものの同じタイムラインでの
   再生)。`transport_viz_web` は最新の文書を Prometheus メトリクスとして `/metrics` でも提供します。
 - **絞り込み。** `--topic` / `--node` の正規表現フィルタ、問題のあるペア・トランスポート・理由コードで
-  ペアを選ぶ `--problems` / `--transport` / `--code`、使われたコードの説明を出す `--explain`、
+  ペアを選ぶ `--problems` / `--transport` / `--code`、遅い・多い・悪い行を先に並べてそこだけ見る
+  `--sort` / `--top`、使われたコードの説明を出す `--explain`、
   そのコードを解消するには何を変えるかを出す `--advise`、全コードを一覧する `ros2 transport codes`。
 - **環境の共有メモリ。** `/dev/shm` の容量、そこにある Fast DDS のセグメント・ポート・data-sharing
   履歴、残骸 (stale)、観測対象ノードがそれを共有しているかどうか。
@@ -301,6 +302,8 @@ TOPIC
 | `--problems` | エラーか警告のあるペアだけ表示する (`doctor` と simple ビューが数えるものと同じ)。大きなシステムで「何がおかしいか」への最短の答え |
 | `--transport LIST` | トランスポートがカンマ区切りのリストのどれかであるペアだけ表示する: `UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、`DATA_SHARING`、`NONE` (`TRANSPORT` 列と `check` のポリシーの名前。大文字小文字は問わない)。例: `--transport UDPv4,NONE` |
 | `--code LIST` | カンマ区切りの理由コード (`ros2 transport codes` で一覧できる) のどれかを理由か警告に持つペアと、それを持つペアのないトピック (`no-matching-reader`、`no-matching-writer`) だけ表示する。コードでない名前や、`shm-stale-files` のような観測全体についてのコードはエラー (終了コード 2)。[ペアの絞り込み](#filtering-the-pairs) 参照 |
+| `--sort KEY` | 行を `name` (既定)、`transport`、`latency`、`hz`、`loss`、`bytes`、`severity` のどれかで並べる。見るべきものが先で、値のない行は最後。[行の並べ替え](#sorting-the-rows) 参照 |
+| `--top N` | 表の行を最大 N 行だけ表示し、残りは表の下の 1 行 `+52 more rows (raise --top)` で数える。`--json` と `--csv` では先頭の N トピック |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する。rclcpp がどのノードにも用意するパラメータと型記述のサービス (`rcl_interfaces/srv/*Parameters*` と `type_description_interfaces/srv/GetTypeDescription`。名前と型の両方で判定) は、呼ぶクライアントがなく 2 つ以上あるとき、ノードごとに 1 行に畳む: `SERVICE /listener/*  - -> /listener`、TYPE は `[7 parameter / type description services]` (simple ビューでは名前の後ろ。Humble では 6)。クライアントのあるサービスは自分の行に残る。2 種類以上の行がある表は、種類ごとに見出しを付けて順に並べ、その中は名前順: `topics:`、`actions:`、`services:`、`non-ROS topics:` (`diff` と `--watch` では、消えたトピック、サービス、アクションに `removed:`)。行のない種類に見出しはなく、1 種類だけの表には見出しがない。`--json`、`--csv`、Web ビューアは変わらない |
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
 | `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
@@ -345,8 +348,65 @@ filter: --problems: 1 of 5 pairs
   ([web viewer](web-viewer.ja.md) のフィルタと同じ扱い)。消えたペアは、元の文書 (またはフレーム) で
   フィルタを通っていれば `-` の行を残します。`--watch` でフィルタを通らなくなったペアは、ただ
   消えます。
-- **`doctor`、`check`、`advise` では使えません。** `doctor` にはコードごとの問題と `--top` があり、
-  `check` のポリシーには `transport` と `forbid_codes` があります。
+- **`doctor`、`check`、`advise` では使えません。** `doctor` にはコードごとの問題と独自の `--top` が
+  あり、`check` のポリシーには `transport` と `forbid_codes` があります。
+
+## 行の並べ替え {#sorting-the-rows}
+
+`--sort KEY` は表の行を並べ替え、`--top N` はその先頭の N 行だけを残します。`list` (`--watch` でも)、
+`diff`、`whatif` で使えます。`--sort` がなければ、これまでどおり名前順です。
+
+```console
+$ ros2 transport diff web/sample/sample.json web/sample/sample.json --sort latency --top 2 -v
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
+   /chatter  std_msgs/msg/String  1     2     UDPv4 x1, SHM x1  210 µs       0     reader-no-shm-locator,...
+   ...
+   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   127 µs       0     same-host-guid,...
+   ...
+
+changes: none
++2 more rows (raise --top)
+```
+
+| キー | 先に来るもの | 行の値 |
+|---|---|---|
+| `name` | `/a` が `/b` より先 | 名前。既定 |
+| `transport` | `NONE`、次に `UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、`DATA_SHARING` | ゼロコピーから最も遠いペアのトランスポート。共有メモリの 10 ペアの中に UDP のペアが 1 つあれば、その行は UDP の位置 |
+| `latency` | 最も遅いもの | `LATENCY` のセル: 最も遅いペアの平均レイテンシ (`--stats`) |
+| `hz` | レートが最も高いもの | 最も速いペアの受信レート (`--stats`) |
+| `loss` | 損失が最も多いもの | `LOSS` のセル: 損失パケット数、次に再送サンプル数 (`--stats`) |
+| `bytes` | バイト数が最も多いもの | 観測中に writer から reader へ送られたバイト数の、全ペアの合計 (`--stats`) |
+| `severity` | エラー、次に警告、次にそれ以外 | `--problems` と `doctor` が数える、ペアの最も重い問題。次に問題のあるペアの数 |
+
+- **`name` 以外のキーは、見るべきものを先に並べます。** 昇順はありません。
+- **値のない行は最後で、拒否はしません。** `--stats` なしの `--sort latency` や、`--stats` なしで
+  保存した文書では名前順のままです。`--stats` ありでは、何も測れなかったトピックが測れたものの後に
+  来ます。ペアのないトピックにはトランスポートがないので `--sort transport` では最後、
+  `--sort severity` では「それ以外」です。
+- **値が同じ行は名前順のまま**なので、並びは実行のたびに同じです。
+- **`--all` では種類ごとにまとまったままです。** `topics:`、`actions:`、`services:`、`non-ROS topics:`
+  の見出しと順序はそのままで、行はそれぞれの中で並べ替えられます (`--top` がすべての行を切った種類には、
+  行のない種類と同じく見出しがありません)。`SERVICE` / `ACTION` の行の値は、
+  その request と reply のトピックを合わせたものです。
+- **`--top N` は表全体の行を数えます。** 種類を問わず、表の並びの順です。行の下のペア (`-v`) は
+  その行と一緒です。`+52 more rows (raise --top)` の行は `changes:` の行の後、`filter:` の行の前に
+  出て、隠れた行がなければ出ません。`--top 0` は表の下の部分だけを出します。`--top` は `--sort`
+  なしでも使えます (名前順の先頭の行)。
+- **フィルタの後。** `--topic`、`--node`、`--problems`、`--transport`、`--code` がペアを選び、行は
+  残ったペアで並べ替えられ、最後に `--top` が切ります。`--problems --sort severity --top 10` は
+  最も悪い 10 トピックです。
+- **`--json` と `--csv`**: `topics` が同じキーでトピックごとに並び (サービスはここでは `rq/` と `rr/`
+  のトピックで、それぞれ自分の値を持ちます)、`--top N` は先頭の N トピックを残します。切ったことは
+  文書のどこにも書かれません。
+- **`--watch` はフレームごとに並べ直します。** 値が変われば行が動き、タイトル行にオプションが
+  出ます: `[--sort latency --top 5]`。実行中に並びを変えるキーはまだありません。
+- **変化は全体について** (フィルタと同じ): `changes:` の行、JSON の `changes`、`diff` と `whatif` の
+  終了コードは、この 2 つがないときと同じです。消えたものの行 (`-  /old_topic ... (removed)`) は
+  表の行ではないので、数えられも切られもしません (`--top` が隠したトピックのものを除く)。
+- **`doctor` には独自の `--top` があります** (報告のコードの数)。`--sort` はありません。`check` と
+  `advise` はどちらも受け付けません: `transport_viz` は終了コード 3、`ros2 transport check` と
+  `advise` はコマンドラインの使い方のエラー (`unrecognized arguments`) で終了コード 2 です。この 2 つは
+  オプション名の省略形も受け付けないので、`--top 3` が `--topic 3` と読まれることはありません。
 
 ## 終了コード
 
