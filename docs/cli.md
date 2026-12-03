@@ -655,7 +655,7 @@ its moment, but the bag no longer has the rates in between. The comparison is of
 documents: in a recording made with a filter or `--top`, a pair that comes into the view or leaves
 it is a change, and a change of a pair it hides is none.
 
-`--numeric` ([https://github.com/atinfinity/fastdds_transport_viz/issues/316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) adds topics of numbers,
+`--numeric` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) adds topics of numbers,
 for a tool that plots numbers and not text (PlotJuggler, Foxglove, `rqt_plot`). Without it the bag
 is as before. The topics are beside the document topic, `/transport_viz/...` by default and
 `/a/...` with `--topic /a/b`:
