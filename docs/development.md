@@ -458,6 +458,9 @@ run starts the longest first
 - `ros2transport/test/test_bag.py` (pytest): `ros2 transport bag`, its bags read back with rosbag2, the
   lines and arguments it refuses, stdin and a signal, what `--changes-only` writes, and the
   topics of `--numeric` with each storage that is installed; no DDS.
+- `ros2transport/test/test_unbag.py` (pytest): `ros2 transport unbag`, the recording that comes back
+  from the bags of `bag` and from bags written with rosbag2, stdout and a reader that leaves, and
+  the bags, topics and files it refuses; no DDS.
 - `ros2transport/test/test_graph.py` (pytest): `ros2 transport graph`, the Mermaid and DOT it writes,
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.

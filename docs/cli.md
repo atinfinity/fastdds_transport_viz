@@ -38,6 +38,7 @@ ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
                    [--numeric]
+ros2 transport unbag BAG -o RECORDING|- [--topic NAME]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -45,9 +46,10 @@ ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--n
 `ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
 `transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
 `ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
-(and `transport_viz diff` for `ros2 transport diff`). `mcp`, `bag` and `graph` are only in the extension:
+(and `transport_viz diff` for `ros2 transport diff`). `mcp`, `bag`, `unbag` and `graph` are only in the extension:
 a server for assistants, described in [MCP server](mcp.md), the
-[conversion of a recording](#bag-a-recording-as-a-rosbag2-bag) and the
+[conversion of a recording](#bag-a-recording-as-a-rosbag2-bag),
+[the way back](#unbag-a-bag-back-as-a-recording) and the
 [drawing of a document](#graph-a-document-as-mermaid-or-dot).
 
 ## What it prints
@@ -595,6 +597,7 @@ afterwards, at the time of each `observed_at_ns`.
 | `check` | every rule holds | a violation | | usage, policy or runtime failure |
 | `advise` | it ran, with actions or without | | | usage or runtime failure |
 | `bag` | the bag is written | no bag, or not all of the recording | | |
+| `unbag` | the recording is written | no recording, or not all of the bag | | |
 | `graph` | the graph is written | no graph: no document, no pair, or more edges than the limit | | |
 
 When the binary cannot be found or started, `ros2 transport` exits 1 for `list`, `codes`,
@@ -737,7 +740,47 @@ out is in the number. The counts are of the pairs in the documents, as the compa
 
 It needs `rosbag2_py`, which `ros-base` and the desktop have and the published Docker image does not
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`).
-How to play the bag is in [Next to a bag](web-viewer.md#next-to-a-bag).
+How to play the bag is in [Next to a bag](web-viewer.md#next-to-a-bag), and
+[`unbag`](#unbag-a-bag-back-as-a-recording) writes its documents back as a recording.
+
+## `unbag`: a bag back as a recording
+
+`ros2 transport unbag BAG -o RECORDING` is the other way
+([#317](https://github.com/atinfinity/fastdds_transport_viz/issues/317)), for someone who was only given
+the bag: it writes the documents of `/transport_viz/document` (`--topic`) as JSON Lines, the
+recording that the viewer [replays](web-viewer.md#recording-and-replaying). `-o -` writes to stdout:
+
+```
+ros2 transport unbag run1_transport -o rec.jsonl
+ros2 transport unbag run1_transport -o - | tail -n 1 > last.json    # the last document
+```
+
+`BAG` is the directory of a bag, or a file of it (`.mcap`, `.db3`), of `ros2 transport bag` or of
+any tool of rosbag2: a bag merged with the data, or one that `ros2 bag record` made of the topic.
+A line is the text of a message as it is, in the order of the times in the bag. The time itself
+is not written, each document has its own `observed_at`, so a `--time-offset` of `bag` leaves
+no trace in the recording. The recording of a bag written without `--changes-only` has the
+documents of the recording it was made of, and is that recording byte for byte where every line of
+it was a document with a time that a bag can hold, none older than the one before it, no line had
+white space around its document or a carriage return (CRLF line ends), and the last ended with a
+line end. `bag` leaves out the other lines, and a document whose time, with the `--time-offset`,
+is before 1970 or after 2262-04-11, and counts those documents on stderr. It strips the white
+space and the carriage return around each line, and puts a document that is older than the one
+before it at its time. The other topics are not read, those of `--numeric` among them. A message
+that is no document is skipped and counted on stderr, and a document over several lines is written
+as one.
+
+A compressed bag (`ros2 bag record --compression-mode message` or `file`) is read as well, where
+its `metadata.yaml` is there to say so. Of a bag compressed by file rosbag2 leaves the decompressed
+files in the directory of the bag.
+
+| Option | |
+|---|---|
+| `-o`, `--output RECORDING` | the file to write, which must not exist; `-` for stdout |
+| `--topic NAME` | the topic of the documents (default `/transport_viz/document`) |
+
+It refuses a bag without the topic, naming the topics of `std_msgs/msg/String` that the bag has,
+and a topic of another type. Without a document there is no file. It needs `rosbag2_py`, as `bag`.
 
 ## `graph`: a document as Mermaid or DOT
 

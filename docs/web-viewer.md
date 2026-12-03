@@ -555,6 +555,14 @@ another host than the tool's, give how far its clock is ahead of the tool's as `
 `ros2 bag record --use-sim-time` that aligns the two only while the simulation runs in real time.
 `ros2 bag info` of the two bags shows where each starts.
 
+Someone who was only given the bag gets the recording back with
+[`ros2 transport unbag`](cli.md#unbag-a-bag-back-as-a-recording), also from the merged bag, and
+opens it in the viewer:
+
+```
+ros2 transport unbag merged -o rec.jsonl
+```
+
 **In the bag of the data, while it is recorded** ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)):
 with `--publish` the tool publishes the documents on `/transport_viz/document` itself, and the one
 `ros2 bag record` has them with the clock it gives the data, with nothing to convert or to merge.

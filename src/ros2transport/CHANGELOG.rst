@@ -6,6 +6,14 @@ Forthcoming
 -----------
 * ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes
   every document on ``/transport_viz/document``, for ``ros2 bag record``.
+* ``ros2 transport unbag BAG -o RECORDING`` writes the documents of a bag back as the JSON Lines
+  that the web viewer replays (#317), the other way of ``ros2 transport bag``, for someone who
+  was only given the bag. It reads ``/transport_viz/document`` (``--topic``) of
+  ``std_msgs/msg/String`` from the directory of a bag or a file of it, and writes each message as
+  it is, in the order of the times in the bag, to a file that must not exist or to stdout
+  (``-o -``). The other topics, those of ``--numeric`` among them, are not read, and a message
+  that is no document is skipped and counted on stderr. A bag without the topic, or with the
+  topic in another type, is refused. A compressed bag is read as well.
 * ``ros2 transport bag --numeric`` also writes numbers that a tool can plot (#316), on topics
   beside the document topic (``/transport_viz/...``): ``pairs/total``, ``pairs/<transport>``
   (``shm``, ``data_sharing``, ``udpv4``, ``udpv6``, ``tcpv4``, ``tcpv6``, ``none``) and

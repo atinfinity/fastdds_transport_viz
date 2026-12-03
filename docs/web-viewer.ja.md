@@ -510,6 +510,13 @@ ros2 transport bag rec.jsonl -o run1_transport
 `--time-offset` で指定してください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが
 実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
 
+bag だけを受け取った人は、[`ros2 transport unbag`](cli.ja.md#unbag-a-bag-back-as-a-recording) で録画に
+戻して viewer で開けます。まとめた bag からでも戻せます:
+
+```
+ros2 transport unbag merged -o rec.jsonl
+```
+
 **データを記録しながら同じ bag に入れる** ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)):
 `--publish` を付けると、ツール自身が文書を `/transport_viz/document` に publish します。1 つの
 `ros2 bag record` がデータと同じ時計で記録するので、変換もマージも要りません。`transport_viz_web` は
