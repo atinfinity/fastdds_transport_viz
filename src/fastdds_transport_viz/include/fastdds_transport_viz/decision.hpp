@@ -203,6 +203,35 @@ void filter_by_node(
 /// Pure function.
 void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats);
 
+/// What apply_stats() measured of one pair, as far as the verdict reads it (#309): every way
+/// the measurement changes a verdict goes through these facts. apply_stats() derives them from
+/// Pair::measured, the StatsData and the topic, then calls judge_measured().
+struct MeasuredFacts
+{
+  bool available{false};              // the writer's participant publishes statistics
+  bool delivered{false};              // HISTORY_LATENCY proves a sample reached the reader
+  bool data_count_available{false};   // the writer's DATA_COUNT is known, a silent one is 0
+  bool data_submessages_zero{true};   // ... and no DATA went through a transport in the window
+  std::vector<Transport> transports;  // locator kinds that carried packets, in their order
+  bool packets_zero{true};            // no packet to the reader's locators in the window
+  bool non_shm_packets_in_window{false};   // a packet in the window went to a non-SHM one
+  /// No traffic attributed, and the writer's participant reported as many locators as the
+  /// statistics writer of Fast DDS < 3.5 keeps instances.
+  bool instance_limit_suspected{false};
+  bool selected_locator_seen{false};  // Verdict::locator is one of the measured locators
+  /// Every reader of the writer in the topic is DATA_SHARING or a data-sharing IPC split, read
+  /// from the other pairs' verdicts as they stand when this pair is judged: the pairs before it
+  /// already judged. Derived only for a DATA_SHARING verdict, false otherwise.
+  bool all_readers_datasharing{false};
+  bool packets_lost{false};           // RTPS_LOST counted packets of the pair (window delta)
+  bool clock_skew{false};             // the mean latency is negative
+};
+
+/// The verdict half of apply_stats(): adds the measured reason and warning codes to a verdict,
+/// confirms it, replaces it with what was measured or keeps it. Reads nothing but the verdict
+/// and the facts. Pure function.
+void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
+
 /// How much there is to discover and, with statistics, what it costs (#253): the counts are of
 /// the discovered participants that are not the tool's own, the traffic is their RTPS_SENT.
 /// A packet is metatraffic when its destination is a metatraffic locator announced by a
