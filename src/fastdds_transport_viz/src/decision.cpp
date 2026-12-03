@@ -503,8 +503,9 @@ const DecisionRules & decision_rules()
     const char * id, const char * label, std::vector<std::string> codes, const char * verdict) {
       return DecisionOutcome{id, label, std::move(codes), "", std::nullopt, verdict};
     };
-  // Keep in the order of judge_measured(): Decision.MeasuredRulesAreThoseOfJudge walks it over
-  // its output (#309). Called once, for the static table below.
+  // Keep the steps in the order of judge_measured(): Decision.MeasuredRulesAreThoseOfJudge walks
+  // it over its output (#309). The outcomes of a step need not be, as their codes exclude each
+  // other. Called once, for the static table below.
   const auto measured = [&]() {
       const std::vector<std::string> kinds{
         "measured-udpv4-traffic", "measured-udpv6-traffic", "measured-tcpv4-traffic",
