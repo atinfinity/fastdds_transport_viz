@@ -13,7 +13,12 @@ colcon build --symlink-install --build-base "$cov/build" --install-base "$cov/in
 # shellcheck disable=SC1091
 source "$cov/install/setup.bash"
 colcon test --build-base "$cov/build" --install-base "$cov/install" --packages-select fastdds_transport_viz
-colcon test-result --test-result-base "$cov/build" --verbose | tail -1
+# the names of the failed tests and why, not only the count: the log is all a CI run leaves
+if ! colcon test-result --test-result-base "$cov/build" --verbose >"$cov/test-result.txt"; then
+  head -c 50000 "$cov/test-result.txt"
+  exit 1
+fi
+tail -1 "$cov/test-result.txt"
 gcovr -r src/fastdds_transport_viz --object-directory "$cov/build/fastdds_transport_viz" \
   --gcov-ignore-errors=no_working_dir_found --gcov-ignore-parse-errors \
   -e '.*CompilerId.*' -e '.*third_party.*' -e '.*/test/.*' -s "$@"
