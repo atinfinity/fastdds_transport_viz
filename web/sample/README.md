@@ -18,7 +18,10 @@ the codes in `X.json`, and a script inserted them into `X.json` and changed noth
 `decision_rules` ([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)) was
 inserted into the same three by a script; it is `web/test/fixtures/decision_rules.json`,
 which a test holds to what the binary writes, and a test of the binary checks that the codes of
-every pair of the three have a path in it.
+every pair of the three have a path in it. Its `measured` table
+([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)) was re-inserted the same
+way, and a test checks that every pair of the two with statistics has a measured path that ends
+as its verdict does.
 Nothing else in them is edited.
 
 `shm_split.json` is `scripts/integration_test.sh hostnet_split_shm` on Jazzy (no `--stats`),

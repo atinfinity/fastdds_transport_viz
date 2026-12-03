@@ -452,6 +452,37 @@ TEST(WhatIf, EveryPairOfADocumentWithTheRulesHasADecisionPath) {
   EXPECT_EQ(documents, 3u);   // sample, sample_all, shm_split
 }
 
+/// ... and a document with the rules and statistics has codes that lead through the measured
+/// table too (#309), to an end that fits the pair: the transport of the predicted path kept
+/// (and certain when confirmed), or another one.
+TEST(WhatIf, EveryPairOfADocumentWithTheRulesAndStatsHasAMeasuredPath) {
+  size_t documents = 0;
+  std::set<std::string> ends;
+  for (const auto & path : kDocuments) {
+    const auto s = load(root() + "/" + path);
+    if (!s.decision_rules_current || !s.stats.enabled) {continue;}
+    ++documents;
+    for (const auto & t : s.topics) {
+      for (const auto & p : t.pairs) {
+        std::set<std::string> codes(p.verdict.reasons.begin(), p.verdict.reasons.end());
+        codes.insert(p.verdict.warnings.begin(), p.verdict.warnings.end());
+        const auto found = measured_path(decision_rules(), codes);
+        const auto what = path + " " + t.dds_topic;
+        EXPECT_EQ(found.unknown, "") << what;
+        ends.insert(found.verdict);
+        const auto predicted = decision_path(decision_rules(), codes).end;
+        const bool kept = predicted == std::optional<Transport>(p.verdict.transport);
+        EXPECT_EQ(kept, found.verdict != "replaced") << what << " " << found.verdict;
+        if (found.verdict != "unchanged") {
+          EXPECT_EQ(p.verdict.confidence, Confidence::Certain) << what;
+        }
+      }
+    }
+  }
+  EXPECT_EQ(documents, 2u);   // sample, sample_all
+  EXPECT_EQ(ends, (std::set<std::string>{"confirmed", "unchanged"}));
+}
+
 TEST(WhatIf, DataSharingOffFallsBackToTheAnnouncedTransports) {
   auto s = load(std::string(FTV_SOURCE_DIR) + "/test/fixtures/datasharing.json");
   restore_decision_inputs(s);
