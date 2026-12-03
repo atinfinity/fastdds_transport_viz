@@ -286,9 +286,10 @@ run starts the longest first
   answer of the table is one `decide()` never gives. `test_render_json` holds the table to
   `web/test/fixtures/decision_rules.json`, and `web/test/model.test.js` the samples to that file.
   `Decision.MeasuredRulesAreThoseOfJudge` does the same for the `measured` table and
-  `judge_measured()` (#309): every verdict of the grid with every set of measured kinds and facts
-  ends where the judge leaves it (`confirmed`, `replaced` or `unchanged`), the two paths claim all
-  its codes, and every answer is taken; `Decision.MeasuredPathOfTheSharedCases` walks
+  `judge_measured()` (#309): every verdict of the grid (told apart by what the judge reads of it
+  and by its predicted path) with every set of measured kinds and facts ends where the judge
+  leaves it (`confirmed`, `replaced` or `unchanged`), the two paths claim all its codes, and
+  every answer is taken; `Decision.MeasuredPathOfTheSharedCases` walks
   `web/test/fixtures/decision_path/measured_cases.json`.
 - `test_decision` also covers `discovery_load()` (#253): what the counts leave out, and which
   destination locator is metatraffic, the tool's or neither, with ports shared by hosts.
