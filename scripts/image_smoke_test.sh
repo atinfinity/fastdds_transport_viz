@@ -32,10 +32,11 @@ if [[ "$distro" != humble ]]; then
              -e "FASTDDS_STATISTICS=RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC")
 fi
 containers=(ftv_smoke_talker ftv_smoke_listener ftv_smoke_web)
-err="$(mktemp)"   # the tool's stderr of the --json run (#296)
-cleanup() { docker rm -f "${containers[@]}" >/dev/null 2>&1 || true; rm -f "$err"; }
+err=""   # the tool's stderr of the --json run (#296)
+cleanup() { docker rm -f "${containers[@]}" >/dev/null 2>&1 || true; [[ -z "$err" ]] || rm -f "$err"; }
 trap cleanup EXIT
 cleanup
+err="$(mktemp)"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -82,6 +83,7 @@ $doc
 --- the tool's stderr
 $(cat "$err")"
 echo "PASS: /chatter predicted SHM"
+cat "$err" >&2   # warnings of a passing run stay in the log
 
 if [[ "$distro" != humble ]]; then
   doc="$(docker run --rm "${host[@]}" "$image" ros2 transport list --json --stats)"
