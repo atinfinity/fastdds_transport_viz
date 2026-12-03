@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The panel with a runner that starts nothing, and the plugin."""
 import json
+import sys
 
 import need_qt as qt
 import pytest
@@ -11,7 +12,9 @@ from python_qt_binding.QtCore import Signal
 from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QWidget
 from ros2transport.api import find_binary
+from rqt_transport_viz import model
 from rqt_transport_viz import plugin as plugin_module
+from rqt_transport_viz import runner
 from rqt_transport_viz import widget as module
 from rqt_transport_viz.plugin import TransportPlugin
 from rqt_transport_viz.widget import TransportWidget
@@ -302,6 +305,24 @@ def test_settings(panel):
     other.close()
 
 
+def test_restoring_the_doctor_tab_asks_for_a_report(panel):
+    show(panel, *two())
+    assert panel.tabs.currentWidget() is panel.details and panel._doctor.asked == []
+    panel.restore(Settings({'tab': '1'}))
+    assert panel.tabs.currentWidget() is panel.doctor
+    assert panel._doctor.asked == [docs.document(*two())]
+    panel.restore(Settings({'tab': '1'}))
+    assert len(panel._doctor.asked) == 1
+
+
+def test_the_doctor_tab_restored_before_a_document(panel):
+    # as the plugin does: the settings, then the observation
+    panel.restore(Settings({'tab': 1}))
+    assert panel._doctor.asked == []
+    show(panel, *two())
+    assert panel._doctor.asked == [docs.document(*two())]
+
+
 def test_settings_of_nothing_and_of_junk(panel):
     other = TransportWidget(runner=FakeRunner())
     start = other.arguments()
@@ -403,6 +424,35 @@ def test_no_report(panel):
     assert len(said.text()) == 1000 and said.textFormat() == Qt.TextFormat.PlainText
     panel._doctor.reported.emit({'problems': 3}, '')
     assert report_cells(panel) == [] and said.text() == 'unexpected report'
+
+
+def test_rows_of_the_report_left_out(panel, monkeypatch):
+    monkeypatch.setattr(model, 'MAX_ROWS', 2)
+    panel._doctor.reported.emit(docs.REPORT, '')
+    assert len(report_cells(panel)) == 2
+    assert panel.report_status.text() == (
+        'worst: error | 1 errors, 1 warnings, 1 info | 5 pairs, 3 topics | 1 more rows not shown')
+
+
+def test_a_doctor_that_does_not_end_is_said_in_the_tab(tmp_path, monkeypatch):
+    """The panel with a ``transport_viz doctor`` that hangs."""
+    path = tmp_path / 'fake_transport_viz'
+    path.write_text(f'#!{sys.executable}\nimport time\ntime.sleep(60)\n')
+    path.chmod(0o755)
+    monkeypatch.setenv('TRANSPORT_VIZ_BINARY', str(path))
+    monkeypatch.setattr(runner, 'DOCTOR_MS', 300)
+    w = TransportWidget(runner=FakeRunner())
+    w.start()
+    w._runner.documents.emit([docs.document(*two())], 0)
+    w._doctor.reported.emit(docs.REPORT, '')
+    assert len(report_cells(w)) == 3
+    w.tabs.setCurrentWidget(w.doctor)
+    assert w._doctor.running
+    qt.wait_until(lambda: not w._doctor.running)
+    assert w.report_status.text() == 'transport_viz doctor did not end in 0.3 s: stopped'
+    # the report of an older document does not stay
+    assert report_cells(w) == [] and w.report_details.toPlainText() == ''
+    w.close()
 
 
 def test_a_restart_forgets_the_report(panel):

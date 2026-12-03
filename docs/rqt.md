@@ -41,10 +41,11 @@ A row per topic with the pairs under it: the predicted transport, its confidence
 transport that was measured (`-`: none). A service or an action has a row for each of its topics; `All`
 shows them. An endpoint without a node name has its GUID and host, as on the command line.
 
-- **Latency** and **Hz** are filled with `Stats`, as the `LATENCY` and `HZ` columns of the
-  [command line](statistics.md): the mean latency of the pair and the samples per second it delivered
-  (`≥`: at least that many), `-` where nothing was measured. A topic has the latency of its slowest
-  pair. The document has no bytes per second; select a pair for the packets and bytes that were sent
+- **Latency** and **Hz** are filled with `Stats`, from what the `LATENCY` and `HZ` columns of the
+  [command line](statistics.md) show: the mean latency of the pair, without the `(max …)` of the
+  command line, and the samples per second it delivered (`≥`: at least that many). Where nothing was
+  measured they have `-`, also where the command line leaves `HZ` blank. A topic has the latency of
+  its slowest pair. The document has no bytes per second; select a pair for the packets and bytes that were sent
   to the locators of its reader during the observation (`sent:`).
 
 - **Codes** has the codes of the problems and `+N` for the other ones. A topic has the codes of why
@@ -59,7 +60,9 @@ The **Doctor** tab has the report of [`transport_viz doctor --all`](cli.md#docto
 the latest document: a row per code with its severity and how many pairs and topics have it, the
 warnings and errors first and coloured, and, for the selected one, its description, its remedy and its
 topics. It is the report on the whole document, whatever the filter, and it is made while the tab is
-shown. The line above it has the worst severity and the counts.
+shown. The line above it has the worst severity and the counts, or why there is no report: for one,
+`transport_viz doctor` is ended when it has not answered after 120 seconds, and a document with a
+`NaN` or an `Infinity` is not given to it.
 
-A frame shows 5000 rows at most and says how many it leaves out. The line at the bottom has the
+A frame shows 5000 rows at most and says how many it leaves out, and so does the report. The line at the bottom has the
 domain, the time of the document, the counts and why an observation ended.

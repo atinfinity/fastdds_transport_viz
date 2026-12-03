@@ -9,6 +9,7 @@ import json
 
 from python_qt_binding.QtCore import QObject
 from python_qt_binding.QtCore import QProcess
+from python_qt_binding.QtCore import QTimer
 from python_qt_binding.QtCore import Signal
 from ros2transport.api import find_binary
 from ros2transport.api import rmw_error
@@ -17,6 +18,9 @@ MAX_LINE = 64 * 1024 * 1024     # bytes of one document
 MAX_STDERR = 2000               # bytes kept of what the binary said last
 TERM_MS = 3000                  # for the end after SIGTERM
 KILL_MS = 1000
+# for a report: one on a document of MAX_LINE bytes took 18 s (22 MB: 6 s), a slow host is allowed
+# several times that
+DOCTOR_MS = 120000
 # the report on a document on stdin; --all: nothing of the document is left out again
 DOCTOR = ['doctor', '--json', '--all', '-']
 NOT_FOUND = 'cannot find transport_viz: is the workspace sourced?'
@@ -163,7 +167,11 @@ class Doctor(QObject):
         super().__init__(parent)
         self._process = None
         self._out = bytearray()
+        self._stderr = b''
         self._next = None       # the document that waits for the child to end
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._late)
 
     @property
     def running(self):
@@ -180,19 +188,29 @@ class Doctor(QObject):
             self.reported.emit(None, NOT_FOUND)
             return
         try:
-            data = json.dumps(document).encode()
-        except (TypeError, ValueError, RecursionError):
+            # the doctor reads neither NaN nor Infinity: it would only say "not valid JSON"
+            data = json.dumps(document, allow_nan=False).encode()
+        except ValueError:
+            self.reported.emit(
+                None, 'no report: the document has a NaN or an Infinity, which is no JSON')
+            return
+        except (TypeError, RecursionError):
             self.reported.emit(None, 'cannot write the document')
             return
         self._out = bytearray()
+        self._stderr = b''
         process = QProcess(self)
         process.readyReadStandardOutput.connect(self._read)
+        process.readyReadStandardError.connect(self._read_stderr)
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._error)
         self._process = process
         process.start(binary, DOCTOR)
         process.write(data)
         process.closeWriteChannel()
+        # not for a child that could not be started, which is reported by now
+        if self._process is process:
+            self._timer.start(DOCTOR_MS)
 
     def stop(self):
         """End the child and forget what waits; nothing is reported."""
@@ -200,6 +218,7 @@ class Doctor(QObject):
         self._close()
 
     def _close(self):
+        self._timer.stop()
         process, self._process = self._process, None
         if process is None:
             return
@@ -224,14 +243,23 @@ class Doctor(QObject):
         if len(self._out) > MAX_LINE:
             self._end(None, f'a report of more than {MAX_LINE} bytes')
 
+    def _read_stderr(self):
+        if self._process is not None:
+            self._stderr += bytes(self._process.readAllStandardError())
+            self._stderr = self._stderr[-MAX_STDERR:]
+
+    def _late(self):
+        if self._process is not None:
+            self._end(None, f'transport_viz doctor did not end in {DOCTOR_MS / 1000:g} s: stopped')
+
     def _finished(self, code, status):
         if self._process is None:
             return
         self._read()
         if self._process is None:
             return
-        said = bytes(self._process.readAllStandardError())[-MAX_STDERR:]
-        said = said.decode(errors='replace').strip()
+        self._read_stderr()
+        said = self._stderr.decode(errors='replace').strip()
         # 0, 1 and 2 are the verdict of the report
         if status == QProcess.ExitStatus.CrashExit or code not in (0, 1, 2):
             crashed = status == QProcess.ExitStatus.CrashExit
@@ -241,7 +269,9 @@ class Doctor(QObject):
         try:
             document = json.loads(bytes(self._out))
         except (ValueError, RecursionError):
-            self._end(None, 'transport_viz doctor printed no report')
+            # an older binary without doctor says so, and exits with 2
+            why = 'transport_viz doctor printed no report'
+            self._end(None, f'{why}: {said}' if said else why)
             return
         self._end(document, '')
 

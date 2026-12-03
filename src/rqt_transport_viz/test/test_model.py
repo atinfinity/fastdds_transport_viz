@@ -475,7 +475,12 @@ def test_a_report_names_a_hundred_topics_and_cuts_its_words(monkeypatch):
     assert row.problem and row.severity == 'fatal'
     assert summary == 'worst:  | 0 errors, 0 warnings, 0 info, 1 other | ? pairs, ? topics'
     monkeypatch.setattr(model, 'MAX_ROWS', 2)
-    assert len(model.report({'problems': [problem] * 5}).problems) == 2
+    assert 'not shown' not in model.report({'problems': [problem] * 2}).summary
+    problems, cut = model.report({'problems': [problem] * 5})
+    assert len(problems) == 2
+    # the counts are of all of them
+    assert cut == ('worst:  | 0 errors, 0 warnings, 0 info, 5 other | ? pairs, ? topics'
+                   ' | 3 more rows not shown')
 
 
 @pytest.mark.parametrize('bad', [None, [], 'x', {}, {'problems': None}, {'problems': {}}])
