@@ -261,7 +261,10 @@ void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
 /// A packet is metatraffic when its destination is a metatraffic locator announced by a
 /// participant the sender can mean, and not also a locator of user data; which participant
 /// it was is never said, as several can announce one locator. `warnings` gets
-/// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants. Pure function.
+/// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants, and
+/// discovery-traffic-dominant when the metatraffic measured, that to the tool aside, is
+/// kDiscoveryTrafficDominantMinBytesPerSecond or more and more than everything else the
+/// participants sent; never when the numbers are a lower bound. Pure function.
 DiscoveryLoad discovery_load(const Snapshot & snapshot);
 
 /// The same per participant, by prefix: those that reported RTPS_SENT, not the tool's own.

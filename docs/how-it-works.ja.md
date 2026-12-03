@@ -789,7 +789,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
   を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
 
-これについてのコードは **`discovery-participants-high`** (warning) の 1 つです。`SIMPLE` discovery を使う
+これについてのコードは 2 つあります。1 つ目は **`discovery-participants-high`** (warning) です。`SIMPLE` discovery を使う
 participant が、ツール自身のものを除いて 40 以上あるときに付きます。`discovery:` の行の下の 1 行、文書の
 `discovery_load.warnings`、対処付きの `doctor` の指摘 (終了ステータス 1)、Web ビューアの環境の問題として出ます:
 
@@ -816,8 +816,37 @@ discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 e
 - Discovery Server のクライアントと、種別を知らせない participant は数えません。これらは互いを 1 つずつ
   発見しないからです
 
-metatraffic を判定するコードはありません。多すぎるかどうかを分ける閾値は見つかっておらず、何も流れていないシステムでは metatraffic が通信の大半を占める
-ためです。`diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
+2 つ目は **`discovery-traffic-dominant`** (warning) で、`--stats` のときだけ付きます。participant が送った
+**metatraffic がそれ以外のすべての合計より多く**、かつ **10 kB/s 以上**のときです。出る場所は 1 つ目と同じです:
+
+```
+discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
+  !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
+```
+
+(Jazzy のコンテナで、20 個のトピックを 20 秒に 1 回 publish する `scale_load` プロセス 12 個を動かしたときの出力です。
+この実行の記録は [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) にあります。)
+
+- **比べるもの**は行の 2 つの数、**metatraffic** (マルチキャストとユニキャスト) と **other** です。
+  **to this tool** はどちらにも入れません。ツールが動いているから流れるものだからです
+- **それ以外のすべてより多い**ことに閾値は要りません。"dominant" の意味そのものです。**other** はユーザーデータに
+  加えて、ツールが求める statistics のトピックや判別できない宛先も含むので、この比較では大きすぎる方向にしか
+  ずれません。つまり、このコードは付きすぎるより付かなさすぎる側に寄ります
+- **10 kB/s は下限であって、限界値ではありません。** 何も流れていないシステムでは metatraffic が常に通信の大半を
+  占めるので、下限が無いと何も送らない 2 つのノードでも警告になります。この下限は選んだ値です。
+  [discovery が負荷になるとき](pitfalls.ja.md#when-discovery-is-the-load) の表にある、デモの 2 ノードの
+  どの観測 (discovery の設定によらず 152 B/s から 7.76 kB/s) よりも上に置きました。これより少なければ無害、
+  多ければ有害ということを示す測定はしていません。participant がもっと多く、ほとんど何も送らないシステムはこれを超えます
+  (例の 12 プロセスがそうです)
+- **下限値では付きません。** 行に **at least** が付くときは、どちらの数も実際より小さい可能性があり、どちらが大きいかは
+  分かりません。そのときコードは付きません。測定が無いときも付きません
+- **兆候であって証明ではありません。** ノードの起動直後は、どのシステムも discovery をします。1 回の実行が
+  見るのはその数秒だけで、`--watch` は開始からの全体です。何かを変える前に、時間をおいてもう一度観測してください。
+  もともと送るデータが少ないシステムではコードは付いたままで、それで問題ないこともあります。また、ツール自身も
+  測っているものに加わっています
+- discovery の方式によらず付きます。Discovery Server のクライアントも metatraffic を送るからです
+
+`diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
 このページ群のうち、この行ができる前に採取した出力にもありません。
 
@@ -1148,7 +1177,7 @@ discovery が途中だった文書については、ペアが欠けている可�
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
   `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
   `udp-fragmentation-heavy`、`multicast-unavailable`、`ip-reassembly-failed`、
-  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`、`discovery-participants-high`) は
+  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`、`discovery-participants-high`、`discovery-traffic-dominant`) は
   ペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)

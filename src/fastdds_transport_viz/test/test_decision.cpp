@@ -2224,7 +2224,7 @@ TEST(Codes, SnapshotCodesAreKnownAndFew)
   for (const auto & c : known_codes()) {
     if (is_snapshot_code(c)) {++snapshot;}
   }
-  EXPECT_EQ(snapshot, 13u);
+  EXPECT_EQ(snapshot, 14u);
   EXPECT_FALSE(is_snapshot_code("latency-clock-skew-suspected"));
   EXPECT_FALSE(is_snapshot_code("no-matching-reader"));
 }
@@ -4815,6 +4815,93 @@ TEST(DiscoveryLoad, WarnsAtManySimpleParticipants)   // #253
     if (!p.own) {p.discovery_protocol = "";}
   }
   EXPECT_TRUE(discovery_load(s).warnings.empty());
+  apply_discovery_load(s);
+  EXPECT_EQ(doctor_report(s, true).exit_code(), 0);
+}
+
+TEST(DiscoveryLoad, WarnsWhenMetatrafficIsMostOfTheTraffic)   // #253
+{
+  // the texts of the code say 10 kB/s
+  EXPECT_EQ(kDiscoveryTrafficDominantMinBytesPerSecond, 10000.0);
+  const std::vector<std::string> dominant{"discovery-traffic-dominant"};
+  // sent() counts 10 bytes a packet, and the observation is 8 s: 8000 packets are 10 kB/s.
+  // All three participants report, or the numbers would be a lower bound.
+  const auto system = [](uint64_t multicast, uint64_t unicast, uint64_t other) {
+      auto s = load_snapshot();
+      sent(s, LOAD_A, udp4("239.255.0.1", 7400), multicast);
+      sent(s, LOAD_B, udp4("127.0.0.1", 7410), unicast);
+      sent(s, LOAD_B2, shm(7411), other);   // user data of A
+      return s;
+    };
+  auto load = discovery_load(system(5000, 3000, 7999));
+  ASSERT_TRUE(load.traffic);
+  EXPECT_FALSE(load.traffic->lower_bound);
+  EXPECT_EQ(load.traffic->sent.multicast.bytes + load.traffic->sent.unicast.bytes, 80000.0);
+  EXPECT_EQ(load.traffic->sent.other.bytes, 79990.0);
+  EXPECT_EQ(load.warnings, dominant);
+
+  // an idle system: metatraffic is nearly all of it, and little
+  EXPECT_TRUE(discovery_load(system(5000, 2999, 1)).warnings.empty());
+  // as much of everything else, or more: discovery does not dominate
+  EXPECT_TRUE(discovery_load(system(5000, 3000, 8000)).warnings.empty());
+  EXPECT_TRUE(discovery_load(system(50000, 30000, 90000)).warnings.empty());
+  EXPECT_EQ(discovery_load(system(50000, 30000, 1)).warnings, dominant);
+
+  // what the nodes sent to the tool is there because the tool runs: on neither side
+  auto s = system(5000, 2999, 1);
+  sent(s, LOAD_A, udp4("127.0.0.1", 7414), 100000);
+  load = discovery_load(s);
+  EXPECT_EQ(load.traffic->sent.to_tool.packets, 100000u);
+  EXPECT_TRUE(load.warnings.empty());
+  s = system(5000, 3000, 7999);
+  sent(s, LOAD_A, udp4("127.0.0.1", 7414), 100000);
+  EXPECT_EQ(discovery_load(s).warnings, dominant);
+
+  // a lower bound does not say which side is the larger one: a participant that does not
+  // report, a destination that cannot be told, statistics samples that were lost
+  s = system(5000, 3000, 7999);
+  s.participants.insert(
+    s.participants.begin(), load_participant("01.0f.aa.aa.03.00.33.33.00.00.00.00", 7420));
+  load = discovery_load(s);
+  EXPECT_TRUE(load.traffic->lower_bound);
+  EXPECT_TRUE(load.warnings.empty());
+  s = system(5000, 3000, 7999);
+  s.stats.samples_rejected = 1;
+  EXPECT_TRUE(discovery_load(s).traffic->lower_bound);
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // no length of the observation, no rate
+  s = system(5000, 3000, 7999);
+  s.observation_seconds = 0.0;
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // a longer observation of the same bytes is a lower rate
+  s.observation_seconds = 8.1;
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // not measured (no --stats, Humble): nothing to compare
+  s = system(5000, 3000, 7999);
+  s.stats.enabled = false;
+  EXPECT_FALSE(discovery_load(s).traffic);
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+
+  // whatever the discovery protocol: clients of a server have metatraffic too
+  s = system(5000, 3000, 7999);
+  for (auto & p : s.participants) {
+    if (!p.own) {p.discovery_protocol = "CLIENT";}
+  }
+  EXPECT_EQ(discovery_load(s).warnings, dominant);
+
+  // a warning with a remedy, of no pair: doctor says it and exits 1
+  EXPECT_EQ(severity("discovery-traffic-dominant"), Severity::Warning);
+  EXPECT_TRUE(is_snapshot_code("discovery-traffic-dominant"));
+  ASSERT_TRUE(remedy("discovery-traffic-dominant"));
+  EXPECT_NE(remedy("discovery-traffic-dominant")->find("Discovery Server"), std::string::npos);
+  EXPECT_NE(remedy("discovery-traffic-dominant")->find("Observe again"), std::string::npos);
+  apply_discovery_load(s);
+  auto report = doctor_report(s, true);
+  EXPECT_EQ(report.exit_code(), 1);
+  ASSERT_EQ(report.problems.size(), 1u);
+  EXPECT_EQ(report.problems[0].code, "discovery-traffic-dominant");
+  EXPECT_EQ(report.problems[0].severity, Severity::Warning);
+  s = system(5000, 3000, 8000);
   apply_discovery_load(s);
   EXPECT_EQ(doctor_report(s, true).exit_code(), 0);
 }

@@ -4,6 +4,20 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``discovery-traffic-dominant`` (#253, warning): with ``--stats``, the participants sent more
+  metatraffic (discovery) than everything else together during the observation, and 10 kB/s of
+  it or more: ``traffic`` of ``discovery_load``, ``multicast`` and ``unicast`` against
+  ``other``; ``to_tool`` is on neither side. It is in the places of
+  ``discovery-participants-high``: a line under the ``discovery:`` line, a problem with its
+  sentence in the simple view, ``discovery_load.warnings`` of ``--json``, a finding of
+  ``doctor`` with its fix (observe again later, then fewer participants or a Discovery Server),
+  which then exits with 1, and a problem of the environment in the web viewer. ``check``
+  refuses it in ``forbid_codes``. The 10 kB/s are a floor that keeps a small idle system
+  silent, a choice above every observation of two demo nodes in ``docs/pitfalls.md`` (at most
+  7.76 kB/s) and not a measured limit. Never said when the numbers are a lower bound
+  (``at least``). A sign, not a proof: right after its start every system discovers, and 12
+  nearly silent ``scale_load`` processes kept the code for more than a minute on Jazzy and
+  Lyrical, where the same 12 with data did not have it (``docs/verification-log.md``).
 * ``discovery-participants-high`` (#253, warning): 40 or more participants use ``SIMPLE``
   discovery, the tool's own not counted, so each of them discovers every other one. It is a line
   under the ``discovery:`` line of the detailed view, a problem with its sentence in the simple

@@ -18,7 +18,7 @@
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
 8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。participant の数を数えるコードが 1 つあり、
-通信量を判定するコードはありません。
+もう 1 つは、測った通信の大半が discovery であることを知らせます。
 
 QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
@@ -589,6 +589,53 @@ warning  discovery-participants-high  environment
 測ったすべてのディストリビューションで発見がツールの既定の待ち時間 3 秒に達した最小の規模です。20 では、測った 2 つのうち Lyrical が達し、Jazzy は
 達しませんでした ([数の由来](how-it-works.ja.md#discovery-load))。下の表の
 最初の 2 行を検討する価値があるという兆候であり、何かがおかしいという証明ではありません。
+
+通信量についてのコードがもう 1 つあります。`discovery-traffic-dominant` (warning) は `--stats` のときだけ付きます。
+ノードが送った metatraffic がそれ以外のすべての合計より多く (行の **metatraffic** と **other** の比較で、
+ツール宛てに送った分はどちらにも入れません)、かつ 10 kB/s 以上のときです。これも `doctor` は終了ステータス 1 で
+報告します。次は、Jazzy のコンテナ (2026-12-03、Fast DDS 2.14.6) で、`RTPS_SENT` を有効にして同梱の
+`statistics.xml` を使い、ノード 1 つの `scale_load` プロセス 12 個 (トピック 20 個、20 秒に 1 回 publish する
+`--rate 0.05`) を起動した 1 秒後の出力です:
+
+```
+discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
+  !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
+```
+
+```
+$ transport_viz doctor --stats
+transport_viz doctor: 0 errors, 1 warning (184 pairs, 22 topics)
+
+warning  discovery-traffic-dominant  environment
+         fix: Observe again once the nodes have run for a while: every system discovers at start-up. If it stays, have fewer participants (compose nodes into one process) or use a Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later), and measure again.
+```
+
+(この実行のビルドでは、fix の文言が少し違いました。) 同じ実行と Lyrical (3.6.2) での実行の結果は次のとおりです。
+どの数値も 8 秒の観測 1 回のものです。
+
+| システム | Jazzy | Lyrical |
+|---|---|---|
+| デモの talker と listener、起動の 15 秒後 | metatraffic 657 B/s、other 261 B/s: コードなし | 736 B/s、214 B/s: コードなし |
+| `--rate 0.05` の 12 プロセス、起動の 1 秒後 | 26.6 kB/s、5.28 kB/s: コードあり | 21.6 kB/s、987 B/s: コードあり |
+| 同じシステム、1 分以上あと | 42.6 kB/s、8.42 kB/s と 38.9 kB/s、6.46 kB/s: コードあり | 19.9 kB/s、3.33 kB/s と 25.6 kB/s、2.11 kB/s: コードあり |
+| 既定の `--rate 10` の 12 プロセス、起動の 20 秒後 | 37.6 kB/s、67.7 kB/s と 33.7 kB/s、67.6 kB/s: コードなし | 27.0 kB/s、49.1 kB/s と 29.7 kB/s、48.4 kB/s: コードなし |
+
+- **デモの 2 ノードでコードが付かないのは下限があるからです。** metatraffic はそれ以外のすべてより多いものの、量は
+  わずかです。10 kB/s は選んだ値であって、測って決めた限界値ではありません。ここと下の表にあるデモの 2 ノードの
+  どの数値 (最大は 7.76 kB/s) よりも上に置いています
+  ([何を比べるか、何が言えないか](how-it-works.ja.md#discovery-load))
+- ノードがほとんど何も送らないシステムでは、**待ってもコードは消えませんでした。** このコードが示すのは通信の内訳であって、
+  何かが壊れているということではありません。12 プロセスの metatraffic はデータを流したとき (`--rate 10`) も同じ
+  くらいで、そのときコードは付きません。それでも、ノードがしばらく動いてからもう一度観測してください。起動直後の
+  1 回の実行は起動時の discovery を見ますが、ここではその分を区別して測っていません
+- 行に `at least` が付くときは、コードは付きません。Jazzy でデモのノードをもう一度観測したときがそうでした
+  (`metatraffic at least 842 B/s`)
+- ツール自身も測っているものに加わっています。観測のたびにシステムに参加するからです。これらはループバックの
+  インターフェースしか無いコンテナでの 1 回ずつの実行で、ベンチマークではありません
+
+コードが残り、データはもっと流れているはずだというときにできることは、下の表のとおりです。表の下の測定は、変えたあとに
+もう一度測るべき理由を示しています。Discovery Server で無くなるのはマルチキャストとペアであって、バイト数が
+減るとは限りません。
 
 | 対処 | 使えるディストリビューション | 設定 |
 |---|---|---|

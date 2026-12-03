@@ -17,7 +17,7 @@ the text of every code is in `ros2 transport codes`.
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
 An eighth section is about [discovery](#when-discovery-is-the-load): one code counts the
-participants, none judges the traffic.
+participants, another says when discovery is most of the measured traffic.
 
 The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
 was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
@@ -629,6 +629,55 @@ at which, in the [scale verification](development.md#scale-verification), discov
 the 3 s the tool waits by default on every distribution measured; at 20 it did on Lyrical and not on Jazzy,
 the two measured there ([where the number comes from](how-it-works.md#discovery-load)): a sign that
 the first two rows below are worth it, not a proof that something is wrong.
+
+A second code is about the traffic, `discovery-traffic-dominant` (warning), with `--stats`
+only: the nodes sent more metatraffic than everything else together (the **metatraffic** of
+the line against its **other**; what they sent to the tool is on neither side), and 10 kB/s
+of it or more. `doctor` reports it with exit status 1 as well. This is 12 `scale_load`
+processes of one node each with 20 topics, publishing once in 20 s (`--rate 0.05`), in a Jazzy
+container with `RTPS_SENT` enabled and the shipped `statistics.xml` (2026-12-03, Fast DDS
+2.14.6), one second after they started:
+
+```
+discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
+  !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
+```
+
+```
+$ transport_viz doctor --stats
+transport_viz doctor: 0 errors, 1 warning (184 pairs, 22 topics)
+
+warning  discovery-traffic-dominant  environment
+         fix: Observe again once the nodes have run for a while: every system discovers at start-up. If it stays, have fewer participants (compose nodes into one process) or use a Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later), and measure again.
+```
+
+(The fix was worded slightly differently in the build of that run.) What the same run and one
+on Lyrical (3.6.2) showed, each number one observation of 8 s:
+
+| System | Jazzy | Lyrical |
+|---|---|---|
+| demo talker and listener, 15 s after their start | metatraffic 657 B/s, other 261 B/s: no code | 736 B/s, 214 B/s: no code |
+| the 12 processes at `--rate 0.05`, 1 s after their start | 26.6 kB/s, 5.28 kB/s: the code | 21.6 kB/s, 987 B/s: the code |
+| the same, more than a minute later | 42.6 kB/s, 8.42 kB/s, and 38.9 kB/s, 6.46 kB/s: the code | 19.9 kB/s, 3.33 kB/s, and 25.6 kB/s, 2.11 kB/s: the code |
+| 12 processes at the default `--rate 10`, 20 s after their start | 37.6 kB/s, 67.7 kB/s, and 33.7 kB/s, 67.6 kB/s: no code | 27.0 kB/s, 49.1 kB/s, and 29.7 kB/s, 48.4 kB/s: no code |
+
+- **The two demo nodes stay silent because of the floor**: their metatraffic is more than
+  everything else, and little. The 10 kB/s are a choice, not a measured limit: above every
+  number of the two demo nodes here and in the table further down, the highest of which is
+  7.76 kB/s ([what is compared, and what it does not say](how-it-works.md#discovery-load)).
+- **The code did not go away by waiting** where the nodes send next to nothing: it says what
+  the traffic is made of, not that something is broken. The metatraffic of the 12 processes
+  was about the same with data (`--rate 10`), and there the code is not said. Observe again
+  once the nodes have run for a while all the same: a one-shot run right after the start sees
+  the discovery of the start, which was not told apart here.
+- No code when the line says `at least`, as in a second run with the demo nodes on Jazzy
+  (`metatraffic at least 842 B/s`).
+- The tool takes part in what it measures: it joins the system for every observation. These
+  are single runs in a container with only a loopback interface, no benchmark.
+
+If the code stays and the data is meant to be more than this, the table is what can be done,
+and the measurements under it say why to measure again afterwards: a Discovery Server takes
+away the multicast and the pairs, not always the bytes.
 
 | Remedy | Where | What to set |
 |---|---|---|

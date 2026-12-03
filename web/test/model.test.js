@@ -404,6 +404,14 @@ test('discoveryHtml, problems: discovery-participants-high of the discovery load
     `${line} · <span class="code warn" title="many &lt;b&gt; Fix: fewer"><b>!${code}</b></span>: 40 or more SIMPLE participants, each discovers every other one`);
   const row = M.problemsOf(doc, M.buildModel(doc).pairs).problems.find(p => p.code === code);
   assert.deepEqual([row.severity, row.environment, row.pairs], ['warning', true, 0]);
+  // discovery-traffic-dominant (#253) after it, with its own words
+  const dominant = 'discovery-traffic-dominant';
+  const both = { ...doc, discovery_load: { ...load, warnings: [code, dominant] } };
+  both.reason_code_severities = { ...doc.reason_code_severities, [dominant]: 'warning' };
+  assert.ok(M.discoveryHtml(both, {}, { [dominant]: 'wait' }).endsWith(
+    ` · <span class="code warn" title=" Fix: wait"><b>!${dominant}</b></span>: more metatraffic than everything else the nodes sent, 10 kB/s or more`));
+  const second = M.problemsOf(both, M.buildModel(both).pairs).problems.find(p => p.code === dominant);
+  assert.deepEqual([second.severity, second.environment, second.pairs], ['warning', true, 0]);
   // a document that is none of ours, or one from before the key
   assert.equal(M.discoveryHtml({}), '');
   assert.equal(M.discoveryHtml(null), '');
