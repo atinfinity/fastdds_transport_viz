@@ -1020,12 +1020,34 @@
   function decisionPath(doc, pair) {
     const rules = doc && doc.decision_rules;
     if (!rules || rules.version !== 1 || !Array.isArray(rules.steps) || !pair) return null;
+    return walkRules(rules, pair);
+  }
+
+  /**
+   * The same walk through `decision_rules.measured` (#309), as measured_path() of decision.cpp
+   * (web/test/fixtures/decision_path/measured_cases.json): the steps judge_measured() took, and
+   * as `end` what the measurement did to the prediction, "confirmed", "replaced" or
+   * "unchanged". Null without a measured table this viewer can read; only for a document with
+   * statistics, as the binary judges nothing without them.
+   */
+  function measuredPath(doc, pair) {
+    const rules = doc && doc.decision_rules;
+    if (!rules || rules.version !== 1 || !pair) return null;
+    const measured = rules.measured;
+    if (!measured || typeof measured !== 'object' || !Array.isArray(measured.steps)) return null;
+    return walkRules(measured, pair);
+  }
+
+  /** decisionPath() and measuredPath(): one walk through either table, as walk() of decision.cpp. */
+  function walkRules(rules, pair) {
     const codes = [...new Set([...list(pair.reasons), ...list(pair.warnings)])];
     const of = wanted => codes.filter(c => list(wanted).includes(c));
     const claimed = new Set();
     const asked = [];
     const done = (over) => ({ asked, unknown: null, end: null, endCodes: [], ...over, rest: codes.filter(c => !claimed.has(c)) });
-    const claim = found => { found.forEach(c => claimed.add(c)); return found; };
+    // a code is shown where it is first claimed: the measured end notes and the notes of two
+    // steps may name it again
+    const claim = found => found.filter(c => !claimed.has(c) && claimed.add(c));
     let id = rules.start;
     while (true) {
       const step = rules.steps.find(s => s && s.id === id);
@@ -1053,6 +1075,7 @@
     const hash = v => typeof v === 'string' && v ? `${v.slice(0, 8)}…` : '';
     const some = (items) => items.slice(0, FACT_LOCATORS).join(', ') + (items.length > FACT_LOCATORS ? `, +${items.length - FACT_LOCATORS} more` : '');
     const qos = ep => ep.qos || {};
+    const measured = vp.pair && vp.pair.measured;
     switch (fact) {
       case 'type':
         return both(ep => [ep.dds_type, ep.type_hash && `type hash ${typeHashText(ep).short}…`,
@@ -1091,6 +1114,18 @@
           ['note', 'the first one of a kind the writer announces; Fast DDS may use another of them'],
         ];
       }
+      // what the statistics measured of the pair (#309), the facts of `decision_rules.measured`
+      case 'stats_writer':
+        return [['writer', !measured ? missing : measured.available ? 'publishes statistics' : 'publishes no statistics']];
+      case 'delivery':
+        // HISTORY_LATENCY of the reader: there also when the writer publishes no statistics
+        return [['reader', !measured || typeof measured.delivered !== 'boolean' ? missing : measured.delivered
+          ? `delivered${typeof measured.delivered_samples === 'number' ? `, ${measured.delivered_samples} latency samples` : ''}` : 'no delivery measured']];
+      case 'traffic':
+        return [['writer', !measured || !measured.available || !Array.isArray(measured.transports) ? missing : `to the reader: ${measuredText(measured, vp.pair.reasons)}`]];
+      case 'data_count':
+        return [['writer', !measured || !measured.available || typeof measured.data_submessages !== 'number' ? missing
+          : `${measured.data_submessages} DATA sent through a transport`]];
       default: return [];
     }
   }
@@ -1225,6 +1260,6 @@
   return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems,
-    decisionPath, pathFacts,
+    decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, transportPhrase, pairVerdict, pairsVerdict, verdictText, topicVerdict };
 });

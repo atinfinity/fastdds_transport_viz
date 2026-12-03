@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The card of a selected pair in the web viewer shows the measured path below the predicted one
+  (#309): with statistics, the questions of the ``measured`` table on a dashed rail, ending in
+  ``confirmed: X``, ``replaced by X`` or ``prediction kept: X``, then the codes that neither path
+  accounts for. Without statistics the card says *Not measured*; a document with statistics but
+  without the ``measured`` table is shown as before.
 * The ``decision_rules`` of the ``--json`` document have a ``measured`` table (#309): the order in
   which the statistics judge a pair, of the same shape, whose answers end in ``confirmed``,
   ``replaced`` or ``unchanged`` for the predicted transport (``schema_version`` stays 1). A

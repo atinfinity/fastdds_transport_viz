@@ -250,8 +250,18 @@ without a type or QoS code has no mismatch that the tool could find, and one wit
 answer, the path stops there with *cannot be told from this document* and no transport, and the
 questions after it are *not reached or not known*.
 
-The path is the prediction. What was measured, and the codes that the rules do not emit, follow
-below it; when a measurement changed the transport, the line says what the document reports.
+The path is the prediction. With statistics (`--stats`), a second list, **Measured**, follows it on
+a dashed rail (dotted where a question is not asked): the questions of the `measured` table of the
+rules ([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)) in the order the
+statistics judge the pair, in the same form; there **what was announced and measured** opens what
+the document has of both sides and what the statistics measured of the pair. It ends with what the
+measurement did to the prediction: *confirmed: X*, *replaced by X* or *prediction kept: X*, where X
+is the transport of the pair in the document; when the prediction is kept or confirmed but the
+predicted path ends at another transport, a line below says so. **Other codes** then lists the
+codes that neither path accounts for. A document without statistics shows *Not measured* instead of
+the list. A document with statistics from a version without the `measured` table shows what was
+measured and the codes that the rules do not emit below the path; when a measurement changed the
+transport, the line says what the document reports.
 
 The questions come from the document (`decision_rules`,
 [#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)); the viewer has no table

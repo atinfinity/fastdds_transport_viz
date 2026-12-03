@@ -228,8 +228,17 @@ bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_t
 見える分断がありません。ペアのコードから答えが分からないときは、経路はそこで *cannot be told from this
 document* となって止まり、transport は出ません。その先の問いは *not reached or not known* として並びます。
 
-経路は予測です。実測されたものと、ルールが出さないコードは、その下に続きます。実測が transport を
-変えた場合は、文書の transport (*the document reports …*) がその行に出ます。
+経路は予測です。統計 (`--stats`) があると、その下に 2 つ目のリスト **Measured** が破線のレール
+(問わない問いは点線) で続きます。ルールの `measured` の表
+([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)) の問いを、統計がペアを判定する
+順に、同じ形で並べたものです。ここで **what was announced and measured** を開くと、文書が持つ両端の情報と、
+統計がそのペアについて実測したものが出ます。最後には、実測が予測をどうしたかが出ます。
+*confirmed: X*、*replaced by X*、*prediction kept: X* のいずれかで、X は文書にあるペアの transport です。
+予測が保たれた、または確かめられたのに予測の経路が別の transport で終わる場合は、その下の行がそう伝えます。
+続く **Other codes** には、どちらの経路も扱わないコードが並びます。統計の無い文書では、リストの代わりに
+*Not measured* と出ます。`measured` の表が無い版の、統計のある文書では、実測されたものと、ルールが出さない
+コードが経路の下に続きます。実測が transport を変えた場合は、文書の transport (*the document reports …*)
+がその行に出ます。
 
 問いは文書のもの (`decision_rules`、
 [#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)) で、viewer は独自の表を持ちません。

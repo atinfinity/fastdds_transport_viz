@@ -13,7 +13,7 @@
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, participantTrafficText, IPC_TEXT, SPLIT_CODE,
-    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, pathFacts,
+    pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
@@ -569,7 +569,13 @@
     </dl>`;
   }
 
-  /** Why the pair has its transport: the steps of the rules it went through (#257). */
+  /** The words of a measured end (#309): what the measurement did to the prediction. */
+  const MEASURED_ENDS = { confirmed: 'confirmed:', replaced: 'replaced by', unchanged: 'prediction kept:' };
+
+  /**
+   * Why the pair has its transport: the steps of the rules it went through (#257), and with
+   * statistics those of the measured table below them (#309).
+   */
   function pathHtml(vp) {
     const p = vp.pair;
     const warns = new Set(p.warnings);
@@ -580,44 +586,63 @@
         'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>
         ${codeList(p.reasons, false)}${codeList(p.warnings, true)}`;
     }
-    const open = new Set([...panel.node().querySelectorAll('.path details[open]')].map(d => d.dataset.step));
-    const facts = step => {
+    const open = new Set([...panel.node().querySelectorAll('.path details[open], .path-measured details[open]')].map(d => d.dataset.step));
+    const facts = (step, key) => {
       const rows = (Array.isArray(step.facts) ? step.facts : []).flatMap(f => pathFacts(f, vp, state.doc));
-      return rows.length ? `<details data-step="${escapeHtml(step.id)}"${open.has(step.id) ? ' open' : ''}><summary>what the endpoints announce</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
+      return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>${key.startsWith('measured:') ? 'what was announced and measured' : 'what the endpoints announce'}</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
     };
     const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
-    const items = [];
-    let skipped = [];
-    const flush = () => {
-      if (skipped.length) items.push(`<li class="skipped">${path.unknown ? 'not reached or not known' : 'not asked on this path'}: ${escapeHtml(skipped.join(' · '))}</li>`);
-      skipped = [];
-    };
-    for (const step of state.doc.decision_rules.steps.filter(Boolean)) {
-      const a = path.asked.find(x => x.step === step);
-      if (a) {
-        flush();
-        const rest = others(step, a.outcome);
-        const silent = !(a.outcome.codes || []).length;
-        items.push(`<li class="taken"><div>${escapeHtml(step.question)}</div><div><b>${escapeHtml(a.outcome.label)}</b>${silent ? ' <span class="muted">(no code says otherwise)</span>' : ''}</div>
-          ${codes(a.codes)}${rest.length ? `<div class="muted">other answers: ${escapeHtml(rest.join(' · '))}</div>` : ''}${facts(step)}</li>`);
-      } else if (step === path.unknown) {
-        flush();
-        items.push(`<li class="unknown"><div>${escapeHtml(step.question)}</div><div><b>? cannot be told from this document</b></div>
-          <div class="muted">answers: ${escapeHtml(others(step, null).join(' · '))}</div>${facts(step)}</li>`);
-      } else {
-        skipped.push(step.question);
+    const chip = transport => `<span class="badge" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;
+    // one table and its walk as a list; `prefix` keeps the open fact lists of the two apart
+    const listOf = (table, walked, prefix, endHtml) => {
+      const items = [];
+      let skipped = [];
+      const flush = () => {
+        if (skipped.length) items.push(`<li class="skipped">${walked.unknown ? 'not reached or not known' : 'not asked on this path'}: ${escapeHtml(skipped.join(' · '))}</li>`);
+        skipped = [];
+      };
+      for (const step of table.steps.filter(Boolean)) {
+        const a = walked.asked.find(x => x.step === step);
+        if (a) {
+          flush();
+          const rest = others(step, a.outcome);
+          const silent = !(a.outcome.codes || []).length;
+          items.push(`<li class="taken"><div>${escapeHtml(step.question)}</div><div><b>${escapeHtml(a.outcome.label)}</b>${silent ? ' <span class="muted">(no code says otherwise)</span>' : ''}</div>
+            ${codes(a.codes)}${rest.length ? `<div class="muted">other answers: ${escapeHtml(rest.join(' · '))}</div>` : ''}${facts(step, prefix + step.id)}</li>`);
+        } else if (step === walked.unknown) {
+          flush();
+          items.push(`<li class="unknown"><div>${escapeHtml(step.question)}</div><div><b>? cannot be told from this document</b></div>
+            <div class="muted">answers: ${escapeHtml(others(step, null).join(' · '))}</div>${facts(step, prefix + step.id)}</li>`);
+        } else {
+          skipped.push(step.question);
+        }
       }
+      flush();
+      if (walked.unknown && (walked.asked.some(a => a.step === walked.unknown) || !table.steps.includes(walked.unknown))) {
+        items.push('<li class="unknown"><b>? cannot be told from this document</b></li>');   // no such step, or a circle
+      }
+      if (walked.end) items.push(`<li class="end">${endHtml(walked.end)}${codes(walked.endCodes)}</li>`);
+      return items.join('');
+    };
+    const predicted = `<h3>Decision path</h3><ol class="path" aria-label="Decision path">${listOf(state.doc.decision_rules, path, '', end => `<b>predicted:</b> ${chip(end)}`)}</ol>`;
+    const reports = path.end && path.end !== p.transport ? `; the document reports ${escapeHtml(p.transport)}` : '';
+    const stats = state.doc.stats && state.doc.stats.enabled === true;
+    const judged = stats ? measuredPath(state.doc, p) : null;
+    if (!stats) {
+      const rest = path.rest.length ? `<h3>Other codes</h3>${codes(path.rest)}` : '';
+      return `${predicted}<div class="muted path-unmeasured">Not measured${reports}</div>${rest}`;
     }
-    flush();
-    if (path.unknown && (path.asked.some(a => a.step === path.unknown) || !state.doc.decision_rules.steps.includes(path.unknown))) {
-      items.push('<li class="unknown"><b>? cannot be told from this document</b></li>');   // no such step, or a circle
+    if (!judged) {   // statistics, but from a binary without the measured table (#257)
+      const measured = p.measured && p.measured.available ? `measured ${measuredText(p.measured, p.reasons)}` : 'not measured';
+      return `${predicted}
+        <h3>Measured and other codes</h3><div>${escapeHtml(measured)}${reports}</div>${codes(path.rest)}`;
     }
-    if (path.end) {
-      items.push(`<li class="end"><b>predicted:</b> <span class="badge" style="background:${COLORS[path.end] || COLORS.NONE}">${escapeHtml(path.end)}</span>${codes(path.endCodes)}</li>`);
-    }
-    const measured = p.measured && p.measured.available ? `measured ${measuredText(p.measured, p.reasons)}` : 'not measured';
-    return `<h3>Decision path</h3><ol class="path" aria-label="Decision path">${items.join('')}</ol>
-      <h3>Measured and other codes</h3><div>${escapeHtml(measured)}${path.end && path.end !== p.transport ? `; the document reports ${escapeHtml(p.transport)}` : ''}</div>${codes(path.rest)}`;
+    const measuredEnd = end => `<b>${escapeHtml(Object.hasOwn(MEASURED_ENDS, end) ? MEASURED_ENDS[end] : `${end}:`)}</b> ${chip(p.transport)}`;
+    const kept = judged.end !== 'replaced' && reports ? `<div class="muted">the predicted path ends at ${escapeHtml(path.end)}${reports}</div>` : '';
+    const neither = path.rest.filter(c => judged.rest.includes(c));
+    return `${predicted}
+      <h3>Measured</h3><ol class="path-measured" aria-label="Measured path">${listOf(state.doc.decision_rules.measured, judged, 'measured:', measuredEnd)}</ol>${kept}
+      ${neither.length ? `<h3>Other codes</h3>${codes(neither)}` : ''}`;
   }
 
   function pairCard(vp, selected, marks) {

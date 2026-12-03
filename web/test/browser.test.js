@@ -591,6 +591,126 @@ test('decision path: an answer that is not told has no end; the strings of the r
   assert.match(await page.text('#panel .path-none'), /cannot read the decision rules/);
 }));
 
+// ------------------------------------------------------------------ measured path (#309)
+
+const MEASURED = '[...document.querySelectorAll("#panel .path-measured > li")].map(li => li.className)';
+const RAILS = `[...document.querySelectorAll("#panel :is(.path, .path-measured) > li.taken")].map(li =>
+  li.parentElement.className + " " + getComputedStyle(li).borderLeftStyle)`;
+const HEADINGS = '[...document.querySelectorAll("#panel .pair.selected h3")].map(h => h.textContent)';
+
+test('measured path: below the predicted one on a dashed rail, with its end and the codes neither claims', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const pair = await selectPair(page, sample, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
+  const want = M.measuredPath(sample, pair);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Writer', 'Reader']);
+  const items = await page.evaluate(MEASURED);
+  assert.equal(items.filter(c => c === 'taken').length, want.asked.length);
+  assert.deepEqual(items.filter(c => !['taken', 'skipped'].includes(c)), ['end']);
+  assert.match(await page.text('#panel .path-measured > li.end'), /confirmed:\s*UDPv4/);
+  const answers = await page.evaluate('[...document.querySelectorAll("#panel .path-measured > li.taken > div > b")].map(b => b.textContent)');
+  assert.deepEqual(answers, want.asked.map(a => a.outcome.label));
+  // told apart without colour: the predicted rail is solid, the measured one dashed
+  assert.deepEqual([...new Set(await page.evaluate(RAILS))], ['path solid', 'path-measured dashed']);
+  assert.equal(await page.count('#panel .path-unmeasured'), 0);
+  // the fact lists of the two paths open apart, though both have a step "datasharing"
+  await page.evaluate('(document.querySelector("#panel .path-measured details[data-step=\'measured:datasharing\']").open = true, true)');
+  const before = await page.render();
+  await setTransport(page, 'SHM', false);
+  await page.waitForRender(before, 'the same panel again');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel details[open]")].map(d => d.dataset.step)'), ['measured:datasharing']);
+  assert.match(await page.text('#panel .path-measured details[open]'), /DATA sent through a transport/);
+  const again = await page.render();
+  await setTransport(page, 'SHM', true);
+  await page.waitForRender(again, 'SHM shown again');
+
+  // data-sharing replaced by what was measured; a code neither path knows is left over
+  const doc = JSON.parse(JSON.stringify(sample));
+  for (const t of doc.topics) {
+    for (const p of t.pairs) {
+      p.reasons = ['same-host-guid', 'datasharing-qos-enabled-both', 'datasharing-domain-ids-match', 'datasharing-data-submessages-sent', 'measured-shm-traffic', 'some-later-code'];
+      p.warnings = [];
+      p.transport = 'SHM';
+    }
+  }
+  const shown = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(shown, 'the dropped document');
+  await selectPair(page, doc, () => true);
+  assert.match(await page.text('#panel .path > li.end'), /predicted:\s*DATA_SHARING/);
+  assert.match(await page.text('#panel .path-measured > li.end'), /replaced by\s*SHM[^]*measured-shm-traffic/);
+  // the steps after the replacement are not asked: a dotted rail on the dashed one
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#panel .path-measured > li.skipped")]
+    .map(li => getComputedStyle(li).borderLeftStyle)`), ['dotted']);
+  // replaced: the measured end says it, with no line of a predicted end that differs
+  assert.doesNotMatch(await page.text('#panel .pair.selected'), /the predicted path ends at/);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Other codes', 'Writer', 'Reader']);
+  const codes = await page.evaluate('[...document.querySelectorAll("#panel .pair.selected .code > b")].map(b => b.textContent)');
+  for (const c of doc.topics[0].pairs[0].reasons) assert.equal(codes.filter(x => x.includes(c)).length, 1, c);
+  assert.match(await page.evaluate('document.querySelector("#panel .path-measured").nextElementSibling.nextElementSibling.textContent'), /some-later-code/);
+}));
+
+test('measured path: an answer that is not told; kept against a predicted end that differs', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  for (const t of doc.topics) {
+    for (const p of t.pairs) {
+      p.reasons = ['same-host-guid', 'datasharing-qos-enabled-both', 'datasharing-domain-ids-match', 'datasharing-confirmed-no-traffic', 'datasharing-no-delivery-observed'];
+      p.warnings = [];
+      p.transport = 'DATA_SHARING';
+    }
+  }
+  await dropDocument(page, doc);
+  await page.waitFor('document.title.endsWith("dropped.json")', 'the dropped document');
+  await selectPair(page, doc, () => true);
+  const items = await page.evaluate(MEASURED);
+  assert.equal(items.filter(c => c === 'unknown').length, 1);
+  assert.ok(!items.includes('end'));
+  assert.match(await page.text('#panel .path-measured > li.unknown'), /Is data-sharing predicted[^]*cannot be told from this document/);
+  assert.match(await page.text('#panel .pair.selected'), /Other codes[^]*datasharing-confirmed-no-traffic/);
+
+  const odd = JSON.parse(JSON.stringify(sample));
+  for (const t of odd.topics) {
+    for (const p of t.pairs) {
+      p.reasons = ['different-host', 'common-udpv4-locator', 'measured-shm-traffic', 'measured-transport-mismatch'];
+      p.warnings = [];
+      p.transport = 'SHM';
+    }
+  }
+  const shown = await page.render();
+  await dropDocument(page, odd);
+  await page.waitForRender(shown, 'a document whose transport is not the predicted one');
+  await selectPair(page, odd, () => true);
+  assert.match(await page.text('#panel .path-measured > li.end'), /prediction kept:\s*SHM/);
+  assert.match(await page.text('#panel .pair.selected'), /the predicted path ends at UDPv4; the document reports SHM/);
+}));
+
+test('measured path: not measured without statistics; the block of #257 without the measured table', opts, async () => {
+  await browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+    const doc = load('shm_split.json');
+    assert.notEqual(doc.stats.enabled, true);
+    await setChecked(page, '#filter-internal', false);
+    const pair = await selectPair(page, doc, p => p.reasons.length > 0);
+    assert.equal(await page.count('#panel .path'), 1);
+    assert.equal(await page.count('#panel .path-measured'), 0);
+    assert.equal(await page.text('#panel .path-unmeasured'), 'Not measured');
+    assert.ok(!(await page.evaluate(HEADINGS)).includes('Measured and other codes'));
+    const rest = M.decisionPath(doc, pair).rest;
+    assert.equal((await page.evaluate(HEADINGS)).includes('Other codes'), rest.length > 0);
+  });
+  await browser.withPage(url('?src=sample/sample.json'), async (page) => {
+    for (const measured of [undefined, { steps: 'x' }]) {
+      const doc = JSON.parse(JSON.stringify(sample));
+      if (measured) doc.decision_rules.measured = measured;
+      else delete doc.decision_rules.measured;
+      const shown = await page.render();
+      await dropDocument(page, doc);
+      await page.waitForRender(shown, 'a document of the #257 binary');
+      await selectPair(page, doc, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
+      assert.equal(await page.count('#panel .path-measured, #panel .path-unmeasured'), 0);
+      assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured and other codes', 'Writer', 'Reader']);
+      assert.match(await page.text('#panel .pair.selected'), /Measured and other codes\s*measured UDPv4/);
+    }
+  });
+});
+
 // ------------------------------------------------------------------ comparison
 
 test('diff: ?src and ?diff compare two documents, by node key and by guid key', opts, () => browser.withPage(url('?src=sample/diff_before.json&diff=sample/diff_after.json'), async (page) => {
