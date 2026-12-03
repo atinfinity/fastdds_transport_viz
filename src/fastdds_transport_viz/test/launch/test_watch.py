@@ -11,6 +11,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -93,15 +94,22 @@ def run_watch(extra, after, action, is_baseline, sep=FRAME_SEP, baseline_timeout
          '--topic', '^/chatter$', *extra],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     seen = read_until_frame(proc, is_baseline, baseline_timeout, sep)
+    # Read on while the action runs. A JSON frame is some 19 kB since #309, and a pipe nobody
+    # drains for `after` seconds fills up: the watch then waits in write(), and the SIGINT
+    # that ends it cut the last frame at 4096 bytes.
+    rest = []
+    reader = threading.Thread(target=lambda: rest.append(proc.stdout.read()), daemon=True)
+    reader.start()
     handle = action()
     time.sleep(after)
     proc.send_signal(signal.SIGINT)      # rclcpp's handler ends the watch loop
     try:
-        out, _ = proc.communicate(timeout=20)
+        proc.wait(timeout=20)
     except subprocess.TimeoutExpired:
         proc.kill()
-        out, _ = proc.communicate()
-    return seen + out, handle
+        proc.wait()
+    reader.join(timeout=20)
+    return seen + ''.join(rest), handle
 
 
 LISTENER = os.path.join(
