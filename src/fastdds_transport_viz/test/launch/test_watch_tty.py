@@ -161,10 +161,11 @@ class TestWatchTty(TtyBase):
             t.key(c)
         t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
         t.key('\r')
+        # the comparison starts anew: the pairs the regex hid are no ghost rows
         lines = t.until(lambda s: '  [topic: ^/chatter$]' in s[0] and keys in s[-1] and
-                        rows(s) == ['/chatter'])
-        # the comparison starts anew: the topics the regex hid are no ghost rows
-        self.assertFalse(any('/rosout' in line for line in lines), lines)
+                        rows(s) == ['/chatter'] and
+                        any('changes: first frame' in line for line in s))
+        self.assertFalse(any('(removed)' in line for line in lines), lines)
         t.key('/')                                 # Esc leaves the filter as it was
         t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
         t.key('x')
