@@ -169,6 +169,9 @@ TEST_F(FakeProc, ReadsEveryFile)
   EXPECT_EQ((*s.udp)[1].port, 7415u);
   EXPECT_EQ((*s.udp)[1].inode, 18343682u);
   EXPECT_EQ((*s.udp)[1].drops, 1290u);
+  // the address a socket is bound to, as the kernel prints its bytes (#253)
+  EXPECT_EQ((*s.udp)[0].local, "172.17.0.2");
+  EXPECT_EQ((*s.udp)[1].local, "0.0.0.0");
   ASSERT_TRUE(s.udp6);
   ASSERT_TRUE(s.own_inodes);
   EXPECT_EQ(*s.own_inodes, std::set<uint64_t>{77});
@@ -1545,5 +1548,176 @@ TEST(Multicast, TheInterfacesOfThisHostHaveTheirFlags)   // #252
   if (only_loopback) {
     EXPECT_EQ(host.multicast_interfaces, 0u);
     EXPECT_FALSE(host.multicast_unavailable);
+  }
+}
+
+namespace
+{
+
+/// name, address, IPv6, running, up, loopback, multicast
+const LocalInterface kWlan{"wlan0", "192.168.7.7", false, true, true, false, true};
+const LocalInterface kWlan6{"wlan0", "fe80::7%wlan0", true, true, true, false, true};
+// a Wi-Fi that is switched on and not associated: up, not running
+const LocalInterface kWlanIdle{"wlan1", "192.168.8.8", false, false, true, false, true};
+
+/// A host with these interfaces, of which those named "wlan..." are wireless.
+WirelessHost wireless_host(std::optional<std::vector<LocalInterface>> interfaces)
+{
+  WirelessHost here;
+  here.interfaces = [interfaces] {return interfaces;};
+  here.wireless = [](const std::string & name) {
+      return std::optional<bool>(name.rfind("wlan", 0) == 0);
+    };
+  return here;
+}
+
+/// Sockets as Fast DDS binds them: a participant without a whitelist (7400 and 7410, every
+/// address), one whitelisted to the Wi-Fi (7412), to the Ethernet (7414) and to loopback
+/// (7416, with the multicast socket Fast DDS then binds to the group); the tool's own are
+/// those of the inodes 8 and 9 (7650, the multicast port of another domain, and 7420).
+HostSample sockets()
+{
+  HostSample s;
+  s.udp = std::vector<UdpSocket>{
+    {7400, 1, 0, "0.0.0.0"}, {7410, 2, 0, "0.0.0.0"}, {7412, 3, 0, "192.168.7.7"},
+    {7414, 4, 0, "192.168.1.5"}, {7416, 5, 0, "127.0.0.1"}, {7400, 6, 0, "239.255.0.1"},
+    {7418, 7, 0, ""}, {7650, 8, 0, "0.0.0.0"}, {7420, 9, 0, "0.0.0.0"}};
+  s.own_inodes = std::set<uint64_t>{8, 9};
+  return s;
+}
+
+}  // namespace
+
+TEST(Wireless, TheKernelSaysWhichInterfaceIsOne)   // #253
+{
+  char tmpl[] = "/tmp/ftv_sys_XXXXXX";
+  ASSERT_NE(::mkdtemp(tmpl), nullptr);
+  const std::string root = tmpl;
+  std::vector<std::string> dirs;
+  const auto mkdir = [&](const std::string & d) {
+      ASSERT_EQ(::mkdir((root + d).c_str(), 0700), 0) << d;
+      dirs.push_back(root + d);
+    };
+  // no sysfs at all: unknown, never "not wireless"
+  EXPECT_FALSE(is_wireless_interface("wlan0", root));
+  mkdir("/sys");
+  mkdir("/sys/class");
+  mkdir("/sys/class/net");
+  EXPECT_FALSE(is_wireless_interface("wlan0", root));   // no such interface
+  // an Ethernet; a Wi-Fi with the directory of the wireless extensions; one with the link
+  // cfg80211 makes (it may point anywhere, also nowhere)
+  mkdir("/sys/class/net/eth0");
+  mkdir("/sys/class/net/wlan0");
+  mkdir("/sys/class/net/wlan0/wireless");
+  mkdir("/sys/class/net/wlp2s0");
+  const std::string link = root + "/sys/class/net/wlp2s0/phy80211";
+  ASSERT_EQ(::symlink("../../ieee80211/phy0", link.c_str()), 0);
+  EXPECT_EQ(is_wireless_interface("eth0", root), std::optional<bool>(false));
+  EXPECT_EQ(is_wireless_interface("wlan0", root), std::optional<bool>(true));
+  EXPECT_EQ(is_wireless_interface("wlp2s0", root), std::optional<bool>(true));
+  // the name decides nothing
+  mkdir("/sys/class/net/wlan9");
+  EXPECT_EQ(is_wireless_interface("wlan9", root), std::optional<bool>(false));
+  // what is no name of an interface is not looked up
+  for (const char * name : {"", ".", "..", "eth0/wireless", "../net/wlan0"}) {
+    EXPECT_FALSE(is_wireless_interface(name, root)) << name;
+  }
+  // a file where the directory of an interface should be
+  std::ofstream(root + "/sys/class/net/odd") << "x";
+  EXPECT_FALSE(is_wireless_interface("odd", root));
+  ::unlink((root + "/sys/class/net/odd").c_str());
+  ::unlink(link.c_str());
+  for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+    ::rmdir(it->c_str());
+  }
+  ::rmdir(root.c_str());
+
+  // this host: every Linux network namespace has lo, which is not wireless; without /sys
+  // nothing is known
+  const auto lo = is_wireless_interface("lo");
+  if (lo) {EXPECT_FALSE(*lo);}
+}
+
+TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
+{
+  using Interfaces = std::vector<LocalInterface>;
+  // every address with a Wi-Fi that is up, and the address of the Wi-Fi itself; not a
+  // socket of another interface, of loopback, of the multicast group, or of unknown address
+  auto here = wireless_sockets(sockets(), wireless_host(Interfaces{kLo, kEth, kEth6, kWlan}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(
+    here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5", "192.168.7.7"}));
+  // who can receive multicast: bound to every address or to a group, and not the tool
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  auto alone = sockets();
+  alone.own_inodes = std::set<uint64_t>{1, 6, 8, 9};
+  here = wireless_sockets(alone, wireless_host(Interfaces{kLo, kEth, kEth6, kWlan}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7410}));
+
+  // no wireless interface: known, and no port
+  here = wireless_sockets(sockets(), wireless_host(Interfaces{kLo, kEth, kEth6}));
+  ASSERT_TRUE(here);
+  EXPECT_TRUE(here->udp_ports.empty());
+  EXPECT_EQ(here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5"}));
+  // a Wi-Fi that is not associated, is down, or has no IPv4 address (only that is looked at)
+  auto off = kWlan;
+  off.up = false;
+  off.running = false;
+  auto no_flag = kWlan;
+  no_flag.multicast = false;
+  for (const auto & interfaces : {Interfaces{kLo, kEth, kWlanIdle}, Interfaces{kLo, kEth, off},
+      Interfaces{kLo, kEth, no_flag}, Interfaces{kLo, kEth, kWlan6}, Interfaces{kLo}})
+  {
+    here = wireless_sockets(sockets(), wireless_host(interfaces));
+    ASSERT_TRUE(here);
+    EXPECT_TRUE(here->udp_ports.empty());
+    EXPECT_TRUE(here->multicast_ports.empty());
+  }
+
+  // nothing is said on a guess: the interfaces cannot be listed, the sockets cannot be read,
+  // the kernel does not say of an interface that could carry it whether it is wireless
+  EXPECT_FALSE(wireless_sockets(sockets(), wireless_host(std::nullopt)));
+  EXPECT_FALSE(wireless_sockets(sockets(), WirelessHost{}));
+  HostSample unread;
+  EXPECT_FALSE(wireless_sockets(unread, wireless_host(Interfaces{kLo, kEth, kWlan})));
+  auto whose = sockets();
+  whose.own_inodes.reset();   // which sockets are the tool's is not known
+  EXPECT_FALSE(wireless_sockets(whose, wireless_host(Interfaces{kLo, kEth, kWlan})));
+  auto unknown = wireless_host(Interfaces{kLo, kEth, kWlan});
+  unknown.wireless = [](const std::string & name) {
+      return name == "eth0" ? std::nullopt : std::optional<bool>(true);
+    };
+  EXPECT_FALSE(wireless_sockets(sockets(), unknown));
+  // ... but an interface that cannot carry it anyway is not asked about
+  unknown.wireless = [](const std::string & name) {
+      return name == "lo" || name == "wlan1" ? std::nullopt : std::optional<bool>(name != "eth0");
+    };
+  unknown.interfaces = [] {
+      return std::optional<Interfaces>(Interfaces{kLo, kEth, kWlanIdle, kWlan});
+    };
+  here = wireless_sockets(sockets(), unknown);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+}
+
+TEST(Wireless, TheSocketsOfThisHost)   // #253
+{
+  // the real files: whatever this host has, the function answers or says it does not know,
+  // and a container with loopback only has no wireless port
+  WirelessHost here;
+  here.interfaces = local_interfaces;
+  here.wireless = [](const std::string & name) {return is_wireless_interface(name);};
+  const auto sample = sample_host();
+  const auto found = wireless_sockets(sample, here);
+  const auto interfaces = local_interfaces();
+  ASSERT_TRUE(interfaces);
+  const bool only_loopback = std::all_of(
+    interfaces->begin(), interfaces->end(), [](const LocalInterface & i) {return i.loopback;});
+  if (only_loopback && sample.udp) {
+    ASSERT_TRUE(found);
+    EXPECT_TRUE(found->udp_ports.empty());
+    EXPECT_EQ(found->local_addresses.count("127.0.0.1"), 1u);
   }
 }

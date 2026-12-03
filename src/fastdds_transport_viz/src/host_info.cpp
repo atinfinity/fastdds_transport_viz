@@ -9,9 +9,11 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -200,7 +202,16 @@ std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text
     const auto inode = number(w[9]);
     const auto drops = number(w[12]);
     if (!port || *port > 65535 || !inode || !drops) {return std::nullopt;}
-    out.push_back({static_cast<uint32_t>(*port), *inode, *drops});
+    UdpSocket socket{static_cast<uint32_t>(*port), *inode, *drops, ""};
+    // the __be32 as the kernel prints it with %08X: its value is the s_addr of this host
+    const auto address = colon == 8 ? number(w[1].substr(0, colon), 16) : std::nullopt;
+    if (address && *address <= 0xffffffffu) {
+      struct in_addr in;
+      in.s_addr = static_cast<in_addr_t>(*address);
+      char buf[INET_ADDRSTRLEN] = {};
+      if (::inet_ntop(AF_INET, &in, buf, sizeof(buf)) != nullptr) {socket.local = buf;}
+    }
+    out.push_back(std::move(socket));
   }
   return out;
 }
@@ -617,6 +628,57 @@ void set_multicast(HostCounters & host, const MulticastHost & here)
   host.multicast_interfaces = carrying.size();
   host.multicast_unavailable = here.relies_on_multicast && host.other_host_participants == 0 &&
     !networked.empty() && carrying.empty();
+}
+
+std::optional<bool> is_wireless_interface(const std::string & name, const std::string & root)
+{
+  if (name.empty() || name == "." || name == ".." || name.find('/') != std::string::npos) {
+    return std::nullopt;
+  }
+  const std::string dir = root + "/sys/class/net/" + name;
+  struct stat st;
+  if (::stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {return std::nullopt;}
+  for (const char * mark : {"/wireless", "/phy80211"}) {
+    if (::lstat((dir + mark).c_str(), &st) == 0) {return true;}
+    if (errno != ENOENT) {return std::nullopt;}
+  }
+  return false;
+}
+
+std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
+  const HostSample & sample, const WirelessHost & here)
+{
+  if (!here.interfaces || !here.wireless || !sample.udp || !sample.own_inodes) {
+    return std::nullopt;
+  }
+  const auto interfaces = here.interfaces();
+  if (!interfaces) {return std::nullopt;}
+  DiscoveryLoadInputs::Wireless out;
+  std::set<std::string> wireless;
+  for (const auto & i : *interfaces) {
+    if (i.ipv6) {continue;}
+    out.local_addresses.insert(i.address);
+    if (!i.up || !i.running || i.loopback || !i.multicast) {continue;}
+    const auto is = here.wireless(i.name);
+    if (!is) {return std::nullopt;}   // unknown: nothing is said about any of them
+    if (*is) {wireless.insert(i.address);}
+  }
+  if (wireless.empty()) {return out;}
+  const auto is_group = [](const std::string & address) {   // 224.0.0.0/4
+      in_addr in{};
+      return ::inet_pton(AF_INET, address.c_str(), &in) == 1 &&
+             (ntohl(in.s_addr) >> 28) == 0xEU;
+    };
+  for (const auto & socket : *sample.udp) {
+    const bool any = socket.local == "0.0.0.0";
+    if (any || wireless.count(socket.local) > 0) {
+      out.udp_ports.insert(socket.port);
+    }
+    if ((any || is_group(socket.local)) && sample.own_inodes->count(socket.inode) == 0) {
+      out.multicast_ports.insert(socket.port);
+    }
+  }
+  return out;
 }
 
 std::string multicast_text(const HostCounters & host)

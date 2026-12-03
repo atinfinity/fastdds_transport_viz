@@ -412,6 +412,14 @@ test('discoveryHtml, problems: discovery-participants-high of the discovery load
     ` · <span class="code warn" title=" Fix: wait"><b>!${dominant}</b></span>: more metatraffic than everything else the nodes sent, 10 kB/s or more`));
   const second = M.problemsOf(both, M.buildModel(both).pairs).problems.find(p => p.code === dominant);
   assert.deepEqual([second.severity, second.environment, second.pairs], ['info', true, 0]);
+  // discovery-multicast-over-wifi (#253), an information too, between the two as the tool judges them
+  const wifi = 'discovery-multicast-over-wifi';
+  const three = { ...both, discovery_load: { ...load, warnings: [code, wifi, dominant] } };
+  three.reason_code_severities = { ...both.reason_code_severities, [wifi]: 'info' };
+  assert.ok(M.discoveryHtml(three, { [wifi]: 'wireless' }, {}).includes(
+    ` · <span class="code warn" title="wireless"><b>!${wifi}</b></span>: SIMPLE participants of this host are bound to a wireless interface · `));
+  const third = M.problemsOf(three, M.buildModel(three).pairs).problems.find(p => p.code === wifi);
+  assert.deepEqual([third.severity, third.environment, third.pairs], ['info', true, 0]);
   // a document that is none of ours, or one from before the key
   assert.equal(M.discoveryHtml({}), '');
   assert.equal(M.discoveryHtml(null), '');

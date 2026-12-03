@@ -864,7 +864,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **Not measured** without statistics in the nodes, and never on Humble (`traffic` is `null`):
   with `--stats` the line then says so. Not measured is never 0.
 
-Two codes are about it. The first is **`discovery-participants-high`** (warning): 40 or more participants use
+Three codes are about it. The first is **`discovery-participants-high`** (warning): 40 or more participants use
 `SIMPLE` discovery, the tool's own not counted. It is a line under the `discovery:` line, in
 `discovery_load.warnings` of the document, a finding of `doctor` (exit status 1) with its
 fix, and a problem of the environment in the web viewer:
@@ -930,6 +930,66 @@ is in [Common pitfalls](pitfalls.md#when-discovery-is-the-load).)
   sees of the discovery of the start was not told apart in these runs, and the tool takes
   part in what it measures.
 - It is said whatever the discovery protocol: clients of a Discovery Server send metatraffic too.
+
+The third is **`discovery-multicast-over-wifi`** (information), with or without `--stats`: a
+participant of this host uses multicast discovery, and the socket of its discovery
+traffic is bound to a wireless interface. It is in the same places as the second and does
+not change the exit status of `doctor` either. The line has this form (not a recorded run:
+the code was tested with fixtures only, see below):
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
+  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+```
+
+- **Why it is worth a line.** A participant with `SIMPLE` discovery sends its announcements
+  to `239.255.0.1`, out of every interface it uses, also when every node is on this host. On
+  Wi-Fi, multicast is commonly sent at a low rate and without retransmission, and some
+  access points do not forward it, so discovery between hosts can be slow or incomplete there.
+- **What has to be true**, all of it, for one participant that is not the tool's own: it
+  announces `SIMPLE`; its host id is the tool's; a UDP socket on its unicast discovery port
+  is bound to the IPv4 address of a wireless interface, or to every address (`0.0.0.0`, the
+  default of Fast DDS) while a wireless interface exists; and a socket that is not one of
+  the tool's own listens on the multicast port of discovery, 7400 + 250 x domain, bound to
+  every address or to a group address (or the participant announces a UDPv4 multicast
+  locator for discovery, which Fast DDS does not do by default). The sockets are those of
+  `/proc/net/udp`. An interface counts when it is up and running, is not loopback, has the
+  `MULTICAST` flag and an IPv4 address, and the kernel calls it wireless:
+  `/sys/class/net/<interface>/wireless` or `phy80211` exists.
+- **It sees who listens, not who sends.** A participant with the default settings both
+  sends its announcements to the group and listens there, and one with
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` does neither, so the listening socket stands
+  for the sending. It is not tied to a participant: the port is shared by every process of
+  the domain on this host, of any DDS vendor.
+- **Why the socket and not the announced address.** Fast DDS rewrites the unicast addresses
+  of a participant of the same host to `127.0.0.1` in what the tool receives, so the
+  announced address cannot be compared with the address of the interface. The port can.
+- **It never guesses.** When the interfaces, `/sys`, `/proc/net/udp` or the tool's own
+  sockets cannot be read, or the kernel does not say whether one of the interfaces is
+  wireless, the code is not said.
+  `--json` has no field for it besides the code, and no interface is named.
+- **What it does not see.** Participants of other hosts (their interfaces are unknown here);
+  a container with its own network namespace, where the interface is virtual whatever is
+  behind it; IPv6; and the initial peers of a participant, which are not announced. A
+  participant with an interface whitelist that leaves the wireless interface out is bound
+  elsewhere and does not have the code, and neither has one with
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, which opens no socket on the multicast port.
+  **The shipped `config/unicast_discovery.xml` is a blind spot**: its participants do not
+  listen on that port either, so the code goes away, while with the default range they still
+  send their announcements to the group
+  ([measured](pitfalls.md#when-discovery-is-the-load)).
+- **A sign, not a proof, and not a measurement.** Nothing is measured on the wireless link,
+  and a Wi-Fi network on which multicast discovery works well keeps the code. On a host
+  with a wired and a wireless interface, a participant with the default settings uses both
+  and has the code.
+- **How it was checked.** With saved socket tables and a fake `/sys` in the unit tests. The
+  bound addresses and the multicast port the rule relies on were read in containers that
+  have only `lo`
+  ([verification log](verification-log.md#verification-results)). **No run on a real Wi-Fi
+  network was made for this code.** What cannot be checked here is in
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): real Wi-Fi, a host with several
+  interfaces, IPv6, whose socket listens on the multicast port, and the blind spot of
+  `config/unicast_discovery.xml`.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
@@ -1288,7 +1348,8 @@ and at least one **assertion**, which every selected pair has to satisfy:
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
   `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `multicast-unavailable`,
   `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
-  `rtps-sent-absent`, `discovery-participants-high`, `discovery-traffic-dominant`), are on no pair or
+  `rtps-sent-absent`, `discovery-participants-high`, `discovery-multicast-over-wifi`,
+  `discovery-traffic-dominant`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;

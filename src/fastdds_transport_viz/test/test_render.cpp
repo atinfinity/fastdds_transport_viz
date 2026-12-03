@@ -1871,6 +1871,53 @@ TEST(RenderSimple, DominantMetatrafficIsANote)   // #253
   EXPECT_EQ(out.find("discovery-traffic-dominant"), std::string::npos) << out;
 }
 
+TEST(RenderTable, MulticastOverWifiIsALineUnderTheDiscoveryLoad)   // #253
+{
+  auto s = snapshot();
+  s.discovery_load.emplace();
+  auto & load = *s.discovery_load;
+  load.participants = 2;
+  load.protocols = {{"SIMPLE", 2}};
+  load.participant_pairs = 2;
+  load.endpoints = 58;
+  load.warnings = {"discovery-multicast-over-wifi"};
+  auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      "58 endpoints\n"
+      "  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a "
+      "wireless interface\n"),
+    std::string::npos) << out;
+  // no interface is named, by the tool or by a document
+  EXPECT_EQ(out.find("wlan"), std::string::npos) << out;
+
+  RenderOptions explain;
+  explain.explain = true;
+  out = render_table(s, explain);
+  EXPECT_NE(
+    out.find("  discovery-multicast-over-wifi\n      A participant of this host uses SIMPLE "),
+    std::string::npos) << out;
+  EXPECT_NE(out.find("A sign, not a proof, and not a measurement"), std::string::npos) << out;
+}
+
+TEST(RenderSimple, MulticastOverWifiIsANote)   // #253
+{
+  auto s = snapshot();
+  s.discovery_load.emplace();
+  s.discovery_load->warnings = {"discovery-multicast-over-wifi"};
+  auto out = render_table(s, simple_options());
+  // an information: a note, which may be wrapped, and neither a problem nor a fix
+  EXPECT_NE(
+    out.find("discovery: nodes here use multicast discovery on a Wi-Fi interface"),
+    std::string::npos) << out;
+  EXPECT_NE(out.find("(discovery-multicast-over-wifi)"), std::string::npos) << out;
+  EXPECT_EQ(out.find("! discovery:"), std::string::npos) << out;
+  EXPECT_EQ(out.find("fix:"), std::string::npos) << out;
+  s.discovery_load->warnings.clear();
+  out = render_table(s, simple_options());
+  EXPECT_EQ(out.find("discovery-multicast-over-wifi"), std::string::npos) << out;
+}
+
 TEST(RenderSimple, NoMulticastFlagIsANote)   // #252
 {
   auto s = snapshot();

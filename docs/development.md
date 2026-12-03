@@ -300,6 +300,13 @@ run starts the longest first
   10 kB/s of metatraffic that is more than everything else, and not below the floor, at
   equal traffic, on a lower bound or without a measurement; what goes to the tool is on
   neither side, and `doctor` ends with 0, as the code is an information.
+  `DiscoveryLoad.SaysWhenSimpleParticipantsAreBoundToAWirelessInterface` has
+  `discovery-multicast-over-wifi` for a `SIMPLE` participant of this host whose discovery
+  port is among the sockets on a wireless interface while somebody but the tool listens on
+  the multicast port of the domain, and not without one of these, for another host, or when
+  the sockets are unknown; `test_host_info`
+  (`Wireless.*`) reads a fake `/sys` and saved socket tables. No test has a wireless
+  interface, and no run on real Wi-Fi was made.
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
   `null`, on Humble too) check it on real nodes.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +

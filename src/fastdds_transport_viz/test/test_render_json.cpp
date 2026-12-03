@@ -863,6 +863,20 @@ TEST(RenderJson, TheWarningsOfTheDiscoveryLoad)   // #253
   EXPECT_EQ(parse_json(both).discovery_load->warnings, s.discovery_load->warnings);
   EXPECT_EQ(render_json(parse_json(both), RenderOptions{}), both);
 
+  // all three, discovery-multicast-over-wifi between the two as it is judged
+  s.discovery_load->warnings = {"discovery-participants-high", "discovery-multicast-over-wifi",
+    "discovery-traffic-dominant"};
+  const auto three = render_json(s, RenderOptions{});
+  doc = json::parse(three);
+  EXPECT_EQ(doc["discovery_load"]["warnings"], json(s.discovery_load->warnings));
+  EXPECT_EQ(doc["reason_code_severities"]["discovery-multicast-over-wifi"], "info");
+  EXPECT_TRUE(doc["reason_code_descriptions"].contains("discovery-multicast-over-wifi"));
+  EXPECT_TRUE(doc["reason_code_remedies"]["discovery-multicast-over-wifi"].is_string());
+  // what the kernel said stays in the tool: the document has the code alone
+  EXPECT_EQ(three.find("\"wireless\""), std::string::npos);
+  EXPECT_EQ(parse_json(three).discovery_load->warnings, s.discovery_load->warnings);
+  EXPECT_EQ(render_json(parse_json(three), RenderOptions{}), three);
+
   // a document from before the key: no warning, and the key is written from then on
   doc["discovery_load"].erase("warnings");
   const auto older = parse_json(doc.dump());

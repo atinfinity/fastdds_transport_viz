@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -2224,7 +2225,7 @@ TEST(Codes, SnapshotCodesAreKnownAndFew)
   for (const auto & c : known_codes()) {
     if (is_snapshot_code(c)) {++snapshot;}
   }
-  EXPECT_EQ(snapshot, 14u);
+  EXPECT_EQ(snapshot, 15u);
   EXPECT_FALSE(is_snapshot_code("latency-clock-skew-suspected"));
   EXPECT_FALSE(is_snapshot_code("no-matching-reader"));
 }
@@ -4908,6 +4909,141 @@ TEST(DiscoveryLoad, SaysWhenMetatrafficIsMostOfTheTraffic)   // #253
   s = system(5000, 3000, 8000);
   apply_discovery_load(s);
   EXPECT_EQ(doctor_report(s, true).exit_code(), 0);
+}
+
+TEST(DiscoveryLoad, SaysWhenSimpleParticipantsAreBoundToAWirelessInterface)   // #253
+{
+  const std::vector<std::string> wifi{"discovery-multicast-over-wifi"};
+  // A, B and B2 of the tool's host as the tool receives them: SIMPLE, the unicast locator
+  // rewritten to loopback, no multicast locator (Fast DDS does not announce the default one).
+  // The kernel says the sockets on 7410 (A) and 7400 are bound to a wireless interface, and
+  // that a process other than the tool listens on 7400, the multicast port of domain 0.
+  const auto system = [] {
+      auto s = load_snapshot();
+      s.stats.enabled = false;
+      auto & here = s.discovery_inputs.wireless.emplace();
+      here.local_addresses = {"127.0.0.1", "192.168.1.5", "192.168.7.7"};
+      here.udp_ports = {7400, 7410};
+      here.multicast_ports = {7400, 7410};
+      return s;
+    };
+  EXPECT_EQ(discovery_load(system()).warnings, wifi);
+
+  // never on a guess: the kernel was not read (also a document read back, a test's snapshot)
+  auto s = system();
+  s.discovery_inputs.wireless.reset();
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  EXPECT_TRUE(discovery_load(load_snapshot()).warnings.empty());
+  // no wireless interface, or no socket bound to it: read, and nothing to say
+  s = system();
+  s.discovery_inputs.wireless->udp_ports.clear();
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // the sockets of the participants are bound elsewhere (an interface whitelist); the
+  // multicast port 7400, which every participant shares, is no evidence of any of them
+  s = system();
+  s.discovery_inputs.wireless->udp_ports = {7400, 7411, 7413, 7420};
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // the tool's own participant does not count (7416 is its port)
+  s.discovery_inputs.wireless->udp_ports = {7416};
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // one participant is enough, here the second of B
+  s.discovery_inputs.wireless->udp_ports = {7418};
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
+
+  const auto only_a = [&](const std::function<void(Participant &)> & change) {
+      auto one = system();
+      change(one.participants[0]);
+      return discovery_load(one).warnings;
+    };
+  EXPECT_EQ(only_a([](Participant &) {}), wifi);
+  // not SIMPLE: a client of a Discovery Server (Easy Mode too), another vendor
+  EXPECT_TRUE(only_a([](Participant & p) {p.discovery_protocol = "CLIENT";}).empty());
+  EXPECT_TRUE(only_a([](Participant & p) {p.discovery_protocol = "SUPER_CLIENT";}).empty());
+  EXPECT_TRUE(only_a([](Participant & p) {p.discovery_protocol.clear();}).empty());
+  // nobody but the tool listens on the multicast port of discovery (the range LOCALHOST,
+  // the shipped unicast_discovery.xml): 7410 is not that port, nor is the port of domain 1
+  const auto deaf = [&](const std::function<void(Participant &)> & change) {
+      auto one = system();
+      one.discovery_inputs.wireless->multicast_ports = {7410, 7650};
+      change(one.participants[0]);
+      return discovery_load(one).warnings;
+    };
+  EXPECT_TRUE(deaf([](Participant &) {}).empty());
+  s = system();
+  s.domain = 1;
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  s.discovery_inputs.wireless->multicast_ports = {7650};
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
+  // ... unless the participant announces a multicast locator for discovery; a unicast
+  // address in that list, or an IPv6 group, is not one
+  EXPECT_EQ(
+    deaf(
+      [](Participant & p) {
+        p.metatraffic_multicast_locators = {udp4("239.255.0.9", 7999)};
+      }), wifi);
+  EXPECT_TRUE(
+    deaf(
+      [](Participant & p) {
+        p.metatraffic_multicast_locators = {udp4("192.168.7.7", 7400)};
+      }).empty());
+  EXPECT_TRUE(
+    deaf(
+      [](Participant & p) {
+        Locator l;
+        l.kind = LocatorKind::UDPv6;
+        l.address = "ff02::1";
+        l.port = 7400;
+        p.metatraffic_multicast_locators = {l};
+      }).empty());
+  // a participant of another host: its interfaces are not this host's, whatever its port
+  EXPECT_TRUE(only_a([](Participant & p) {p.host_id = LOAD_REMOTE;}).empty());
+  // the host id of the tool at an address that is none of this network namespace (another
+  // container of the machine): the socket with its port here is not its socket
+  EXPECT_TRUE(
+    only_a(
+      [](Participant & p) {
+        p.metatraffic_locators = {udp4("172.17.0.3", 7410)};
+      }).empty());
+  // an address of this host that Fast DDS did not rewrite is one of this host all the same
+  EXPECT_EQ(
+    only_a([](Participant & p) {p.metatraffic_locators = {udp4("192.168.1.5", 7410)};}),
+    wifi);
+  // no UDPv4 unicast locator for discovery: nothing to look the socket up by
+  EXPECT_TRUE(only_a([](Participant & p) {p.metatraffic_locators = {shm(7410)};}).empty());
+  EXPECT_TRUE(only_a([](Participant & p) {p.metatraffic_locators.clear();}).empty());
+
+  // with the other two codes of the load, in the order they are judged
+  s = system();
+  for (size_t i = 0; i < kDiscoveryParticipantsHigh; ++i) {
+    char prefix[40];
+    std::snprintf(prefix, sizeof(prefix), "01.0f.aa.aa.%02zx.00.44.44.00.00.00.00", i + 16);
+    s.participants.push_back(load_participant(prefix, 7500 + 2 * static_cast<uint32_t>(i)));
+  }
+  EXPECT_EQ(
+    discovery_load(s).warnings,
+    (std::vector<std::string>{"discovery-participants-high", "discovery-multicast-over-wifi"}));
+
+  // an information with a remedy, of no pair: doctor says it and ends with 0
+  EXPECT_EQ(severity("discovery-multicast-over-wifi"), Severity::Info);
+  EXPECT_TRUE(is_snapshot_code("discovery-multicast-over-wifi"));
+  ASSERT_TRUE(remedy("discovery-multicast-over-wifi"));
+  for (const char * word : {"ROS_STATIC_PEERS", "ROS_LOCALHOST_ONLY=1", "Discovery Server",
+      "ROS2_EASY_MODE", "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST", "Nothing to fix"})
+  {
+    EXPECT_NE(remedy("discovery-multicast-over-wifi")->find(word), std::string::npos) << word;
+  }
+  EXPECT_NE(
+    explain("discovery-multicast-over-wifi").find("A sign, not a proof"),
+    std::string::npos);
+  s = system();
+  apply_discovery_load(s);
+  ASSERT_TRUE(s.discovery_load);
+  EXPECT_EQ(s.discovery_load->warnings, wifi);
+  const auto report = doctor_report(s, true);
+  EXPECT_EQ(report.exit_code(), 0);
+  ASSERT_EQ(report.problems.size(), 1u);
+  EXPECT_EQ(report.problems[0].code, "discovery-multicast-over-wifi");
+  EXPECT_EQ(report.problems[0].severity, Severity::Info);
 }
 
 TEST(DiscoveryLoad, SumsWhatWasSentDuringTheObservation)

@@ -34,6 +34,9 @@ struct UdpSocket
   uint32_t port{0};
   uint64_t inode{0};
   uint64_t drops{0};   // sk_drops: receive-buffer overflows, and checksum / filter / memory drops
+  /// The IPv4 address it is bound to, "0.0.0.0" for every address (#253); "" for a row of
+  /// /proc/net/udp6, or when the column is not the 8 hex digits of an IPv4 address.
+  std::string local;
 };
 
 /// Name -> value: "Udp.RcvbufErrors" (/proc/net/snmp), "Udp6RcvbufErrors" (/proc/net/snmp6).
@@ -179,6 +182,34 @@ struct MulticastHost
 /// interface at all (only lo) has no network to find another host on and is no finding. Call
 /// it after attribute_overflows() and before set_host_warnings().
 void set_multicast(HostCounters & host, const MulticastHost & here);
+
+/// Whether the kernel says the network interface `name` is a wireless one (#253): its
+/// directory /sys/class/net/<name> below `root` has `wireless` (wireless extensions) or
+/// `phy80211` (cfg80211). Unset when the directory cannot be read (no sysfs, an interface that
+/// is gone, a name that is no file name): unknown is never "not wireless".
+std::optional<bool> is_wireless_interface(const std::string & name, const std::string & root = "");
+
+/// What wireless_sockets() needs of this host, injected for the tests.
+struct WirelessHost
+{
+  std::function<std::optional<std::vector<LocalInterface>>()> interfaces;   // local_interfaces
+  std::function<std::optional<bool>(const std::string &)> wireless;   // is_wireless_interface
+};
+
+/// The UDPv4 ports of this network namespace with a socket bound to an IPv4 address of a
+/// wireless interface that is up and running, not loopback and has IFF_MULTICAST, or to every
+/// address (0.0.0.0) while there is such an interface, and the IPv4 addresses of every
+/// interface (#253): what discovery_load() needs for discovery-multicast-over-wifi. Fast DDS
+/// binds the sockets of a participant without an interface whitelist to 0.0.0.0 and sends
+/// multicast out of every interface; with a whitelist it binds them to the addresses of the
+/// whitelist. Also the ports on which a socket of another process can receive multicast (bound
+/// to 0.0.0.0 or to a group address): a participant that listens for the announcements of the
+/// others has one on 7400 + 250 x domain, which it does not announce by default. No port when
+/// no interface is wireless. Unset, and the code never said, when the interfaces,
+/// /proc/net/udp or the tool's own sockets could not be read, or the kernel did not say of an
+/// interface that could carry the multicast whether it is wireless.
+std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
+  const HostSample & sample, const WirelessHost & here);
 
 /// Sets the document-level warning codes from the figures, socket-buffer-too-small when
 /// `host.profile` requests a socket buffer above net.core.rmem_max / wmem_max of `host`, and

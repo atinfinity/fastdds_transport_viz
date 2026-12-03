@@ -18,7 +18,8 @@
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
 8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。participant の数を数えるコードが 1 つあり、
-もう 1 つは、測った通信の大半が discovery であることを知らせます。
+もう 1 つは、測った通信の大半が discovery であることを知らせます。3 つ目は、このホストのノードが無線インターフェースで
+マルチキャストの discovery を使っていることを知らせます。
 
 QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
@@ -644,6 +645,31 @@ info     9 codes on 184 pairs (see list -v --explain)
 ```
 
 表の実行の時点ではコードはまだ warning で、表に「コードあり」とあるところでは `doctor` は 1 で終了しました。
+
+3 つ目のコードは、アナウンスがどこへ出ていくかについてです。`discovery-multicast-over-wifi` (info、`--stats` の
+有無によらない) は、このホストの `SIMPLE` の participant の discovery 用のソケットが、このホストの無線インターフェースに
+バインドされているか、無線インターフェースがある状態ですべてのアドレスにバインドされていて、かつツール以外のプロセスが
+discovery のマルチキャストポートで待ち受けているときに付きます。このとき、既定の設定の participant のアナウンスは、
+ノードがすべてこのホストにあっても、マルチキャストで Wi-Fi に出ていきます。Wi-Fi ではマルチキャストは低いレートで再送なしに送られることが多く、転送しないアクセスポイントも
+あるので、ホスト間の discovery が遅くなったり不完全になったりすることがあります。行は次の形になります
+(記録した実行ではありません):
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
+  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+```
+
+兆候であって証明ではありません。無線リンクでは何も測っておらず、discovery が動いているなら直すものはありません。
+付くのはツールと同じホスト、同じネットワーク名前空間の participant だけで、インターフェースが何であるかをカーネルが
+示さないときは付きません ([条件](how-it-works.ja.md#discovery-load))。このルールはフィクスチャでテストしており、
+実際の Wi-Fi ネットワークでは実行していません
+(まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります)。下の表では、最後の行がすべてのノードが 1 台のホストにあるときの対処
+(Humble では `ROS_LOCALHOST_ONLY=1`) で、Discovery Server と Easy Mode がホスト間の対処です。
+`ROS_STATIC_PEERS` を設定しても range が既定のままならコードは残り、マルチキャストのアナウンスも残ります。
+`config/unicast_discovery.xml` を加えるとコードは消えますが、アナウンスはグループ宛てに送られ続けます (下の測定の
+最後の行)。このコードが見ているのはマルチキャストポートで誰が待ち受けているかで、誰が送っているかではないからです。
+マルチキャストなしで相手のホストを指定する ROS 2 の方法は `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` と
+`ROS_STATIC_PEERS` の組み合わせですが、この組み合わせはここでは実行していません。
 
 もともと送るデータが少ないシステムなら、直すものはありません。データがもっと流れているはずなら、届いていないものを
 探してください。discovery を減らすためにできることは、下の表のとおりです。表の下の測定は、変えたあとに

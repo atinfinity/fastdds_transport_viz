@@ -17,7 +17,8 @@ the text of every code is in `ros2 transport codes`.
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
 An eighth section is about [discovery](#when-discovery-is-the-load): one code counts the
-participants, another says when discovery is most of the measured traffic.
+participants, another says when discovery is most of the measured traffic, and a third
+when nodes of this host use multicast discovery on a wireless interface.
 
 The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
 was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
@@ -687,6 +688,35 @@ info     9 codes on 184 pairs (see list -v --explain)
 
 In the runs of the table the code was still a warning, and `doctor` ended with 1 where
 the table says "the code".
+
+A third code is about where the announcements go, `discovery-multicast-over-wifi`
+(information, with or without `--stats`): the socket of the discovery traffic of a `SIMPLE`
+participant of this host is bound to a wireless interface of this host, or to every address
+while there is one, and a process other than the tool listens on the multicast port of
+discovery. The announcements of a participant with the default settings then go out over
+Wi-Fi as multicast, also when every node is on this host. Wi-Fi commonly sends multicast at
+a low rate and without retransmission, and some access points do not forward it, so
+discovery between hosts can be slow or incomplete. The line has this form (not a recorded
+run):
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
+  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+```
+
+It is a sign, not a proof: nothing is measured on the wireless link, and nothing is to be
+fixed if discovery works. It is said only for participants of the tool's host and network
+namespace, and never when the kernel does not say what the interfaces are
+([what has to be true](how-it-works.md#discovery-load)). The rule was tested with fixtures;
+no run on a real Wi-Fi network was made for it
+([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) has what is still to be checked). In the table below, the last row is the
+remedy when all nodes are on one host (`ROS_LOCALHOST_ONLY=1` on Humble), and the Discovery
+Server and Easy Mode are those between hosts. With `ROS_STATIC_PEERS` and the default range
+the code stays, and so do the multicast announcements; with `config/unicast_discovery.xml`
+added the code goes away although the announcements still go to the group (the last row of
+the measurements below): the code sees who listens on the multicast port, not who sends.
+`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` together with `ROS_STATIC_PEERS` is what ROS 2
+has for named hosts without multicast; that combination was not run here.
 
 Nothing is to be fixed when the nodes send little data by design. If more data was expected,
 look for what does not arrive. For less discovery, the table is what can be done, and the
