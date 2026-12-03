@@ -231,8 +231,10 @@ class Bench:
             env['FASTDDS_BUILTIN_TRANSPORTS'] = transports
         if variant != 'A':
             env['FASTDDS_STATISTICS'] = REDUCED if variant == 'D' else ALIASES
-            # rmw_fastrtps reads the first one on every distribution (docs/statistics.md)
+            # Fast DDS 2.x reads the first one, 3.x the second, and Rolling's rmw_fastrtps
+            # stops reading the first one for 3.x after 9.6.2 (ros2/rmw_fastrtps#986, #329)
             env['FASTRTPS_DEFAULT_PROFILES_FILE'] = self.profile
+            env['FASTDDS_DEFAULT_PROFILES_FILE'] = self.profile
         common = ['--topic', TOPIC, '--size', str(size)]
         sub = self.start([f'{self.lib}/rate_load', 'sub'] + common, env)
         pub = self.start([f'{self.lib}/rate_load', 'pub', '--hz', str(hz)] + common, env)

@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from _common import (  # noqa: E402
-    Base, description, node_action, run_tool, skip_without_statistics, topic,
+    Base, description, node_action, profiles_env, run_tool, skip_without_statistics, topic,
     transport_viz_json, udpv4_only_env)
 
 from ament_index_python.packages import (  # noqa: E402
@@ -23,8 +23,8 @@ STATS_ENV = {
         'DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;'
         'HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC'),
     # lift the statistics writers' 10-instance resource limit (see docs/statistics.md)
-    'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-        get_package_share_directory('fastdds_transport_viz'), 'config', 'statistics.xml'),
+    **profiles_env(os.path.join(
+        get_package_share_directory('fastdds_transport_viz'), 'config', 'statistics.xml')),
 }
 NOSTATS_TOPIC = ['--ros-args', '-r', 'chatter:=chatter_nostats']
 

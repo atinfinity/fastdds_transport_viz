@@ -112,13 +112,26 @@ HAS_NATIVE_BUFFERS = (
     os.environ.get('ROS_DISTRO') in ('lyrical', 'rolling') and RMW == 'rmw_fastrtps_cpp')
 
 
+def profiles_env(path):
+    """
+    Environment that gives a node the XML profiles file `path`.
+
+    Fast DDS 2.x (Humble, Jazzy) reads FASTRTPS_DEFAULT_PROFILES_FILE, Fast DDS 3.x reads
+    FASTDDS_DEFAULT_PROFILES_FILE, and Rolling's rmw_fastrtps stops reading the first one
+    for 3.x after 9.6.2 (ros2/rmw_fastrtps#986, #329): both name the same file. The path is
+    made canonical: on 3.x rmw_fastrtps loads the first variable as given and Fast DDS the
+    second after realpath(), so a symlink (--symlink-install) would be parsed twice and each
+    profile of the second parse logged as an XMLPARSER error.
+    """
+    path = os.path.realpath(path)
+    return {'FASTRTPS_DEFAULT_PROFILES_FILE': path, 'FASTDDS_DEFAULT_PROFILES_FILE': path}
+
+
 def udpv4_only_env():
     """Environment that makes a node's participant UDPv4-only (no SHM)."""
     if HAS_BUILTIN_TRANSPORTS_ENV:
         return {'FASTDDS_BUILTIN_TRANSPORTS': 'UDPv4'}
-    return {
-        'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-            os.path.dirname(__file__), 'udpv4_only.xml')}
+    return profiles_env(os.path.join(os.path.dirname(__file__), 'udpv4_only.xml'))
 
 
 STATS_ENV = {
@@ -127,8 +140,8 @@ STATS_ENV = {
         'DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;'
         'HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC'),
     # lift the statistics writers' 10-instance resource limit (see docs/statistics.md)
-    'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-        get_package_share_directory('fastdds_transport_viz'), 'config', 'statistics.xml'),
+    **profiles_env(os.path.join(
+        get_package_share_directory('fastdds_transport_viz'), 'config', 'statistics.xml')),
 }
 
 
