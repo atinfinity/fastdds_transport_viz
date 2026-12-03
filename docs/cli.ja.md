@@ -39,6 +39,7 @@ ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
                    [--numeric]
+ros2 transport unbag BAG -o RECORDING|- [--topic NAME]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -46,8 +47,9 @@ ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--n
 `ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
 `transport_viz` バイナリを実行します。バイナリは
 `ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
-`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp`、`bag`、`graph` は拡張だけにあります。`mcp` は
+`--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp`、`bag`、`unbag`、`graph` は拡張だけにあります。`mcp` は
 アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))、`bag` は[録画の変換](#bag-a-recording-as-a-rosbag2-bag)、
+`unbag` は[その逆](#unbag-a-bag-back-as-a-recording)、
 `graph` は[文書の図](#graph-a-document-as-mermaid-or-dot)です。
 
 ## 出力
@@ -519,6 +521,7 @@ changes: none
 | `check` | すべてのルールが成り立つ | 違反あり | | 使い方・ポリシー・実行時の失敗 |
 | `advise` | 実行できた (対処の有無によらない) | | | 使い方の誤りや実行時の失敗 |
 | `bag` | bag を書いた | bag が無い、または録画の一部だけ | | |
+| `unbag` | 録画を書いた | 録画が無い、または bag の一部だけ | | |
 | `graph` | 図を書いた | 図が無い: 文書でない、ペアが無い、エッジが上限より多い | | |
 
 バイナリが見つからない・起動できないとき、`ros2 transport` は `list`、`codes`、`diff`、`whatif` では 1、ほかでは 3 で
@@ -646,7 +649,37 @@ Fast DDS は participant とロケータごとに数えるので、writer の pa
 
 `rosbag2_py` が必要です。`ros-base` と desktop にはあり、公開している Docker イメージにはありません
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`)。
-再生の方法は [bag と並べる](web-viewer.ja.md#next-to-a-bag) にあります。
+再生の方法は [bag と並べる](web-viewer.ja.md#next-to-a-bag) にあります。bag の文書を録画に戻すのは
+[`unbag`](#unbag-a-bag-back-as-a-recording) です。
+
+## `unbag`: bag を録画に戻す {#unbag-a-bag-back-as-a-recording}
+
+`ros2 transport unbag BAG -o RECORDING` は `bag` の逆です
+([#317](https://github.com/atinfinity/fastdds_transport_viz/issues/317))。bag だけを受け取った人のための
+もので、`/transport_viz/document` (`--topic`) の文書を JSON Lines として書きます。これは viewer が
+[再生](web-viewer.ja.md#録画と再生)する録画です。`-o -` は標準出力に書きます:
+
+```
+ros2 transport unbag run1_transport -o rec.jsonl
+ros2 transport unbag run1_transport -o - | tail -n 1 > last.json    # 最後の文書
+```
+
+`BAG` は bag のディレクトリか、その中のファイル (`.mcap`、`.db3`) です。`ros2 transport bag` の bag でも、
+rosbag2 のほかのツールの bag でも構いません。データとまとめた bag や、`ros2 bag record` がこの
+トピックを記録した bag も読めます。1 行は 1 メッセージのテキストそのままで、順序は bag の順序です。
+bag の中のメッセージの時刻は使いません。文書がそれぞれ自分の `observed_at` を持つからです。そのため
+`bag` の `--time-offset` は録画に残らず、`--changes-only` なしで書いた bag からの録画は、元の録画と
+1 バイトも違いません。ほかのトピックは読みません。`--numeric` のトピックもそうです。文書でない
+メッセージは飛ばして標準エラーに数を出し、複数行の文書は 1 行にして書きます。
+
+| オプション | |
+|---|---|
+| `-o`, `--output RECORDING` | 書くファイル。既にあってはいけない。`-` は標準出力 |
+| `--topic NAME` | 文書のトピック (既定 `/transport_viz/document`) |
+
+そのトピックが無い bag は受け付けず、bag にある `std_msgs/msg/String` のトピックを示します。別の型の
+トピックも受け付けません。文書が 1 つも無ければファイルは作りません。`bag` と同じく `rosbag2_py` が
+必要です。
 
 ## `graph`: 文書を Mermaid か DOT にする {#graph-a-document-as-mermaid-or-dot}
 
