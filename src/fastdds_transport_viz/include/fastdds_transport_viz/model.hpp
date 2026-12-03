@@ -413,6 +413,10 @@ struct DataCountSample
 inline constexpr const char * kStatsDataCountTopic = "_fastdds_statistics_data_count";
 /// DDS name of the Fast DDS RTPS_LOST statistics topic.
 inline constexpr const char * kStatsRtpsLostTopic = "_fastdds_statistics_rtps_lost";
+/// DDS name of the Fast DDS HISTORY_LATENCY statistics topic: the reader's participant
+/// publishes it, and the latency and the rate of a pair come from it.
+inline constexpr const char * kStatsHistoryLatencyTopic =
+  "_fastdds_statistics_history2history_latency";
 
 /// HISTORY_LATENCY samples of one writer -> reader pair inside the rate window (#143): how
 /// many, and the source timestamps (seconds) of the first and the last. The delivered rate is

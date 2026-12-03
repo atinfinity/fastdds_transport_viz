@@ -674,7 +674,7 @@ std::vector<std::string> fix_lines_for(const Pair & p)
 
 /// The --locators line under a pair row, empty when there is nothing to say. The word
 /// "selected" only appears where a measured side is printed next to it.
-std::string locators_line(const Pair & p)
+std::string locators_line(const Pair & p, bool counts = true)
 {
   const Verdict & v = p.verdict;
   if (v.transport == Transport::None) {return "";}
@@ -694,12 +694,14 @@ std::string locators_line(const Pair & p)
   }
   // One measured locator, and it is the one that was selected: say it once.
   if (mls.size() == 1 && v.locator.kind != LocatorKind::Invalid && mls[0].locator == v.locator) {
-    return "locators: " + selected + " (selected = measured, " +
-           std::to_string(mls[0].packets) + " pkt)";
+    return "locators: " + selected + " (selected = measured" +
+           (counts ? ", " + std::to_string(mls[0].packets) + " pkt)" : ")");
   }
   std::vector<std::string> parts;
   for (const auto & ml : mls) {
-    parts.push_back(locator_text(ml.locator) + " (" + std::to_string(ml.packets) + " pkt)");
+    parts.push_back(
+      locator_text(ml.locator) +
+      (counts ? " (" + std::to_string(ml.packets) + " pkt)" : ""));
   }
   std::string measured = "measured " + join(parts, ", ");
   return selected.empty() ?
@@ -906,6 +908,7 @@ struct PairLine
   bool reason{true};                 // the last cell is REASON, filled from `codes`; false for
                                      // a ghost and for a pair listed under its group
   std::string locator_line;          // --locators, "" when not shown
+  std::string locators;              // --group: that line without the packet counts
   std::vector<std::string> fix_lines;   // --advise
   size_t more{0};                    // --group: "+N more" after this row
   bool member_of_group{false};       // --group: listed under the line of its group
@@ -917,7 +920,7 @@ struct PairLine
   double latency_max{0.0};
   const TopicSummary * topic{nullptr};
   bool has_rate{false};
-  bool rate_missing{false};          // statistics of its writer, and no rate
+  bool rate_missing{false};          // statistics of its writer and of its reader, and no rate
   std::string member, hosts;         // of the group line: "request", "hostA -> hostB"
   bool latency_available{false};
   double latency{0.0};
@@ -938,8 +941,20 @@ std::string latency_range(double low, double high)
   return (unit(a) == unit(b) ? a.substr(0, a.size() - unit(a).size()) : a) + "-" + b;
 }
 
-/// --group (#284): the pairs of a row with the same member, transport, confidence, codes and
-/// hosts (and the same --advise lines) under one line that says them once.
+/// Whether the participant of `reader` reports the latency of its pairs, which their rate is
+/// counted from (#352): it has a HISTORY_LATENCY writer. A document without the list of the
+/// statistics writers says it by a sample of the participant. A reader started without
+/// FASTDDS_STATISTICS has no rate, and that is not a measurement to look at.
+bool reports_rate(const StatsData & stats, const Endpoint & reader)
+{
+  const std::string & prefix = reader.participant_guid_prefix;
+  return stats.statistics_writers.empty() ?
+         stats.participants_with_stats.count(prefix) > 0 :
+         stats.statistics_writers.count({prefix, kStatsHistoryLatencyTopic}) > 0;
+}
+
+/// --group (#284): the pairs of a row with the same member and direction, transport, confidence,
+/// codes and hosts (and the same --advise lines) under one line that says them once.
 /// First the pairs that stand on their own, then the groups in the order of their first pair;
 /// a group of one is its pair. `max` pairs of a group are listed (0: all of them). The ghosts
 /// of --watch stay last.
@@ -966,33 +981,37 @@ PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
       continue;
     }
     PairLine head = *g.front();
-    bool measured = false;
+    size_t measured = 0;
     double low = 0.0, high = 0.0, worst = 0.0;
     for (const auto * line : g) {
       if (!line->latency_available) {continue;}
       low = measured ? std::min(low, line->latency) : line->latency;
       high = measured ? std::max(high, line->latency) : line->latency;
       worst = measured ? std::max(worst, line->latency_max) : line->latency_max;
-      measured = true;
+      ++measured;
     }
     const std::string & label = head.cells[label_cell];
     head.cells[label_cell] = label.substr(0, label.find_first_not_of(' ')) +
       (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs, " +
       head.hosts;
     // TRANSPORT stays; LATENCY is the range of the means of the pairs and the highest of their
-    // maxima, their other cells are their own
-    head.cells[label_cell + 2] = measured ?
-      latency_range(low, high) + " (max " + human_seconds(worst) + ")" : "-";
+    // maxima, with how many of the pairs that is where not all of them are measured; their
+    // other cells are their own
+    head.cells[label_cell + 2] = measured == 0 ? "-" :
+      latency_range(low, high) + " (max " + human_seconds(worst) +
+      (measured < g.size() ?
+      ", " + std::to_string(measured) + " of " + std::to_string(g.size()) : "") + ")";
     for (size_t i = label_cell + 3; i < head.cells.size(); ++i) {
       head.cells[i].clear();
     }
-    // --locators: one line for the group when its pairs have the same one, else each pair
-    // keeps its own
+    // --locators: one line for the group when its pairs have the same locators, else each
+    // pair keeps its own. The packets are counted per pair (--stats), so the line of the
+    // group has none: they are in the MEASURED cell of each pair.
     const bool one_locator = std::all_of(
       g.begin(), g.end(), [&head](const PairLine * line) {
-        return line->locator_line == head.locator_line;
+        return line->locators == head.locators;
       });
-    if (!one_locator) {head.locator_line.clear();}
+    head.locator_line = one_locator ? head.locators : std::string();
     out.push_back(head);
     const size_t shown = max == 0 ? g.size() : std::min(max, g.size());
     for (size_t i = 0; i < shown; ++i) {
@@ -2034,7 +2053,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         row.push_back("");   // REASON, below
         add_codes(line.codes, p.verdict);
         line.codes = ordered_codes(line.codes);
-        if (opt.locators) {line.locator_line = locators_line(p);}
+        if (opt.locators) {
+          line.locator_line = locators_line(p);
+          line.locators = opt.group ? locators_line(p, false) : std::string();
+        }
         if (opt.advise) {line.fix_lines = fix_lines_for(p);}
         if (opt.group) {
           // A measurement to look at is not behind "+N more" either: the cells of a group
@@ -2045,7 +2067,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             measured_label(p) == "none");
           line.topic = &t;
           line.has_rate = snap.stats.enabled && m.rate_available;
-          line.rate_missing = snap.stats.enabled && m.available && !m.rate_available;
+          line.rate_missing = snap.stats.enabled && m.available && !m.rate_available &&
+            reports_rate(snap.stats, *p.reader);
           line.problem = has_error(p.verdict) || kept_codes(line.codes) > 0 ||
             measured_problem;
           line.own = line.problem || mark != ' ';
@@ -2054,8 +2077,11 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             printable(host_label(snap, *p.reader, opt));
           line.latency_available = snap.stats.enabled && p.measured.latency_available;
           line.latency = p.measured.latency.mean();
-          line.group_key = line.member + '\n' + transport_label(p.verdict) + '\n' +
-            codes_cell(line.codes, false) + '\n' + line.hosts;
+          // the direction too (#352): the request and the reply of an action member have
+          // one name, and on one host the same hosts
+          line.group_key = line.member + '\n' + to_string(t.direction) + '\n' +
+            transport_label(p.verdict) + '\n' + codes_cell(line.codes, false) + '\n' +
+            line.hosts;
           for (const auto & f : line.fix_lines) {
             line.group_key += '\n' + f;
           }
@@ -2146,7 +2172,11 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           line.cells.back() = codes_cell(codes, shown, color);
           if (!fits) {
             code_lines = codes_lines(codes, locator_indent, opt.fit_width);
-            if (shown == 0) {line.cells.pop_back();}   // no padding up to an empty cell
+            // no padding up to an empty cell: REASON, and before it the cells that the line
+            // of a group leaves blank
+            while (shown == 0 && !line.cells.empty() && line.cells.back().empty()) {
+              line.cells.pop_back();
+            }
           }
         }
         emit_body_row(line.cells, pair_widths);
