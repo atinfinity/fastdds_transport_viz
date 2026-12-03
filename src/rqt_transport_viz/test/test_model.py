@@ -159,6 +159,44 @@ def test_measured():
     assert cell == '-' and 'measured: nothing' in words
     cell, words = shown(seen, enabled=False)
     assert cell == '' and 'measured' not in words
+    assert 'sent:' not in shown(seen)[1]
+    _, words = shown({**seen, 'packets': 12, 'bytes': 1580.0})
+    assert 'sent: 12 packets, 1580 bytes to the locators of the reader' in words
+
+
+def numbers(measured, enabled=True, **more):
+    m = model_of(topic(pairs=[pair(measured=measured)], **more), stats={'enabled': enabled})
+    (t,) = m.rows().topics
+    return t.latency, t.pairs[0].latency, t.pairs[0].hz
+
+
+@pytest.mark.parametrize('seconds, words', [
+    (0.00012662156338028168, '127 µs'), (2.5e-8, '25.0 ns'), (1.5e-9, '1.50 ns'), (0, '0.00 ns'),
+    (0.0015, '1.50 ms'), (0.25, '250 ms'), (2, '2.00 s'), (5000, '5000 s'), (-0.002, '-2.00 ms'),
+])
+def test_latency_is_written_as_on_the_command_line(seconds, words):
+    measured = {'available': True, 'latency_s': {'mean': seconds, 'max': 9.0}}
+    assert numbers(measured, latency_s=seconds) == (words, words, '-')
+
+
+@pytest.mark.parametrize('rate, least, words', [
+    (9.99983549388669, False, '10.0'), (0.9999798029482996, False, '1.0'), (99.94, False, '99.9'),
+    (120.4, False, '120'), (1000, True, '≥1000'), (9.9, True, '≥9.9'), (0, False, '0.0'),
+    (9.9, 'yes', '9.9'),
+])
+def test_hz_is_written_as_on_the_command_line(rate, least, words):
+    measured = {'available': True, 'delivered_per_s': rate, 'delivered_per_s_lower_bound': least}
+    assert numbers(measured) == ('-', '-', words)
+
+
+def test_numbers_that_were_not_measured():
+    measured = {'available': True, 'latency_s': {'mean': 0.001}, 'delivered_per_s': 5.0}
+    assert numbers(measured, enabled=False, latency_s=0.001) == ('', '', '')
+    nothing = {'available': True, 'latency_s': None, 'delivered_per_s': None}
+    assert numbers(nothing, latency_s=None) == ('-', '-', '-')
+    assert numbers({'available': False}) == ('-', '-', '-')
+    junk = {'latency_s': {'mean': float('inf')}, 'delivered_per_s': True}
+    assert numbers(junk, latency_s='1') == ('-', '-', '-')
 
 
 def changes(**more):
@@ -357,8 +395,10 @@ def test_junk_is_not_followed(junk):
         m.rows(problems_only=True)
         for t in rows.topics:
             m.detail(t.key)
+            assert all(isinstance(cell, str) for cell in t[1:5])
             for p in t.pairs:
                 m.detail(p.key)
+                assert all(isinstance(cell, str) for cell in p[1:8])
 
 
 def documents():
@@ -377,6 +417,8 @@ def test_the_documents_of_the_repository():
         m.apply(doc)
         rows = m.rows()
         shown = [p for t in rows.topics for p in t.pairs if p.change != '-']
+        with_stats = doc['stats']['enabled']
+        assert all((p.latency != '') == (p.hz != '') == with_stats for p in shown), name
         pairs = [(t, p) for t in doc['topics'] for p in t['pairs']]
         assert len(shown) == len(pairs), name
         assert sorted(p.transport for p in shown) == sorted(p['transport'] for _, p in pairs)
@@ -389,3 +431,96 @@ def test_the_documents_of_the_repository():
         for t in rows.topics:
             assert t.key[1] is None or m.detail(t.key), name
     assert number > 20
+
+
+REPORT = {
+    'doctor_version': 1, 'worst': 'error', 'pairs': 5, 'topics': 3, 'stats': False,
+    'problems': [
+        {'code': 'split', 'severity': 'error', 'description': 'It is split.',
+         'remedy': 'Join it.', 'pairs': 3, 'topics': ['/a', '/b']},
+        {'code': 'stale', 'severity': 'warning', 'description': 'Old files.',
+         'remedy': 'Clean.', 'pairs': 0, 'topics': []},
+        {'code': 'one-host', 'severity': 'info', 'description': 'One host.',
+         'remedy': None, 'pairs': 5, 'topics': ['/a', '/b', '/c']},
+    ]}
+
+
+def test_report():
+    problems, summary = model.report(REPORT)
+    assert [p[:5] for p in problems] == [
+        ('error', 'split', '3', '2', True),
+        ('warning', 'stale', '0', '0', True),
+        ('info', 'one-host', '5', '3', False),
+    ]
+    assert problems[0].detail.splitlines() == [
+        'split [error]', '    It is split.', '    fix: Join it.', '',
+        'pairs: 3, topics: 2', '    /a', '    /b']
+    assert problems[2].detail.splitlines() == [
+        'one-host [info]', '    One host.', '',
+        'pairs: 5, topics: 3', '    /a', '    /b', '    /c']
+    assert summary == 'worst: error | 1 errors, 1 warnings, 1 info | 5 pairs, 3 topics'
+
+
+def test_a_report_names_a_hundred_topics_and_cuts_its_words(monkeypatch):
+    problem = {
+        'code': 'c' * 100, 'severity': 'fatal', 'description': 'd\n' * 2000, 'remedy': 'r' * 2000,
+        'pairs': 1, 'topics': [f'/t{i}\n' + 'x' * 300 for i in range(103)] + [3]}
+    (row,), summary = model.report({'problems': [problem]})
+    lines = row.detail.splitlines()
+    assert row.topics == '103' and lines[4] == 'pairs: 1, topics: 103'
+    assert len(lines) == 5 + 100 + 1 and lines[-1] == '    3 more topics'
+    assert lines[5].startswith('    /t0 xxx') and len(lines[5]) == 4 + 256
+    assert len(row.code) == 80 and [len(line) for line in lines[1:3]] == [1004, 1009]
+    # a severity that is not known is not taken for info
+    assert row.problem and row.severity == 'fatal'
+    assert summary == 'worst:  | 0 errors, 0 warnings, 0 info, 1 other | ? pairs, ? topics'
+    monkeypatch.setattr(model, 'MAX_ROWS', 2)
+    assert len(model.report({'problems': [problem] * 5}).problems) == 2
+
+
+@pytest.mark.parametrize('bad', [None, [], 'x', {}, {'problems': None}, {'problems': {}}])
+def test_not_a_report(bad):
+    with pytest.raises(ValueError):
+        model.report(bad)
+
+
+@pytest.mark.parametrize('junk', JUNK)
+def test_junk_in_a_report_is_not_followed(junk):
+    def places(value):
+        items = value.items() if isinstance(value, dict) else \
+            enumerate(value) if isinstance(value, list) else ()
+        for k, v in items:
+            yield value, k
+            yield from places(v)
+
+    for i in range(len(list(places(REPORT)))):
+        doc = copy.deepcopy(REPORT)
+        container, key = list(places(doc))[i]
+        container[key] = junk
+        try:
+            problems, summary = model.report(doc)
+        except ValueError:
+            assert key == 'problems'
+            continue
+        assert isinstance(summary, str)
+        for row in problems:
+            assert all(isinstance(cell, str) for cell in row[:4] + row[5:])
+
+
+REPORTS = SAMPLES.parent / 'test' / 'fixtures' / 'doctor'
+
+
+@pytest.mark.skipif(not REPORTS.is_dir(), reason='no web/test/fixtures here')
+def test_the_reports_of_the_repository():
+    number = 0
+    for path in sorted(REPORTS.glob('*.json')):
+        doc = json.loads(path.read_text())
+        if 'doctor_version' not in doc:
+            continue
+        number += 1
+        problems, summary = model.report(doc)
+        assert [(p.severity, p.code, p.pairs) for p in problems] == [
+            (p['severity'], p['code'], str(p['pairs'])) for p in doc['problems']], path.name
+        assert summary.startswith(f"worst: {doc['worst']} | "), path.name
+        assert summary.endswith(f"{doc['pairs']} pairs, {doc['topics']} topics"), path.name
+    assert number > 3

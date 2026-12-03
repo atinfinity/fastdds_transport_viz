@@ -1,6 +1,6 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""The panel: the controls, the tree of topics and pairs, the details, the status line."""
+"""The panel: the controls, the tree of topics and pairs, the details, the report."""
 from python_qt_binding.QtCore import QByteArray
 from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtGui import QBrush
@@ -16,6 +16,7 @@ from python_qt_binding.QtWidgets import QPlainTextEdit
 from python_qt_binding.QtWidgets import QPushButton
 from python_qt_binding.QtWidgets import QSpinBox
 from python_qt_binding.QtWidgets import QSplitter
+from python_qt_binding.QtWidgets import QTabWidget
 from python_qt_binding.QtWidgets import QTreeWidget
 from python_qt_binding.QtWidgets import QTreeWidgetItem
 from python_qt_binding.QtWidgets import QVBoxLayout
@@ -23,12 +24,17 @@ from python_qt_binding.QtWidgets import QWidget
 
 from rqt_transport_viz.model import MAX_LONG
 from rqt_transport_viz.model import Model
+from rqt_transport_viz.model import report
 from rqt_transport_viz.model import text
 from rqt_transport_viz.runner import arguments
+from rqt_transport_viz.runner import Doctor
 from rqt_transport_viz.runner import Runner
 
-COLUMNS = ('Name', 'Transport', 'Confidence', 'Measured', 'Codes', 'Change')
-WIDTHS = (340, 110, 100, 100, 260)
+COLUMNS = ('Name', 'Transport', 'Confidence', 'Measured', 'Latency', 'Hz', 'Codes', 'Change')
+WIDTHS = (340, 110, 100, 100, 80, 60, 260)
+REPORT_COLUMNS = ('Severity', 'Code', 'Pairs', 'Topics')
+REPORT_WIDTHS = (80, 300, 60)
+DETAIL = Qt.ItemDataRole.UserRole
 KEY = Qt.ItemDataRole.UserRole
 PROBLEM_COLOR = QColor(255, 200, 100, 70)       # readable on a light and a dark theme
 DEFAULT_DOMAIN = -1
@@ -60,12 +66,15 @@ class TransportWidget(QWidget):
     plain text format. No tooltip carries one, because a tooltip takes markup.
     """
 
-    def __init__(self, parent=None, runner=None):
+    def __init__(self, parent=None, runner=None, doctor=None):
         super().__init__(parent)
         self.setObjectName('TransportWidget')
         self.setWindowTitle('Fast DDS Transports')
         self._model = Model()
         self._runner = runner or Runner(self)
+        self._doctor = doctor or Doctor(self)
+        self._asked = False     # for the report on the latest document
+        self._code = None       # of the selected row of the report
         self._argv = None       # of the child, to tell what a restart would change
         self._why = ''          # why there is no child
         self._bad = 0
@@ -105,9 +114,36 @@ class TransportWidget(QWidget):
         self.details.setReadOnly(True)
         self.details.setFont(
             QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.report_tree = QTreeWidget()
+        self.report_tree.setColumnCount(len(REPORT_COLUMNS))
+        self.report_tree.setHeaderLabels(REPORT_COLUMNS)
+        self.report_tree.setRootIsDecorated(False)
+        self.report_tree.setUniformRowHeights(True)
+        self.report_tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.report_tree.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        for i, width in enumerate(REPORT_WIDTHS):
+            self.report_tree.setColumnWidth(i, width)
+        self.report_details = QPlainTextEdit()
+        self.report_details.setReadOnly(True)
+        self.report_details.setFont(self.details.font())
+        self.report_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.report_splitter.addWidget(self.report_tree)
+        self.report_splitter.addWidget(self.report_details)
+        self.report_splitter.setStretchFactor(0, 1)
+        self.report_splitter.setStretchFactor(1, 1)
+        self.report_status = _label('')
+        self.report_status.setWordWrap(True)
+        self.doctor = QWidget()
+        page = QVBoxLayout(self.doctor)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.addWidget(self.report_status)
+        page.addWidget(self.report_splitter, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.details, 'Details')
+        self.tabs.addTab(self.doctor, 'Doctor')
         self.splitter = QSplitter(Qt.Orientation.Vertical)
         self.splitter.addWidget(self.tree)
-        self.splitter.addWidget(self.details)
+        self.splitter.addWidget(self.tabs)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 1)
         self.status = _label('')
@@ -125,6 +161,9 @@ class TransportWidget(QWidget):
 
         self._runner.documents.connect(self._documents)
         self._runner.stopped.connect(self._stopped)
+        self._doctor.reported.connect(self._reported)
+        self.tabs.currentChanged.connect(lambda _: self._ask())
+        self.report_tree.currentItemChanged.connect(self._select_code)
         self.start_button.clicked.connect(lambda: self.start())
         self.stop_button.clicked.connect(lambda: self.stop())
         self.domain.valueChanged.connect(lambda _: self._buttons())
@@ -154,6 +193,9 @@ class TransportWidget(QWidget):
         self._bad = 0
         self._unexpected = False
         self._argv = self.arguments()
+        self._doctor.stop()
+        self._asked = False
+        self._reported(None, '')
         self._draw()
         self._runner.start(self._argv)
         self._buttons()
@@ -168,6 +210,7 @@ class TransportWidget(QWidget):
     def shutdown(self):
         """End the observation for good."""
         self._runner.stop()
+        self._doctor.stop()
 
     def closeEvent(self, event):  # noqa: N802
         """End the observation with the window."""
@@ -180,9 +223,11 @@ class TransportWidget(QWidget):
             try:
                 self._model.apply(document)
                 self._unexpected = False
+                self._asked = False
             except ValueError:
                 self._unexpected = True
         self._draw()
+        self._ask()
 
     def _stopped(self, why):
         self._why = text(why, MAX_LONG)
@@ -218,13 +263,13 @@ class TransportWidget(QWidget):
         items, chosen = [], None
         for topic in rows.topics:
             item = self._item(
-                topic.key, (topic.name, topic.transports, '', '', topic.codes, ''),
-                topic.problem)
+                topic.key, (topic.name, topic.transports, '', '', topic.latency, '',
+                            topic.codes, ''), topic.problem)
             chosen = item if topic.key == self._key else chosen
             for pair in topic.pairs:
                 child = self._item(
                     pair.key, (pair.name, pair.transport, pair.confidence, pair.measured,
-                               pair.codes, pair.change), pair.problem)
+                               pair.latency, pair.hz, pair.codes, pair.change), pair.problem)
                 chosen = child if pair.key == self._key else chosen
                 item.addChild(child)
             items.append(item)
@@ -297,6 +342,61 @@ class TransportWidget(QWidget):
             parts.append(rows.summary)
         self.status.setText(' | '.join(parts))
 
+    # ---- the report of doctor ----
+
+    def _ask(self):
+        """Ask for the report on the latest document, while the report is to be seen."""
+        if (self.tabs.currentWidget() is self.doctor and not self._asked
+                and self._model.document is not None):
+            self._asked = True
+            self._doctor.report(self._model.document)
+
+    def _reported(self, document, why):
+        try:
+            rows, words = ([], why) if document is None else report(document)
+        except ValueError:
+            rows, words = [], 'unexpected report'
+        vertical = self.report_tree.verticalScrollBar().value()
+        horizontal = self.report_tree.horizontalScrollBar().value()
+        items, chosen = [], None
+        for row in rows:
+            item = QTreeWidgetItem(list(row[:len(REPORT_COLUMNS)]))
+            item.setData(0, DETAIL, row.detail)
+            if row.problem:
+                for column in range(len(REPORT_COLUMNS)):
+                    item.setBackground(column, QBrush(PROBLEM_COLOR))
+            chosen = item if row.code == self._code else chosen
+            items.append(item)
+        self._drawing = True
+        self.report_tree.setAutoScroll(False)
+        try:
+            self.report_tree.clear()
+            self.report_tree.addTopLevelItems(items)
+            # the first one, the worst, until another is chosen
+            if chosen is not None or items:
+                self.report_tree.setCurrentItem(chosen or items[0])
+            self.report_tree.verticalScrollBar().setValue(vertical)
+            self.report_tree.horizontalScrollBar().setValue(horizontal)
+        finally:
+            self.report_tree.setAutoScroll(True)
+            self._drawing = False
+        self.report_status.setText(text(words, MAX_LONG))
+        self._report_detail()
+
+    def _select_code(self, item, _):
+        if not self._drawing:
+            self._code = item.text(1) if item is not None else None
+            self._report_detail()
+
+    def _report_detail(self):
+        item = self.report_tree.currentItem()
+        words = item.data(0, DETAIL) if item is not None else ''
+        # the same text keeps its selection and its scroll position
+        if words != self.report_details.toPlainText():
+            position = self.report_details.verticalScrollBar().value()
+            self.report_details.setPlainText(words)
+            self.report_details.verticalScrollBar().setValue(position)
+
     # ---- settings ----
 
     def save(self, settings):
@@ -308,6 +408,7 @@ class TransportWidget(QWidget):
         settings.set_value('filter', self.filter.text())
         settings.set_value('problems', self.problems.isChecked())
         settings.set_value('splitter', self.splitter.saveState())
+        settings.set_value('tab', self.tabs.currentIndex())
 
     def restore(self, settings):
         """Read the controls from the settings of the instance."""
@@ -320,3 +421,4 @@ class TransportWidget(QWidget):
         state = settings.value('splitter')
         if isinstance(state, (QByteArray, bytes)):
             self.splitter.restoreState(state)
+        self.tabs.setCurrentIndex(_int(settings.value('tab'), 0))

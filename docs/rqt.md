@@ -6,6 +6,8 @@ next to the other panels of rqt. It starts `transport_viz --watch --json` and sh
 so it tells the same as the [command line](cli.md); for a graph, a history and recordings there is the
 [web viewer](web-viewer.md).
 
+![the rqt panel with the Doctor tab](images/rqt-panel.png)
+
 ## Build and start
 
 The package is built with the others ([Getting started](getting-started.md#native-recommended)); `rosdep`
@@ -39,6 +41,12 @@ A row per topic with the pairs under it: the predicted transport, its confidence
 transport that was measured (`-`: none). A service or an action has a row for each of its topics; `All`
 shows them. An endpoint without a node name has its GUID and host, as on the command line.
 
+- **Latency** and **Hz** are filled with `Stats`, as the `LATENCY` and `HZ` columns of the
+  [command line](statistics.md): the mean latency of the pair and the samples per second it delivered
+  (`≥`: at least that many), `-` where nothing was measured. A topic has the latency of its slowest
+  pair. The document has no bytes per second; select a pair for the packets and bytes that were sent
+  to the locators of its reader during the observation (`sent:`).
+
 - **Codes** has the codes of the problems and `+N` for the other ones. A topic has the codes of why
   its endpoints do not match. Select a row for every code, with its description and its remedy; they stay
   when the filter hides the row.
@@ -46,6 +54,12 @@ shows them. An endpoint without a node name has its GUID and host, as on the com
   as a warning or an error, or the transport `NONE`.
 - **Change** marks for three updates what is new (`+`), changed (`~`, with the transports before and
   after) or gone (`-`).
+
+The **Doctor** tab has the report of [`transport_viz doctor --all`](cli.md#doctor-a-report-by-code) on
+the latest document: a row per code with its severity and how many pairs and topics have it, the
+warnings and errors first and coloured, and, for the selected one, its description, its remedy and its
+topics. It is the report on the whole document, whatever the filter, and it is made while the tab is
+shown. The line above it has the worst severity and the counts.
 
 A frame shows 5000 rows at most and says how many it leaves out. The line at the bottom has the
 domain, the time of the document, the counts and why an observation ended.
