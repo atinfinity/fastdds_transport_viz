@@ -715,10 +715,14 @@ A line is the text of a message as it is, in the order of the times in the bag. 
 is not written, each document has its own `observed_at`, so a `--time-offset` of `bag` leaves
 no trace in the recording. The recording of a bag written without `--changes-only` has the
 documents of the recording it was made of, and is that recording byte for byte where every line of
-it was a document, none older than the one before it, and the last ended with a line end: `bag`
-leaves out the other lines, and puts a document that is older than the one before it at its time. The
-other topics are not read, those of `--numeric` among them. A message that is no document is
-skipped and counted on stderr, and a document over several lines is written as one.
+it was a document with a time that a bag can hold, none older than the one before it, no line had
+white space around its document or a carriage return (CRLF line ends), and the last ended with a
+line end. `bag` leaves out the other lines, and a document whose time, with the `--time-offset`,
+is before 1970 or after 2262-04-11, and counts those documents on stderr. It strips the white
+space and the carriage return around each line, and puts a document that is older than the one
+before it at its time. The other topics are not read, those of `--numeric` among them. A message
+that is no document is skipped and counted on stderr, and a document over several lines is written
+as one.
 
 A compressed bag (`ros2 bag record --compression-mode message` or `file`) is read as well, where
 its `metadata.yaml` is there to say so. Of a bag compressed by file rosbag2 leaves the decompressed
