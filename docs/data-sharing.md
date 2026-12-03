@@ -15,7 +15,10 @@ with `AUTO` requested).
 To enable it for bounded types (e.g. `std_msgs/Int32`):
 
 ```
+# Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto.xml
+# Kilted and later (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto.xml
 export RMW_FASTRTPS_USE_QOS_FROM_XML=1
 ros2 run fastdds_transport_viz bounded_pub &
 ros2 run fastdds_transport_viz bounded_sub &
@@ -121,7 +124,10 @@ Otherwise, with `--stats` it becomes `certain` in two ways:
   `FASTDDS_STATISTICS` on the observed nodes:
 
   ```
+  # Humble, Jazzy (Fast DDS 2.x):
   export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto_stats.xml
+  # Kilted and later (Fast DDS 3.x):
+  export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto_stats.xml
   export RMW_FASTRTPS_USE_QOS_FROM_XML=1
   export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
   ros2 run fastdds_transport_viz bounded_pub &

@@ -182,8 +182,9 @@ Things learned while trying this on a Wi-Fi LAN with a Mac as host B
   the default locators Fast DDS sends discovery data to the *multicast* metatraffic
   locator as soon as two peers share it, so a node with any other local peer stops
   announcing to the static peer by unicast. `config/unicast_discovery.xml` removes the
-  multicast metatraffic locator; use it via `FASTRTPS_DEFAULT_PROFILES_FILE` on every
-  participant (nodes and `transport_viz`) and list this host's own IP in
+  multicast metatraffic locator; use it on every participant (nodes and `transport_viz`)
+  via `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on
+  Kilted and later, and list this host's own IP in
   `ROS_STATIC_PEERS` as well so that the local nodes still find `transport_viz`.
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` disables discovery completely (rmw_fastrtps caps
   the participant count at one); `LOCALHOST` makes nodes announce only `127.0.0.1`.

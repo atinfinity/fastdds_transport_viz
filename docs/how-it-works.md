@@ -691,8 +691,9 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   participant), TCP, and any participant on another host id: run the tool there. A process
   that is stopped or too busy to answer discovery before the tool starts is not discovered.
 - **`socket-buffer-too-small`** (warning): the default participant profile of the tool's
-  environment (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x (Humble, Jazzy),
-  `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x; Jazzy's 2.14 ignores the `FASTDDS_` name), read
+  environment (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy (Fast DDS 2.x),
+  `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x); Jazzy's 2.14 ignores the
+  `FASTDDS_` name), read
   through Fast DDS, asks for a UDP socket buffer larger than the kernel allows: the
   `receiveBufferSize` of a UDP transport descriptor (of the built-in UDPv4 transport,
   `listen_socket_buffer_size`) above `net.core.rmem_max`, or its `sendBufferSize`

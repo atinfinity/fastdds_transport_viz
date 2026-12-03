@@ -4077,8 +4077,13 @@ TEST(RtpsSentAbsentWarning, SplitsTheUnmeasuredPairsByWhatALossCanExplain)
   EXPECT_EQ(s.warnings, std::vector<std::string>{"rtps-sent-absent"});
   EXPECT_EQ(statistics_loss_warning(s), "");
   EXPECT_NE(rtps_sent_absent_warning(s).find("2 of 3 pairs"), std::string::npos);
-  EXPECT_NE(rtps_sent_absent_warning(s).find("FASTDDS_DEFAULT_PROFILES_FILE"), std::string::npos);
-  EXPECT_NE(rtps_sent_absent_warning(s).find("FASTRTPS_DEFAULT_PROFILES_FILE"), std::string::npos);
+  // the variable of each distribution (#329)
+  EXPECT_NE(
+    rtps_sent_absent_warning(s).find("FASTRTPS_DEFAULT_PROFILES_FILE on Humble and Jazzy"),
+    std::string::npos);
+  EXPECT_NE(
+    rtps_sent_absent_warning(s).find("FASTDDS_DEFAULT_PROFILES_FILE on Kilted and later"),
+    std::string::npos);
 
   s.samples_rejected = 1;   // both fire, each counting its own pairs
   note_unmeasured_pairs({t}, s);

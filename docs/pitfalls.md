@@ -316,8 +316,8 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 Raise the maximum to the request (`sysctl -w net.core.rmem_max=8388608`, kept in a file of
 `/etc/sysctl.d`), or lower the profile's value. `ros2 transport advise` prints the line with
 the profile's value; it changes the limit of every program on the host and needs root. The tool reads only the profile it was started
-with: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x
-(Humble, Jazzy), `FASTDDS_DEFAULT_PROFILES_FILE` on 3.x). `ss -m` shows twice the capped value
+with: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and
+Jazzy (Fast DDS 2.x), `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x)). `ss -m` shows twice the capped value
 (`rb8388608` for an `rmem_max` of 4194304), since the kernel doubles it for its bookkeeping.
 
 **Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
@@ -357,8 +357,9 @@ An unknown address is printed; a name is printed only by its position (`entry 3 
 **Remedy.** Correct the entry to an address of an interface of this host (`ip -brief
 address`), on Fast DDS 2.13 and later also its name, or start the nodes after the interface is
 up. The tool reads only the profile it was started with, and it and the interfaces only at
-its start: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Fast DDS 2.x,
-`FASTDDS_DEFAULT_PROFILES_FILE` on 3.x) on the nodes' host and network namespace.
+its start: start it with the nodes' profile file (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and
+Jazzy (Fast DDS 2.x), `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x)) on the
+nodes' host and network namespace.
 
 **Read more.** [Kernel counters of the host](how-it-works.md#kernel-counters-of-the-host).
 
@@ -425,7 +426,10 @@ transport_viz advise: 1 action, 0 codes without one (target jazzy)
 ```
 ros2 transport list --stats --json --topic '^/chatter$' > before.json
 pkill -f demo_nodes_cpp
+# Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
+# Kilted and later (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
 for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
 ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
 sleep 8
@@ -501,7 +505,10 @@ by design.
 ```
 ros2 transport list --json --topic '^/(un)?bounded$' > before.json
 pkill -f bounded_
+# Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
+# Kilted and later (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
 export RMW_FASTRTPS_USE_QOS_FROM_XML=1
 ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
 ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &

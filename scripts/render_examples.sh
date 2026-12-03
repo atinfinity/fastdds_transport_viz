@@ -17,13 +17,17 @@ docker compose run --rm -T dev bash -c '
 set -eo pipefail
 colcon build --symlink-install > /dev/null && source "build/$ROS_DISTRO/install/setup.bash"
 CFG=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config
+# both variables (Fast DDS 2.x reads the first, 3.x the second, #329), by the canonical path:
+# through the symlink of --symlink-install Fast DDS 3.x would parse the file twice
+ST=$(realpath -e "$CFG/statistics.xml")
+DS=$(realpath -e "$CFG/datasharing_auto_stats.xml")
 STATS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 export FASTDDS_STATISTICS="$STATS"
-FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
-FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
-FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_udp > /dev/null 2>&1 &
-FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/datasharing_auto_stats.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/datasharing_auto_stats.xml RMW_FASTRTPS_USE_QOS_FROM_XML=1 ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
-FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/datasharing_auto_stats.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/datasharing_auto_stats.xml RMW_FASTRTPS_USE_QOS_FROM_XML=1 ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
+FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
+FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
+FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_udp > /dev/null 2>&1 &
+FASTRTPS_DEFAULT_PROFILES_FILE=$DS FASTDDS_DEFAULT_PROFILES_FILE=$DS RMW_FASTRTPS_USE_QOS_FROM_XML=1 ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
+FASTRTPS_DEFAULT_PROFILES_FILE=$DS FASTDDS_DEFAULT_PROFILES_FILE=$DS RMW_FASTRTPS_USE_QOS_FROM_XML=1 ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &
 sleep 5
 unset FASTDDS_STATISTICS
 echo "== one-shot table" >&2
@@ -35,7 +39,7 @@ W=$!
 sleep 10
 # removal is noticed at once, discovery of the new node takes a moment: remove first
 pkill -f "__node:=listener_udp" || true
-FASTDDS_STATISTICS="$STATS" FASTRTPS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml FASTDDS_DEFAULT_PROFILES_FILE=$CFG/statistics.xml ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_new > /dev/null 2>&1 &
+FASTDDS_STATISTICS="$STATS" FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_new > /dev/null 2>&1 &
 sleep 13
 kill $W; wait $W 2>/dev/null || true
 pkill -f demo_nodes_cpp || true; pkill -f bounded_ || true

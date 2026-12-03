@@ -249,15 +249,20 @@ Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Roll
 あります (`PHYSICAL_DATA` はインスタンスが 1 つなので不要)。
 
 ```
+# Humble と Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
+# Kilted 以降 (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
 export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 ```
 
-Fast DDS 2.x は `FASTRTPS_DEFAULT_PROFILES_FILE` だけを、Fast DDS 3.x は
-`FASTDDS_DEFAULT_PROFILES_FILE` だけを読みます。Lyrical と Rolling では rmw_fastrtps が
-`FASTRTPS_DEFAULT_PROFILES_FILE` も読む (非推奨の警告付き) ので、上の行はサポート対象のどの
-ディストリの ROS 2 ノードにも効きます。rmw を通さない Fast DDS 3.x のアプリケーションには
-`FASTDDS_DEFAULT_PROFILES_FILE` が必要です。
+使うディストリの行を実行してください。Humble と Jazzy (Fast DDS 2.x) では
+`FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降 (Fast DDS 3.x) では `FASTDDS_DEFAULT_PROFILES_FILE`
+です。Fast DDS 2.x は前者だけを、Fast DDS 3.x は後者だけを読みます。Kilted と Lyrical の
+rmw_fastrtps は ROS 2 ノードについて `FASTRTPS_DEFAULT_PROFILES_FILE` もまだ受け付けます
+(非推奨の警告付き) が、Rolling では
+[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986) で受け付けなくなるので、
+頼らないでください。
 
 Fast DDS はプロファイルファイルを 1 つしか読みません。data-sharing を `--stats` で観測するときは、
 このファイルと `datasharing_auto.xml` を結合した `datasharing_auto_stats.xml` を使います。
@@ -409,9 +414,8 @@ pull モード (`fastdds.push_mode` が false) で生成されるため、周期
 Fast DDS 3.6 (ROS 2 Lyrical) で、ワンショット実行では何も実測できませんでした
 ([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152))。ツールの reader 側では
 変えられませんが、writer のプロファイルでは変えられます。観測対象のノードを、このパッケージが
-インストールする `config/statistics.xml` (ROS 2 ノードはどのディストリでも
-`FASTRTPS_DEFAULT_PROFILES_FILE`、rmw を通さない Fast DDS 3.x のアプリケーションは
-`FASTDDS_DEFAULT_PROFILES_FILE`。[10 インスタンスの上限](#instance-limit)を参照) 付きで起動してください。これらの writer を push モードにし、
+インストールする `config/statistics.xml` (Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、
+Kilted 以降では `FASTDDS_DEFAULT_PROFILES_FILE`。[10 インスタンスの上限](#instance-limit)を参照) 付きで起動してください。これらの writer を push モードにし、
 ハートビート周期を短くします。警告は観測した事実で判定し、Fast DDS のバージョンでは分岐しません。
 また、そもそも実測しえないペア (data-sharing とプロセス内) はこの数に入りません
 ([#201](https://github.com/atinfinity/fastdds_transport_viz/issues/201))。

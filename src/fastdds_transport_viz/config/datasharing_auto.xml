@@ -2,7 +2,10 @@
 <!-- Enables Fast DDS data-sharing (zero-copy) delivery for every ROS 2 endpoint
      whose type is bounded. rmw_fastrtps announces data-sharing OFF by default;
      use with:
+       # Humble, Jazzy (Fast DDS 2.x):
        export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto.xml
+       # Kilted and later (Fast DDS 3.x):
+       export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/datasharing_auto.xml
        export RMW_FASTRTPS_USE_QOS_FROM_XML=1
      ON (instead of AUTO) would make writer creation fail for unbounded types such as /rosout. -->
 <dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
