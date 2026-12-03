@@ -118,8 +118,12 @@ def profiles_env(path):
 
     Fast DDS 2.x (Humble, Jazzy) reads FASTRTPS_DEFAULT_PROFILES_FILE, Fast DDS 3.x reads
     FASTDDS_DEFAULT_PROFILES_FILE, and Rolling's rmw_fastrtps stops reading the first one
-    for 3.x after 9.6.2 (ros2/rmw_fastrtps#986, #329): both name the same file.
+    for 3.x after 9.6.2 (ros2/rmw_fastrtps#986, #329): both name the same file. The path is
+    made canonical: on 3.x rmw_fastrtps loads the first variable as given and Fast DDS the
+    second after realpath(), so a symlink (--symlink-install) would be parsed twice and each
+    profile of the second parse logged as an XMLPARSER error.
     """
+    path = os.path.realpath(path)
     return {'FASTRTPS_DEFAULT_PROFILES_FILE': path, 'FASTDDS_DEFAULT_PROFILES_FILE': path}
 
 
