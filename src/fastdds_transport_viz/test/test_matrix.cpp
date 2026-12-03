@@ -246,9 +246,9 @@ TEST_F(MatrixTest, TableIsTheMatrixWithTheColumnsThatFitATerminal)
   auto & t = topic();
   const auto * w = endpoint("/writer", "h", prefix("01.00.00.00"), true);
   for (int i = 0; i < 4; ++i) {
-    const auto * r = endpoint(
-      "/reader_" + std::to_string(i), "h", prefix("02.00.00.00", "0" + std::to_string(i) +
-      ".00.00.00"), false);
+    const std::string participant = "0" + std::to_string(i) + ".00.00.00";
+    const auto * r =
+      endpoint("/reader_" + std::to_string(i), "h", prefix("02.00.00.00", participant), false);
     for (int k = 0; k <= i; ++k) {
       pair(t, w, r);
     }
