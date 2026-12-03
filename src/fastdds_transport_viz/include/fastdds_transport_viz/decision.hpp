@@ -212,7 +212,10 @@ struct MeasuredFacts
   bool delivered{false};              // HISTORY_LATENCY proves a sample reached the reader
   bool data_count_available{false};   // the writer's DATA_COUNT is known, a silent one is 0
   bool data_submessages_zero{true};   // ... and no DATA went through a transport in the window
-  std::vector<Transport> transports;  // locator kinds that carried packets, in their order
+  /// Locator kinds of the reader that RTPS_SENT counted packets to, since the writer's
+  /// participant started (not only in the window, unlike packets_zero), in the order they
+  /// first appear in StatsData::traffic.
+  std::vector<Transport> transports;
   bool packets_zero{true};            // no packet to the reader's locators in the window
   bool non_shm_packets_in_window{false};   // a packet in the window went to a non-SHM one
   /// No traffic attributed, and the writer's participant reported as many locators as the
