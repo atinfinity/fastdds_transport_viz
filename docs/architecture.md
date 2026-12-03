@@ -276,8 +276,8 @@ classDiagram
   the viewer's Problems tab counts (#256). The order of the rules is a table there as well
   (`decision_rules()`, the JSON `decision_rules`), from which the viewer draws a pair's decision
   path (#257); its `measured` table is the order of `judge_measured()`, ending in `confirmed`,
-  `replaced` or `unchanged` (#309). `StatsData` keeps the raw statistics (per-locator traffic samples with first
-  and last cumulative values, delivery proofs, DATA_COUNT per writer,
+  `replaced` or `unchanged` (#309). `StatsData` keeps the raw statistics (per-locator traffic
+  samples with first and last cumulative values, delivery proofs, DATA_COUNT per writer,
   host info per participant) and what never arrived (`samples_lost`, of which
   `samples_lost_latency` is the best-effort `HISTORY_LATENCY` part that raises no warning,
   `samples_lost_at_start`, `samples_rejected` and a document-level `warnings` list
