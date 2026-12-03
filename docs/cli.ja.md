@@ -262,7 +262,8 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
   なります。
 - **`diff`、`whatif`、`--watch`。** `diff` は後の文書の、`whatif` は予測の行列を出し、その下に
   `changes:` 行が付きます。終了コードは変わりません。セルに `+`、`~`、`-` の印はありません。
-  `--watch` はキー `q`、`p`、`a`、`?` で描き直し、1 行ずつスクロールします。
+  `--watch` はキー `q`、`p`、`a`、`/`、`w`、`?` で描き直し、1 行ずつスクロールします。`?` の
+  ヘルプにもこれらのキーだけが出ます。
 
 ### `REASON` 列 {#the-reason-column}
 
@@ -351,7 +352,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 | `--top N` | 表の行を最大 N 行だけ表示し、残りは表の下の 1 行 `+52 more rows (raise --top)` で数える。`--json` と `--csv` では先頭の N トピック |
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する。rclcpp がどのノードにも用意するパラメータと型記述のサービス (`rcl_interfaces/srv/*Parameters*` と `type_description_interfaces/srv/GetTypeDescription`。名前と型の両方で判定) は、呼ぶクライアントがなく 2 つ以上あるとき、ノードごとに 1 行に畳む: `SERVICE /listener/*  - -> /listener`、TYPE は `[7 parameter / type description services]` (simple ビューでは名前の後ろ。Humble では 6)。クライアントのあるサービスは自分の行に残る。2 種類以上の行がある表は、種類ごとに見出しを付けて順に並べ、その中は名前順: `topics:`、`actions:`、`services:`、`non-ROS topics:` (`diff` と `--watch` では、消えたトピック、サービス、アクションに `removed:`)。行のない種類に見出しはなく、1 種類だけの表には見出しがない。`--json`、`--csv`、Web ビューアは変わらない |
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
-| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
+| `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`/ w s` ([`--watch` のキー](#keys-of---watch) を参照)、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
@@ -383,7 +384,8 @@ filter: --problems: 1 of 5 pairs
 - **表の下に、隠れている数が出ます。** `filter: --problems: 1 of 5 pairs` は、表示されているペアの数と、
   `--topic`、`--node`、`--all` を適用した後のペアの数です。ペアのないトピックがあればその数も
   同じように出ます。フィルタで空になった表にはこの行が出て、`(no endpoints discovered ...)` は
-  出ません。`--watch` ではタイトル行にもオプションが出ます。
+  出ません。`--watch` ではタイトル行にもオプションが出ます。表の下が入りきらない低い端末では、
+  この行と `+N more rows` が最後まで残ります。
 - **`--json` と `--csv` も同じように絞られます** (`--topic`、`--node`、`--changes-only` と同じ):
   `topics` と、各トピックのペアとエンドポイントです。`endpoints`、`participants` など文書の残りは
   そのままです。
@@ -443,8 +445,11 @@ changes: none
 - **`--json` と `--csv`**: `topics` が同じキーでトピックごとに並び (サービスはここでは `rq/` と `rr/`
   のトピックで、それぞれ自分の値を持ちます)、`--top N` は先頭の N トピックを残します。切ったことは
   文書のどこにも書かれません。
-- **`--watch` はフレームごとに並べ直します。** 値が変われば行が動き、タイトル行にオプションが
-  出ます: `[--sort latency --top 5]`。実行中に並びを変えるキーはまだありません。
+- **`--watch` は `name`、`transport`、`severity` ではフレームごとに並べ直します。** 値が変われば
+  行が動き、タイトル行にオプションが出ます: `[--sort latency --top 5]`。測定値 (`latency`、`hz`、
+  `loss`、`bytes`) はフレームごとに変わり、行が跳ね回るので、キーを選んだ (`--sort` か `s` キー)
+  直後のフレームとその後 3 フレームごとに並べ、その間は行の位置を保ちます。新しい行はその後に
+  付きます。`--json` と `--csv` は文書ごとに並べます。
 - **変化は全体について** (フィルタと同じ): `changes:` の行、JSON の `changes`、`diff` と `whatif` の
   終了コードは、この 2 つがないときと同じです。消えたものの行 (`-  /old_topic ... (removed)`) は
   表の行ではないので、数えられも切られもしません (`--top` が隠したトピックのものを除く)。
@@ -453,7 +458,25 @@ changes: none
   `advise` はコマンドラインの使い方のエラー (`unrecognized arguments`) で終了コード 2 です。この 2 つは
   オプション名の省略形も受け付けないので、`--top 3` が `--topic 3` と読まれることはありません。
 
-## 終了コード
+## `--watch` のキー {#keys-of---watch}
+
+端末では `--watch` はキーを受け付けます。一覧は `?` で出ます。表示を変えるキー (`d v e a l f`) と
+スクロールのキーのほかに、上のオプションが選ぶものを変えるキーが 3 つあり、タイトル行にオプション
+と同じように出ます: `[topic: ^/chatter$]`、`[--problems]`、`[--sort latency]`。
+
+| キー | 動作 |
+|---|---|
+| `/` | `--topic` の正規表現をキーの行で入力する (使用中のものを編集する)。Enter で適用、Esc で使用中のままにし、Backspace で 1 文字戻す。空の正規表現はすべてのトピックを表示する。正規表現でない文字列で Enter を押すとそう表示し、行は開いたまま |
+| `w` | `--problems` のオン・オフ |
+| `s` | `--sort` の次のキー: `transport`、`latency`、`hz`、`loss`、`bytes`、`severity`、そして名前順に戻る。測定値は 3 フレームの間並びを保つ ([行の並べ替え](#sorting-the-rows) を参照) |
+
+- **キーはコマンドラインのオプションから始まります。** `/` は指定した `--topic` を編集し、`w` は
+  指定した `--problems` をオフにし、`s` は指定した `--sort` の次へ進みます。`--transport`、
+  `--code`、`--node`、`--top` は指定したままです。
+- **`--matrix` は `/` と `w` を受け付けます** (行列が数えるペアを選ぶため)。`s` は受け付けません:
+  行列には独自の並びがあります。
+- **端末でないとき** (stdout か stdin が端末でない、または `--json`、`--csv`) はキーはありません。
+
 
 | コマンド | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|

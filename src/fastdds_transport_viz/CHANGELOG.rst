@@ -16,6 +16,15 @@ Forthcoming
   ``confirmed: X``, ``replaced by X`` or ``prediction kept: X``, then the codes that neither path
   accounts for. Without statistics the card says *Not measured*; a document with statistics but
   without the ``measured`` table is shown as before.
+* ``--watch`` has three more keys on a terminal (#283): ``/`` types a regex of ``--topic`` on the
+  line of the keys (Enter applies, Esc cancels, an empty one shows every topic), ``w`` turns
+  ``--problems`` on and off, and ``s`` goes to the next key of ``--sort`` and back to the order by
+  name; the title line shows them as it shows the options. With ``latency``, ``hz``, ``loss`` and
+  ``bytes`` the rows are ordered on the first frame after the key was chosen and then every third
+  frame, and keep their places in between, so they no longer jump with every frame. On a terminal
+  too short for the foot of the table, ``+N more rows`` and the ``filter:`` line are the last of
+  it to give way. Under ``--matrix`` the ``?`` help lists only the keys the matrix takes (#359):
+  ``q``, ``p``, ``a``, ``/``, ``w``, the scroll keys and ``?``.
 * The ``decision_rules`` of the ``--json`` document have a ``measured`` table (#309): the order in
   which the statistics judge a pair, of the same shape, whose answers end in ``confirmed``,
   ``replaced`` or ``unchanged`` for the predicted transport (``schema_version`` stays 1). A
