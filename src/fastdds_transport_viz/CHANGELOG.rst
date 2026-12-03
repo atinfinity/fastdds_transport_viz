@@ -4,6 +4,18 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The profiles variable is named per distribution (#329): ``FASTRTPS_DEFAULT_PROFILES_FILE`` on
+  Humble and Jazzy (Fast DDS 2.x), ``FASTDDS_DEFAULT_PROFILES_FILE`` on Kilted and later (Fast
+  DDS 3.x). The next Rolling release of rmw_fastrtps no longer reads the first one on Fast DDS
+  3.x (ros2/rmw_fastrtps#986), so the docs no longer say that it works for ROS 2 nodes on every
+  distribution; ``docs/statistics.md`` says where it still does (Kilted and Lyrical). Changed:
+  the remedies of ``stats-writer-instance-limit-suspected`` and ``rtps-sent-absent`` and the
+  ``rtps-sent-absent`` warning line, the docs and their examples (one labelled line for each
+  group of distributions), and the header comments of the shipped profiles in ``config/``.
+  The compose services that set both variables name the generated profile in the build tree:
+  under ``--symlink-install`` the installed one is a symlink, and Fast DDS 3.x parsed it twice
+  and logged an ``XMLPARSER`` error for each profile. The tool's own loading of
+  ``FASTRTPS_DEFAULT_PROFILES_FILE`` on Fast DDS 3.x is unchanged.
 * A one-shot run no longer stops on ``--quiet`` before a participant other than the tool's own
   is live (#296). The tool discovers its own participants within milliseconds, and their events
   alone ended runs on quiet after about 1 s with ``topics: []`` while the nodes were still to

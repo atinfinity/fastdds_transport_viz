@@ -1934,6 +1934,18 @@ def test_advise_usage_errors_exit_3(tmp_path):
             assert "applies to 'transport_viz advise' only" in r.stderr, (command, flag, r)
 
 
+def test_remedies_name_the_profiles_variable_per_distribution(tmp_path):
+    """A remedy that names the profiles file names the variable of each distribution (#329)."""
+    codes = ['stats-writer-instance-limit-suspected', 'rtps-sent-absent']
+    r = run('doctor', advise_document(tmp_path, codes), '--json')
+    problems = json.loads(r.stdout)['problems']
+    remedies = [p['remedy'] for p in problems if p['code'] in codes]
+    assert len(remedies) == len(codes), problems
+    for remedy in remedies:
+        assert 'FASTRTPS_DEFAULT_PROFILES_FILE on Humble and Jazzy' in remedy, remedy
+        assert 'FASTDDS_DEFAULT_PROFILES_FILE on Kilted and later' in remedy, remedy
+
+
 def test_advise_on_a_document():
     r = run('advise', '--target', 'jazzy', SAMPLE)
     assert r.returncode == 0 and r.stderr == '', r

@@ -2262,8 +2262,8 @@ std::string rtps_sent_absent_warning(const StatsData & stats)
       << " pairs with proven deliveries show no measured packet and no lost statistics sample "
     "explains it (RTPS_SENT did not arrive) - the statistics writers default to pull mode on "
     "every Fast DDS version, so their samples wait for the next heartbeat; start the observed "
-    "nodes with the shipped config/statistics.xml "
-    "(FASTDDS_DEFAULT_PROFILES_FILE or FASTRTPS_DEFAULT_PROFILES_FILE)";
+    "nodes with the shipped config/statistics.xml (FASTRTPS_DEFAULT_PROFILES_FILE on Humble "
+    "and Jazzy, FASTDDS_DEFAULT_PROFILES_FILE on Kilted and later)";
   return out.str();
 }
 
@@ -2819,10 +2819,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "Before Fast DDS 3.5 the statistics DataWriter keeps the default resource limit of 10 "
         "instances (one per destination locator), so counters for further locators are never "
         "published.",
-        "Start the observed nodes with FASTRTPS_DEFAULT_PROFILES_FILE (Fast DDS 2.x) or "
-        "FASTDDS_DEFAULT_PROFILES_FILE (3.x, where ROS 2 nodes also accept FASTRTPS_) pointing at "
-        "this package's config/statistics.xml (a data_writer profile per statistics alias whose "
-        "<resourceLimitsQos> sets max_instances to 0).", Severity::Info}},
+        "Start the observed nodes with FASTRTPS_DEFAULT_PROFILES_FILE on Humble and Jazzy "
+        "(Fast DDS 2.x) or FASTDDS_DEFAULT_PROFILES_FILE on Kilted and later (Fast DDS 3.x) "
+        "pointing at this package's config/statistics.xml (a data_writer profile per "
+        "statistics alias whose <resourceLimitsQos> sets max_instances to 0).", Severity::Info}},
     {"delivered-without-measured-traffic", {
         "HISTORY_LATENCY statistics prove that samples reached the reader, but RTPS_SENT reported "
         "no packets to any of the reader's locators during the observation, so the transport that "
@@ -2871,10 +2871,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "seconds (#152, #201). The tool's readers cannot change that; the writers' profile "
         "can. Pairs that cannot be measured at all - data-sharing and intra-process - are not "
         "counted here.",
-        "Start the observed nodes with the installed config/statistics.xml of this package "
-        "(FASTDDS_DEFAULT_PROFILES_FILE, or FASTRTPS_DEFAULT_PROFILES_FILE on older Fast "
-        "DDS): it puts the statistics writers in push mode and shortens their heartbeat "
-        "period. A longer --timeout also lets more of the stalled samples arrive.",
+        "Start the observed nodes with this package's config/statistics.xml "
+        "(FASTRTPS_DEFAULT_PROFILES_FILE on Humble and Jazzy, FASTDDS_DEFAULT_PROFILES_FILE "
+        "on Kilted and later): it puts the statistics writers in push mode and shortens their "
+        "heartbeat period. A longer --timeout also lets more of the stalled samples arrive.",
         Severity::Info}},
     {"stats-samples-lost", {
         "The tool's statistics readers lost counter samples: the writers' keep-last history "

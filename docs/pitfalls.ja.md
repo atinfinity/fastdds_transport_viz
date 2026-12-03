@@ -290,8 +290,8 @@ host: ... | net.core.rmem_max 4194304 | profile requests receive 8388608 > rmem_
 上限を要求まで上げる (`sysctl -w net.core.rmem_max=8388608`、`/etc/sysctl.d` のファイルに残す) か、
 プロファイルの値を下げます。`ros2 transport advise` はプロファイルの値でその行を出します。ホストの
 すべてのプログラムの上限が変わり、root が必要です。ツールが読むのは自分の起動時のプロファイルだけです。ノードと同じ
-プロファイルファイル (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
-`FASTDDS_DEFAULT_PROFILES_FILE`) でツールを起動してください。カーネルは切り詰めた値を管理用に 2 倍にするので、
+プロファイルファイル (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降
+(Fast DDS 3.x) では `FASTDDS_DEFAULT_PROFILES_FILE`) でツールを起動してください。カーネルは切り詰めた値を管理用に 2 倍にするので、
 `ss -m` には 2 倍の値 (`rmem_max` が 4194304 なら `rb8388608`) が出ます。
 
 **詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
@@ -329,8 +329,8 @@ unknown なアドレスはそのまま出し、名前は位置だけで出しま
 **対処:** エントリをこのホストのインターフェースのアドレス (`ip -brief address`) に直す (Fast DDS 2.13 以降では
 名前も可)、またはインターフェースが立ち上がってからノードを起動します。ツールが読むのは自分の起動時の
 プロファイルだけで、プロファイルもインターフェースも起動時に 1 回だけ読みます。ノードと同じホスト、同じネットワーク名前空間で、ノードの
-プロファイルファイル (Fast DDS 2.x では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
-`FASTDDS_DEFAULT_PROFILES_FILE`) を指定してツールを起動してください。
+プロファイルファイル (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降
+(Fast DDS 3.x) では `FASTDDS_DEFAULT_PROFILES_FILE`) を指定してツールを起動してください。
 
 **詳細:** [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)
 
@@ -394,7 +394,10 @@ transport_viz advise: 1 action, 0 codes without one (target jazzy)
 ```
 ros2 transport list --stats --json --topic '^/chatter$' > before.json
 pkill -f demo_nodes_cpp
+# Humble と Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
+# Kilted 以降 (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/statistics.xml
 for i in $(seq 12); do ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_$i > /dev/null 2>&1 & done
 ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
 sleep 8
@@ -466,7 +469,10 @@ measurement not enabled (run with --stats)
 ```
 ros2 transport list --json --topic '^/(un)?bounded$' > before.json
 pkill -f bounded_
+# Humble と Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
+# Kilted 以降 (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix --share fastdds_transport_viz)/config/datasharing_auto.xml
 export RMW_FASTRTPS_USE_QOS_FROM_XML=1
 ros2 run fastdds_transport_viz bounded_pub > /dev/null 2>&1 &
 ros2 run fastdds_transport_viz bounded_sub > /dev/null 2>&1 &

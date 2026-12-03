@@ -639,8 +639,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   TCP、別のホスト id の participant (そちらで実行してください)。ツールの開始前から停止していたり、
   忙しすぎて discovery に応答できなかったりするプロセスは、発見されません。
 - **`socket-buffer-too-small`** (warning): ツールの環境の既定の participant プロファイル
-  (Fast DDS 2.x (Humble、Jazzy) では `FASTRTPS_DEFAULT_PROFILES_FILE`、3.x では
-  `FASTDDS_DEFAULT_PROFILES_FILE`。Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
+  (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降 (Fast DDS 3.x)
+  では `FASTDDS_DEFAULT_PROFILES_FILE`。Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
   カーネルの許すより大きな UDP ソケットバッファを求めています: UDP の transport descriptor の
   `receiveBufferSize` (組み込みの UDPv4 transport では `listen_socket_buffer_size`) が
   `net.core.rmem_max` より大きい、またはその `sendBufferSize` (`send_socket_buffer_size`) が

@@ -6,7 +6,10 @@
      Fast DDS prefers the multicast locator as soon as two peers share it, so
      ROS_STATIC_PEERS alone is not enough.) Use on every participant, the observed
      nodes and transport_viz alike, together with the peers:
+       # Humble, Jazzy (Fast DDS 2.x):
        export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/unicast_discovery.xml
+       # Kilted and later (Fast DDS 3.x):
+       export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/unicast_discovery.xml
        export ROS_STATIC_PEERS="<other host>;<this host>"     # this host: so the local nodes find transport_viz -->
 <dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
   <profiles>

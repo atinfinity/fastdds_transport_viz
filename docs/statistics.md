@@ -269,15 +269,19 @@ Lift the limit on the observed nodes with the shipped profile. Fast DDS applies 
 one for every keyed topic (`PHYSICAL_DATA` has a single instance and needs none):
 
 ```
+# Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
+# Kilted and later (Fast DDS 3.x):
+export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
 export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 ```
 
-Fast DDS 2.x reads only `FASTRTPS_DEFAULT_PROFILES_FILE` and Fast DDS 3.x only
-`FASTDDS_DEFAULT_PROFILES_FILE`. On Lyrical and Rolling, rmw_fastrtps reads
-`FASTRTPS_DEFAULT_PROFILES_FILE` as well (with a deprecation warning), so the line above works
-for ROS 2 nodes on every supported distro; a Fast DDS 3.x application that does not go
-through the rmw needs `FASTDDS_DEFAULT_PROFILES_FILE`.
+Run the line of your distribution: `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy
+(Fast DDS 2.x), `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x). Fast DDS
+2.x reads only the first and Fast DDS 3.x only the second. On Kilted and Lyrical,
+rmw_fastrtps still accepts `FASTRTPS_DEFAULT_PROFILES_FILE` for ROS 2 nodes (with a
+deprecation warning); Rolling stops with
+[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986), so do not rely on it.
 
 Fast DDS reads a single profiles file; `datasharing_auto_stats.xml` is the merge of this
 file with `datasharing_auto.xml` for observing data-sharing with `--stats`. (The tool's
@@ -305,7 +309,8 @@ endpoints on a multicast locator, for the
 profiles themselves live once in `config/statistics_writers.xml.in`): use the
 installed files, on the machine of the observed nodes. 500 ms is the longest of 100 ms,
 250 ms, 500 ms and 1 s that kept the `--watch` coverage at 1.0 on the medium rung of the
-[scale verification](development.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the two lines of
+[scale verification](development.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the profiles line of your
+distribution and the `FASTDDS_STATISTICS` line of
 [the previous section](#pitfall-the-10-instance-limit).
 
 ## What the shipped profiles change on the writers
@@ -431,9 +436,9 @@ while nothing is reported lost. It shows worst on Fast DDS 3.6 (ROS 2 Lyrical), 
 one-shot run measured nothing at all
 ([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152)). The tool's readers
 cannot change that; the writers' profile can. Start the observed nodes with the installed
-`config/statistics.xml` of this package (`FASTRTPS_DEFAULT_PROFILES_FILE` for ROS 2 nodes on
-every distro, `FASTDDS_DEFAULT_PROFILES_FILE` for a Fast DDS 3.x application that does not go
-through the rmw; see [the 10-instance limit](#pitfall-the-10-instance-limit)), which puts those
+`config/statistics.xml` of this package (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and
+Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later; see
+[the 10-instance limit](#pitfall-the-10-instance-limit)), which puts those
 writers in push mode and shortens their heartbeat period. The warning judges what it observes, not the Fast DDS
 version, and pairs that can never be measured - data-sharing and intra-process - are not
 counted in it

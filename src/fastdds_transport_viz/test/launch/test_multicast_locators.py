@@ -4,9 +4,10 @@
 Multicast locator endpoints, and a profiles file given to the tool.
 
 Endpoints announcing a multicast locator (defaultMulticastLocatorList in the nodes'
-profile): it is reported in multicast_locators and the verdict is unchanged. The tool
-applies the default participant profile of FASTRTPS_DEFAULT_PROFILES_FILE as the nodes
-do (#327).
+profile): it is reported in multicast_locators and the verdict is unchanged. On Fast DDS
+3.x the tool applies the default participant profile of FASTRTPS_DEFAULT_PROFILES_FILE as
+rmw_fastrtps does on Kilted and Lyrical (#327); Rolling's rmw_fastrtps stops reading that
+variable (ros2/rmw_fastrtps#986), so there the tool and the nodes can differ (#329).
 """
 import os
 import sys

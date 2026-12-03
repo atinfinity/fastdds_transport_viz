@@ -8,8 +8,8 @@ running container knows, so the profile is generated at startup:
 
     python3 whitelist_profile.py <statistics profiles file> <output file>
 
-The statistics writer profiles of the input file are kept (Fast DDS reads a single
-FASTRTPS_DEFAULT_PROFILES_FILE); a UDPv4 transport descriptor with the whitelist and a
+The statistics writer profiles of the input file are kept (Fast DDS reads a single profiles
+file); a UDPv4 transport descriptor with the whitelist and a
 default participant using it are added.
 """
 import re

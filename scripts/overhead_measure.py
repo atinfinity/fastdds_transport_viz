@@ -203,7 +203,10 @@ class Bench:
 
     def __init__(self, prefix, repeats, window, settle):
         self.lib = f'{prefix}/lib/fastdds_transport_viz'
-        self.profile = f'{prefix}/share/fastdds_transport_viz/config/statistics.xml'
+        # canonical: through the symlink of --symlink-install Fast DDS 3.x would parse the
+        # file twice, once for each of the two variables below (#329)
+        self.profile = os.path.realpath(
+            f'{prefix}/share/fastdds_transport_viz/config/statistics.xml')
         self.repeats, self.window, self.settle = repeats, window, settle
         self.env = {k: v for k, v in os.environ.items()
                     if k not in ('FASTDDS_STATISTICS', 'FASTRTPS_DEFAULT_PROFILES_FILE',

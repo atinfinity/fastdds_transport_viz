@@ -407,9 +407,11 @@ Endpoint make_endpoint(const ProxyData & data, bool is_writer)
 DiscoveryObserver::DiscoveryObserver(int domain_id)
 : last_event_(std::chrono::steady_clock::now())
 {
-  // The factory default honours the default participant profile of
-  // FASTRTPS_DEFAULT_PROFILES_FILE (PARTICIPANT_QOS_DEFAULT is the built-in constant),
-  // so the observer participant discovers the same way the observed nodes do.
+  // The factory default honours the default participant profile of the profiles file
+  // (FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, and
+  // the FASTRTPS_ one, which main.cpp loads first as rmw_fastrtps does before
+  // ros2/rmw_fastrtps#986, #329; PARTICIPANT_QOS_DEFAULT is the built-in constant), so the
+  // observer participant discovers the same way the observed nodes do.
   auto * factory = dds::DomainParticipantFactory::get_instance();
   dds::DomainParticipantQos qos = factory->get_default_participant_qos();
   qos.name("fastdds_transport_viz");
