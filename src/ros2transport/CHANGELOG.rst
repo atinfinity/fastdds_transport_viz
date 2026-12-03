@@ -4,6 +4,11 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport bag --changes-only`` writes a document only when its pairs differ from those of
+  the document written before it (#316): a pair that was added or removed, or one whose transport,
+  confidence, measured transports, locators or warnings differ, as ``--watch`` marks them. The
+  counters and rates, which differ in every document, do not count. The first document is always
+  written, and the documents left out are counted on stderr.
 * ``ros2 transport list``, ``diff`` and ``whatif`` take ``--matrix AXIS`` and ``--matrix-all AXIS``
   (#285), ``host``, ``node`` or ``process``: a matrix of the pairs instead of the table, see the
   changelog of ``fastdds_transport_viz``. Of the two the axis given last counts, with every row

@@ -36,7 +36,7 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
 ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
-                   [--storage-preset-profile NAME] [--time-offset SECONDS]
+                   [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -640,6 +640,18 @@ after writing.
 | `--storage ID` | `mcap` or `sqlite3`; default: that of rosbag2, `sqlite3` on Humble and `mcap` on Jazzy and later. On Humble `mcap` needs `ros-humble-rosbag2-storage-mcap` |
 | `--storage-preset-profile NAME` | of the storage, e.g. `zstd_fast` of `mcap`, to compress |
 | `--time-offset SECONDS` | added to every time, for a bag with another clock |
+| `--changes-only` | write a document only when its pairs differ from those of the document written before it |
+
+`--changes-only` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) keeps the
+bag small over a long run: the first document is always written, and after it only a document in
+which a pair was added, removed or changed. A pair is changed where `--watch` marks it with `~`:
+its transport, confidence, measured transports, locators or warnings differ. The counters and rates
+of a pair (`bytes`, `packets`, `delivered_per_s`, latency) differ in every document and do not
+count, nor do the reason codes, the endpoints without a pair and the rest of the document. The
+documents left out are counted on stderr. A document that is written is whole, with the rates of
+its moment, but the bag no longer has the rates in between. The comparison is of the pairs in the
+documents: in a recording made with a filter or `--top`, a pair that comes into the view or leaves
+it is a change, and a change of a pair it hides is none.
 
 It needs `rosbag2_py`, which `ros-base` and the desktop have and the published Docker image does not
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`).

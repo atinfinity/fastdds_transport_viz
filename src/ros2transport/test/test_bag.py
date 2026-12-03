@@ -382,3 +382,152 @@ def test_a_signal_completes_the_bag(tmp_path, number):
         child.wait()
     assert 'documents written' in err and 'bag: 1 (' in err
     assert [m[1] for m in read(tmp_path / 'bag')[1]] == [line(0)]
+
+
+# --changes-only (#316)
+
+def pair(**kwargs):
+    measured = {
+        'bytes': 908.0, 'packets': 6, 'delivered_per_s': 1.0, 'transports': ['SHM'],
+        'locators': [{'address': '', 'bytes': 908.0, 'kind': 'SHM', 'packets': 6, 'port': 7413}],
+        **kwargs.pop('measured', {})}
+    return {
+        'writer_guid': 'w1', 'reader_guid': 'r1', 'writer_node': '/talker',
+        'reader_node': '/listener', 'transport': 'SHM', 'confidence': 'certain',
+        'locator': {'address': '', 'kind': 'SHM', 'multicast': False, 'port': 7413},
+        'reasons': ['both-shm-locators'], 'warnings': [], 'measured': measured, **kwargs}
+
+
+def frame(second, *pairs, topic='/chatter', **kwargs):
+    return line(second, topics=[{'topic': topic, 'pairs': list(pairs)}], **kwargs)
+
+
+class Kept:
+    """A writer that keeps what it is given."""
+
+    def __init__(self):
+        self.lines = []
+
+    def write(self, text, stamp):
+        self.lines.append(text)
+
+
+def kept(*lines, changes_only=True):
+    writer = Kept()
+    done = bag.convert([text.encode() for text in lines], writer, changes_only=changes_only)
+    assert done['written'] == len(writer.lines)
+    assert done['unchanged'] == len(lines) - len(writer.lines)
+    return writer.lines
+
+
+def test_changes_only_of_the_sample_recording(tmp_path, capsys):
+    # its pair goes at :25 and :35 and is back a second later: the `changes` of the documents
+    lines = sample().read_text().splitlines()
+    changed = [i for i, text in enumerate(lines) if any(
+        json.loads(text)['changes'][k] for k in ('added_pairs', 'changed_pairs', 'removed_pairs'))]
+    assert changed == [5, 6, 15, 16]
+    assert run(sample(), '-o', tmp_path / 'bag', '--changes-only') == 0
+    messages = read(tmp_path / 'bag')[1]
+    assert [m[1] for m in messages] == [lines[i] for i in [0] + changed]
+    assert [m[2] for m in messages] == [(T0 + i) * NS for i in [0] + changed]
+    err = capsys.readouterr().err
+    assert 'documents not written (the same pairs as the one written before): 20' in err
+    assert (f"documents written to {tmp_path / 'bag'}: 5 "
+            '(2026-09-21T15:45:20Z .. 2026-09-21T15:45:36Z)') in err
+
+
+def test_without_changes_only_every_document_is_written(tmp_path, recording, capsys):
+    assert arguments('r', '-o', 'b').changes_only is False
+    lines = (frame(0, pair()), frame(1, pair()))
+    assert kept(*lines, changes_only=False) == list(lines)
+    assert run(recording(*lines), '-o', tmp_path / 'bag') == 0
+    assert len(read(tmp_path / 'bag')[1]) == 2
+    assert 'not written' not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('after', [
+    pair(transport='UDPv4'),
+    pair(confidence='likely'),
+    pair(warnings=['measured-transport-mismatch']),
+    pair(locator={'address': '', 'kind': 'SHM', 'multicast': False, 'port': 7414}),
+    pair(locator=None),
+    pair(measured={'transports': ['SHM', 'UDPv4']}),
+    pair(measured={'transports': []}),
+    pair(measured={'locators': []}),
+    pair(measured={'locators': [
+        {'address': '10.0.0.1', 'bytes': 908.0, 'kind': 'UDPv4', 'packets': 6, 'port': 7413}]}),
+    pair(reader_guid='r2'),         # the reader was started again
+    pair(writer_guid='w2'),
+])
+def test_a_changed_pair_is_written(after):
+    lines = [frame(0, pair()), frame(1, after), frame(2, after)]
+    assert kept(*lines) == lines[:2]
+
+
+@pytest.mark.parametrize('after', [
+    pair(measured={'bytes': 1816.0, 'packets': 12, 'delivered_per_s': 2.5}),
+    pair(measured={'locators': [
+        {'address': '', 'bytes': 9999.0, 'kind': 'SHM', 'packets': 77, 'port': 7413}]}),
+    pair(reasons=['same-host-guid']),       # why, not what: not in what --watch compares
+    pair(writer_node='/talker2'),           # a name that was resolved later
+    pair(locator={'address': '', 'kind': 'SHM', 'multicast': True, 'port': 7413}),
+])
+def test_what_differs_in_every_document_is_no_change(after):
+    lines = [frame(0, pair()), frame(1, after, observed_at_ns=(T0 + 1) * NS + 5, stats={'a': 1})]
+    assert kept(*lines) == lines[:1]
+
+
+def test_pairs_that_come_and_go_are_written():
+    one, other = pair(), pair(reader_guid='r2')
+    lines = [frame(0), frame(1), frame(2, one), frame(3, one), frame(4, one, other),
+             frame(5, other, one), frame(6, other), frame(7), frame(8, one),
+             frame(9, one, topic='/other')]
+    assert kept(*lines) == [lines[i] for i in (0, 2, 4, 6, 7, 8, 9)]
+
+
+def test_the_first_document_is_written_also_without_pairs():
+    lines = [line(0), line(1), line(2, topics=[{'topic': '/t', 'pairs': []}]),
+             line(3, topics=[{'topic': '/t'}])]
+    assert kept(*lines) == lines[:1]
+
+
+def test_a_change_is_against_the_document_written_before():
+    # the middle document has a time a bag cannot have: the third is compared with the first
+    lines = [frame(5, pair()),
+             frame(0, pair(transport='UDPv4'), observed_at='1969-01-01T00:00:00Z'),
+             frame(6, pair())]
+    writer = Kept()
+    done = bag.convert([text.encode() for text in lines], writer, changes_only=True)
+    assert writer.lines == lines[:1]
+    assert (done['written'], done['out_of_range'], done['unchanged']) == (1, 1, 1)
+
+
+def test_the_same_two_in_the_other_order_are_a_change():
+    # as --watch compares them: the lists of PairState in their order
+    shm = {'address': '', 'bytes': 908.0, 'kind': 'SHM', 'packets': 6, 'port': 7413}
+    udp = {'address': '10.0.0.1', 'bytes': 1.0, 'kind': 'UDPv4', 'packets': 1, 'port': 7413}
+    for measured in ({'transports': ['SHM', 'UDPv4']}, {'locators': [shm, udp]}):
+        other = {k: list(reversed(v)) for k, v in measured.items()}
+        lines = [frame(0, pair()), frame(1, pair(measured=measured)),
+                 frame(2, pair(measured=other)), frame(3, pair(measured=other))]
+        assert kept(*lines) == lines[:3]
+
+
+def test_a_line_that_is_no_document_does_not_reset_the_comparison():
+    lines = [frame(0, pair()), 'no json', json.dumps({'schema_version': 2}), frame(1, pair())]
+    writer = Kept()
+    done = bag.convert([text.encode() for text in lines], writer, changes_only=True)
+    assert writer.lines == lines[:1]
+    assert (done['written'], done['skipped'], done['unchanged']) == (1, 2, 1)
+
+
+@pytest.mark.parametrize('topics', [
+    [5], [{'topic': '/t', 'pairs': 5}], [{'topic': '/t', 'pairs': [5]}],
+    [{'topic': '/t', 'pairs': [{'writer_guid': 'w1'}]}],
+    [{'topic': '/t', 'pairs': [pair(), pair(transport='UDPv4')]}],      # which of the two?
+    [{'topic': '/t', 'pairs': [dict(pair(), measured=5)]}],
+])
+def test_pairs_that_are_not_of_the_schema_are_written(topics):
+    assert bag.pair_states({'topics': topics}) is None
+    lines = [line(0, topics=topics), line(1, topics=topics), line(2), line(3)]
+    assert kept(*lines) == lines[:3]

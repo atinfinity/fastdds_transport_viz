@@ -39,8 +39,13 @@ class BagVerb(VerbExtension):
             '--time-offset', metavar='SECONDS', type=seconds, default=0,
             help='added to the time of every document, e.g. for a bag of another clock '
                  '(default: 0)')
+        parser.add_argument(
+            '--changes-only', action='store_true',
+            help='write a document only if a pair was added, changed or removed since the '
+                 'document written before it, as --watch marks them (+, ~, -); the first is '
+                 'always written')
 
     def main(self, *, args):
         return run(
             args.recording, args.output, args.topic, args.storage,
-            args.storage_preset_profile, args.time_offset)
+            args.storage_preset_profile, args.time_offset, args.changes_only)
