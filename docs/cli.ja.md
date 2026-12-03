@@ -170,7 +170,7 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   ペアも同じ扱いです: loss や resend がある、`measured=none` である、writer も reader も statistics を
   出していて同じトピックのほかのペアには rate があるのに rate が無い、のいずれかです。rate は
   reader の participant が出す `HISTORY_LATENCY` から数えるので、`FASTDDS_STATISTICS` なしで
-  起動した reader のペアに rate は無く、そのペアはグループに入ったままです。観測中に
+  (またはこのトピックなしで) 起動した reader のペアに rate は無く、そのペアはグループに入ったままです。観測中に
   データが流れないトピックはどのペアにも rate が無く、それだけでは何も分からないので、ペアは
   通常どおりグループになります。サービスやアクションでは、「ほかのペア」は表の同じ行のペアです。
   1 行は 1 つの client と 1 つの server なので、同じサービスの別の client のペアは数えません。

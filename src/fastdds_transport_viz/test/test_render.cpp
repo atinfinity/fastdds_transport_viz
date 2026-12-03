@@ -2861,8 +2861,9 @@ Snapshot many_readers_snapshot(size_t readers)
   return s;
 }
 
-/// The participant of the endpoint `at` of many_readers_snapshot() publishes HISTORY_LATENCY:
-/// a reader of it reports the latency of its pairs, which their rate is counted from.
+/// The endpoint `at` of many_readers_snapshot() gets a participant of its own ("PR<at>") that
+/// publishes HISTORY_LATENCY: a reader of it reports the latency of its pairs, which their rate
+/// is counted from.
 void reports_latency(Snapshot & s, size_t at)
 {
   auto & e = s.endpoints[at];
@@ -3271,6 +3272,11 @@ TEST(RenderPairGroup, AReaderWithoutStatisticsIsNotAPairWithoutARate)
   ASSERT_EQ(body.size(), 10u);
   EXPECT_EQ(body[1].find("    5 pairs, local -> local  "), 0u) << body[1];
   EXPECT_EQ(body[7].find("    2 pairs, local -> host:09090909  "), 0u) << body[7];
+  // statistics without HISTORY_LATENCY (DATA_COUNT only) give no rate either
+  s.endpoints[5].participant_guid_prefix = "PR5";
+  s.stats.statistics_writers.insert({"PR5", kStatsDataCountTopic});
+  body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(body[1].find("    5 pairs, local -> local  "), 0u) << body[1];
   // one of the two has statistics after all: its pair has no rate where others have one
   reports_latency(s, 5);
   body = grouped_body(s, RenderOptions());

@@ -177,7 +177,7 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   `--stats`, a pair whose measurement is one to look at: a loss or a resend, `measured=none`, or no
   rate although its writer and its reader publish statistics and another pair of the topic has a
   rate. The rate comes from the reader's participant (`HISTORY_LATENCY`), so a reader started
-  without `FASTDDS_STATISTICS` has none and its pair stays in its group. On a
+  without `FASTDDS_STATISTICS`, or without that topic, has none and its pair stays in its group. On a
   topic that is idle during the observation no pair has a rate, which says nothing about any of
   them: its pairs group as usual. For a service or an action, "another pair" is one of the same
   row of the table: a row is one client and one server, so the pairs of another client of the
