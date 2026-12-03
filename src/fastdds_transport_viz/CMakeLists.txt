@@ -246,8 +246,9 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
-  # some 90 runs of the binary, a dozen of them live: over the default 60 s on a busy host
-  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 120)
+  # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
+  # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
+  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300)
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
@@ -301,16 +302,18 @@ if(BUILD_TESTING)
   endif()
   # The longest tests first when several run at a time: a long one that starts late runs on
   # alone (#277). Every test of 15 s or more, in seconds on Lyrical, eight at a time: CI run
-  # 46654591289, the two watch_tty tests from a local run. Only their order matters.
+  # 46654591289, the two watch_tty tests from a local run, test_cli_args alone on Jazzy. Only
+  # their order matters.
   function(ftv_test_cost seconds)
     set_tests_properties(${ARGN} PROPERTIES COST ${seconds})
   endfunction()
+  ftv_test_cost(85 test_cli_args)
   ftv_test_cost(77 test_launch_test_stats.py)
   ftv_test_cost(70 test_launch_test_watch_tty_scroll.py)
   ftv_test_cost(51 test_launch_test_watch.py)
   ftv_test_cost(46 test_launch_test_watch_tty.py)
   ftv_test_cost(42 test_launch_test_advise.py test_launch_test_service_action.py)
-  ftv_test_cost(40 test_cli_args test_launch_test_same_host_shm.py)
+  ftv_test_cost(40 test_launch_test_same_host_shm.py)
   ftv_test_cost(29 test_launch_test_diff.py)
   ftv_test_cost(24 test_launch_test_host_overflow.py test_launch_test_large_shm.py)
   ftv_test_cost(20 test_launch_test_whatif.py)
