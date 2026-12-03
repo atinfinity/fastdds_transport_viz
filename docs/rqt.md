@@ -73,8 +73,8 @@ another source it starts with that source and its state.
 ## Other sources
 
 `Source` says where the documents come from. Empty, the panel observes the nodes of this host itself.
-Type a file or a URL, which starts with `http://` or `https://`, and press Enter or `Start`; rqt saves it with the perspective, like the other
-controls.
+Type a file or a URL, which starts with `http://` or `https://`, and press Enter or `Start`; rqt
+saves it with the perspective, like the other controls.
 
 - **A file**: a document that `transport_viz --json` wrote, or a recording, which is the JSON Lines
   of `transport_viz --watch --json` or of `transport_viz_web --record`, as the web viewer

@@ -111,7 +111,7 @@ class TransportWidget(QWidget):
         self.source = QLineEdit()
         self.source.setPlaceholderText(
             'Empty: the nodes of this host. Or a file, a --json document or a recording. '
-            'Or the http:// URL of a transport_viz_web')
+            'Or the http(s):// URL of a transport_viz_web')
         self.browse = QPushButton('Open…')
         self.browse.setToolTip('A --json document, or a recording (JSON Lines)')
         self.frame = QSpinBox()
@@ -434,7 +434,8 @@ class TransportWidget(QWidget):
             frames = len(self._recording.frames) if self._recording is not None else 0
             state = self._why or self._state or (
                 f'frame {self.frame.value()} of {frames}' if frames > 1 else '')
-            parts.append(text(shown(self._source)) + (f': {state}' if state else ''))
+            source = shown(self._source) if is_url(self._source) else self._source
+            parts.append(text(source) + (f': {state}' if state else ''))
         elif self._why:
             parts.append(self._why)
         elif self._runner.running and self._model.document is None:
