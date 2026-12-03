@@ -85,11 +85,14 @@ class TestPublish(Base):
     def test_the_table_on_stdout_and_the_document_of_the_same_options(self):
         # --sort and --top are the table's own work on stdout; the message has them as the
         # line of --json does
-        received, lines, _ = watch('--sort', 'name', '--top', '1', count=2)
-        self.assertGreaterEqual(len(received), 2, lines[-1:])
+        received, lines, _ = watch('--sort', 'name', '--top', '1')
+        self.assertGreaterEqual(len(received), 3, lines[-1:])
         self.assertTrue(lines[0].startswith('transport_viz  domain'), lines[:1])
         for data in received:
-            self.assertEqual([t['topic'] for t in json.loads(data)['topics']], ['/chatter'])
+            self.assertLessEqual(len(json.loads(data)['topics']), 1, data)
+        # a frame before /chatter was discovered has /parameter_events first by name (CI, once)
+        topics = [t['topic'] for t in json.loads(received[-1])['topics']]
+        self.assertEqual(topics, ['/chatter'])
 
 
 @launch_testing.post_shutdown_test()
