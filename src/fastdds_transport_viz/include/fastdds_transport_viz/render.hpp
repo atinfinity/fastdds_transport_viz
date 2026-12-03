@@ -5,6 +5,7 @@
 #define FASTDDS_TRANSPORT_VIZ__RENDER_HPP_
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,14 @@ struct WatchDecorations
   std::map<PairKey, char> marks;    // '+' added, '~' changed (persist a few frames)
   std::vector<GhostPair> ghosts;    // removed pairs still displayed with '-'
   std::string summary;              // e.g. "+2 pairs  -1 pair  ~1 changed"
+};
+
+/// What the rows and the columns of --matrix are (#285).
+enum class MatrixAxis
+{
+  Host,      // the host of the endpoints, by the label of the pair rows
+  Node,      // the node, as the summary line counts them
+  Process,   // the process of the participant: host(pid), else its part of the GUID prefix
 };
 
 struct RenderOptions
@@ -70,6 +79,14 @@ struct RenderOptions
   /// rows of what is gone (--watch, diff) are not among them. The table only: the caller
   /// orders the topics of a JSON or CSV document.
   RowOrder order;
+  /// --matrix (#285): instead of the table, the pairs counted between the hosts, nodes or
+  /// processes of their writers (rows) and readers (columns). Unset: the table. Both views
+  /// give way to it; the caller does not combine it with the options of a view
+  std::optional<MatrixAxis> matrix;
+  /// matrix: the rows and the columns of nodes or processes shown, the busiest first, before
+  /// "+N more" (0 = all of them); on a terminal (fit_width) columns give way further. Hosts
+  /// are always shown whole
+  size_t matrix_max{12};
   /// GUID-prefix host id -> label (hostname / "local"); missing => "host:<hex>"
   std::map<std::string, std::string> host_labels;
 };

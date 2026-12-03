@@ -221,6 +221,49 @@ TOPIC
 - **`--watch`。** 表と一緒に描き直します。フレーム全体が入らない小さな端末では、この行の下の空行を
   最初に省きます。サマリー行そのものは、表のフッターの後、キーの行と列ヘッダーの前に省きます。
 
+### ペアの行列 (`--matrix`) {#a-matrix-of-the-pairs---matrix}
+
+`--matrix host`、`--matrix node`、`--matrix process` は、表の代わりに誰が誰と通信しているかを
+出します。書き込むホスト、ノード、プロセスごとに 1 行、読み込むものごとに 1 列で、セルには
+その 2 つの間のペアを transport ごとに数えます。
+
+```console
+$ ros2 transport diff sample.json sample.json --matrix node
+from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /talker
+/talker        SHM 1                  SHM 2      UDPv4 2!       SHM 1         SHM 1
+/bounded_pub   SHM 1, DATA_SHARING 1  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/bounded_sub   SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener      SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener_udp  UDPv4 1!               UDPv4 1!   UDPv4 1!       UDPv4 1!      UDPv4 1!
+```
+
+- **セル** にはペアの transport を、サマリー行と同じくペアの多い順、`NONE` は最後に並べます。
+  ペアが無ければ `-` です。`!` は、その transport のペアのどれかにエラー (赤) か警告 (黄) がある
+  ことを示します。`--problems` が残すペアです。`--stats` では、セルの participant 間で失われた
+  パケット (`RTPS_LOST`) を `, 3 lost` と加えます。`RTPS_LOST` は 2 つの participant の間の
+  値なので、ノードの行列では 1 つの participant の 2 つのノードのどちらにも同じ損失が出ます。
+  行と列はペアの多い順です。
+- **軸。** ホストはペアの行の `@host` ラベルです。ノードはサマリー行と同じで、ノード名の無い
+  エンドポイントはその participant のノードに数えます。プロセスは Fast DDS の participant の
+  GUID プレフィックスの先頭 8 バイト (他のベンダーではプレフィックス全体) で、文書に pid がある
+  (`--stats`) なら `host(pid)`、無いか、1 つのホストの 2 つのプロセスが同じ pid のとき (2 つの
+  コンテナ) は、プレフィックスのその部分で `host(c7.00.27.5b)` と表示します。
+- **大きさ。** ホストはすべて出します。ノードとプロセスは、ペアの多い 12 行と 12 列を出し、残りは
+  `+N more` の行と列に数え、そのことをフッターの 1 行で示します。端末では、行列が幅に収まるまで
+  ペアの少ない列も `+N more` に入れます。`--wide` では入れません。`--matrix-all AXIS` はすべての
+  行と列を出します。
+- **数える対象** は表に出るものです。`--topic`、`--node`、`--all`、`--problems`、`--transport`、
+  `--code`、`--changes-only` で変わり、`--problems`、`--transport`、`--code` ではフッターに
+  `filter:` 行が付きます。`--summary` はその行を先頭に付けます。表がフッターに出す文書全体の
+  所見 (`shm-stale-files` など) は行列には出ませんが、サマリー行はそれも数えます。`--sort`、
+  `--top`、`--view`、`-v`、`--explain`、`--locators`、`--advise`、`--group` とは併用できず
+  (終了コード 2)、`$TRANSPORT_VIZ_VIEW` は使いません。`--json` と `--csv` はこれを無視し、
+  `--sort`、`--top` などは無いときと同じに効きます。`doctor`、`check`、`advise` ではエラーに
+  なります。
+- **`diff`、`whatif`、`--watch`。** `diff` は後の文書の、`whatif` は予測の行列を出し、その下に
+  `changes:` 行が付きます。終了コードは変わりません。セルに `+`、`~`、`-` の印はありません。
+  `--watch` はキー `q`、`p`、`a`、`?` で描き直し、1 行ずつスクロールします。
+
 ### `REASON` 列 {#the-reason-column}
 
 この列のコードは意味の順に並びます。エラー (そのペアは通信できない)、警告、それ以外の `!` 付きのコード
@@ -294,6 +337,8 @@ TOPIC
 | `--group-all` | `--group` と同じで、グループのすべてのペアを出す |
 | `--summary` | 表の先頭に、トピック、transport ごとのペア、エラーと警告のコード、ホスト、ノードを数えた 1 行を出す ([サマリー行](#the-summary-line---summary))。端末では既定。`--json` と `--csv` では無視 |
 | `--no-summary` | サマリー行を出さない (端末でも)。`--summary` と `--no-summary` は後のものが有効 |
+| `--matrix AXIS` | 表の代わりに、writer と reader のホスト、ノード、プロセス (`host`、`node`、`process`) の間のペアを transport ごとに数えた行列を出す ([ペアの行列](#a-matrix-of-the-pairs---matrix))。`--sort`、`--top`、`--view`、ペアのオプションとは併用不可。`--json` と `--csv` では無視 |
+| `--matrix-all AXIS` | すべての行と列を出す `--matrix` |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
@@ -435,7 +480,8 @@ changes: none
 (`--key node`、既定)、ノードの再起動は変化になりません。GUID で対応付ける `--key guid` は
 `--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。`--group` は変化の無いペアをまとめます
 ([ペアをまとめる](#grouping-the-pairs---group))。`--summary` / `--no-summary` は `list` と同じで
-([サマリー行](#the-summary-line---summary))、後の文書を数えます。終了コードは
+([サマリー行](#the-summary-line---summary))、後の文書を数えます。`--matrix` は後の文書を行列で
+出します ([ペアの行列](#a-matrix-of-the-pairs---matrix))。終了コードは
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
 [仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
@@ -447,7 +493,7 @@ changes: none
 状態とで判定ルールを適用し、動くペアに `diff` と同じ印 (`~`) と理由コード `whatif-setting` を
 付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
 後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
-結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数えます。終了コードは、動くペアが無ければ 0、
+結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数え、`--matrix` は予測を行列で出します。終了コードは、動くペアが無ければ 0、
 あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-設定の予測)。
 
 ## `doctor`: コードごとの報告

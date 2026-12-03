@@ -110,6 +110,16 @@ def test_list_argv_all_options():
     assert list_argv(parse(['--no-summary'])) == ['--no-summary']
     assert list_argv(parse(['--summary', '--no-summary'])) == ['--no-summary']
     assert list_argv(parse(['--no-summary', '--summary'])) == ['--summary']
+    # #285: --matrix and --matrix-all, the axis given last; --matrix-all sticks, as in the binary
+    assert list_argv(parse(['--matrix', 'node', '--stats'])) == ['--stats', '--matrix', 'node']
+    assert list_argv(parse(['--matrix', 'node', '--matrix', 'host'])) == ['--matrix', 'host']
+    assert list_argv(parse(['--matrix-all', 'node', '--matrix', 'process'])) == [
+        '--matrix-all', 'process']
+    assert list_argv(parse(['--matrix', 'host', '--matrix-all', 'node', '--summary'])) == [
+        '--summary', '--matrix-all', 'node']
+    for rejected in (['--matrix', 'topic'], ['--matrix-all', 'Host'], ['--matrix']):
+        with pytest.raises(SystemExit):
+            parse(rejected)
     # #283: --sort and --top
     assert list_argv(parse(['--top', '5', '--watch', '--sort', 'latency', '--problems'])) == [
         '--problems', '--sort', 'latency', '--top', '5', '--watch']
@@ -168,8 +178,9 @@ def test_doctor_options_match_binary_help():
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
         '--problems', '--transport', '--code', '--sort', '--no-fold', '--verbose', '--explain',
-        '--locators', '--advise', '--group', '--group-all', '--summary', '--no-summary', '--csv',
-        '--view', '--wide', '--watch', '--interval'} | DOCTOR_ONLY
+        '--locators', '--advise', '--group', '--group-all', '--summary', '--no-summary',
+        '--matrix', '--matrix-all', '--csv', '--view', '--wide', '--watch',
+        '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
@@ -199,7 +210,7 @@ def test_advise_argv():
     for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['--no-fold'],
                      ['a.json', 'b.json'], ['--problems'], ['--code', 'same-host-guid'],
                      ['--view', 'simple'], ['--sort', 'name'], ['--top', '3'], ['--top', 'x'],
-                     ['--topi', 'x'],
+                     ['--topi', 'x'], ['--matrix', 'host'], ['--matrix-all', 'node'],
                      ['--kind', 'yaml'], ['--target', 'foxy']):
         with pytest.raises(SystemExit):
             parse_advise(rejected)
@@ -244,6 +255,8 @@ def test_check_argv():
                      ['--expect', 'p', '--problems'], ['--expect', 'p', '--transport', 'SHM'],
                      ['--expect', 'p', '--sort', 'name'], ['--expect', 'p', '--top', '3'],
                      ['--expect', 'p', '--top', 'x'], ['--expect', 'p', '--topi', 'x'],
+                     ['--expect', 'p', '--matrix', 'host'],
+                     ['--expect', 'p', '--matrix-all', 'node'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
@@ -265,7 +278,8 @@ def test_doctor_argv():
                      ['--group'], ['--group-all'], ['--summary'], ['--no-summary'],
                      ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json'], ['--problems'],
-                     ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--sort', 'name']):
+                     ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--sort', 'name'],
+                     ['--matrix', 'host'], ['--matrix-all', 'node']):
         with pytest.raises(SystemExit):
             parse_doctor(rejected)
 
@@ -293,6 +307,8 @@ def test_diff_argv_positionals_first_then_options():
         'never', '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
     assert diff_argv(parse_diff(['a.json', 'b.json', '--summary', '-v'])) == [
         'diff', 'a.json', 'b.json', '-v', '--summary']     # #285
+    assert diff_argv(parse_diff(['a.json', 'b.json', '--matrix-all', 'process', '--json'])) == [
+        'diff', 'a.json', 'b.json', '--json', '--matrix-all', 'process']     # #285
     with pytest.raises(SystemExit):
         parse_diff(['--key', 'name', 'a', 'b'])
     with pytest.raises(SystemExit):
@@ -318,6 +334,8 @@ def test_whatif_argv_keeps_the_order_of_the_settings():
         '--view', 'detailed', '--changes-only']
     assert whatif_argv(parse_whatif(['a.json', '--set', 'datasharing=off', '--no-summary'])) == [
         'whatif', 'a.json', '--set', 'datasharing=off', '--no-summary']     # #285
+    assert whatif_argv(parse_whatif(['a.json', '--set', 'datasharing=off', '--matrix', 'host'])) \
+        == ['whatif', 'a.json', '--set', 'datasharing=off', '--matrix', 'host']     # #285
     for rejected in (['a.json'], ['--set', 'datasharing=off'], ['a', 'b', '--set', 'x=y'],
                      ['a', '--set', 'x=y', '--key', 'guid'], ['a', '--set', 'x=y', '--stats']):
         with pytest.raises(SystemExit):

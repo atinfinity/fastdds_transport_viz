@@ -113,6 +113,28 @@ class TestWatchTty(TtyBase):
             t.until(lambda s: s[0].startswith('transport_viz ') and '[all' not in s[0])
         self.leave(t)
 
+    def test_matrix(self):   # #285
+        self.wait_for_topic('/chatter')
+        t = Tty(30, 120, ['--matrix', 'node'])
+        self.addCleanup(t.kill)
+
+        def matrix(lines):
+            return ('  [matrix node]' in lines[0] and '[detailed]' not in lines[0] and
+                    lines[-1] == ' q quit   p pause   a all   ? help' and
+                    any(re.fullmatch(r'from \\ to +/listener *', line) for line in lines) and
+                    any(re.fullmatch(r'/talker +[A-Z_]+v?\d? 1!? *', line) for line in lines))
+
+        lines = t.until(matrix)
+        self.assertFalse(any('TOPIC' in line or '->' in line for line in lines), lines)
+        for key in 'dvelf':                        # no view to change, no pairs to open
+            t.key(key)
+        t.key('p')
+        lines = t.until(lambda s: '  [PAUSED]  [matrix node]' in s[0] and
+                        s[-1] == ' q quit   p resume   a all   ? help')
+        self.assertFalse(any('TOPIC' in line or '->' in line for line in lines), lines)
+        self.assertTrue(any(line.startswith('/talker ') for line in lines), lines)
+        self.leave(t)
+
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):
         self.wait_for_topic('/chatter')
         t = Tty(20, 60, ['-v'])
