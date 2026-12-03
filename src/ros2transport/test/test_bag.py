@@ -431,7 +431,7 @@ def test_changes_only_of_the_sample_recording(tmp_path, capsys):
     assert [m[1] for m in messages] == [lines[i] for i in [0] + changed]
     assert [m[2] for m in messages] == [(T0 + i) * NS for i in [0] + changed]
     err = capsys.readouterr().err
-    assert 'documents not written (the pairs of the one before): 20' in err
+    assert 'documents not written (the same pairs as the one written before): 20' in err
     assert (f"documents written to {tmp_path / 'bag'}: 5 "
             '(2026-09-21T15:45:20Z .. 2026-09-21T15:45:36Z)') in err
 
@@ -470,6 +470,7 @@ def test_a_changed_pair_is_written(after):
         {'address': '', 'bytes': 9999.0, 'kind': 'SHM', 'packets': 77, 'port': 7413}]}),
     pair(reasons=['same-host-guid']),       # why, not what: not in what --watch compares
     pair(writer_node='/talker2'),           # a name that was resolved later
+    pair(locator={'address': '', 'kind': 'SHM', 'multicast': True, 'port': 7413}),
 ])
 def test_what_differs_in_every_document_is_no_change(after):
     lines = [frame(0, pair()), frame(1, after, observed_at_ns=(T0 + 1) * NS + 5, stats={'a': 1})]
@@ -499,6 +500,25 @@ def test_a_change_is_against_the_document_written_before():
     done = bag.convert([text.encode() for text in lines], writer, changes_only=True)
     assert writer.lines == lines[:1]
     assert (done['written'], done['out_of_range'], done['unchanged']) == (1, 1, 1)
+
+
+def test_the_same_two_in_the_other_order_are_a_change():
+    # as --watch compares them: the lists of PairState in their order
+    shm = {'address': '', 'bytes': 908.0, 'kind': 'SHM', 'packets': 6, 'port': 7413}
+    udp = {'address': '10.0.0.1', 'bytes': 1.0, 'kind': 'UDPv4', 'packets': 1, 'port': 7413}
+    for measured in ({'transports': ['SHM', 'UDPv4']}, {'locators': [shm, udp]}):
+        other = {k: list(reversed(v)) for k, v in measured.items()}
+        lines = [frame(0, pair()), frame(1, pair(measured=measured)),
+                 frame(2, pair(measured=other)), frame(3, pair(measured=other))]
+        assert kept(*lines) == lines[:3]
+
+
+def test_a_line_that_is_no_document_does_not_reset_the_comparison():
+    lines = [frame(0, pair()), 'no json', json.dumps({'schema_version': 2}), frame(1, pair())]
+    writer = Kept()
+    done = bag.convert([text.encode() for text in lines], writer, changes_only=True)
+    assert writer.lines == lines[:1]
+    assert (done['written'], done['skipped'], done['unchanged']) == (1, 2, 1)
 
 
 @pytest.mark.parametrize('topics', [

@@ -357,7 +357,8 @@ def run(recording, directory, topic, storage, preset, offset_ns, changes_only=Fa
     if done['backwards']:
         _say(f"documents older than the one before them: {done['backwards']}")
     if done['unchanged']:
-        _say(f"documents not written (the pairs of the one before): {done['unchanged']}")
+        _say('documents not written (the same pairs as the one written before): '
+             f"{done['unchanged']}")
     if not done['written']:
         if interrupt.asked:
             _say('interrupted before there was a document')
