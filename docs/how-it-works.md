@@ -453,7 +453,8 @@ another locator the reader also announced, typically a different interface of a
 multi-homed host - the pair is flagged `!measured-locator-mismatch`.
 
 With `--group`, the pairs of a group share one `locators:` line, under the line of the group, when
-it is the same for all of them; otherwise each listed pair keeps its own.
+their locators are the same; that line has no packet counts, which differ per pair. Otherwise
+each listed pair keeps its own.
 
 `--locators` implies `-v` and is ignored with `--json`, which always carries the same
 data in `pairs[].locator` and `pairs[].measured.locators[]`. The announced locators of
