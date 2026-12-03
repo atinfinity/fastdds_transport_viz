@@ -214,8 +214,8 @@ TOPIC
   and the document has no field for it; `doctor`, `check` and `advise` refuse them. Where the
   line is wider than the terminal it breaks at a ` | `; under `--watch` it is cut instead.
 - **What it counts** is what the table shows, so `--topic`, `--node`, `--all`, `--problems`,
-  `--transport`, `--code` and `--changes-only` change it. A view without a topic has no summary
-  line.
+  `--transport`, `--code` and `--changes-only` change it. `--sort` and `--top` do not: it also
+  counts the rows that `--top` hides. A view without a topic has no summary line.
   - Topics and pairs are those of the first line of `doctor`: DDS topics, so with `--all` a
     service is its request and its reply topic.
   - The transports are those of the `TRANSPORT` column, the one with the most pairs first and

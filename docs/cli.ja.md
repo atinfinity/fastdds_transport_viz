@@ -205,8 +205,8 @@ TOPIC
   ありません。`doctor`、`check`、`advise` ではエラーになります。端末より長い行は ` | ` の位置で
   折り返します。`--watch` では折り返さずに切り詰めます。
 - **数える対象** は表に出ているものなので、`--topic`、`--node`、`--all`、`--problems`、
-  `--transport`、`--code`、`--changes-only` で変わります。トピックが 1 つも無い表にサマリー行は
-  ありません。
+  `--transport`、`--code`、`--changes-only` で変わります。`--sort` と `--top` では変わらず、
+  `--top` で隠れた行も数えます。トピックが 1 つも無い表にサマリー行はありません。
   - トピックとペアは `doctor` の 1 行目と同じです。DDS トピックを数えるので、`--all` ではサービスは
     request と reply の 2 トピックです。
   - transport は `TRANSPORT` 列のもので、ペアの多い順、`NONE` は最後です。推定 (`SHM?`) は
