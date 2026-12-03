@@ -47,7 +47,6 @@ struct MatrixCell
   };
   std::vector<Entry> transports;   // the most pairs first, NONE last (as the summary line)
   size_t pairs{0};
-  bool lost_available{false};
   uint64_t lost{0};   // RTPS_LOST: the most of a writer and a reader participant, added up
 };
 

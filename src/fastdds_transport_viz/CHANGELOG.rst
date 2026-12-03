@@ -23,8 +23,9 @@ Forthcoming
   ``whatif`` (the prediction), with the ``changes:`` line and the exit status unchanged. The
   filters and ``--all`` choose the pairs it counts, ``--summary`` puts its line on top;
   ``--sort``, ``--top``, ``--view``, ``-v``, ``--explain``, ``--locators``, ``--advise`` and
-  ``--group`` are an error with it (exit status 2), ``$TRANSPORT_VIZ_VIEW`` is left out, ``--json``
-  and ``--csv`` ignore it and ``doctor``, ``check`` and ``advise`` refuse it (exit status 3).
+  ``--group`` are an error with the matrix (exit status 2), ``$TRANSPORT_VIZ_VIEW`` is left out,
+  ``--json`` and ``--csv`` ignore it (and so take those options) and ``doctor``, ``check`` and
+  ``advise`` refuse it (exit status 3).
 * ``--sort <key>`` orders the rows of the table and ``--top <n>`` shows the first of them (#283),
   for the one-shot run, ``--watch``, ``diff`` and ``whatif``. The keys are ``name`` (the default,
   the order so far), ``transport`` (``NONE`` first, then UDP, TCP, ``SHM``, ``DATA_SHARING``, a

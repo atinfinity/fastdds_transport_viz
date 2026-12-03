@@ -729,7 +729,7 @@ bool parse(int argc, char ** argv, Options & o)
       }
     }
   }
-  if (o.matrix) {
+  if (o.matrix && !o.json && !o.csv) {
     for (const char * flag : {"--sort", "--top", "--view", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all"})
     {

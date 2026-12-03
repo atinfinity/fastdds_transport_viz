@@ -225,6 +225,38 @@ TEST_F(MatrixTest, OnePidOfTwoProcessesOfAHostFallsBackToThePrefix)
   EXPECT_EQ(labels.at(process_key(*c)), "g(26)");   // alone on its host
 }
 
+TEST_F(MatrixTest, OnePrefixPartOfTwoProcessesOfAHostFallsBackToTheProcessKey)
+{
+  // the same pid and process part, another host id (bytes 2 and 3): still two processes
+  const auto * a = endpoint("/a", "h", "01.0f.00.01.c7.00.27.5b.00.00.00.00", true, "26");
+  const auto * b = endpoint("/b", "h", "01.0f.00.02.c7.00.27.5b.00.00.00.00", false, "26");
+  auto & t = topic();
+  pair(t, a, b);
+  const auto labels = process_labels(snap, opt);
+  EXPECT_EQ(labels.at(process_key(*a)), "h(" + process_key(*a) + ")");
+  EXPECT_EQ(labels.at(process_key(*b)), "h(" + process_key(*b) + ")");
+  EXPECT_NE(labels.at(process_key(*a)), labels.at(process_key(*b)));
+  const auto m = build_matrix(snap, opt, MatrixAxis::Process, std::nullopt, std::nullopt);
+  EXPECT_EQ(m.rows.size() + m.columns.size(), 2u);
+  EXPECT_NE(m.rows, m.columns);
+}
+
+TEST_F(MatrixTest, APartFromACollisionDoesNotTakeThePartOfAProcessWithoutAPid)
+{
+  // a has no pid, so it is h(part) already; b's pid collides with c's, so b falls back to the
+  // same h(part)
+  const auto * a = endpoint("/a", "h", "01.0f.00.01.c7.00.27.5b.00.00.00.00", true, "");
+  const auto * b = endpoint("/b", "h", "01.0f.00.02.c7.00.27.5b.00.00.00.00", false, "26");
+  const auto * c = endpoint("/c", "h", prefix("11.22.33.44"), false, "26");
+  auto & t = topic();
+  pair(t, a, b);
+  pair(t, a, c);
+  const auto labels = process_labels(snap, opt);
+  EXPECT_EQ(labels.at(process_key(*a)), "h(" + process_key(*a) + ")");
+  EXPECT_EQ(labels.at(process_key(*b)), "h(" + process_key(*b) + ")");
+  EXPECT_EQ(labels.at(process_key(*c)), "h(11.22.33.44)");
+}
+
 TEST_F(MatrixTest, NodeIsTheNodeOfTheParticipantWithoutOne)
 {
   const auto * named = endpoint("/talker", "h", prefix("01.00.00.00"), true);

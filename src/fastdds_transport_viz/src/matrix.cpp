@@ -99,6 +99,15 @@ std::map<std::string, std::string> process_labels(
     // a pid seen twice on one host: two containers, or a restart within the observation
     if (uses[labels[key]] > 1) {labels[key] = p.host + "(" + p.part + ")";}
   }
+  uses.clear();
+  for (const auto & [key, label] : labels) {
+    ++uses[label];
+  }
+  for (const auto & [key, p] : processes) {
+    // the part too is the same (another host id in bytes 2 and 3), whether it came from a
+    // collision or from a process without one pid: the whole process key
+    if (uses[labels[key]] > 1) {labels[key] = p.host + "(" + key + ")";}
+  }
   return labels;
 }
 
@@ -141,7 +150,6 @@ struct Tally
 {
   std::map<Transport, MatrixCell::Entry> transports;
   std::map<std::pair<std::string, std::string>, uint64_t> lost;   // per pair of participants
-  bool lost_available{false};
   size_t pairs{0};
 };
 
@@ -188,7 +196,6 @@ Matrix build_matrix(
       entry.level = std::max(entry.level, pair_verdict(p.verdict).level);
       const auto & m = p.measured.reliability;
       if (!m.available) {continue;}
-      cell.lost_available = cell.lost_available || m.lost_available;
       // RTPS_LOST is of the two participants: every pair between them carries it
       auto & lost =
         cell.lost[{p.writer->participant_guid_prefix, p.reader->participant_guid_prefix}];
@@ -208,7 +215,6 @@ Matrix build_matrix(
     for (const auto & t : row) {
       MatrixCell cell;
       cell.pairs = t.pairs;
-      cell.lost_available = t.lost_available;
       for (const auto & kv : t.lost) {
         cell.lost += kv.second;
       }

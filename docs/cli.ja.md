@@ -240,7 +240,9 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 - **セル** にはペアの transport を、サマリー行と同じくペアの多い順、`NONE` は最後に並べます。
   ペアが無ければ `-` です。`!` は、その transport のペアのどれかにエラー (赤) か警告 (黄) がある
   ことを示します。`--problems` が残すペアです。`--stats` では、セルの participant 間で失われた
-  パケット (`RTPS_LOST`) を `, 3 lost` と加えます。行と列はペアの多い順です。
+  パケット (`RTPS_LOST`) を `, 3 lost` と加えます。`RTPS_LOST` は 2 つの participant の間の
+  値なので、ノードの行列では 1 つの participant の 2 つのノードのどちらにも同じ損失が出ます。
+  行と列はペアの多い順です。
 - **軸。** ホストはペアの行の `@host` ラベルです。ノードはサマリー行と同じで、ノード名の無い
   エンドポイントはその participant のノードに数えます。プロセスは Fast DDS の participant の
   GUID プレフィックスの先頭 8 バイト (他のベンダーではプレフィックス全体) で、文書に pid がある
@@ -251,10 +253,13 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
   ペアの少ない列も `+N more` に入れます。`--wide` では入れません。`--matrix-all AXIS` はすべての
   行と列を出します。
 - **数える対象** は表に出るものです。`--topic`、`--node`、`--all`、`--problems`、`--transport`、
-  `--code`、`--changes-only` で変わり、フッターにその `filter:` 行が付きます。`--summary` は
-  その行を先頭に付けます。`--sort`、`--top`、`--view`、`-v`、`--explain`、`--locators`、
-  `--advise`、`--group` とは併用できず (終了コード 2)、`$TRANSPORT_VIZ_VIEW` は使いません。
-  `--json` と `--csv` はこれを無視し、`doctor`、`check`、`advise` ではエラーになります。
+  `--code`、`--changes-only` で変わり、`--problems`、`--transport`、`--code` ではフッターに
+  `filter:` 行が付きます。`--summary` はその行を先頭に付けます。表がフッターに出す文書全体の
+  所見 (`shm-stale-files` など) は行列には出ませんが、サマリー行はそれも数えます。`--sort`、
+  `--top`、`--view`、`-v`、`--explain`、`--locators`、`--advise`、`--group` とは併用できず
+  (終了コード 2)、`$TRANSPORT_VIZ_VIEW` は使いません。`--json` と `--csv` はこれを無視し、
+  `--sort`、`--top` などは無いときと同じに効きます。`doctor`、`check`、`advise` ではエラーに
+  なります。
 - **`diff`、`whatif`、`--watch`。** `diff` は後の文書の、`whatif` は予測の行列を出し、その下に
   `changes:` 行が付きます。終了コードは変わりません。セルに `+`、`~`、`-` の印はありません。
   `--watch` はキー `q`、`p`、`a`、`?` で描き直し、1 行ずつスクロールします。

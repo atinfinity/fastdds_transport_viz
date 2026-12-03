@@ -253,7 +253,8 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
   last, as the summary line, and `-` when there is no pair. A `!` marks a transport where one of
   its pairs has an error (red) or a warning (yellow), the pairs that `--problems` keeps. With
   `--stats`, `, 3 lost` adds the packets lost (`RTPS_LOST`) between the participants of the
-  cell. The rows and the columns go from the most pairs to the fewest.
+  cell. `RTPS_LOST` is of two participants, so in the node matrix two nodes of one participant
+  both show its losses. The rows and the columns go from the most pairs to the fewest.
 - **The axes.** A host is the `@host` label of the pair rows. A node is one of the summary line:
   an endpoint without a node name counts with the node of its participant. A process is the
   first 8 bytes of the GUID prefix of a Fast DDS participant (the whole prefix for another
@@ -265,11 +266,13 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
   says so. On a terminal the columns with the fewest pairs go to `+N more` too until the matrix
   fits its width; `--wide` keeps them. `--matrix-all AXIS` shows every row and column.
 - **What it counts** is what the table would show: `--topic`, `--node`, `--all`, `--problems`,
-  `--transport`, `--code` and `--changes-only` change it, and the foot has their `filter:`
-  line. `--summary` puts its line on top. `--sort`, `--top`, `--view`, `-v`, `--explain`,
-  `--locators`, `--advise` and `--group` do not apply to it (exit status 2), and
-  `$TRANSPORT_VIZ_VIEW` is left out. `--json` and `--csv` ignore it; `doctor`, `check` and
-  `advise` refuse it.
+  `--transport`, `--code` and `--changes-only` change it, and `--problems`, `--transport` and
+  `--code` add their `filter:` line to the foot. `--summary` puts its line on top; the findings
+  of the whole document that the table lists at its foot (`shm-stale-files`, ...) are not in
+  the matrix, but the summary line counts them. `--sort`, `--top`, `--view`, `-v`,
+  `--explain`, `--locators`, `--advise` and `--group` do not apply to it (exit status 2), and
+  `$TRANSPORT_VIZ_VIEW` is left out. `--json` and `--csv` ignore it, and then take `--sort`,
+  `--top` and the others as they do without it; `doctor`, `check` and `advise` refuse it.
 - **`diff`, `whatif` and `--watch`.** `diff` shows the matrix of the after document and
   `whatif` the one of the prediction, with the `changes:` line under it and the same exit
   status; the cells have no `+`, `~` or `-` marks. `--watch` redraws it with the keys `q`, `p`,

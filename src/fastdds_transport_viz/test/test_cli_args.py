@@ -1127,9 +1127,18 @@ def test_matrix_usage():   # #285
             r = run_view(view, 'diff', SAMPLE, SAMPLE, flag, 'host', '--color', 'never')
             assert r.stdout == MATRIX_HOST_OF_SAMPLE + '\nchanges: none\n', r
         # what has no table ignores it
-        for out in ('--json', '--csv'):
-            assert run('diff', SAMPLE, SAMPLE, out, flag, 'node').stdout == \
-                run('diff', SAMPLE, SAMPLE, out).stdout, out
+        # (diff has no --csv: it refuses it as without --matrix)
+        for out, status in (('--json', 0), ('--csv', 2)):
+            r = run('diff', SAMPLE, SAMPLE, out, flag, 'node')
+            plain = run('diff', SAMPLE, SAMPLE, out)
+            assert (r.returncode, r.stdout, r.stderr) == \
+                (plain.returncode, plain.stdout, plain.stderr), out
+            assert r.returncode == status, (out, r)
+        # ... and takes what it takes without it
+        r = run('diff', SAMPLE, SAMPLE, '--json', flag, 'node', '--sort', 'hz', '--top', '1')
+        assert r.returncode == 0, r
+        assert r.stdout == run(
+            'diff', SAMPLE, SAMPLE, '--json', '--sort', 'hz', '--top', '1').stdout
         r = run(flag, 'host', '--timeout', '0.5', '--quiet', '0')
         assert r.returncode == 0, r
     help_text = run('--help').stdout
