@@ -67,11 +67,14 @@ struct Matrix
 
 /// The matrix of the pairs of `snap` along `axis`: at most `max_rows` rows and `max_columns`
 /// columns of entities (nullopt = all of them), the others in one "+N more" row or column.
-/// One entity over the limit is shown: "+1 more" would take its place and save nothing.
-/// Equal counts are in the order of the labels.
+/// One entity over a limit is shown: "+1 more" would take its place and save nothing (#359).
+/// `fold_one_column` folds one column alone all the same, for the fit to the width of a
+/// terminal, where "+1 more" is narrower than most names. Equal counts are in the order of
+/// the labels.
 Matrix build_matrix(
   const Snapshot & snap, const RenderOptions & opt, MatrixAxis axis,
-  std::optional<size_t> max_rows, std::optional<size_t> max_columns);
+  std::optional<size_t> max_rows, std::optional<size_t> max_columns,
+  bool fold_one_column = false);
 
 /// "SHM 120, NONE 2!": the transports with their pairs, '!' where one of them has an error
 /// (red) or a warning (yellow); with `stats` ", 3 lost" when packets were lost. "-" when

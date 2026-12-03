@@ -1746,10 +1746,10 @@ TableParts render_matrix_parts(const Snapshot & snap, const RenderOptions & opt)
   auto rows = grid(m);
   if (!whole && opt.fit_width > 0) {
     // on a terminal the columns with the fewest pairs give way to "+N more" until it fits;
-    // build_matrix() keeps a column that would be alone there, so the first step folds two
+    // one column alone may, as "+1 more" is narrower than most names (#359)
     size_t kept = m.columns.size() - (m.folded_columns > 0 ? 1 : 0);
     while (kept > 0 && rows_width(rows) > opt.fit_width) {
-      m = build_matrix(snap, opt, axis, limit, --kept);
+      m = build_matrix(snap, opt, axis, limit, --kept, true);
       rows = grid(m);
     }
   }

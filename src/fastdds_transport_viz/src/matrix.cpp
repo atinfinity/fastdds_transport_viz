@@ -127,15 +127,16 @@ struct Axis
   size_t folded{0};
   std::map<std::string, size_t> index;
 
-  Axis(const std::map<std::string, size_t> & counts, std::optional<size_t> max)
+  Axis(const std::map<std::string, size_t> & counts, std::optional<size_t> max, bool fold_one)
   {
     std::vector<std::pair<std::string, size_t>> order(counts.begin(), counts.end());
     std::stable_sort(
       order.begin(), order.end(),
       [](const auto & a, const auto & b) {return a.second > b.second;});
     size_t kept = max ? std::min(*max, order.size()) : order.size();
-    // "+1 more" is as wide as the entity it would hide (#359): only two or more fold
-    if (order.size() - kept == 1) {kept = order.size();}
+    // "+1 more" takes the row or the slot of the entity it would hide (#359): under a limit
+    // of entities only two or more fold
+    if (!fold_one && order.size() - kept == 1) {kept = order.size();}
     folded = order.size() - kept;
     for (size_t i = 0; i < order.size(); ++i) {
       index[order[i].first] = std::min(i, kept);
@@ -164,7 +165,7 @@ struct Tally
 
 Matrix build_matrix(
   const Snapshot & snap, const RenderOptions & opt, MatrixAxis axis,
-  std::optional<size_t> max_rows, std::optional<size_t> max_columns)
+  std::optional<size_t> max_rows, std::optional<size_t> max_columns, bool fold_one_column)
 {
   std::map<std::string, std::string> nodes, processes;
   if (axis == MatrixAxis::Node) {nodes = participant_nodes(snap);}
@@ -188,7 +189,7 @@ Matrix build_matrix(
       ++reads[ends.back().second];
     }
   }
-  const Axis rows(writes, max_rows), columns(reads, max_columns);
+  const Axis rows(writes, max_rows, false), columns(reads, max_columns, fold_one_column);
   std::vector<std::vector<Tally>> tally(
     rows.labels.size(), std::vector<Tally>(columns.labels.size()));
   size_t n = 0;

@@ -355,19 +355,23 @@ TEST_F(MatrixTest, TableIsTheMatrixWithTheColumnsThatFitATerminal)
     "/writer    SHM 4      SHM 3      SHM 3\n"
     "\n"
     "+N more: the nodes with the fewest pairs (--matrix-all shows them all)\n");
-  // a width that "+1 more" would fit: one column alone is not folded (#359)
+  // on a terminal one column alone gives way, "+1 more" being narrower than its name (#359)
   opt.fit_width = 52;
-  EXPECT_EQ(render_table(snap, opt), fitted);
+  EXPECT_EQ(
+    render_table(snap, opt),
+    "from \\ to  /reader_3  /reader_2  /reader_1  +1 more\n"
+    "/writer    SHM 4      SHM 3      SHM 2      SHM 1\n"
+    "\n"
+    "+N more: the nodes with the fewest pairs (--matrix-all shows them all)\n");
   opt.fit_width = 54;
   EXPECT_EQ(render_table(snap, opt), whole);
-  // nor is the one over --matrix's limit
+  // the one over --matrix's limit is shown (#359)
   opt.fit_width = 0;
   opt.matrix_max = 3;
   EXPECT_EQ(render_table(snap, opt), whole);
   opt.matrix_max = 2;
   EXPECT_EQ(render_table(snap, opt), fitted);
   opt.fit_width = 40;
-  opt.matrix_max = 12;
   // hosts are never folded, nor with --matrix-all
   opt.matrix_max = 0;
   EXPECT_EQ(render_table(snap, opt), whole);

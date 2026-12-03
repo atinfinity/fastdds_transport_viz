@@ -14,9 +14,9 @@ Forthcoming
   counts, and the one line of the group has none: ``locators: UDPv4 10.0.0.1:7411 (selected =
   measured)``. Where the codes of the line of a group go to a ``codes:`` line (a terminal without
   ``--wide``), the line no longer ends in blanks.
-* ``--matrix`` no longer folds one row or column alone (#359): ``+1 more`` took the room of the
-  node or process it hid, so a 13th is now shown and the fold starts at ``+2 more``, under the
-  limit of 12 and where the columns give way to the width of a terminal. An endpoint without a
+* The limit of 12 of ``--matrix`` no longer folds one row or column alone (#359): ``+1 more``
+  took the slot of the node or process it hid, so a 13th is now shown and the fold starts at
+  ``+2 more``. The width of a terminal still folds one column where that fits. An endpoint without a
   GUID prefix (a malformed document) is labelled ``participant ?`` and ``host(?)`` instead of
   ``participant`` with a trailing blank and ``local()``.
 * With ``--stats``, two data-sharing readers of one writer get the same verdict whatever
