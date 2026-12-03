@@ -2253,6 +2253,7 @@ int observe(int argc, char ** argv, Options & o)
               // --topic chooses in collect(), before the comparison: the frame after it
               // compares with nothing, so the topics it hid or shows again are no '-' or '+'
               ws = fastdds_transport_viz::WatchState{};
+              hold.restart();   // other rows: sort them on this frame (#366)
               force = true;
             } catch (const std::regex_error &) {
               typing_error = "not a regex, Esc cancels";
@@ -2279,7 +2280,11 @@ int observe(int argc, char ** argv, Options & o)
         switch (event.ch) {
           case '?': view.help = true; repaint(); break;
           case '/': typing = o.topic_regex; typing_error.clear(); repaint(); break;
-          case 'w': case 'W': o.filter.problems = !o.filter.problems; force = true; break;
+          case 'w': case 'W':
+            o.filter.problems = !o.filter.problems;
+            hold.restart();   // other rows: sort them on this frame (#366)
+            force = true;
+            break;
           case 's': case 'S':
             o.order.sort = fastdds_transport_viz::next_sort_key(o.order.sort);
             hold.restart();
@@ -2303,6 +2308,7 @@ int observe(int argc, char ** argv, Options & o)
             } else {
               unfolded_by_key = true;
             }
+            hold.restart();   // other rows: sort them on this frame (#366)
             force = true;
             break;
           case 'l': case 'L':

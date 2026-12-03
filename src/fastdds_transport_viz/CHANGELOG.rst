@@ -12,7 +12,8 @@ Forthcoming
   a blank line also where no ``changes:`` line comes after them. Under ``--watch``, the ``a``
   key starts the comparison anew when it turns ``--all`` on or off, as ``/`` does: the services
   it shows or hides are no ``+`` or ``-`` rows. A frame that a key brings does not count for the
-  three frames a measured ``--sort`` key holds the order. The line of the keys names ``/ topic``,
+  three frames a measured ``--sort`` key holds the order, and a key that changes which rows
+  there are (``a``, ``w``, ``/``) orders them on its frame. The line of the keys names ``/ topic``,
   ``w problems`` and ``s sort`` where the terminal is wide enough for them.
 * ``--group`` after the review of #351 (#352). With ``--stats``, a pair without a rate stays on
   its own only when its reader's participant publishes ``HISTORY_LATENCY``: a reader started

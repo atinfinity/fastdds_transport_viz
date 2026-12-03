@@ -459,8 +459,16 @@ TEST(KeyLine, NamesTheFilterAndSortKeysWhereTheyFit)   // #366
   const std::string detailed =
     " q quit   p pause   v pairs   e legend   a all   l locators   f fixes";
   EXPECT_EQ(key_line(false, false, false, 80), detailed + "   ? help");
-  EXPECT_EQ(
-    key_line(false, false, false, 120), detailed + "   / topic   w problems   s sort   ? help");
+  const std::string all = detailed + "   / topic   w problems   s sort   ? help";
+  EXPECT_EQ(key_line(false, false, false, 120), all);
+  EXPECT_EQ(key_line(false, false, false, all.size()), all);
+  EXPECT_EQ(key_line(false, false, false, all.size() - 1), detailed + "   ? help");
+  // paused: "resume" is one longer than "pause"
+  EXPECT_EQ(key_line(true, false, false, all.size()).find("/ topic"), std::string::npos);
+  EXPECT_NE(key_line(true, false, false, all.size() + 1).find("/ topic"), std::string::npos);
+  const std::string matrix = " q quit   p pause   a all   / topic   w problems   ? help";
+  EXPECT_EQ(key_line(false, true, false, matrix.size()), matrix);
+  EXPECT_EQ(key_line(false, true, false, matrix.size() - 1), " q quit   p pause   a all   ? help");
 }
 
 namespace

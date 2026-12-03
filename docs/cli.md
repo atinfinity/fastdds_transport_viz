@@ -488,8 +488,9 @@ changes: none
   measurement (`latency`, `hz`, `loss`, `bytes`) changes from frame to frame and would make the
   rows jump: it orders them on the first frame after the key was chosen (`--sort` or the `s` key)
   and then every third frame, and in between the rows keep their places; a new row comes after
-  them. A frame that a key brings between two of the interval (`p`, `w`, `d`, ...) does not
-  count as one of the three. `--json` and `--csv` order every document.
+  them. A frame that a key brings between two of the interval (`p`, `d`, ...) does not
+  count as one of the three. A key that changes which rows there are (`a`, `w`, `/`) orders
+  them again on its frame. `--json` and `--csv` order every document.
 - **Changes are of the whole picture**, as with the filters: the `changes:` line, `changes` of
   the JSON and the exit status of `diff` and `whatif` are what they are without the two. The
   rows of what is gone (`-  /old_topic ... (removed)`) are not rows of the table: they are
