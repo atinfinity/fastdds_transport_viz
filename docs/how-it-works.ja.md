@@ -816,8 +816,10 @@ discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 e
 - Discovery Server のクライアントと、種別を知らせない participant は数えません。これらは互いを 1 つずつ
   発見しないからです
 
-2 つ目は **`discovery-traffic-dominant`** (warning) で、`--stats` のときだけ付きます。participant が送った
-**metatraffic がそれ以外のすべての合計より多く**、かつ **10 kB/s 以上**のときです。出る場所は 1 つ目と同じです:
+2 つ目は **`discovery-traffic-dominant`** (info) で、`--stats` のときだけ付きます。participant が送った
+**metatraffic がそれ以外のすべての合計より多く**、かつ **10 kB/s 以上**のときです。これも `discovery:` 行の下の行と
+`discovery_load.warnings` に出ます。シンプル表示では note、Web ビューアでは環境についての info として出て、
+`doctor` の終了ステータスは変えません:
 
 ```
 discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
@@ -833,17 +835,19 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   加えて、ツールが求める statistics のトピックや判別できない宛先も含むので、この比較では大きすぎる方向にしか
   ずれません。つまり、このコードは付きすぎるより付かなさすぎる側に寄ります
 - **10 kB/s は下限であって、限界値ではありません。** 何も流れていないシステムでは metatraffic が常に通信の大半を
-  占めるので、下限が無いと何も送らない 2 つのノードでも警告になります。この下限は選んだ値です。
+  占めるので、下限が無いと何も送らない 2 つのノードにもコードが付きます。この下限は選んだ値です。
   [discovery が負荷になるとき](pitfalls.ja.md#when-discovery-is-the-load) の表にある、デモの 2 ノードの
   どの観測 (discovery の設定によらず 152 B/s から 7.76 kB/s) よりも上に置きました。これより少なければ無害、
   多ければ有害ということを示す測定はしていません。participant がもっと多く、ほとんど何も送らないシステムはこれを超えます
   (例の 12 プロセスがそうです)
 - **下限値では付きません。** 行に **at least** が付くときは、どちらの数も実際より小さい可能性があり、どちらが大きいかは
   分かりません。そのときコードは付きません。測定が無いときも付きません
-- **兆候であって証明ではありません。** ノードの起動直後は、どのシステムも discovery をします。1 回の実行が
-  見るのはその数秒だけで、`--watch` は開始からの全体です。何かを変える前に、時間をおいてもう一度観測してください。
-  もともと送るデータが少ないシステムではコードは付いたままで、それで問題ないこともあります。また、ツール自身も
-  測っているものに加わっています
+- **このコードが示すのは通信の内訳であって、何かがおかしいということではありません。** info なのはそのためです。
+  例の 12 プロセスには、起動の 1 秒後にも 1 分以上あとにも、Jazzy でも Lyrical でもコードが付きました。同じ
+  12 プロセスが 10 Hz で publish すると、metatraffic は同じくらいでもコードは付きませんでした。もともと送る
+  データが少ないシステムではコードは付いたままで、それで問題ないこともあります。起動直後の 1 回の実行が起動時の
+  discovery をどれだけ見るかは、これらの実行では区別して測っていません。また、ツール自身も測っているものに
+  加わっています
 - discovery の方式によらず付きます。Discovery Server のクライアントも metatraffic を送るからです
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は

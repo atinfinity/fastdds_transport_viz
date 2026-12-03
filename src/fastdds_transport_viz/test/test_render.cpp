@@ -1854,17 +1854,18 @@ TEST(RenderSimple, ManyParticipantsAreAProblemOfTheMachine)   // #253
   EXPECT_EQ(out.find("discovery-participants-high"), std::string::npos) << out;
 }
 
-TEST(RenderSimple, DominantMetatrafficIsAProblemOfTheMachine)   // #253
+TEST(RenderSimple, DominantMetatrafficIsANote)   // #253
 {
   auto s = snapshot();
   s.discovery_load.emplace();
   s.discovery_load->warnings = {"discovery-traffic-dominant"};
   auto out = render_table(s, simple_options());
-  EXPECT_NE(
-    out.find(
-      "\n! discovery: discovery is most of what the nodes send\n"
-      "  (discovery-traffic-dominant)\n  fix: Observe again once the nodes have run"),
-    std::string::npos) << out;
+  // an information: a note, which may be wrapped, and neither a problem nor a fix
+  EXPECT_NE(out.find("discovery: discovery is most of what the nodes send"), std::string::npos) <<
+    out;
+  EXPECT_NE(out.find("(discovery-traffic-dominant)"), std::string::npos) << out;
+  EXPECT_EQ(out.find("! discovery:"), std::string::npos) << out;
+  EXPECT_EQ(out.find("fix:"), std::string::npos) << out;
   s.discovery_load->warnings.clear();
   out = render_table(s, simple_options());
   EXPECT_EQ(out.find("discovery-traffic-dominant"), std::string::npos) << out;

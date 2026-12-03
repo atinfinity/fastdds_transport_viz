@@ -34,7 +34,6 @@ const std::map<std::string, std::string> & sentences()
     {"datasharing-data-submessages-sent", "zero-copy was announced but not used"},
     {"datasharing-domain-ids-mismatch", "no zero-copy: the data-sharing domain ids differ"},
     {"discovery-participants-high", "many participants discover each other (40 or more)"},
-    {"discovery-traffic-dominant", "discovery is most of what the nodes send"},
     {"host-id-match-but-ip-differs", "same host id, but no IP address in common"},
     {"interface-whitelist-unknown", "the profile's interface whitelist has an unknown entry"},
     {"measured-locator-mismatch", "the traffic went to another locator of the reader"},
@@ -56,6 +55,7 @@ const std::map<std::string, std::string> & sentences()
     // marked with '!' in the detailed view, but only an info
     {"datasharing-not-used", "zero-copy was announced, the measured transport is shown"},
     {"delivered-without-measured-traffic", "samples arrived, their transport was not measured"},
+    {"discovery-traffic-dominant", "discovery is most of what the nodes send"},
     {"host-counters-unreadable", "some network counters of the kernel are unknown"},
     {"ip-reassembly-failed", "IP fragments were not reassembled (maybe not DDS traffic)"},
     {"latency-clock-skew-suspected", "negative latency: the clocks of the hosts may differ"},

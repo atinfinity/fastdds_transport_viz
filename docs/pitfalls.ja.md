@@ -590,10 +590,10 @@ warning  discovery-participants-high  environment
 達しませんでした ([数の由来](how-it-works.ja.md#discovery-load))。下の表の
 最初の 2 行を検討する価値があるという兆候であり、何かがおかしいという証明ではありません。
 
-通信量についてのコードがもう 1 つあります。`discovery-traffic-dominant` (warning) は `--stats` のときだけ付きます。
+通信量についてのコードがもう 1 つあります。`discovery-traffic-dominant` (info) は `--stats` のときだけ付きます。
 ノードが送った metatraffic がそれ以外のすべての合計より多く (行の **metatraffic** と **other** の比較で、
-ツール宛てに送った分はどちらにも入れません)、かつ 10 kB/s 以上のときです。これも `doctor` は終了ステータス 1 で
-報告します。次は、Jazzy のコンテナ (2026-12-03、Fast DDS 2.14.6) で、`RTPS_SENT` を有効にして同梱の
+ツール宛てに送った分はどちらにも入れません)、かつ 10 kB/s 以上のときです。`doctor` の終了ステータスは
+変えません。次は、Jazzy のコンテナ (2026-12-03、Fast DDS 2.14.6) で、`RTPS_SENT` を有効にして同梱の
 `statistics.xml` を使い、ノード 1 つの `scale_load` プロセス 12 個 (トピック 20 個、20 秒に 1 回 publish する
 `--rate 0.05`) を起動した 1 秒後の出力です:
 
@@ -602,16 +602,7 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
 ```
 
-```
-$ transport_viz doctor --stats
-transport_viz doctor: 0 errors, 1 warning (184 pairs, 22 topics)
-
-warning  discovery-traffic-dominant  environment
-         fix: Observe again once the nodes have run for a while: every system discovers at start-up. If it stays, have fewer participants (compose nodes into one process) or use a Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later), and measure again.
-```
-
-(この実行のビルドでは、fix の文言が少し違いました。) 同じ実行と Lyrical (3.6.2) での実行の結果は次のとおりです。
-どの数値も 8 秒の観測 1 回のものです。
+同じ実行と Lyrical (3.6.2) での実行の結果は次のとおりです。どの数値も 8 秒の観測 1 回のものです。
 
 | システム | Jazzy | Lyrical |
 |---|---|---|
@@ -624,16 +615,36 @@ warning  discovery-traffic-dominant  environment
   わずかです。10 kB/s は選んだ値であって、測って決めた限界値ではありません。ここと下の表にあるデモの 2 ノードの
   どの数値 (最大は 7.76 kB/s) よりも上に置いています
   ([何を比べるか、何が言えないか](how-it-works.ja.md#discovery-load))
-- ノードがほとんど何も送らないシステムでは、**待ってもコードは消えませんでした。** このコードが示すのは通信の内訳であって、
-  何かが壊れているということではありません。12 プロセスの metatraffic はデータを流したとき (`--rate 10`) も同じ
-  くらいで、そのときコードは付きません。それでも、ノードがしばらく動いてからもう一度観測してください。起動直後の
-  1 回の実行は起動時の discovery を見ますが、ここではその分を区別して測っていません
+- ノードがほとんど何も送らないシステムでは、**待ってもコードは消えませんでした。** 起動の 1 秒後にも、1 分以上あとにも
+  付いていました。12 プロセスの metatraffic はデータを流したとき (`--rate 10`) も同じくらいで、そのときコードは
+  付きません。つまり、このコードが示すのは通信の内訳であって、何かが壊れているということではありません。info なのは
+  そのためで、もともと送るデータが少ないシステムでは付いたままになります。起動直後の 1 回の実行が起動時の
+  discovery をどれだけ見るかは、これらの実行では区別して測っていません
 - 行に `at least` が付くときは、コードは付きません。Jazzy でデモのノードをもう一度観測したときがそうでした
   (`metatraffic at least 842 B/s`)
 - ツール自身も測っているものに加わっています。観測のたびにシステムに参加するからです。これらはループバックの
   インターフェースしか無いコンテナでの 1 回ずつの実行で、ベンチマークではありません
 
-コードが残り、データはもっと流れているはずだというときにできることは、下の表のとおりです。表の下の測定は、変えたあとに
+**シンプル表示と `doctor`** では note と info のコードの 1 つとして出て、終了ステータスは 0 です。次は、コードを
+info にしたビルドで、同じ 12 プロセス (`--rate 0.05`) を Jazzy でもう一度動かしたときの出力です
+(metatraffic 23.5 kB/s、other 11.7 kB/s):
+
+```
+note: discovery: discovery is most of what the nodes send
+  (discovery-traffic-dominant)
+```
+
+```
+$ transport_viz doctor --stats
+transport_viz doctor: no errors or warnings (184 pairs, 22 topics)
+
+info     9 codes on 184 pairs (see list -v --explain)
+```
+
+表の実行の時点ではコードはまだ warning で、表に「コードあり」とあるところでは `doctor` は 1 で終了しました。
+
+もともと送るデータが少ないシステムなら、直すものはありません。データがもっと流れているはずなら、届いていないものを
+探してください。discovery を減らすためにできることは、下の表のとおりです。表の下の測定は、変えたあとに
 もう一度測るべき理由を示しています。Discovery Server で無くなるのはマルチキャストとペアであって、バイト数が
 減るとは限りません。
 

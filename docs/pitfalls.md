@@ -630,10 +630,10 @@ the 3 s the tool waits by default on every distribution measured; at 20 it did o
 the two measured there ([where the number comes from](how-it-works.md#discovery-load)): a sign that
 the first two rows below are worth it, not a proof that something is wrong.
 
-A second code is about the traffic, `discovery-traffic-dominant` (warning), with `--stats`
+A second code is about the traffic, `discovery-traffic-dominant` (information), with `--stats`
 only: the nodes sent more metatraffic than everything else together (the **metatraffic** of
 the line against its **other**; what they sent to the tool is on neither side), and 10 kB/s
-of it or more. `doctor` reports it with exit status 1 as well. This is 12 `scale_load`
+of it or more. It never changes the exit status of `doctor`. This is 12 `scale_load`
 processes of one node each with 20 topics, publishing once in 20 s (`--rate 0.05`), in a Jazzy
 container with `RTPS_SENT` enabled and the shipped `statistics.xml` (2026-12-03, Fast DDS
 2.14.6), one second after they started:
@@ -643,16 +643,7 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
 ```
 
-```
-$ transport_viz doctor --stats
-transport_viz doctor: 0 errors, 1 warning (184 pairs, 22 topics)
-
-warning  discovery-traffic-dominant  environment
-         fix: Observe again once the nodes have run for a while: every system discovers at start-up. If it stays, have fewer participants (compose nodes into one process) or use a Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later), and measure again.
-```
-
-(The fix was worded slightly differently in the build of that run.) What the same run and one
-on Lyrical (3.6.2) showed, each number one observation of 8 s:
+What the same run and one on Lyrical (3.6.2) showed, each number one observation of 8 s:
 
 | System | Jazzy | Lyrical |
 |---|---|---|
@@ -665,19 +656,40 @@ on Lyrical (3.6.2) showed, each number one observation of 8 s:
   everything else, and little. The 10 kB/s are a choice, not a measured limit: above every
   number of the two demo nodes here and in the table further down, the highest of which is
   7.76 kB/s ([what is compared, and what it does not say](how-it-works.md#discovery-load)).
-- **The code did not go away by waiting** where the nodes send next to nothing: it says what
-  the traffic is made of, not that something is broken. The metatraffic of the 12 processes
-  was about the same with data (`--rate 10`), and there the code is not said. Observe again
-  once the nodes have run for a while all the same: a one-shot run right after the start sees
-  the discovery of the start, which was not told apart here.
+- **The code did not go away by waiting** where the nodes send next to nothing: it was there
+  one second after their start and still more than a minute later. The metatraffic of the 12
+  processes was about the same with data (`--rate 10`), and there the code is not said. So it
+  says what the traffic is made of, not that something is broken, and that is why it is an
+  information: a system that sends little data by design keeps it. What a one-shot run right
+  after the start sees of the discovery of the start was not told apart in these runs.
 - No code when the line says `at least`, as in a second run with the demo nodes on Jazzy
   (`metatraffic at least 842 B/s`).
 - The tool takes part in what it measures: it joins the system for every observation. These
   are single runs in a container with only a loopback interface, no benchmark.
 
-If the code stays and the data is meant to be more than this, the table is what can be done,
-and the measurements under it say why to measure again afterwards: a Discovery Server takes
-away the multicast and the pairs, not always the bytes.
+**In the simple view and `doctor`** it is a note and one of the information codes, with exit
+status 0. A later run of the same 12 processes at `--rate 0.05` on Jazzy, with the build
+that has the code as an information (23.5 kB/s of metatraffic against 11.7 kB/s):
+
+```
+note: discovery: discovery is most of what the nodes send
+  (discovery-traffic-dominant)
+```
+
+```
+$ transport_viz doctor --stats
+transport_viz doctor: no errors or warnings (184 pairs, 22 topics)
+
+info     9 codes on 184 pairs (see list -v --explain)
+```
+
+In the runs of the table the code was still a warning, and `doctor` ended with 1 where
+the table says "the code".
+
+Nothing is to be fixed when the nodes send little data by design. If more data was expected,
+look for what does not arrive. For less discovery, the table is what can be done, and the
+measurements under it say why to measure again afterwards: a Discovery Server takes away the
+multicast and the pairs, not always the bytes.
 
 | Remedy | Where | What to set |
 |---|---|---|

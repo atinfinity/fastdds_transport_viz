@@ -4819,7 +4819,7 @@ TEST(DiscoveryLoad, WarnsAtManySimpleParticipants)   // #253
   EXPECT_EQ(doctor_report(s, true).exit_code(), 0);
 }
 
-TEST(DiscoveryLoad, WarnsWhenMetatrafficIsMostOfTheTraffic)   // #253
+TEST(DiscoveryLoad, SaysWhenMetatrafficIsMostOfTheTraffic)   // #253
 {
   // the texts of the code say 10 kB/s
   EXPECT_EQ(kDiscoveryTrafficDominantMinBytesPerSecond, 10000.0);
@@ -4889,18 +4889,22 @@ TEST(DiscoveryLoad, WarnsWhenMetatrafficIsMostOfTheTraffic)   // #253
   }
   EXPECT_EQ(discovery_load(s).warnings, dominant);
 
-  // a warning with a remedy, of no pair: doctor says it and exits 1
-  EXPECT_EQ(severity("discovery-traffic-dominant"), Severity::Warning);
+  // an information with a remedy, of no pair: it never changes the exit status of doctor,
+  // a system that sends little data by design keeps it
+  EXPECT_EQ(severity("discovery-traffic-dominant"), Severity::Info);
   EXPECT_TRUE(is_snapshot_code("discovery-traffic-dominant"));
   ASSERT_TRUE(remedy("discovery-traffic-dominant"));
   EXPECT_NE(remedy("discovery-traffic-dominant")->find("Discovery Server"), std::string::npos);
-  EXPECT_NE(remedy("discovery-traffic-dominant")->find("Observe again"), std::string::npos);
+  EXPECT_NE(remedy("discovery-traffic-dominant")->find("by design"), std::string::npos);
   apply_discovery_load(s);
+  ASSERT_TRUE(s.discovery_load);
+  EXPECT_EQ(s.discovery_load->warnings, dominant);
   auto report = doctor_report(s, true);
-  EXPECT_EQ(report.exit_code(), 1);
-  ASSERT_EQ(report.problems.size(), 1u);
-  EXPECT_EQ(report.problems[0].code, "discovery-traffic-dominant");
-  EXPECT_EQ(report.problems[0].severity, Severity::Warning);
+  EXPECT_EQ(report.exit_code(), 0);
+  for (const auto & p : report.problems) {
+    EXPECT_NE(p.severity, Severity::Warning) << p.code;
+    EXPECT_NE(p.severity, Severity::Error) << p.code;
+  }
   s = system(5000, 3000, 8000);
   apply_discovery_load(s);
   EXPECT_EQ(doctor_report(s, true).exit_code(), 0);

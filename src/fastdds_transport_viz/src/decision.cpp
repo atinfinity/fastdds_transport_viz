@@ -2995,14 +2995,16 @@ const std::map<std::string, CodeInfo> & explanations()
         "on which metatraffic is always most of the traffic; they are a choice above what two "
         "demo nodes were seen to send (at most 7.76 kB/s, see 'When discovery is the load' in "
         "docs/pitfalls.md), not a measured limit. It is not said when a number is a lower "
-        "bound ('at least'). It is a sign, not a proof: right after the nodes start every "
-        "system discovers, a one-shot run covers only its few seconds and --watch everything "
-        "since its start, and a system that sends little data by design can be fine.",
-        "Observe again once the nodes have run for a while: every system discovers at "
-        "start-up. If it stays, have fewer participants (compose nodes into one process) or "
-        "use a Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or "
-        "ROS2_EASY_MODE=<ip> on Kilted and later), and measure again.",
-        Severity::Warning}},
+        "bound ('at least'). It says what the traffic is made of, not that something is "
+        "wrong: 12 processes that published once in 20 s had it one second after their start "
+        "and still more than a minute later, on Jazzy and on Lyrical, and the same 12 "
+        "publishing at 10 Hz, with about as much metatraffic, did not (see docs/pitfalls.md). "
+        "A system that sends little data by design keeps the code and can be fine.",
+        "Nothing to fix when the nodes send little data by design: the code stays as long as "
+        "they do. If more data was expected, look for what does not arrive. For less "
+        "discovery, have fewer participants (compose nodes into one process) or use a "
+        "Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node); measure again.",
+        Severity::Info}},
   };
   return m;
 }

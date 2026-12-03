@@ -857,7 +857,7 @@ TEST(RenderJson, TheWarningsOfTheDiscoveryLoad)   // #253
   const auto both = render_json(s, RenderOptions{});
   doc = json::parse(both);
   EXPECT_EQ(doc["discovery_load"]["warnings"], json(s.discovery_load->warnings));
-  EXPECT_EQ(doc["reason_code_severities"]["discovery-traffic-dominant"], "warning");
+  EXPECT_EQ(doc["reason_code_severities"]["discovery-traffic-dominant"], "info");
   EXPECT_TRUE(doc["reason_code_descriptions"].contains("discovery-traffic-dominant"));
   EXPECT_TRUE(doc["reason_code_remedies"]["discovery-traffic-dominant"].is_string());
   EXPECT_EQ(parse_json(both).discovery_load->warnings, s.discovery_load->warnings);

@@ -893,9 +893,11 @@ What this does not say:
 - clients of a Discovery Server and participants that do not announce their type are not
   counted: they do not discover each other one by one.
 
-The second is **`discovery-traffic-dominant`** (warning), with `--stats` only: the
+The second is **`discovery-traffic-dominant`** (information), with `--stats` only: the
 participants sent **more metatraffic than everything else together**, and **10 kB/s of it or
-more**. It is reported in the same places as the first:
+more**. It is a line under the `discovery:` line and in `discovery_load.warnings` as well, a
+note in the simple view and an information of the environment in the web viewer, and it
+never changes the exit status of `doctor`:
 
 ```
 discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
@@ -912,7 +914,7 @@ is in [Common pitfalls](pitfalls.md#when-discovery-is-the-load).)
   told), so it can only be too high for this, and the code is rather said too seldom than too
   often.
 - **The 10 kB/s are a floor, not a limit.** On an idle system metatraffic is always most of
-  the traffic, so without a floor two nodes that say nothing would warn. The floor is a choice:
+  the traffic, so without a floor two nodes that say nothing would have the code. The floor is a choice:
   it is above every observation of the two demo nodes in the tables of
   [When discovery is the load](pitfalls.md#when-discovery-is-the-load) (152 B/s to 7.76 kB/s,
   whatever the discovery settings). Nothing was measured that says less is harmless or more
@@ -920,10 +922,13 @@ is in [Common pitfalls](pitfalls.md#when-discovery-is-the-load).)
   12 processes of the example.
 - **Never on a lower bound.** When the line says **at least**, either number may be too low,
   and which is the larger one is not known: no code. Nor is there one without a measurement.
-- **A sign, not a proof.** Right after the nodes start, every system discovers: a one-shot run
-  covers only its few seconds, `--watch` everything since its start. Observe again later
-  before changing anything. A system that sends little data by design keeps the code and can
-  be fine with it, and the tool takes part in what it measures.
+- **It says what the traffic is made of, not that something is wrong**, which is why it is an
+  information. The 12 processes of the example had the code one second after their start and
+  still more than a minute later, on Jazzy and on Lyrical; the same 12 publishing at 10 Hz
+  sent about as much metatraffic and did not have it. A system that sends little data by
+  design keeps the code and can be fine with it. What a one-shot run right after the start
+  sees of the discovery of the start was not told apart in these runs, and the tool takes
+  part in what it measures.
 - It is said whatever the discovery protocol: clients of a Discovery Server send metatraffic too.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
