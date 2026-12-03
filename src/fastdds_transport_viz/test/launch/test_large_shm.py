@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from _common import (  # noqa: E402
     Base, description, get_package_share_directory, HAS_NATIVE_BUFFERS, node_action, pair_of,
-    skip_without_statistics, STATS_ENV, topic, transport_viz_json)
+    profiles_env, skip_without_statistics, STATS_ENV, topic, transport_viz_json)
 
 import launch_testing  # noqa: E402
 
@@ -17,8 +17,8 @@ SIZE_KB = 2048
 # generated from test/launch/large_shm_stats.xml.in by CMake (#159)
 ENV = {
     **STATS_ENV,
-    'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-        get_package_share_directory('fastdds_transport_viz'), 'test', 'large_shm_stats.xml')}
+    **profiles_env(os.path.join(
+        get_package_share_directory('fastdds_transport_viz'), 'test', 'large_shm_stats.xml'))}
 
 
 def generate_test_description():

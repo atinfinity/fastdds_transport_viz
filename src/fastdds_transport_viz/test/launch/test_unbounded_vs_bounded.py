@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _common import Base, description, node_action, pair_of  # noqa: E402
+from _common import Base, description, node_action, pair_of, profiles_env  # noqa: E402
 
 from ament_index_python.packages import get_package_share_directory  # noqa: E402
 import launch_testing  # noqa: E402
@@ -20,8 +20,8 @@ import launch_testing  # noqa: E402
 HAS_TYPE_HASH = os.environ.get('ROS_DISTRO') != 'humble'
 
 ENV = {
-    'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-        get_package_share_directory('fastdds_transport_viz'), 'config', 'datasharing_auto.xml'),
+    **profiles_env(os.path.join(
+        get_package_share_directory('fastdds_transport_viz'), 'config', 'datasharing_auto.xml')),
     'RMW_FASTRTPS_USE_QOS_FROM_XML': '1',
 }
 

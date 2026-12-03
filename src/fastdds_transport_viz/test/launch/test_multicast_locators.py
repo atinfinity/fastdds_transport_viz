@@ -13,13 +13,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from _common import (  # noqa: E402
-    Base, description, node_action, pair_of, transport_viz_json)
+    Base, description, node_action, pair_of, profiles_env, transport_viz_json)
 
 import launch_testing  # noqa: E402
 
-ENV = {
-    'FASTRTPS_DEFAULT_PROFILES_FILE': os.path.join(
-        os.path.dirname(__file__), 'multicast_user.xml')}
+ENV = profiles_env(os.path.join(os.path.dirname(__file__), 'multicast_user.xml'))
 
 
 def generate_test_description():
