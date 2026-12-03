@@ -56,8 +56,8 @@ namespace fdds = eprosima::fastdds::dds;
 #if FTV_LOCAL_READER_MAY_DANGLE
 // The participants of a test match each other inside the process, and Fast DDS below 2.14.4
 // keeps the pointer to a matched reader after its participant is deleted (#215): the next
-// delete_datareader of another participant announced the removal to that deleted reader and
-// crashed, about once in 160 runs of ReadsWhatAnRmwWrites on a loaded host (#346). Off here as
+// delete_datareader of another participant announces the removal to that deleted reader and
+// crashes, about once in 160 runs of ReadsWhatAnRmwWrites on a loaded host (#346). Off here as
 // in the tool (disable_intraprocess_delivery() in main.cpp), before the first participant.
 class NoIntraprocessDelivery : public ::testing::Environment
 {
