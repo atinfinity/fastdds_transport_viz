@@ -10,10 +10,12 @@ A file is one ``--json`` document or a recording, the JSON Lines of ``--watch --
 import collections
 import json
 import os
+import stat
 import urllib.parse
 
 MAX_FILE = 256 * 1024 * 1024    # bytes of a file
 MAX_EVENT = 64 * 1024 * 1024    # bytes of one event of a stream
+MAX_DIGITS = 9                  # of a number of a stream
 
 # the lines that are documents, not parsed, and how many other lines there are
 Recording = collections.namedtuple('Recording', 'frames bad')
@@ -29,6 +31,20 @@ def events_url(location):
     return urllib.parse.urljoin(location, 'events')
 
 
+def shown(url):
+    """Return a URL to show: without its user and password."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition('@')[2]))
+    except ValueError:
+        return url.rpartition('@')[2]
+
+
+def number(value):
+    """Return the int of the digits of a stream, or None."""
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= MAX_DIGITS else None
+
+
 def _is_document(value):
     return isinstance(value, dict) and isinstance(value.get('topics'), list)
 
@@ -36,8 +52,10 @@ def _is_document(value):
 def load(path):
     """Return the Recording of a file; OSError or ValueError with why there is none."""
     path = os.path.expanduser(path)
-    size = os.path.getsize(path)
-    if size > MAX_FILE:
+    status = os.stat(path)
+    if not stat.S_ISREG(status.st_mode):    # the read of a FIFO does not end
+        raise ValueError('not a regular file')
+    if status.st_size > MAX_FILE:
         raise ValueError(f'a file of more than {MAX_FILE} bytes')
     with open(path, 'rb') as f:
         data = f.read(MAX_FILE + 1)
@@ -76,9 +94,14 @@ class Events:
         self._name = ''
         self._data = []
         self._size = 0          # of _data
+        self._id = ''           # the last one told, also of the events after it
 
     def feed(self, data):
-        """Return the (name, data) of the events that end in ``data``; ValueError: too long."""
+        """
+        Return the (name, data, id) of the events that end in ``data``; ValueError: too long.
+
+        The id is the last one that the stream told, '' when it told none.
+        """
         self._buffer += data
         end = self._buffer.rfind(b'\n', len(self._buffer) - len(data))
         events = []
@@ -89,7 +112,8 @@ class Events:
                 line = line[:-1] if line.endswith(b'\r') else line
                 if not line:
                     if self._data:
-                        events.append((self._name or 'message', b'\n'.join(self._data)))
+                        events.append(
+                            (self._name or 'message', b'\n'.join(self._data), self._id))
                     self._name, self._data, self._size = '', [], 0
                     continue
                 field, _, value = line.partition(b':')
@@ -99,8 +123,11 @@ class Events:
                     self._size += len(value) + 1
                 elif field == b'event':
                     self._name = value.decode(errors='replace')
-                elif field == b'retry' and value.isdigit():
-                    self.retry = int(value)
+                elif field == b'id' and b'\0' not in value:
+                    self._id = value.decode(errors='replace')
+                elif field == b'retry':
+                    retry = number(value.decode(errors='replace'))
+                    self.retry = self.retry if retry is None else retry
         if len(self._buffer) + self._size > MAX_EVENT:
             raise ValueError(f'an event of more than {MAX_EVENT} bytes')
         return events

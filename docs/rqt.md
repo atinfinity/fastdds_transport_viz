@@ -73,7 +73,7 @@ another source it starts with that source and its state.
 ## Other sources
 
 `Source` says where the documents come from. Empty, the panel observes the nodes of this host itself.
-Type a file or a URL and press Enter or `Start`; rqt saves it with the perspective, like the other
+Type a file or a URL, which starts with `http://` or `https://`, and press Enter or `Start`; rqt saves it with the perspective, like the other
 controls.
 
 - **A file**: a document that `transport_viz --json` wrote, or a recording, which is the JSON Lines
@@ -91,8 +91,13 @@ controls.
     - When the connection is lost the rows stay, the line at the bottom says why, and the panel
       connects again, after the second that `transport_viz_web` asks for. It also does when nothing
       has arrived for 45 seconds.
+      The document that `transport_viz_web` sends again to a new connection is not shown twice.
+    - When `transport_viz_web` says that its observation ended, for example
+      `transport_viz exited with code 1`, that is the end here as well, as on its page: the line
+      at the bottom keeps the reason, and `Start` connects again.
     - An address that answers with something else than a stream of events ends it, with for
       example `no stream of events: HTTP 404`.
+    - The line at the bottom shows the URL without a user and password in it.
 
 The **Doctor** tab works with every source: the `transport_viz` of this host makes the report on the
 document that is shown, for a recording the one of the chosen frame.

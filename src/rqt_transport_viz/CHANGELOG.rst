@@ -19,5 +19,5 @@ Forthcoming
 * More sources, with the new ``Source`` control: a file, which is a ``--json`` document or a
   recording (JSON Lines) whose documents ``Frame`` steps through, and the URL of a
   ``transport_viz_web``, whose ``/events`` the panel reads and connects to again when the connection
-  is lost. The line at the bottom starts with the source and its state, and the ``Doctor`` tab
+  is lost, until the stream says that its observation ended. The line at the bottom starts with the source and its state, and the ``Doctor`` tab
   reports on every source (#314).

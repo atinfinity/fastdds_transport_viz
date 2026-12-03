@@ -70,8 +70,8 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 
 ## 他のソース {#other-sources}
 
-`Source` は文書の取得元です。空欄なら、パネル自身がこのホストのノードを観測します。ファイルか URL を
-入力して Enter か `Start` を押します。他の操作と同じく、rqt が perspective と一緒に保存します。
+`Source` は文書の取得元です。空欄なら、パネル自身がこのホストのノードを観測します。ファイルか URL
+(`http://` または `https://` で始まるもの) を入力して Enter か `Start` を押します。他の操作と同じく、rqt が perspective と一緒に保存します。
 
 - **ファイル**: `transport_viz --json` が出力した文書、または録画です。録画は `transport_viz --watch --json`
   か `transport_viz_web --record` の JSON Lines で、web viewer が[再生](web-viewer.ja.md#録画と再生)するものと
@@ -86,7 +86,11 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
   起動してください。パネルの操作はそちらには届きません。`transport_viz_web` に認証はありません。
     - 接続が切れても行は残り、最下行に理由を表示して、`transport_viz_web` が指定する 1 秒後に接続し直します。
       45 秒間何も届かないときも接続し直します。
+      新しい接続に `transport_viz_web` がもう一度送る文書は、二重には表示しません。
+    - `transport_viz_web` が観測の終了を知らせたとき (例: `transport_viz exited with code 1`) は、その
+      ページと同じく、ここでも終了です。最下行に理由が残り、`Start` で接続し直します。
     - イベントのストリーム以外を返すアドレスでは終了します。たとえば `no stream of events: HTTP 404` です。
+    - 最下行の URL には、ユーザー名とパスワードを表示しません。
 
 **Doctor** タブはどのソースでも使えます。表示中の文書 (録画では選んだフレームの文書) に対して、このホストの
 `transport_viz` が報告を作ります。

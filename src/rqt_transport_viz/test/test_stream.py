@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import time
 
 import need_qt as qt
 import pytest
@@ -101,17 +102,60 @@ def test_a_lost_connection_is_made_again(serve, seen):
     assert seen.running and not seen.why
 
 
-def test_the_end_that_the_stream_tells(serve, seen):
+@pytest.mark.parametrize('status, why', [
+    ({'state': 'ended', 'message': 'transport_viz exited with code 1'},
+     'transport_viz exited with code 1'),
+    ({'state': 'ended'}, 'ended'),
+])
+def test_the_end_that_the_stream_tells(serve, seen, monkeypatch, status, why):
     def answer(handler, n):
         head(handler)
+        write(handler, b'retry: 200\n\n')
         event(handler, 'document', {'n': n})
-        event(handler, 'status', {'state': 'ended', 'message': 'transport_viz exited with code 1'})
+        event(handler, 'status', status)
+        event(handler, 'document', {'late': n})
 
     server = serve(answer)
     seen.start(server.url)
-    qt.wait_until(lambda: len(seen.states) == 3)
-    assert seen.states[2] == 'transport_viz exited with code 1; connecting again'
-    assert seen.got == [{'n': 0}] and seen.running
+    qt.wait_until(lambda: seen.why)
+    # as the page of transport_viz_web: this is the end, and the reason stays
+    assert seen.why == [why] and not seen.running
+    assert seen.got == [{'n': 0}]
+    qt.APP.processEvents()
+    time.sleep(0.6)                 # more than the interval
+    qt.APP.processEvents()
+    assert seen.states == ['connecting', 'connected'] and seen.why == [why]
+    assert len(server.requests) == 1
+
+
+def test_the_latest_document_again(serve, seen):
+    """web/serve.py sends its latest document to every new connection, with its number."""
+    def answer(handler, n):
+        head(handler)
+        write(handler, b'retry: 200\n\n')
+        if n < 3:
+            event(handler, 'document', {'n': 7}, 7)
+        elif n == 3:
+            event(handler, 'document', {'n': 7}, 7)
+            event(handler, 'document', {'n': 8}, 8)
+            write(handler, b'event: document\ndata: {"n": 8\n\n')        # the same id
+        elif n == 4:
+            event(handler, 'document', {'n': 1}, 1)     # a server that started again
+        else:
+            event(handler, 'document', {'n': 1}, 1)
+            event(handler, 'document', {'none': 1})     # the id of the one before
+            write(handler, b'id: x\nevent: document\ndata: {"x": 1}\n\n' * 2)
+            server.wait()
+
+    server = serve(answer)
+    seen.start(server.url)
+    qt.wait_until(lambda: len(server.requests) == 6 and len(seen.got) == 5)
+    assert seen.got == [{'n': 7}, {'n': 8}, {'n': 1}, {'x': 1}, {'x': 1}]
+    assert sum(seen.bad) == 0
+    # a start is from the start
+    seen.start(server.url)
+    qt.wait_until(lambda: len(seen.got) == 8)
+    assert seen.got[5:] == [{'n': 1}, {'x': 1}, {'x': 1}]
 
 
 def test_the_interval_is_bounded(serve, seen, monkeypatch):
@@ -187,6 +231,36 @@ def test_no_stream(serve, seen, status, kind, why):
     assert not seen.running and not seen.got
     assert seen.states == ['connecting']
     assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize('status', [404, 500])
+def test_no_stream_that_does_not_end(serve, seen, capfd, monkeypatch, status):
+    """Its answer is not read: Qt would keep all of it."""
+    sent = []
+
+    def answer(handler, n):
+        head(handler, status, 'text/plain')
+        try:
+            while not server._end.is_set() and len(sent) < 20000:   # 1.3 GB
+                handler.wfile.write(b'x' * 65536)
+                sent.append(1)
+        except OSError:
+            pass
+        sent.append(None)
+
+    monkeypatch.setattr(module, 'RETRY_MS', 100)
+    server = serve(answer)
+    seen.start(server.url)
+    qt.wait_until(lambda: seen.why)
+    assert seen.why == [f'no stream of events: HTTP {status}'] and not seen.running
+    # the connection is closed, so the server cannot write
+    qt.wait_until(lambda: sent and sent[-1] is None)
+    assert len(sent) < 2000
+    qt.APP.processEvents()
+    time.sleep(0.3)
+    qt.APP.processEvents()
+    assert seen.states == ['connecting'] and len(server.requests) == 1
+    assert 'QNetworkReply' not in capfd.readouterr().err
 
 
 def test_a_redirect_is_followed(serve, seen):
@@ -293,11 +367,14 @@ def test_transport_viz_web(tmp_path, seen):
         seen.start(source.events_url(base))
         qt.wait_until(lambda: len(seen.got) >= 2)
         assert seen.got[0] == seen.got[1] == document
-        # its transport_viz ends, and it says so before it ends itself
-        qt.wait_until(lambda: len(seen.states) >= 3)
-        assert seen.states[:3] == [
-            'connecting', 'connected', 'transport_viz exited with code 3; connecting again']
-        assert seen.running
+        # its transport_viz ends, and it says so before it ends itself: the end here too
+        qt.wait_until(lambda: seen.why)
+        assert seen.why == ['transport_viz exited with code 3'] and not seen.running
+        # each document once, although the fake wrote the same line
+        assert seen.got == [document] * 3
+        server.wait(10)
+        qt.APP.processEvents()
+        assert seen.states == ['connecting', 'connected']
     finally:
         server.kill()
         server.wait()

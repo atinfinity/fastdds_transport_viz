@@ -680,6 +680,27 @@ def test_a_stream(panel):
     assert len(tops(panel)) == 2
 
 
+def test_the_password_of_a_url_is_not_shown(panel):
+    panel.source.setText('http://me:secret@robot:8765')
+    panel.start()
+    assert panel._stream.started == ['http://me:secret@robot:8765/events']
+    panel._stream.state.emit('connecting')
+    assert panel.status.text() == 'http://robot:8765/events: connecting'
+
+
+def test_the_end_that_a_stream_tells(panel):
+    panel.source.setText('http://robot:8765')
+    panel.start()
+    stream = panel._stream
+    stream.state.emit('connected')
+    stream.documents.emit([docs.document()], 0)
+    stream.running = False
+    stream.stopped.emit('transport_viz exited with code 3')
+    assert panel.status.text().startswith(
+        'http://robot:8765/events: transport_viz exited with code 3 | domain 0 | ')
+    assert panel.start_button.text() == 'Start' and not panel.stop_button.isEnabled()
+
+
 def test_no_stream(panel):
     panel.source.setText('https://robot/viz/index.html?live=1')
     panel.start()
