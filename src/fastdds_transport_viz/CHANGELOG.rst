@@ -14,7 +14,16 @@ Forthcoming
   it shows or hides are no ``+`` or ``-`` rows. A frame that a key brings does not count for the
   three frames a measured ``--sort`` key holds the order, and a key that changes which rows
   there are (``a``, ``w``, ``/``) orders them on its frame. The line of the keys names ``/ topic``,
-  ``w problems`` and ``s sort`` where the terminal is wide enough for them.
+  ``w problems`` and ``s sort`` where the terminal is wide enough for them. The lines at the
+  foot of the simple view (``note: 5 pairs: ...``, ``?: likely, not certain``) count the pairs
+  of the rows ``--top`` leaves out too, as the summary line does. Under ``--watch``, Esc and a
+  key that arrive in one read are those two keys, no longer Alt and the key, which was dropped
+  (``Esc`` ``q`` in the ``/`` line now leaves it and quits); the ``/`` line on a terminal too
+  narrow for it keeps the end of what is typed, the cursor and the error in sight; and a frame
+  that sorts builds its rows once. Documented, with tests, and not changed: the loss of a
+  filtered topic is the highest count per pair of participants, and a filter takes the request
+  and the reply topic of a service each on its own, so ``--all --code no-matching-reader``
+  keeps the reply half of a service without a client.
 * ``--group`` after the review of #351 (#352). With ``--stats``, a pair without a rate stays on
   its own only when its reader's participant publishes ``HISTORY_LATENCY``: a reader started
   without ``FASTDDS_STATISTICS`` next to readers that have it no longer becomes a row to look at.

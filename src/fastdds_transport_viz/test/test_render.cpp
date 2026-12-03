@@ -1558,6 +1558,14 @@ TEST(RenderSimple, ALikelyVerdictSaysSo)
     std::string::npos) << out;
   // no measurement to advise: measured already, a document, or not what --stats can tell
   const std::string why = "\n?: likely, not certain; --explain says why\n";
+  // the row that --top hides is likely all the same (#366)
+  auto cut = simple_options();
+  cut.order.top = 0;
+  EXPECT_EQ(
+    render_table(s, cut),
+    std::string(
+      "+1 more row (raise --top)\n\n"
+      "?: likely, not certain; a measurement (--stats) can confirm it\n") + kDetails);
   auto measured = s;
   measured.stats.enabled = true;
   EXPECT_NE(render_table(measured, simple_options()).find(why), std::string::npos);

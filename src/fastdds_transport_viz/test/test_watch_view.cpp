@@ -106,7 +106,14 @@ TEST(ParseKey, UnknownSequencesAreSwallowed)   // their letters are keys of --wa
   EXPECT_EQ(parsed("\033OP"), is(Key::Other, 3));       // F1
   EXPECT_EQ(parsed("\033[[A"), is(Key::Other, 4));      // F1 of the Linux console
   EXPECT_EQ(parsed("\033[200~a"), is(Key::Other, 6));
-  EXPECT_EQ(parsed("\033q"), is(Key::Other, 2));        // Alt-q
+}
+
+TEST(ParseKey, EscAndAKeyAtOnceAreTwoKeys)   // #366: not Alt and that key, swallowed
+{
+  EXPECT_EQ(parsed("\033q"), is(Key::Escape, 1));
+  EXPECT_EQ(parsed("\033/"), is(Key::Escape, 1));
+  EXPECT_EQ(parsed("\033\r"), is(Key::Escape, 1));
+  EXPECT_EQ(parsed("q"), is(Key::Char, 1));
 }
 
 TEST(ParseKey, IncompleteSequencesWait)
@@ -386,6 +393,35 @@ TEST(EditLine, ThePromptLine)
     " topic regex: chat_   Enter applies, Esc cancels, empty shows all");
   EXPECT_EQ(
     prompt_line("(", "not a regex, Esc cancels"), " topic regex: (_   not a regex, Esc cancels");
+  EXPECT_EQ(prompt_line("chat", "", 65), prompt_line("chat", ""));
+}
+
+TEST(EditLine, ANarrowPromptLineKeepsTheCursorAndTheError)   // #366
+{
+  // the hint goes first
+  EXPECT_EQ(prompt_line("chat", "", 64), " topic regex: chat_");
+  EXPECT_EQ(prompt_line("chat", "", 19), " topic regex: chat_");
+  // then the start of what is typed: its end is where the cursor is
+  EXPECT_EQ(prompt_line("/parameter_events", "", 24), " topic regex: \u2026r_events_");
+  EXPECT_EQ(visible_width(prompt_line("/parameter_events", "", 24)), 24u);
+  EXPECT_EQ(prompt_line("\u3042\u3044\u3046", "", 17), " topic regex: \u2026\u3046_");
+  EXPECT_EQ(prompt_line("abc", "", 15), " topic regex: _");
+  // an error is said before the text, in place of the label
+  const std::string error = "not a regex, Esc cancels";
+  EXPECT_EQ(prompt_line("(", error, 43), " topic regex: (_   not a regex, Esc cancels");
+  EXPECT_EQ(prompt_line("(", error, 42), " not a regex, Esc cancels: (_");
+  EXPECT_EQ(prompt_line("[a-z(", error, 32), " not a regex, Esc cancels: \u2026-z(_");
+  EXPECT_EQ(prompt_line("(", error, 29), " not a regex, Esc cancels: (_");
+  EXPECT_EQ(prompt_line("(", error, 28), " topic regex: (_");
+  for (size_t cols = 1; cols < 70; ++cols) {
+    for (const auto & e : {std::string(), error}) {
+      const auto line = prompt_line("/parameter_events", e, cols);
+      if (visible_width(prompt_line("/parameter_events", e)) > cols) {
+        EXPECT_EQ(line.back(), '_') << line;
+      }
+      if (cols >= 15u) {EXPECT_LE(visible_width(line), cols) << line;}
+    }
+  }
 }
 
 TEST(SortHold, AMeasuredKeySortsEveryThirdFrame)   // #283
@@ -521,8 +557,11 @@ TEST(HeldRows, TheRowsKeepTheOrderOfAnEarlierFrame)   // #283
     opt.simple = simple;
     opt.held_rows.clear();
     const auto before = latency_snapshot({0.001, 0.003, 0.002});
-    EXPECT_EQ(table_row_keys(before, opt), (std::vector<std::string>{"/b", "/c", "/a"}));
-    opt.held_rows = table_row_keys(before, opt);
+    // the table says which rows it has, in their order (#366: they are not built twice)
+    const auto first = render_table_parts(before, opt);
+    EXPECT_EQ(first.row_keys, (std::vector<std::string>{"/b", "/c", "/a"}));
+    EXPECT_EQ(first.row_keys, row_order(first));
+    opt.held_rows = first.row_keys;
     // /a is the slowest now and /d is new: the rows stay, the new one comes after them
     const auto after = latency_snapshot({0.009, 0.001, 0.002, 0.004});
     EXPECT_EQ(
@@ -530,8 +569,9 @@ TEST(HeldRows, TheRowsKeepTheOrderOfAnEarlierFrame)   // #283
       (std::vector<std::string>{"/b", "/c", "/a", "/d"}));
     // the keys are of every row, --top cuts afterwards
     opt.order.top = 1;
-    EXPECT_EQ(table_row_keys(after, opt).size(), 4u);
-    EXPECT_EQ(row_order(render_table_parts(after, opt)), (std::vector<std::string>{"/b"}));
+    const auto cut = render_table_parts(after, opt);
+    EXPECT_EQ(cut.row_keys, (std::vector<std::string>{"/b", "/c", "/a", "/d"}));
+    EXPECT_EQ(row_order(cut), (std::vector<std::string>{"/b"}));
     opt.order.top.reset();
     opt.held_rows.clear();
     EXPECT_EQ(

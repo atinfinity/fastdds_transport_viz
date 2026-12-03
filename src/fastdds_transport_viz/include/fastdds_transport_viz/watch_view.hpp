@@ -23,7 +23,7 @@ enum class Key
   None,    // nothing
   Other,   // a key without a meaning here
   Char,    // KeyEvent::ch
-  Escape,  // a lone ESC: nothing followed it in time, or a control key did
+  Escape,  // ESC and no sequence: nothing followed it in time, or a key of its own did
   Up,
   Down,
   PageUp,
@@ -41,7 +41,9 @@ struct KeyEvent
 /// The first key of `buf`; `consumed` is how many of its bytes that took. An escape sequence
 /// without a meaning is swallowed as a whole (Other), so that its letters are no keys. None and
 /// 0 bytes: the buffer is empty or ends inside a sequence (a lone ESC too), read on; the
-/// caller takes a lone ESC that nothing followed in time as Escape.
+/// caller takes a lone ESC that nothing followed in time as Escape. An ESC before a byte that
+/// starts no sequence is Escape, and that byte the next key (#366): Esc and a key typed at
+/// once, which is also what a terminal sends for Alt and a key.
 KeyEvent parse_key(const std::string & buf, size_t & consumed);
 
 /// What is in sight: `top` is the first visible line of the rows followed by the legend. From
@@ -84,7 +86,10 @@ enum class Edit
 Edit edit_line(std::string & text, const KeyEvent & event);
 
 /// The key line while `/` is open: what is typed, and `error` when Enter found no regex in it.
-std::string prompt_line(const std::string & text, const std::string & error);
+/// Where that is wider than `cols` (0 = not cut), the end of what is typed and the cursor stay
+/// in sight (#366): the hint goes, an error takes the place of the label, and the start of
+/// the text is cut ("…").
+std::string prompt_line(const std::string & text, const std::string & error, size_t cols = 0);
 
 /// The key line of --watch (#366): what the keys of the view do. `/`, `w` and `s` (no `s`
 /// under --matrix) are named where the line fits in `cols` (0 = not cut) with them; `?`

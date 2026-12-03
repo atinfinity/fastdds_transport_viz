@@ -172,6 +172,35 @@ TEST_F(PairFilterTest, TheConditionsAreAnded)
   EXPECT_TRUE(topics.empty());
 }
 
+// #366. RTPS_LOST is counted between two participants, so the pairs of one writer participant
+// and one reader participant hold shares of one count that the pairs alone do not tell apart.
+// Unfiltered, the topic adds up the entries it was given (here two readers of one participant
+// with a locator each: 5 + 7). Filtered, it takes the highest of the two participants: lower,
+// and never a packet counted twice. docs/cli.md says so; this pins it.
+TEST_F(PairFilterTest, UnequalLossesOfOnePairOfParticipantsCountOnce)
+{
+  auto & a = topic("/a");
+  const auto lossy = [&](Transport tr, const std::string & participant, uint64_t lost) {
+      Pair & p = pair(a, tr, {}, {}, participant);
+      p.measured.reliability.available = true;
+      p.measured.reliability.lost_available = true;
+      p.measured.reliability.lost_packets = lost;
+    };
+  lossy(Transport::UDPv4, "one", 5);
+  lossy(Transport::UDPv4, "one", 7);
+  lossy(Transport::UDPv4, "other", 3);
+  lossy(Transport::SHM, "one", 100);
+  a.reliability_available = a.lost_available = true;
+  a.lost_packets = 115;   // as decide() adds the entries up
+
+  PairFilter filter;
+  filter.transports = {Transport::UDPv4};
+  filter_pairs(topics, filter);
+  ASSERT_EQ(names(), (Names{"/a:3"}));
+  EXPECT_TRUE(topics[0].lost_available);
+  EXPECT_EQ(topics[0].lost_packets, 10u);   // max(5, 7) + 3, not 5 + 7 + 3
+}
+
 TEST_F(PairFilterTest, ATopicSumsUpThePairsThatRemain)
 {
   auto & a = topic("/a");

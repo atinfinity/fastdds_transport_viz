@@ -843,6 +843,54 @@ def test_the_services_of_a_node_fold_unless_asked():   # #286
         assert both[0].stdout == both[1].stdout and '/listener/get_parameters' in both[0].stdout
 
 
+def test_a_code_of_one_half_keeps_that_half_of_a_folded_service():   # #366
+    # Pinned, not wanted for itself: a filter is per DDS topic and a service is two of them.
+    # docs/cli.md, "A service is two topics for a filter".
+    sample = str(SAMPLES / 'services.json')
+
+    def folded(*args):
+        r = run('diff', '--all', sample, sample, *args)
+        assert r.returncode == 0 and r.stderr == '', r
+        rows = [line.strip().split('  ')[0] for line in r.stdout.splitlines()
+                if '/*  - -> /' in line]
+        note = [line for line in r.stdout.splitlines() if line.startswith('filter:')]
+        return rows, note
+
+    def talker(*args):
+        r = run('diff', '--json', '--all', sample, sample, *args)
+        assert r.returncode == 0, r
+        return [t['topic'] for t in json.loads(r.stdout)['topics']
+                if t['topic'] == '/talker/get_parameters']
+
+    everything, note = folded()
+    assert len(everything) == 6 and note == [], everything
+    assert 'SERVICE /talker/*' in everything, everything
+    assert len(talker()) == 2
+    for code, left in (('no-matching-reader', 43), ('no-matching-writer', 42)):
+        rows, note = folded('--code', code)
+        assert rows == everything, (code, rows)
+        assert note == [
+            f'filter: --code {code}: 0 of 32 pairs, {left} of 85 topics without pairs'], note
+        assert len(talker('--code', code)) == 1
+    rows, note = folded('--code', 'no-matching-reader,no-matching-writer')
+    assert rows == everything and note == [
+        'filter: --code no-matching-reader,no-matching-writer: 0 of 32 pairs, '
+        '85 of 85 topics without pairs'], note
+    assert len(talker('--code', 'no-matching-reader,no-matching-writer')) == 2
+
+
+def test_the_notes_of_the_simple_view_count_the_rows_top_hides():   # #366
+    note = 'note: 5 pairs: no packets seen while observing (no-traffic-observed)\n'
+    assert note in run('diff', SAMPLE, SAMPLE).stdout
+    for top in ('3', '1', '0'):
+        r = run('diff', SAMPLE, SAMPLE, '--top', top)
+        assert r.returncode == 0 and 'raise --top' in r.stdout, (top, r)
+        assert note in r.stdout, (top, r.stdout)
+    # the pairs a filter hides are not there to count
+    r = run('diff', SAMPLE, SAMPLE, '--top', '1', '--transport', 'DATA_SHARING')
+    assert r.returncode == 0 and 'note:' not in r.stdout, r
+
+
 def test_all_lists_the_kinds_under_headings():   # #286
     sample = str(SAMPLES / 'sample_all.json')
     for view in ('simple', 'detailed'):

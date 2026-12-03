@@ -248,13 +248,12 @@ KeyEvent parse_key(const std::string & buf, size_t & consumed)
   }
   if (buf.size() == 1) {return {};}
   const char kind = buf[1];
-  if (is_control(kind)) {   // ESC, then a key such as Ctrl-C
+  // Esc, then a key of its own in the same read: Ctrl-C, or a letter (#366). A terminal sends
+  // Alt and a key as these two bytes too: that is Esc and the key here, as in vi. Only `[`
+  // and `O` start a sequence.
+  if (kind != '[' && kind != 'O') {
     consumed = 1;
     return {Key::Escape};
-  }
-  if (kind != '[' && kind != 'O') {   // Alt and a key
-    consumed = 2;
-    return {Key::Other};
   }
   // CSI: parameter and intermediate bytes, then one final byte. SS3: one byte.
   size_t end = 2;
@@ -382,10 +381,29 @@ Edit edit_line(std::string & text, const KeyEvent & event)
   return Edit::Typing;
 }
 
-std::string prompt_line(const std::string & text, const std::string & error)
+std::string prompt_line(const std::string & text, const std::string & error, size_t cols)
 {
-  return " topic regex: " + text + "_   " +
-         (error.empty() ? "Enter applies, Esc cancels, empty shows all" : error);
+  const std::string label = " topic regex: ";
+  const std::string whole = label + text + "_   " +
+    (error.empty() ? "Enter applies, Esc cancels, empty shows all" : error);
+  if (cols == 0 || visible_width(whole) <= cols) {return whole;}
+  // Too narrow (#366): the hint gives way, an error stands where the label was, and what is
+  // typed is cut at its start, so that its end and the cursor stay in sight.
+  // Where an error with the cursor after it does not fit, it gives way to the label: the
+  // cursor stays in sight down to the width of the label
+  const std::string said = " " + error + ": ";
+  const std::string head = error.empty() || visible_width(said) + 2 > cols ? label : said;
+  const size_t used = visible_width(head) + 1;
+  const size_t room = cols > used ? cols - used : 0;
+  if (visible_width(text) <= room) {return head + text + "_";}
+  // the last room - 1 characters: back over that many UTF-8 lead bytes
+  size_t start = text.size();
+  for (size_t left = room > 0 ? room - 1 : 0; left > 0; --left) {
+    do {
+      --start;
+    } while ((static_cast<unsigned char>(text[start]) & 0xC0) == 0x80);
+  }
+  return head + (room > 0 ? "\u2026" : "") + text.substr(start) + "_";
 }
 
 std::string key_line(bool paused, bool matrix, bool simple, size_t cols)

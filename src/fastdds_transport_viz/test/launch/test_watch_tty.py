@@ -175,6 +175,13 @@ class TestWatchTty(TtyBase):
         t.key('\x1b')
         lines = t.until(lambda s: keys in s[-1])
         self.assertIn('  [topic: ^/chatter$]', lines[0])
+        t.key('/')                                 # Esc and a key at once are two keys (#366)
+        t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
+        t.key('\x1bw')
+        t.until(lambda s: '[--problems]' in s[0] and keys in s[-1])
+        t.key('w')
+        t.until(lambda s: '[--problems]' not in s[0] and '[topic: ^/chatter$]' in s[0] and
+                keys in s[-1])
         t.key('/')
         t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
         for c in '\x7f' * 10 + '(\r':             # no regex: Enter keeps the line open
