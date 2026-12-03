@@ -43,8 +43,11 @@ struct DecisionOutcome
   std::string id;
   std::string label;
   std::vector<std::string> codes;   // any of them proves it; none: proven by their absence
-  std::string next;                 // the step that follows, "" when `end` is set
-  std::optional<Transport> end;
+  std::string next;                 // the step that follows, "" when `end` or `verdict` is set
+  std::optional<Transport> end;     // the transport predicted, in DecisionRules::steps
+  /// What the measurement did to the prediction, in DecisionRules::measured (#309):
+  /// "confirmed", "replaced" or "unchanged"; "" elsewhere.
+  std::string verdict;
 };
 
 struct DecisionStep
@@ -56,12 +59,24 @@ struct DecisionStep
   std::vector<std::string> notes;   // codes that belong to the step and decide nothing
 };
 
+/// The order of judge_measured() as a table (#309), of the same shape: every outcome that ends
+/// says what the measurement did to the prediction (DecisionOutcome::verdict) instead of a
+/// transport. A test holds it to judge_measured() as RulesAreThoseOfDecide holds the predicted
+/// table to decide().
+struct MeasuredDecisionRules
+{
+  std::string start;
+  std::vector<DecisionStep> steps;
+  std::vector<std::string> end_notes;   // codes about the end, wherever it is
+};
+
 struct DecisionRules
 {
   int version{1};
   std::string start;
   std::vector<DecisionStep> steps;
   std::vector<std::string> end_notes;   // codes about the end, wherever it is
+  MeasuredDecisionRules measured;
 };
 
 const DecisionRules & decision_rules();
@@ -71,13 +86,19 @@ struct DecisionPath
 {
   std::vector<std::pair<std::string, std::string>> steps;   // step id, outcome id
   std::string unknown;              // the step whose outcome the codes do not tell, "" = none
-  std::optional<Transport> end;     // set when `unknown` is ""
+  std::optional<Transport> end;     // set when `unknown` is "", for decision_path()
+  std::string verdict;              // set when `unknown` is "", for measured_path()
   std::set<std::string> claimed;    // the codes the steps and the end account for
 };
 
 /// Only for codes a decide() with these same rules emitted: an answer may be proven by the
 /// absence of a code, which says nothing about a version that did not have the code yet.
 DecisionPath decision_path(const DecisionRules & rules, const std::set<std::string> & codes);
+
+/// The same walk through DecisionRules::measured (#309): the steps the codes of a verdict prove
+/// judge_measured() to have taken, and DecisionPath::verdict. The same proviso: only for codes
+/// of this binary, and only for a pair with measurements (StatsData::enabled).
+DecisionPath measured_path(const DecisionRules & rules, const std::set<std::string> & codes);
 
 /// Whether Fast DDS delivers this pair inside one process (#201), which is what
 /// RTPSDomainImpl::should_intraprocess_between() asks: the first 8 bytes of the two GUID

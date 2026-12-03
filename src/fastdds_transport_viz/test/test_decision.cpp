@@ -438,7 +438,7 @@ std::string joined(const std::set<std::string> & codes)
 }
 }  // namespace
 
-TEST(Decision, RulesAreATableOfKnownCodesAndSteps)   // #257
+TEST(Decision, RulesAreATableOfKnownCodesAndSteps)   // #257, #309
 {
   const auto & rules = decision_rules();
   const auto known = known_codes();
@@ -447,35 +447,52 @@ TEST(Decision, RulesAreATableOfKnownCodesAndSteps)   // #257
         EXPECT_NE(std::find(known.begin(), known.end(), c), known.end()) << c;
       }
     };
-  std::set<std::string> ids;
-  for (const auto & s : rules.steps) {
-    EXPECT_TRUE(ids.insert(s.id).second) << s.id;
-  }
-  EXPECT_TRUE(ids.count(rules.start));
-  expect_known(rules.end_notes);
-  for (const auto & s : rules.steps) {
-    SCOPED_TRACE(s.id);
-    EXPECT_FALSE(s.question.empty());
-    expect_known(s.notes);
-    std::set<std::string> outcomes, proofs;
-    size_t silent = 0;
-    for (const auto & o : s.outcomes) {
-      EXPECT_TRUE(outcomes.insert(o.id).second) << o.id;
-      EXPECT_FALSE(o.label.empty());
-      expect_known(o.codes);
-      for (const auto & c : o.codes) {
-        EXPECT_TRUE(proofs.insert(c).second) << c << " proves two outcomes";
+  // the predicted table ends in a transport, the measured one in what became of it
+  const auto table = [&expect_known](
+    const char * name, const std::string & start, const std::vector<DecisionStep> & steps,
+    const std::vector<std::string> & end_notes, bool measured) {
+      SCOPED_TRACE(name);
+      std::set<std::string> ids;
+      for (const auto & s : steps) {
+        EXPECT_TRUE(ids.insert(s.id).second) << s.id;
       }
-      silent += o.codes.empty();
-      EXPECT_NE(o.end.has_value(), ids.count(o.next) == 1) << o.id;
-    }
-    EXPECT_LE(silent, 1u);
-  }
+      EXPECT_TRUE(ids.count(start));
+      expect_known(end_notes);
+      for (const auto & s : steps) {
+        SCOPED_TRACE(s.id);
+        EXPECT_FALSE(s.question.empty());
+        expect_known(s.notes);
+        std::set<std::string> outcomes, proofs;
+        size_t silent = 0;
+        for (const auto & o : s.outcomes) {
+          EXPECT_TRUE(outcomes.insert(o.id).second) << o.id;
+          EXPECT_FALSE(o.label.empty());
+          expect_known(o.codes);
+          for (const auto & c : o.codes) {
+            EXPECT_TRUE(proofs.insert(c).second) << c << " proves two outcomes";
+          }
+          silent += o.codes.empty();
+          const bool ends = measured ? !o.verdict.empty() : o.end.has_value();
+          EXPECT_NE(ends, ids.count(o.next) == 1) << o.id;
+          EXPECT_FALSE(measured ? o.end.has_value() : !o.verdict.empty()) << o.id;
+          if (measured && ends) {
+            EXPECT_TRUE(
+              o.verdict == "confirmed" || o.verdict == "replaced" || o.verdict == "unchanged") <<
+              o.id << " " << o.verdict;
+          }
+        }
+        EXPECT_LE(silent, 1u);
+      }
+    };
+  table("predicted", rules.start, rules.steps, rules.end_notes, false);
+  table("measured", rules.measured.start, rules.measured.steps, rules.measured.end_notes, true);
 }
 
-/// The table and decide() say the same: the codes of every verdict lead through the table to
-/// the transport of the verdict, and no code of it is left over (#257).
-TEST(Decision, RulesAreThoseOfDecide)
+namespace
+{
+/// The endpoint pairs of RulesAreThoseOfDecide (#257), each with its decide() verdict and a
+/// name for a failure message.
+void for_each_decided_pair(const std::function<void(const std::string &, const Verdict &)> & f)
 {
   using SV = ShmVisibility;
   struct Alter
@@ -579,8 +596,6 @@ TEST(Decision, RulesAreThoseOfDecide)
       }},
     {"hidden", [](Endpoint & w, Endpoint &) {w.same_host_locators_filtered = true;}},
     {"none", nothing}};
-  std::map<std::string, std::set<std::string>> taken;
-  size_t verdicts = 0;
   for (const auto & type : types) {
     for (const auto & q : qos) {
       for (const auto & host : hosts) {
@@ -603,19 +618,9 @@ TEST(Decision, RulesAreThoseOfDecide)
                   for (const auto * a : {&type, &q, &host, &ds, &ipc}) {
                     a->apply(w, r);
                   }
-                  const Verdict v = decide(w, r);
-                  const auto codes = codes_of(v);
-                  const auto path = decision_path(decision_rules(), codes);
-                  ++verdicts;
-                  const std::string what = std::string(type.name) + ", " + q.name + ", " +
-                    host.name + ", " + ds.name + ", " + ipc.name + ", " + net.name + ": " +
-                    joined(codes);
-                  ASSERT_EQ(path.unknown, "") << what;
-                  ASSERT_EQ(path.end, std::optional<Transport>(v.transport)) << what;
-                  ASSERT_EQ(path.claimed, codes) << what << "/ claimed " << joined(path.claimed);
-                  for (const auto & s : path.steps) {
-                    taken[s.first].insert(s.second);
-                  }
+                  f(
+                    std::string(type.name) + ", " + q.name + ", " + host.name + ", " +
+                    ds.name + ", " + ipc.name + ", " + net.name, decide(w, r));
                 }
               }
             }
@@ -624,9 +629,135 @@ TEST(Decision, RulesAreThoseOfDecide)
       }
     }
   }
+}
+}  // namespace
+
+/// The table and decide() say the same: the codes of every verdict lead through the table to
+/// the transport of the verdict, and no code of it is left over (#257).
+TEST(Decision, RulesAreThoseOfDecide)
+{
+  std::map<std::string, std::set<std::string>> taken;
+  size_t verdicts = 0;
+  for_each_decided_pair(
+    [&taken, &verdicts](const std::string & name, const Verdict & v) {
+      if (::testing::Test::HasFatalFailure()) {return;}   // one failure is enough to read
+      const auto codes = codes_of(v);
+      const auto path = decision_path(decision_rules(), codes);
+      ++verdicts;
+      const std::string what = name + ": " + joined(codes);
+      ASSERT_EQ(path.unknown, "") << what;
+      ASSERT_EQ(path.end, std::optional<Transport>(v.transport)) << what;
+      ASSERT_EQ(path.claimed, codes) << what << "/ claimed " << joined(path.claimed);
+      for (const auto & s : path.steps) {
+        taken[s.first].insert(s.second);
+      }
+    });
   EXPECT_EQ(verdicts, 5u * 2 * 3 * 6 * 4 * 6 * 6 * 2);
   // ... and no outcome of the table is one decide() never takes
   for (const auto & s : decision_rules().steps) {
+    for (const auto & o : s.outcomes) {
+      EXPECT_TRUE(taken[s.id].count(o.id)) << s.id << " " << o.id;
+    }
+  }
+}
+
+/// The measured table and judge_measured() say the same (#309): every distinct verdict of the
+/// grid above, judged on every combination of facts, has codes that lead through the measured
+/// table to what became of the prediction, and the two paths leave no code over.
+TEST(Decision, MeasuredRulesAreThoseOfJudge)
+{
+  // Verdicts are told apart by what judge_measured() reads of them, and by their predicted
+  // path: two that agree in both are judged alike and walk the tables alike. The whole grid
+  // would take minutes.
+  const auto & rules = decision_rules();
+  std::map<std::string, Verdict> verdicts;
+  for_each_decided_pair(
+    [&verdicts, &rules](const std::string &, const Verdict & v) {
+      const auto has = [](const std::vector<std::string> & of, const char * code) {
+        return std::find(of.begin(), of.end(), code) != of.end() ? "1" : "0";
+      };
+      std::string key = to_string(v.transport) + " " + to_string(v.confidence) +
+      (v.locator.kind == LocatorKind::Invalid ? " -" : " locator") + " " +
+      has(v.warnings, "qos-incompatible") + has(v.reasons, "type-name-mismatch") +
+      has(v.reasons, "type-information-mismatch") +
+      has(v.warnings, "shm-ipc-namespace-split") + has(v.reasons, "both-shm-locators") +
+      has(v.reasons, "intra-process") + has(v.reasons, "datasharing-unverified-by-traffic") +
+      " |";
+      for (const auto & s : decision_path(rules, codes_of(v)).steps) {
+        key += " " + s.first + "/" + s.second;
+      }
+      verdicts.emplace(key, v);
+    });
+  ASSERT_GT(verdicts.size(), 50u);
+  std::map<std::string, std::set<std::string>> taken;
+  size_t cases = 0;
+  // many facts give one set of codes: walk each set once
+  std::map<std::set<std::string>, std::pair<DecisionPath, std::set<std::string>>> walked;
+  // a kind RTPS_SENT can name: the predicted one where it is one, SHM for the others
+  const auto kind = [](Transport t) {
+      return t == Transport::None || t == Transport::DataSharing ? Transport::SHM : t;
+    };
+  for (const auto & kv : verdicts) {
+    const Verdict & before = kv.second;
+    const Transport predicted = kind(before.transport);
+    const Transport other = predicted == Transport::UDPv4 ? Transport::SHM : Transport::UDPv4;
+    const std::vector<std::vector<Transport>> kinds{
+      {}, {predicted}, {other}, {predicted, other}};
+    for (const auto & transports : kinds) {
+      for (unsigned bits = 0; bits < (1u << 11); ++bits) {
+        MeasuredFacts f;
+        f.transports = transports;
+        bool * const flags[] = {
+          &f.available, &f.delivered, &f.data_count_available, &f.data_submessages_zero,
+          &f.packets_zero, &f.non_shm_packets_in_window, &f.instance_limit_suspected,
+          &f.selected_locator_seen, &f.all_readers_datasharing, &f.packets_lost, &f.clock_skew};
+        for (unsigned i = 0; i < 11; ++i) {
+          *flags[i] = (bits >> i) & 1u;
+        }
+        Verdict after = before;
+        judge_measured(after, f);
+        ++cases;
+        const auto codes = codes_of(after);
+        auto it = walked.find(codes);
+        if (it == walked.end()) {
+          auto path = measured_path(rules, codes);
+          // the predicted path and the measured one account for every code between them
+          auto claimed = decision_path(rules, codes).claimed;
+          claimed.insert(path.claimed.begin(), path.claimed.end());
+          it = walked.emplace(codes, std::make_pair(std::move(path), std::move(claimed))).first;
+        }
+        const auto & path = it->second.first;
+        const auto & claimed = it->second.second;
+        const auto what = [&]() {
+            return kv.first + " / transports " + std::to_string(transports.size()) +
+                   ", facts " + std::to_string(bits) + ": " + joined(codes);
+          };
+        ASSERT_EQ(path.unknown, "") << what();
+        ASSERT_FALSE(path.end.has_value()) << what();
+        // what the end says became of the prediction is what did
+        const bool kept = after.transport == before.transport;
+        if (path.verdict == "replaced") {
+          ASSERT_FALSE(kept) << what();
+        } else if (path.verdict == "confirmed") {
+          ASSERT_TRUE(kept) << what();
+          ASSERT_EQ(after.confidence, Confidence::Certain) << what();
+        } else {
+          ASSERT_EQ(path.verdict, "unchanged") << what();
+          ASSERT_TRUE(kept) << what();
+          ASSERT_EQ(after.confidence, before.confidence) << what();
+        }
+        ASSERT_EQ(claimed, codes) << what() << "/ claimed " << joined(claimed);
+        for (const auto & s : path.steps) {
+          taken[s.first].insert(s.second);
+        }
+      }
+    }
+  }
+  EXPECT_EQ(cases, verdicts.size() * 4 * 2048);
+  RecordProperty("verdicts", static_cast<int>(verdicts.size()));
+  RecordProperty("code_sets", static_cast<int>(walked.size()));
+  // ... and no outcome of the table is one judge_measured() never takes
+  for (const auto & s : rules.measured.steps) {
     for (const auto & o : s.outcomes) {
       EXPECT_TRUE(taken[s.id].count(o.id)) << s.id << " " << o.id;
     }
@@ -653,6 +784,34 @@ TEST(Decision, PathOfTheSharedCases)
     EXPECT_EQ(path.unknown, c["unknown"].get<std::string>());
     EXPECT_EQ(
       path.end ? nlohmann::json(to_string(*path.end)) : nlohmann::json(nullptr), c["end"]);
+    std::set<std::string> rest;
+    for (const auto & code : codes) {
+      if (!path.claimed.count(code)) {rest.insert(code);}
+    }
+    EXPECT_EQ(rest, c["rest"].get<std::set<std::string>>());
+  }
+}
+
+/// The measured cases (#309), which web/model.js walks too once it draws the measured path.
+TEST(Decision, MeasuredPathOfTheSharedCases)
+{
+  std::ifstream in(
+    std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_path/measured_cases.json");
+  ASSERT_TRUE(in);
+  const auto cases = nlohmann::json::parse(in);
+  ASSERT_FALSE(cases.empty());
+  for (const auto & c : cases) {
+    SCOPED_TRACE(c["name"].get<std::string>());
+    const auto codes = c["codes"].get<std::set<std::string>>();
+    const auto path = measured_path(decision_rules(), codes);
+    auto steps = nlohmann::json::array();
+    for (const auto & s : path.steps) {
+      steps.push_back({s.first, s.second});
+    }
+    EXPECT_EQ(steps, c["steps"]);
+    EXPECT_EQ(path.unknown, c["unknown"].get<std::string>());
+    EXPECT_EQ(
+      path.verdict.empty() ? nlohmann::json(nullptr) : nlohmann::json(path.verdict), c["end"]);
     std::set<std::string> rest;
     for (const auto & code : codes) {
       if (!path.claimed.count(code)) {rest.insert(code);}

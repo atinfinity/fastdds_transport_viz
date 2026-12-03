@@ -129,7 +129,7 @@ writer が data-sharing でない reader も相手にしている場合、その
 混ざるので判定は `likely` のままです (`datasharing-ambiguous-mixed-readers`)。別の IPC 名前空間にいる
 data-sharing の reader (`shm-ipc-namespace-split`) には writer が DATA を送らないので、これには数えません。すべての reader が
 data-sharing なのにカウンタが増える場合、Fast DDS は zero-copy を使っていません。判定は実測された
-transport (reader へのパケットが帰属できなければ `SHM?`) に変わり、理由
+transport (`certain`) に変わり、理由
 `datasharing-data-submessages-sent` と警告 `datasharing-not-used` が付きます。`DATA_COUNT_TOPIC` が
 無い場合、または `HISTORY_LATENCY` がまだ配送を証明していない場合、リンク上のトラフィックがあると
 判定は `likely` のままです (`datasharing-ambiguous-participant-traffic`)。トラフィックも配送の証明も

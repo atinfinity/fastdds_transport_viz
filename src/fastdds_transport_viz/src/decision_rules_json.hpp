@@ -1,11 +1,13 @@
 // Copyright 2026 atinfinity
 // SPDX-License-Identifier: Apache-2.0
 //
-// The `decision_rules` object of the JSON document (#257), as it is written and compared.
+// The `decision_rules` object of the JSON document (#257) with its `measured` table (#309), as
+// it is written and compared.
 #ifndef DECISION_RULES_JSON_HPP_
 #define DECISION_RULES_JSON_HPP_
 
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -14,10 +16,10 @@
 namespace fastdds_transport_viz
 {
 
-inline nlohmann::json decision_rules_json(const DecisionRules & rules)
+inline nlohmann::json decision_steps_json(const std::vector<DecisionStep> & of)
 {
   auto steps = nlohmann::json::array();
-  for (const auto & s : rules.steps) {
+  for (const auto & s : of) {
     auto outcomes = nlohmann::json::array();
     for (const auto & o : s.outcomes) {
       nlohmann::json outcome;
@@ -26,6 +28,8 @@ inline nlohmann::json decision_rules_json(const DecisionRules & rules)
       outcome["codes"] = o.codes;
       if (o.end) {
         outcome["end"] = to_string(*o.end);
+      } else if (!o.verdict.empty()) {
+        outcome["end"] = o.verdict;   // the measured table (#309)
       } else {
         outcome["next"] = o.next;
       }
@@ -39,11 +43,21 @@ inline nlohmann::json decision_rules_json(const DecisionRules & rules)
     step["notes"] = s.notes;
     steps.push_back(std::move(step));
   }
+  return steps;
+}
+
+inline nlohmann::json decision_rules_json(const DecisionRules & rules)
+{
   nlohmann::json out;
   out["version"] = rules.version;
   out["start"] = rules.start;
-  out["steps"] = std::move(steps);
+  out["steps"] = decision_steps_json(rules.steps);
   out["end_notes"] = rules.end_notes;
+  nlohmann::json measured;
+  measured["start"] = rules.measured.start;
+  measured["steps"] = decision_steps_json(rules.measured.steps);
+  measured["end_notes"] = rules.measured.end_notes;
+  out["measured"] = std::move(measured);
   return out;
 }
 

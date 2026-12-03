@@ -19,7 +19,9 @@ writer → reader の各ペアをマッチさせ transport を選ぶときのル
 
 ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。
 Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#判定パス)を描きます
-([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257))。
+([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257))。その `measured` の表は
+[統計](statistics.ja.md)がペアを判定する順序で、予測した transport を `confirmed`、`replaced`、
+`unchanged` のいずれかで終えます([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309))。
 
 0. **Fast DDS は 2 つを同じ型とみなすか?** 判定の仕方は 2 通りあります
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213))。

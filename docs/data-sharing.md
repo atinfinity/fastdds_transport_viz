@@ -134,7 +134,7 @@ and the verdict stays `likely` (`datasharing-ambiguous-mixed-readers`); a data-s
 reader in another IPC namespace (`shm-ipc-namespace-split`) does not count, since the
 writer sends it no DATA. If every reader
 uses data-sharing and the count still grows, Fast DDS did not use zero-copy: the verdict
-becomes the measured transport (`SHM?` when no packet to the reader was attributed) with
+becomes the measured transport, `certain`, with
 the reason `datasharing-data-submessages-sent` and the warning `datasharing-not-used`.
 Without `DATA_COUNT_TOPIC`, or while `HISTORY_LATENCY` has not proven delivery yet, traffic
 on the link leaves the verdict `likely` (`datasharing-ambiguous-participant-traffic`); no

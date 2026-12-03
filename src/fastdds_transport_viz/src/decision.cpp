@@ -492,11 +492,87 @@ const DecisionRules & decision_rules()
 {
   const auto next = [](
     const char * id, const char * label, std::vector<std::string> codes, const char * step) {
-      return DecisionOutcome{id, label, std::move(codes), step, std::nullopt};
+      return DecisionOutcome{id, label, std::move(codes), step, std::nullopt, ""};
     };
   const auto end = [](
     const char * id, const char * label, std::vector<std::string> codes, Transport transport) {
-      return DecisionOutcome{id, label, std::move(codes), "", transport};
+      return DecisionOutcome{id, label, std::move(codes), "", transport, ""};
+    };
+  // what the measurement did to the prediction (#309)
+  const auto judged = [](
+    const char * id, const char * label, std::vector<std::string> codes, const char * verdict) {
+      return DecisionOutcome{id, label, std::move(codes), "", std::nullopt, verdict};
+    };
+  // Keep the steps in the order of judge_measured(): Decision.MeasuredRulesAreThoseOfJudge walks
+  // it over its output (#309). The outcomes of a step need not be, as their codes exclude each
+  // other. Called once, for the static table below.
+  const auto measured = [&]() {
+      const std::vector<std::string> kinds{
+        "measured-udpv4-traffic", "measured-udpv6-traffic", "measured-tcpv4-traffic",
+        "measured-tcpv6-traffic", "measured-shm-traffic", "measured-unknown-traffic"};
+      // The kinds measured are end notes as well as the proof of `traffic`: an IPC split and
+      // data-sharing replaced by a transport report them without passing that step.
+      std::vector<std::string> end_notes{"rtps-packets-lost", "latency-clock-skew-suspected"};
+      end_notes.insert(end_notes.end(), kinds.begin(), kinds.end());
+      return MeasuredDecisionRules{
+      "matched",
+      {
+        {"matched", "Does Fast DDS match the endpoints?", {"type", "qos", "delivery"},
+          {judged(
+              "unmatched", "no, there is nothing to measure",
+              {"type-name-mismatch", "type-information-mismatch", "qos-incompatible"},
+              "unchanged"),
+            next("matched", "no mismatch found", {}, "ipc")},
+          {"type-name-mismatch-but-delivered", "type-information-mismatch-but-delivered",
+            "qos-incompatible-but-delivered"}},
+        {"ipc", "Was a split of IPC namespaces predicted?", {"ipc", "delivery", "traffic"},
+          {judged(
+              "split", "yes, traffic is expected and only a delivery contradicts it",
+              {"shm-ipc-namespace-split"}, "unchanged"),
+            next("none", "no", {}, "stats")},
+          {"shm-ipc-namespace-split-but-delivered", "shm-ipc-namespace-split-but-non-shm-traffic"}},
+        {"stats", "Does the writer's participant publish statistics?", {"stats_writer"},
+          {judged("off", "no, nothing was measured", {"stats-not-enabled-on-writer"}, "unchanged"),
+            next("on", "yes", {}, "process")},
+          {}},
+        {"process", "Do the samples stay inside one process?", {"traffic", "delivery"},
+          {judged(
+              "inside", "yes, and no packet left it", {"intra-process"}, "unchanged"),
+            next("outside", "no, or a packet left it", {}, "datasharing")},
+          {"no-traffic-observed"}},
+        {"datasharing", "Is data-sharing predicted, and what do the counters say of it?",
+          {"data_sharing", "delivery", "traffic", "data_count"},
+          {judged(
+              "no-traffic", "delivered without a packet to the reader",
+              {"datasharing-confirmed-no-traffic"}, "confirmed"),
+            judged(
+              "no-data", "delivered, the writer sent no DATA through a transport",
+              {"datasharing-confirmed-no-data-submessages"}, "confirmed"),
+            judged(
+              "data-sent", "the writer sent DATA through a transport",
+              {"datasharing-data-submessages-sent"}, "replaced"),
+            judged(
+              "mixed-readers", "the writer has readers that are not data-sharing",
+              {"datasharing-ambiguous-mixed-readers"}, "unchanged"),
+            judged(
+              "participant-traffic", "packets to the reader, which DATA_COUNT cannot tell apart",
+              {"datasharing-ambiguous-participant-traffic"}, "unchanged"),
+            judged(
+              "no-delivery", "no delivery and no packet", {"datasharing-no-delivery-observed"},
+              "unchanged"),
+            next("not-predicted", "not predicted", {}, "traffic")},
+          {"datasharing-not-used"}},
+        {"traffic", "Did RTPS_SENT count packets to the reader's locators?",
+          {"traffic", "delivery", "stats_writer"},
+          {next("some", "yes", kinds, "kind"),
+            judged("none", "no", {}, "unchanged")},
+          {"stats-writer-instance-limit-suspected", "delivered-without-measured-traffic",
+            "no-traffic-observed"}},
+        {"kind", "Is the predicted transport one of the kinds measured?", {"traffic"},
+          {judged("yes", "yes", {}, "confirmed"),
+            judged("no", "no", {"measured-transport-mismatch"}, "unchanged")},
+          {"delivered-without-measured-traffic", "measured-locator-mismatch"}}},
+      std::move(end_notes)};
     };
   static const DecisionRules rules{
     1, "type",
@@ -554,11 +630,17 @@ const DecisionRules & decision_rules()
             {"same-host-locators-hidden"}, Transport::UDPv4),
           end("none", "none", {"no-common-transport"}, Transport::None)},
         {}}},
-    {"intra-process"}};
+    {"intra-process"},
+    measured()};
   return rules;
 }
 
-DecisionPath decision_path(const DecisionRules & rules, const std::set<std::string> & codes)
+namespace
+{
+
+/// decision_path() and measured_path(): one walk through either table.
+template<typename Table>
+DecisionPath walk(const Table & rules, const std::set<std::string> & codes)
 {
   DecisionPath out;
   const auto claim = [&](const std::vector<std::string> & of) {
@@ -597,13 +679,26 @@ DecisionPath decision_path(const DecisionRules & rules, const std::set<std::stri
     claim(taken->codes);
     claim(step->notes);
     out.steps.emplace_back(id, taken->id);
-    if (taken->end) {
+    if (taken->end || !taken->verdict.empty()) {
       claim(rules.end_notes);
       out.end = taken->end;
+      out.verdict = taken->verdict;
       return out;
     }
     id = taken->next;
   }
+}
+
+}  // namespace
+
+DecisionPath decision_path(const DecisionRules & rules, const std::set<std::string> & codes)
+{
+  return walk(rules, codes);
+}
+
+DecisionPath measured_path(const DecisionRules & rules, const std::set<std::string> & codes)
+{
+  return walk(rules.measured, codes);
 }
 
 namespace
@@ -1270,9 +1365,10 @@ void judge_measured(Verdict & v, const MeasuredFacts & f)
           "datasharing-confirmed-no-data-submessages");
       } else {
         // DATA left through a transport although only data-sharing readers exist:
-        // Fast DDS did not use zero-copy. Report what was measured.
-        v.transport = f.transports.empty() ? Transport::SHM : f.transports.front();
-        v.confidence = f.transports.empty() ? Confidence::Likely : Confidence::Certain;
+        // Fast DDS did not use zero-copy. Report what was measured: `transports` is not empty
+        // here, because a delivery without a packet to the reader is confirmed above (#309).
+        v.transport = f.transports.front();
+        v.confidence = Confidence::Certain;
         replace_code(
           v.reasons, "datasharing-unverified-by-traffic",
           "datasharing-data-submessages-sent");
