@@ -4,6 +4,16 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Follow-ups to the filters and the sort of ``list`` and ``--watch`` (#366). A table without a
+  row is the same in every view: the detailed view no longer prints its column header alone (a
+  filter that leaves nothing, ``--top 0``, a domain without endpoints), and the foot of such a
+  table has no blank line before it, so ``--top 0 --summary`` under ``--watch`` has one blank
+  line between the summary and ``changes:``, not two. The rows of removed pairs are followed by
+  a blank line also where no ``changes:`` line comes after them. Under ``--watch``, the ``a``
+  key starts the comparison anew when it turns ``--all`` on or off, as ``/`` does: the services
+  it shows or hides are no ``+`` or ``-`` rows. A frame that a key brings does not count for the
+  three frames a measured ``--sort`` key holds the order. The line of the keys names ``/ topic``,
+  ``w problems`` and ``s sort`` where the terminal is wide enough for them.
 * ``--group`` after the review of #351 (#352). With ``--stats``, a pair without a rate stays on
   its own only when its reader's participant publishes ``HISTORY_LATENCY``: a reader started
   without ``FASTDDS_STATISTICS`` next to readers that have it no longer becomes a row to look at.

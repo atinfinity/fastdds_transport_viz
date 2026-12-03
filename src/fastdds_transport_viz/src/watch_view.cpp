@@ -388,13 +388,27 @@ std::string prompt_line(const std::string & text, const std::string & error)
          (error.empty() ? "Enter applies, Esc cancels, empty shows all" : error);
 }
 
-bool SortHold::resort(const std::optional<SortKey> & key)
+std::string key_line(bool paused, bool matrix, bool simple, size_t cols)
+{
+  const std::string keys = std::string(" q quit   p ") + (paused ? "resume" : "pause") +
+    (matrix ? "   a all" :
+    simple ? "   d details   a all" :
+    "   v pairs   e legend   a all   l locators   f fixes");
+  const std::string filters = matrix ? "   / topic   w problems" :
+    "   / topic   w problems   s sort";
+  const std::string help = "   ? help";
+  if (cols != 0 && keys.size() + filters.size() + help.size() > cols) {return keys + help;}
+  return keys + filters + help;
+}
+
+bool SortHold::resort(const std::optional<SortKey> & key, bool forced)
 {
   if (!key || !measured_key(*key)) {
     age_ = 0;
     return true;
   }
   const bool due = age_ == 0;
+  if (forced && !due) {return false;}
   age_ = (age_ + 1) % WatchState::kHoldFrames;
   return due;
 }

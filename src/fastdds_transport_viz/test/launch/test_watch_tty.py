@@ -66,9 +66,11 @@ class TestWatchTty(TtyBase):
         def header(lines, column):
             return any(line.startswith('   TOPIC') and column in line for line in lines)
 
+        keys = ' q quit   p pause   d details   a all   / topic   w problems   s sort   ? help'
+
         def simple(lines):
             return (header(lines, 'VERDICT') and '[detailed]' not in lines[0] and
-                    lines[-1] == ' q quit   p pause   d details   a all   ? help')
+                    lines[-1] == keys)
 
         def detailed(lines):
             return (header(lines, 'REASON') and '[detailed]' in lines[0] and
@@ -120,7 +122,7 @@ class TestWatchTty(TtyBase):
 
         def matrix(lines):
             return ('  [matrix node]' in lines[0] and '[detailed]' not in lines[0] and
-                    lines[-1] == ' q quit   p pause   a all   ? help' and
+                    lines[-1] == ' q quit   p pause   a all   / topic   w problems   ? help' and
                     any(re.fullmatch(r'from \\ to +/listener *', line) for line in lines) and
                     any(re.fullmatch(r'/talker +[A-Z_]+v?\d? 1!? *', line) for line in lines))
 
@@ -130,7 +132,7 @@ class TestWatchTty(TtyBase):
             t.key(key)
         t.key('p')
         lines = t.until(lambda s: '  [PAUSED]  [matrix node]' in s[0] and
-                        s[-1] == ' q quit   p resume   a all   ? help')
+                        s[-1] == ' q quit   p resume   a all   / topic   w problems   ? help')
         self.assertFalse(any('TOPIC' in line or '->' in line for line in lines), lines)
         self.assertTrue(any(line.startswith('/talker ') for line in lines), lines)
         t.key('?')                                 # its own keys only (#359)
@@ -140,7 +142,7 @@ class TestWatchTty(TtyBase):
         self.assertFalse(any(line.startswith(('  d ', '  v ', '  s ', 'Marks')) for line in lines),
                          lines)
         t.key('x')
-        t.until(lambda s: s[-1] == ' q quit   p resume   a all   ? help')
+        t.until(lambda s: s[-1] == ' q quit   p resume   a all   / topic   w problems   ? help')
         self.leave(t)
 
     def test_filter_and_sort_keys(self):   # #283
@@ -197,6 +199,31 @@ class TestWatchTty(TtyBase):
             lines)
         t.key('x')                                 # any key closes the help
         t.until(lambda s: keys in s[-1])
+        self.leave(t)
+
+    def test_the_a_key_compares_anew(self):   # #366
+        self.wait_for_topic('/chatter')
+        t = Tty(50, 160, topic='.')
+        self.addCleanup(t.kill)
+
+        def changes(lines):
+            return [line for line in lines if line.startswith('changes: ')]
+
+        t.until(lambda s: any('/chatter ' in line for line in s[1:]) and changes(s))
+        t.key('p')                                 # no frame but the ones the keys force
+        t.until(lambda s: '  [PAUSED]' in s[0])
+        t.key('a')                                 # the services it shows are no '+' rows
+        lines = t.until(lambda s: '  [PAUSED]  [all]' in s[0] and changes(s))
+        self.assertEqual(changes(lines), ['changes: first frame'], lines)
+        self.assertTrue(any('services:' in line for line in lines), lines)
+        self.assertFalse(any(line.startswith('+ ') for line in lines), lines)
+        t.key('a')                                 # unfolding chooses nothing: compared as ever
+        lines = t.until(lambda s: '  [PAUSED]  [all, unfolded]' in s[0] and changes(s))
+        self.assertNotEqual(changes(lines), ['changes: first frame'], lines)
+        t.key('a')                                 # and those it hides are no '-' rows
+        lines = t.until(lambda s: '  [PAUSED]' in s[0] and '[all' not in s[0] and changes(s))
+        self.assertEqual(changes(lines), ['changes: first frame'], lines)
+        self.assertFalse(any('(removed)' in line for line in lines), lines)
         self.leave(t)
 
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):

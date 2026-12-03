@@ -418,6 +418,51 @@ TEST(SortHold, AMeasuredKeySortsEveryThirdFrame)   // #283
   EXPECT_FALSE(hold.resort(SortKey::Latency));
 }
 
+TEST(SortHold, AForcedFrameDoesNotCount)   // #366
+{
+  SortHold hold;
+  hold.restart();
+  EXPECT_TRUE(hold.resort(SortKey::Hz, true));    // `s`: the frame it forces sorts
+  for (int key = 0; key < 4; ++key) {
+    EXPECT_FALSE(hold.resort(SortKey::Hz, true));   // `w`, `p`, ...: the order is held
+  }
+  // the third frame of the interval still sorts
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  EXPECT_FALSE(hold.resort(SortKey::Hz, true));
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  EXPECT_TRUE(hold.resort(SortKey::Hz));
+  // a key forces the frame on which a sort is due: it sorts, and the count goes on from it
+  hold.restart();
+  EXPECT_TRUE(hold.resort(SortKey::Hz));
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  EXPECT_TRUE(hold.resort(SortKey::Hz, true));
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  // a key that sorts every frame does so on a forced one too
+  EXPECT_TRUE(hold.resort(SortKey::Name, true));
+  EXPECT_TRUE(hold.resort(SortKey::Name, true));
+}
+
+TEST(KeyLine, NamesTheFilterAndSortKeysWhereTheyFit)   // #366
+{
+  const std::string simple =
+    " q quit   p pause   d details   a all   / topic   w problems   s sort   ? help";
+  EXPECT_EQ(key_line(false, false, true, 0), simple);
+  EXPECT_EQ(key_line(false, false, true, simple.size()), simple);
+  EXPECT_EQ(
+    key_line(false, false, true, simple.size() - 1),
+    " q quit   p pause   d details   a all   ? help");
+  // the matrix has no order of rows
+  EXPECT_EQ(
+    key_line(true, true, false, 120), " q quit   p resume   a all   / topic   w problems   ? help");
+  EXPECT_EQ(key_line(true, true, true, 40), " q quit   p resume   a all   ? help");
+  const std::string detailed =
+    " q quit   p pause   v pairs   e legend   a all   l locators   f fixes";
+  EXPECT_EQ(key_line(false, false, false, 80), detailed + "   ? help");
+  EXPECT_EQ(
+    key_line(false, false, false, 120), detailed + "   / topic   w problems   s sort   ? help");
+}
+
 namespace
 {
 /// Topics /a, /b, /c, ... of one pair each, with the latencies given.

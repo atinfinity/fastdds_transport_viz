@@ -2114,16 +2114,14 @@ int observe(int argc, char ** argv, Options & o)
       const auto repaint = [&]() {
           const std::string keys = typing ?
             fastdds_transport_viz::prompt_line(*typing, typing_error) :
-            std::string(" q quit   p ") + (paused ? "resume" : "pause") +
-            (ropt.matrix ? "   a all   ? help" :
-            ropt.simple ? "   d details   a all   ? help" :
-            "   v pairs   e legend   a all   l locators   f fixes   ? help");
+            fastdds_transport_viz::key_line(paused, ropt.matrix.has_value(), ropt.simple, cols);
           term.paint(
             fastdds_transport_viz::compose(title, parts, keys, view, rows, cols));
         };
       auto next_frame = std::chrono::steady_clock::now();
       while (rclcpp::ok() && !quit) {
         if (force || (!paused && std::chrono::steady_clock::now() >= next_frame)) {
+          const bool forced = force;   // by a key, not by the interval
           force = false;
           const auto frame_start = prof.now();
           next_frame = std::chrono::steady_clock::now() +
@@ -2164,7 +2162,7 @@ int observe(int argc, char ** argv, Options & o)
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
             ropt.held_rows.clear();
-            if (hold.resort(o.order.sort)) {
+            if (hold.resort(o.order.sort, forced)) {
               held_rows = o.order.sort && fastdds_transport_viz::measured_key(*o.order.sort) ?
                 fastdds_transport_viz::table_row_keys(snap, ropt) : std::vector<std::string>{};
             } else {
@@ -2296,14 +2294,14 @@ int observe(int argc, char ** argv, Options & o)
           case 'a': case 'A':
             // off, all, all unfolded (#286); the last is skipped where the rows are unfolded
             // anyway: after --no-fold, or with -v in the detailed view
-            if (!o.all) {
-              o.all = true;
+            if (!o.all || unfolded_by_key || o.no_fold || (o.verbose && !ropt.simple)) {
+              // --all chooses in collect() as --topic does: the frame after it compares with
+              // nothing, so the services it hides or shows are no '-' or '+' (#366)
+              o.all = !o.all;
               unfolded_by_key = false;
-            } else if (!unfolded_by_key && !o.no_fold && (ropt.simple || !o.verbose)) {
-              unfolded_by_key = true;
+              ws = fastdds_transport_viz::WatchState{};
             } else {
-              o.all = false;
-              unfolded_by_key = false;
+              unfolded_by_key = true;
             }
             force = true;
             break;

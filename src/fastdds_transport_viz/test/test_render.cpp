@@ -1167,8 +1167,11 @@ TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
       EXPECT_EQ(all, render_table(snap, opt));
       // -v: the pair cells too (#284)
       const bool pairs = opt.verbose && !snap.topics.empty();
-      ASSERT_EQ(parts.head.size(), pairs ? 2u : 1u);
-      EXPECT_NE(parts.head[0].find("TOPIC"), std::string::npos);
+      // no header over no row (#366); the ghost of --watch is one
+      const bool rows = !snap.topics.empty() || opt.watch != nullptr;
+      ASSERT_EQ(parts.head.size(), !rows ? 0u : pairs ? 2u : 1u);
+      EXPECT_EQ(parts.body.empty(), !rows);
+      if (rows) {EXPECT_NE(parts.head[0].find("TOPIC"), std::string::npos);}
       if (pairs && opt.max_width == 0) {
         EXPECT_EQ(parts.head[1].find(opt.watch != nullptr ? "       WRITER" : "    WRITER"), 0u);
       }
@@ -3518,5 +3521,58 @@ TEST(RenderSummary, IsTheTopOfTheHeadOfBothViewsWhenAsked)
       plain.simple = simple;
       EXPECT_EQ(render_table(Snapshot{}, opt), render_table(Snapshot{}, plain));
     }
+  }
+}
+
+TEST(RenderTable, ATableWithoutARowIsItsFootInEveryView)   // #366
+{
+  WatchDecorations w;
+  w.summary = "none";
+  for (const bool simple : {false, true}) {
+    for (const bool watch : {false, true}) {
+      for (const bool summary : {false, true}) {
+        RenderOptions opt;
+        opt.simple = simple;
+        opt.hint = false;
+        opt.summary = summary;
+        opt.watch = watch ? &w : nullptr;
+        opt.order.top = 0;
+        const auto parts = render_table_parts(snapshot(), opt);
+        const std::string where = std::string(simple ? "simple" : "detailed") +
+          (watch ? " watch" : "") + (summary ? " summary" : "") + ":\n" + parts.text();
+        // no header over no row, and one blank line under the summary
+        EXPECT_EQ(parts.head.size(), summary ? 2u : 0u) << where;
+        EXPECT_TRUE(parts.body.empty()) << where;
+        const std::vector<std::string> foot = watch ?
+          std::vector<std::string>{"changes: none", "+1 more row (raise --top)"} :
+        std::vector<std::string>{"+1 more row (raise --top)"};
+        EXPECT_EQ(parts.foot, foot) << where;
+      }
+    }
+  }
+}
+
+TEST(RenderTable, ABlankLineSeparatesGhostRowsFromTheFoot)   // #366
+{
+  // --watch --changes-only or diff: rows of removed pairs and no line of changes over the foot
+  WatchDecorations w;
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/chatter", "W1", "R9"}, "std_msgs/msg/String",
+      "/talker@local", "/old@local", "SHM"});
+  const std::string note = "filter: --problems: 0 of 1 pairs";
+  for (auto opt : {RenderOptions{}, simple_options()}) {
+    opt.watch = &w;
+    Snapshot s;
+    s.domain = 7;
+    auto out = render_table(s, opt);
+    EXPECT_NE(out.find("(removed)\n\n(no endpoints discovered in domain 7)\n"), std::string::npos)
+      << out;
+    opt.filter_note = note;
+    out = render_table(s, opt);
+    EXPECT_NE(out.find("(removed)\n\n" + note + "\n"), std::string::npos) << out;
+    // and none over a foot that nothing is above
+    opt.watch = nullptr;
+    out = render_table(s, opt);
+    EXPECT_EQ(out.rfind(note + "\n", 0), 0u) << out;
   }
 }

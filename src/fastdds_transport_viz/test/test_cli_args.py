@@ -584,7 +584,7 @@ def test_top_shows_the_first_rows_and_counts_the_rest():   # #283
     # no row at all is asked for now and then: the foot is what there is
     r = run('diff', SAMPLE, SAMPLE, '--top', '0')
     assert r.returncode == 0, r
-    assert r.stdout.startswith('\nchanges: none\n+4 more rows (raise --top)\n'), r.stdout
+    assert r.stdout.startswith('changes: none\n+4 more rows (raise --top)\n'), r.stdout
     assert 'no endpoints' not in r.stdout, r.stdout
     # the rows are those the filters leave, and their line comes after
     r = run('diff', SAMPLE, SAMPLE, '--sort', 'loss', '--top', '1', '--transport', 'SHM')
