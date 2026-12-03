@@ -2113,7 +2113,7 @@ int observe(int argc, char ** argv, Options & o)
       std::vector<std::string> held_rows;
       const auto repaint = [&]() {
           const std::string keys = typing ?
-            fastdds_transport_viz::prompt_line(*typing, typing_error) :
+            fastdds_transport_viz::prompt_line(*typing, typing_error, cols) :
             fastdds_transport_viz::key_line(paused, ropt.matrix.has_value(), ropt.simple, cols);
           term.paint(
             fastdds_transport_viz::compose(title, parts, keys, view, rows, cols));
@@ -2161,13 +2161,10 @@ int observe(int argc, char ** argv, Options & o)
             set_width(ropt, o, cols);
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
-            ropt.held_rows.clear();
-            if (hold.resort(o.order.sort, forced)) {
-              held_rows = o.order.sort && fastdds_transport_viz::measured_key(*o.order.sort) ?
-                fastdds_transport_viz::table_row_keys(snap, ropt) : std::vector<std::string>{};
-            } else {
-              ropt.held_rows = held_rows;
-            }
+            // the order of an earlier frame, or none on a frame that sorts: that one's rows
+            // are taken from the table once it is built
+            const bool resort = hold.resort(o.order.sort, forced);
+            ropt.held_rows = resort ? std::vector<std::string>{} : held_rows;
             // -v unfolds the services of a node as --no-fold does, the simple view has no -v
             const bool unfolded = !ropt.fold || (o.verbose && !ropt.simple);
             const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
@@ -2194,6 +2191,10 @@ int observe(int argc, char ** argv, Options & o)
             }
             title = header.str();
             parts = fastdds_transport_viz::render_table_parts(snap, ropt);
+            if (resort) {
+              held_rows = o.order.sort && fastdds_transport_viz::measured_key(*o.order.sort) ?
+                parts.row_keys : std::vector<std::string>{};
+            }
             const auto text = [&]() {
                 return fastdds_transport_viz::truncate_visible(title, cols) + "\n\n" +
                        parts.text();

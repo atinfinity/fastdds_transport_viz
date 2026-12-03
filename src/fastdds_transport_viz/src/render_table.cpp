@@ -904,6 +904,17 @@ std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & 
   return rows;
 }
 
+/// TableParts::row_keys of table_rows().
+std::vector<std::string> row_keys(const std::vector<DisplayRow> & rows)
+{
+  std::vector<std::string> keys;
+  keys.reserve(rows.size());
+  for (const auto & r : rows) {
+    keys.push_back(anchor_key(r));
+  }
+  return keys;
+}
+
 /// How many of table_rows() --top shows: the first ones (#283).
 size_t shown_rows(const std::vector<DisplayRow> & rows, const RenderOptions & opt)
 {
@@ -1488,15 +1499,32 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   // all_rows: what --top hides is still there for a row to refer to, as the other row of a
   // service that makes this one "not matched" and not "no client"
   auto all_rows = table_rows(snap, opt);
+  parts.row_keys = row_keys(all_rows);
   const size_t hidden_rows = all_rows.size() - shown_rows(all_rows, opt);
   const std::vector<DisplayRow> drows(all_rows.begin(), all_rows.end() - hidden_rows);
-  std::vector<RowPairs> row_verdicts;
-  std::vector<std::vector<std::string>> rows = {
-    {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
-  bool any_latency = false, any_loss = false, any_likely = false, unmeasured = true;
-  for (const auto & r : drows) {
+  // The notes of the foot are of the whole table, as the summary line is (#366): the pairs
+  // of the rows --top hides are counted too, and their `?` has its line.
+  std::vector<RowPairs> row_verdicts;   // of all_rows
+  std::map<std::string, size_t> notes;   // code -> pairs
+  bool any_likely = false, unmeasured = true;
+  for (const auto & r : all_rows) {
     row_verdicts.push_back(row_pairs(r));
     const auto & rp = row_verdicts.back();
+    for (size_t k = 0; k < rp.pairs.size(); ++k) {
+      for (const auto & code : rp.verdicts[k].notes) {
+        ++notes[code];
+      }
+      const auto & v = rp.pairs[k].second->verdict;
+      if (v.confidence != Confidence::Likely) {continue;}
+      any_likely = true;
+      unmeasured = unmeasured && has_code(v.reasons, "datasharing-unverified-by-traffic");
+    }
+  }
+  std::vector<std::vector<std::string>> rows = {
+    {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
+  bool any_latency = false, any_loss = false;
+  for (const auto & r : drows) {
+    const auto & rp = row_verdicts[&r - drows.data()];
     std::string latency, loss;
     std::vector<std::string> row;
     if (r.topic != nullptr) {
@@ -1523,12 +1551,6 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     any_latency = any_latency || latency != "-";
     any_loss = any_loss || loss != "-";
-    for (const auto & m : rp.pairs) {
-      const auto & v = m.second->verdict;
-      if (v.confidence != Confidence::Likely) {continue;}
-      any_likely = true;
-      unmeasured = unmeasured && has_code(v.reasons, "datasharing-unverified-by-traffic");
-    }
     row.insert(row.end(), {latency, loss, verdict_cell(r, rp, all_rows, color)});
     rows.push_back(row);
   }
@@ -1562,7 +1584,6 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     };
   if (rows.size() > 1) {emit_row(parts.head, rows[0], widths, opt.max_width);}
   SimpleLines simple(opt);
-  std::map<std::string, size_t> notes;   // code -> pairs
   const std::string indent(watch ? 5 : 2, ' ');
   KindHeadings headings(drows, opt);
   for (size_t i = 0; i < drows.size(); ++i) {
@@ -1584,9 +1605,6 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
           problems.begin(), problems.end(),
           [&f](const Problem & p) {return p.finding->code == f.code;});
         if (it == problems.end()) {problems.push_back({&f, k, 1});} else {++it->pairs;}
-      }
-      for (const auto & code : rp.verdicts[k].notes) {
-        ++notes[code];
       }
     }
     std::stable_sort(
@@ -1915,15 +1933,6 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
   return lines;
 }
 
-std::vector<std::string> table_row_keys(const Snapshot & snap, const RenderOptions & opt)
-{
-  std::vector<std::string> keys;
-  for (const auto & r : table_rows(snap, opt)) {
-    keys.push_back(anchor_key(r));
-  }
-  return keys;
-}
-
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 {
   if (opt.matrix) {
@@ -1953,6 +1962,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   // all_rows: what --top hides is still there for a row to refer to, as the other row of a
   // service that makes this one "not matched" and not "no client"
   auto all_rows = table_rows(snap, opt);
+  parts.row_keys = row_keys(all_rows);
   const size_t hidden_rows = all_rows.size() - shown_rows(all_rows, opt);
   const std::vector<DisplayRow> drows(all_rows.begin(), all_rows.end() - hidden_rows);
   for (const auto & r : drows) {

@@ -415,9 +415,18 @@ filter: --problems: 1 of 5 pairs
 - **A topic is what is shown of it.** It keeps the pairs that pass and their endpoints, so `PUBS`,
   `SUBS`, `TRANSPORT`, `LATENCY` and `LOSS` count those pairs only, and a topic none of whose pairs
   passes has no row. (The lost packets of the topic are then the highest count per pair of
-  participants, added up: Fast DDS counts them per participant pair, not per pair of endpoints.)
+  participants, added up: Fast DDS counts them per participant pair, not per pair of endpoints.
+  Two readers of one participant with a count each, 5 and 7, are 7 there and not 12, so the
+  number can be lower than the same pairs have without a filter, and is never higher.)
   A topic without pairs has no transport, so `--transport` never shows it; it has its
   `no-matching-*` code, which `--code` can ask for, and is no problem for `--problems`.
+- **A service is two topics for a filter.** The request and the reply topic pass or fail each
+  on its own, and the `SERVICE` or `ACTION` row of `--all` is there when either is left. A
+  service without a client has `no-matching-writer` on its request topic and
+  `no-matching-reader` on its reply topic, so `--all --code no-matching-reader` keeps the
+  reply half of it: the row, also the folded one (`SERVICE /talker/*`), looks as without the
+  filter, while `--json` and `--csv` have that one topic and the `filter:` line counts it
+  (`43 of 85 topics without pairs`). Name both codes for both halves.
 - **The foot says what is hidden.** `filter: --problems: 1 of 5 pairs` counts the pairs shown and
   the pairs there are after `--topic`, `--node` and `--all`, and likewise the topics without
   pairs when there are any. A table the filter emptied has this line, not `(no endpoints
@@ -477,6 +486,8 @@ changes: none
   the `changes:` line and before the `filter:` line; there is none when nothing is left out.
   `--top 0` shows the foot alone, in every view: a table without a row has no column header, and
   no blank line before its foot. `--top` works without `--sort`: the first rows by name.
+  The lines of the simple view that follow (`note: 5 pairs: ...`, `?: likely, not certain`) are
+  of the whole table, as the `--summary` line is: the pairs of the rows left out count too.
 - **After the filters.** `--topic`, `--node`, `--problems`, `--transport` and `--code` choose
   the pairs, the rows are sorted by what is left of them, and `--top` cuts last.
   `--problems --sort severity --top 10` is the ten worst topics.
@@ -508,7 +519,7 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
 
 | Key | What it does |
 |---|---|
-| `/` | type a regex of `--topic` on the line of the keys, with the one in use to edit: Enter applies it, Esc leaves the one in use, Backspace takes a character back; an empty regex shows every topic. Enter on a text that is no regex says so and keeps the line open |
+| `/` | type a regex of `--topic` on the line of the keys, with the one in use to edit: Enter applies it, Esc leaves the one in use, Backspace takes a character back; an empty regex shows every topic. Enter on a text that is no regex says so and keeps the line open. On a terminal too narrow for the line, the end of what is typed and the cursor stay in sight: the hint goes, an error stands in place of `topic regex`, and the start of the text is cut (`…`). Esc and a key typed at once are those two keys (so is Alt and a key, which a terminal sends as the same bytes) |
 | `w` | `--problems` on or off |
 | `s` | the next key of `--sort`: `transport`, `latency`, `hz`, `loss`, `bytes`, `severity`, then the order by name again. A measurement holds the order for three frames, see [Sorting the rows](#sorting-the-rows) |
 
