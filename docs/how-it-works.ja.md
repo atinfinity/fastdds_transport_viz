@@ -789,7 +789,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
   を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
 
-これについてのコードは 2 つあります。1 つ目は **`discovery-participants-high`** (warning) です。`SIMPLE` discovery を使う
+これについてのコードは 3 つあります。1 つ目は **`discovery-participants-high`** (warning) です。`SIMPLE` discovery を使う
 participant が、ツール自身のものを除いて 40 以上あるときに付きます。`discovery:` の行の下の 1 行、文書の
 `discovery_load.warnings`、対処付きの `doctor` の指摘 (終了ステータス 1)、Web ビューアの環境の問題として出ます:
 
@@ -852,12 +852,12 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
 
 3 つ目は **`discovery-multicast-over-wifi`** (info) で、`--stats` の有無によらず付きます。このホストの participant が
 マルチキャストの discovery を使っていて、その discovery 用のソケットが無線インターフェースにバインドされているときです。
-出る場所は 2 つ目と同じで、これも `doctor` の終了ステータスは変えません。行は次の形になります (記録した実行では
-ありません。このコードはフィクスチャだけでテストしています。下を参照):
+出る場所は 2 つ目と同じで、これも `doctor` の終了ステータスは変えません。行は次の形になります (`-v` の行は
+記録していません。コードが付いた実行は下にあります):
 
 ```
 discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
-  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+  !discovery-multicast-over-wifi: SIMPLE participants of this host use multicast discovery on a Wi-Fi interface
 ```
 
 - **なぜ知らせるのか。** `SIMPLE` discovery の participant は、アナウンスを `239.255.0.1` 宛てに、使っている
@@ -893,12 +893,18 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **兆候であって証明ではなく、測定でもありません。** 無線リンクでは何も測っていません。マルチキャストの discovery が
   問題なく動く Wi-Fi でもコードは付いたままです。有線と無線の両方があるホストでは、既定の設定の participant は
   両方を使うので、コードが付きます
+- **Wi-Fi が立ち上がっているホストでは、既定の設定のシステムすべてにこのコードが付きます。** 条件をまとめると
+  そうなります。既定のソケットはすべてのアドレスにバインドされ、既定の participant はマルチキャストポートで
+  待ち受けるからです。このときコードが示すのは discovery がどこへ出ていくかであって、何かがおかしいということでは
+  ありません。discovery が動いているなら何も変わらず、`doctor` はコードが無いときと同じように終了します
 - **確認の方法。** ユニットテストで、保存したソケットの表と偽の `/sys` を使っています。ルールが前提にしている
   バインド先のアドレスとマルチキャストポートは、`lo` だけのコンテナで読みました ([検証ログ](verification-log.md#verification-results))。
-  **このコードのために実際の Wi-Fi ネットワークで実行したことはありません。** ここで確認できないことは
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。実際の Wi-Fi、
-  インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、
-  `config/unicast_discovery.xml` の見落としです
+  Wi-Fi のインターフェースが立ち上がっているホストでの実行 1 回でコードが付きました。Jazzy で、ホストのネットワークを
+  使い、既定の設定のデモの talker と listener を動かしたものです (検証ログの 2026-12-04 の行)。ホストは 1 台だけで、
+  別のホストへは何も送っておらず、リンクでは何も測っていません。まだ確認していないことは
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。Wi-Fi 越しの
+  ホスト間の discovery、インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの
+  持ち主、`config/unicast_discovery.xml` の見落としです
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。

@@ -659,7 +659,8 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
     if (i.ipv6) {continue;}
     out.local_addresses.insert(i.address);
     if (!i.up || !i.running || i.loopback || !i.multicast) {continue;}
-    const auto is = here.wireless(i.name);
+    // an IPv4 alias has the label "wlan0:1", and /sys has the interface only: "wlan0"
+    const auto is = here.wireless(i.name.substr(0, i.name.find(':')));
     if (!is) {return std::nullopt;}   // unknown: nothing is said about any of them
     if (*is) {wireless.insert(i.address);}
   }

@@ -1702,6 +1702,43 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
   EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
 }
 
+/// What /sys says: "wlan0" and "eth0" only, and nothing of any other name.
+std::optional<bool> only_the_interfaces(const std::string & name)
+{
+  if (name == "wlan0") {return true;}
+  if (name == "eth0") {return false;}
+  return std::nullopt;
+}
+
+TEST(Wireless, AnAliasIsTheInterfaceOfItsLabel)   // #253
+{
+  using Interfaces = std::vector<LocalInterface>;
+  // getifaddrs() gives a second IPv4 address under a label, "wlan0:1"; /sys has "wlan0" only
+  const LocalInterface wlan_alias{"wlan0:1", "192.168.9.9", false, true, true, false, true};
+  const LocalInterface eth_alias{"eth0:backup", "10.0.0.5", false, true, true, false, true};
+  auto sample = sockets();
+  sample.udp->push_back({7430, 10, 0, "192.168.9.9"});
+  // the alias of a Wi-Fi is wireless: its address, and every address while it is up
+  auto here = wireless_host(Interfaces{kLo, kEth, wlan_alias});
+  here.wireless = only_the_interfaces;
+  auto found = wireless_sockets(sample, here);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7420, 7430, 7650}));
+  EXPECT_EQ(found->local_addresses.count("192.168.9.9"), 1u);
+  // the alias of an Ethernet is known not to be: the host is not silenced, and has no port
+  here = wireless_host(Interfaces{kLo, kEth, eth_alias});
+  here.wireless = only_the_interfaces;
+  found = wireless_sockets(sample, here);
+  ASSERT_TRUE(found);
+  EXPECT_TRUE(found->udp_ports.empty());
+  // both, with the Wi-Fi itself
+  here = wireless_host(Interfaces{kLo, kEth, eth_alias, kWlan, wlan_alias});
+  here.wireless = only_the_interfaces;
+  found = wireless_sockets(sample, here);
+  ASSERT_TRUE(found);
+  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7430, 7650}));
+}
+
 TEST(Wireless, TheSocketsOfThisHost)   // #253
 {
   // the real files: whatever this host has, the function answers or says it does not know,

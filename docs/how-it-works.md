@@ -934,12 +934,12 @@ is in [Common pitfalls](pitfalls.md#when-discovery-is-the-load).)
 The third is **`discovery-multicast-over-wifi`** (information), with or without `--stats`: a
 participant of this host uses multicast discovery, and the socket of its discovery
 traffic is bound to a wireless interface. It is in the same places as the second and does
-not change the exit status of `doctor` either. The line has this form (not a recorded run:
-the code was tested with fixtures only, see below):
+not change the exit status of `doctor` either. The line has this form (the line of
+`-v` was not recorded; the run that had the code is below):
 
 ```
 discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
-  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+  !discovery-multicast-over-wifi: SIMPLE participants of this host use multicast discovery on a Wi-Fi interface
 ```
 
 - **Why it is worth a line.** A participant with `SIMPLE` discovery sends its announcements
@@ -982,14 +982,21 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   and a Wi-Fi network on which multicast discovery works well keeps the code. On a host
   with a wired and a wireless interface, a participant with the default settings uses both
   and has the code.
+- **Every system with the default settings has it on a host whose Wi-Fi is up.** That is
+  what the conditions come to: the default sockets are bound to every address, and the
+  default participant listens on the multicast port. The code then says where discovery
+  goes, not that something is wrong, and it changes nothing when discovery works: `doctor`
+  ends as it would without it.
 - **How it was checked.** With saved socket tables and a fake `/sys` in the unit tests. The
   bound addresses and the multicast port the rule relies on were read in containers that
   have only `lo`
-  ([verification log](verification-log.md#verification-results)). **No run on a real Wi-Fi
-  network was made for this code.** What cannot be checked here is in
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): real Wi-Fi, a host with several
-  interfaces, IPv6, whose socket listens on the multicast port, and the blind spot of
-  `config/unicast_discovery.xml`.
+  ([verification log](verification-log.md#verification-results)). One run on a host whose
+  Wi-Fi interface was up had the code: the demo talker and listener with the default
+  settings, on Jazzy with the host's network (the row of 2026-12-04 in the log). It was a
+  single host: nothing was sent to a second one, and nothing was measured on the link.
+  Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): discovery
+  between hosts over Wi-Fi, a host with several interfaces, IPv6, whose socket listens on
+  the multicast port, and the blind spot of `config/unicast_discovery.xml`.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in

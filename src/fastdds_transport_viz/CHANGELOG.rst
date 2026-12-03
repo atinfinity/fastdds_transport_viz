@@ -21,8 +21,11 @@ Forthcoming
   A sign, not a proof: nothing is measured on the link, and it sees who listens, not who
   sends (a participant with ``config/unicast_discovery.xml`` does not listen and can still
   send to the group).
-  Tested with saved socket tables and a fake ``/sys``; no run on a real Wi-Fi network was made
-  (``docs/verification-log.md``).
+  Tested with saved socket tables and a fake ``/sys``, and seen in one live run on a host whose
+  Wi-Fi interface was up (Jazzy, the demo talker and listener with the default settings); no
+  discovery between hosts over Wi-Fi was run (``docs/verification-log.md``). Every system
+  with the default settings has the code on such a host. An IPv4 alias (``wlan0:1``) is
+  looked up as its interface.
 * ``discovery-traffic-dominant`` (#253, information, never changes the exit code of ``doctor``):
   with ``--stats``, the participants sent more metatraffic (discovery) than everything else
   together during the observation, and 10 kB/s of it or more: ``traffic`` of

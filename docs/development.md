@@ -306,7 +306,8 @@ run starts the longest first
   the multicast port of the domain, and not without one of these, for another host, or when
   the sockets are unknown; `test_host_info`
   (`Wireless.*`) reads a fake `/sys` and saved socket tables. No test has a wireless
-  interface, and no run on real Wi-Fi was made.
+  interface; one live run on a host with Wi-Fi up is in the
+  [verification log](verification-log.md#verification-results).
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
   `null`, on Humble too) check it on real nodes.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +

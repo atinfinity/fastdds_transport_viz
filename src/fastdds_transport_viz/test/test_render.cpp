@@ -1885,8 +1885,8 @@ TEST(RenderTable, MulticastOverWifiIsALineUnderTheDiscoveryLoad)   // #253
   EXPECT_NE(
     out.find(
       "58 endpoints\n"
-      "  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a "
-      "wireless interface\n"),
+      "  !discovery-multicast-over-wifi: SIMPLE participants of this host use multicast "
+      "discovery on a Wi-Fi interface\n"),
     std::string::npos) << out;
   // no interface is named, by the tool or by a document
   EXPECT_EQ(out.find("wlan"), std::string::npos) << out;

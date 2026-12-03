@@ -651,19 +651,43 @@ info     9 codes on 184 pairs (see list -v --explain)
 バインドされているか、無線インターフェースがある状態ですべてのアドレスにバインドされていて、かつツール以外のプロセスが
 discovery のマルチキャストポートで待ち受けているときに付きます。このとき、既定の設定の participant のアナウンスは、
 ノードがすべてこのホストにあっても、マルチキャストで Wi-Fi に出ていきます。Wi-Fi ではマルチキャストは低いレートで再送なしに送られることが多く、転送しないアクセスポイントも
-あるので、ホスト間の discovery が遅くなったり不完全になったりすることがあります。行は次の形になります
-(記録した実行ではありません):
+あるので、ホスト間の discovery が遅くなったり不完全になったりすることがあります。`-v` の行は次の形になります
+(記録していません。コードが付いた実行は下にあります):
 
 ```
 discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
-  !discovery-multicast-over-wifi: SIMPLE participants of this host are bound to a wireless interface
+  !discovery-multicast-over-wifi: SIMPLE participants of this host use multicast discovery on a Wi-Fi interface
 ```
 
 兆候であって証明ではありません。無線リンクでは何も測っておらず、discovery が動いているなら直すものはありません。
 付くのはツールと同じホスト、同じネットワーク名前空間の participant だけで、インターフェースが何であるかをカーネルが
 示さないときは付きません ([条件](how-it-works.ja.md#discovery-load))。このルールはフィクスチャでテストしており、
-実際の Wi-Fi ネットワークでは実行していません
-(まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります)。下の表では、最後の行がすべてのノードが 1 台のホストにあるときの対処
+実機での実行 1 回でコードが付きました (2026-12-04、いずれも 1 回ずつの実行)。Wi-Fi のインターフェースが立ち上がっている
+開発ホストで、Jazzy のイメージ (Fast DDS 2.14.6) を `docker run --rm --init --network host` で起動し、ほかに
+participant のいない `ROS_DOMAIN_ID=57` でデモの talker と listener を動かし、4 秒後にツールを
+実行したものです。
+
+| 設定 | 見えたもの | コード | `doctor` | 21650 (7400 + 250 x 57) のソケット |
+|---|---|---|---|---|
+| 既定 | 2 つのノード、`SIMPLE`、discovery ポートは 21660 と 21662 | `warnings` `["discovery-multicast-over-wifi"]` | `no errors or warnings (5 pairs, 3 topics)`、`info 6 codes`、終了ステータス 0 | `0.0.0.0` にバインド |
+| `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` | 0 ペア | `[]` | 終了ステータス 0 | なし |
+| `ROS_LOCALHOST_ONLY=1` | 0 ペア | `[]` | 終了ステータス 0 | なし |
+| `config/unicast_discovery.xml` | 0 ペア | `[]` | 終了ステータス 0 | なし |
+
+1 行目のシンプル表示:
+
+```
+note: discovery: nodes here use multicast discovery on a Wi-Fi interface
+```
+
+**下の 3 行ではツールにペアが 1 つも見えていません。** そのため、そこでコードが付いていないことは、その設定でコードが
+消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。ホストは 1 台で、Wi-Fi 越しの
+ホスト間の discovery は実行していません
+(まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります)。
+Wi-Fi が立ち上がっているホストでは、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
+何も変わりません。
+
+下の表では、最後の行がすべてのノードが 1 台のホストにあるときの対処
 (Humble では `ROS_LOCALHOST_ONLY=1`) で、Discovery Server と Easy Mode がホスト間の対処です。
 `ROS_STATIC_PEERS` を設定しても range が既定のままならコードは残り、マルチキャストのアナウンスも残ります。
 `config/unicast_discovery.xml` を加えるとコードは消えますが、アナウンスはグループ宛てに送られ続けます (下の測定の

@@ -417,7 +417,7 @@ test('discoveryHtml, problems: discovery-participants-high of the discovery load
   const three = { ...both, discovery_load: { ...load, warnings: [code, wifi, dominant] } };
   three.reason_code_severities = { ...both.reason_code_severities, [wifi]: 'info' };
   assert.ok(M.discoveryHtml(three, { [wifi]: 'wireless' }, {}).includes(
-    ` · <span class="code warn" title="wireless"><b>!${wifi}</b></span>: SIMPLE participants of this host are bound to a wireless interface · `));
+    ` · <span class="code warn" title="wireless"><b>!${wifi}</b></span>: SIMPLE participants of this host use multicast discovery on a Wi-Fi interface · `));
   const third = M.problemsOf(three, M.buildModel(three).pairs).problems.find(p => p.code === wifi);
   assert.deepEqual([third.severity, third.environment, third.pairs], ['info', true, 0]);
   // a document that is none of ours, or one from before the key
