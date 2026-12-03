@@ -4,11 +4,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "fastdds_transport_viz/decision.hpp"
 #include "fastdds_transport_viz/render.hpp"
+#include "fastdds_transport_viz/row_sort.hpp"
 #include "fastdds_transport_viz/watch_view.hpp"
 
 using namespace fastdds_transport_viz;  // NOLINT
@@ -114,8 +117,8 @@ TEST(ParseKey, IncompleteSequencesWait)
   EXPECT_EQ(parsed("\033[1;"), is(Key::None, 0));
   EXPECT_EQ(parsed("\033O"), is(Key::None, 0));
   // ... but not for ever: the key after it counts
-  EXPECT_EQ(parsed("\033\x03"), is(Key::Other, 1));
-  EXPECT_EQ(parsed("\033\033[A"), is(Key::Other, 1));
+  EXPECT_EQ(parsed("\033\x03"), is(Key::Escape, 1));      // Esc, then Ctrl-C
+  EXPECT_EQ(parsed("\033\033[A"), is(Key::Escape, 1));
   EXPECT_EQ(parsed("\033[1\x03"), is(Key::Other, 3));
 }
 
@@ -288,6 +291,218 @@ TEST(Compose, Help)
     EXPECT_LE(frame(p, v, rows).size(), rows);
   }
   EXPECT_EQ(frame(p, v, 6).back().rfind("… +", 0), 0u);
+  const std::vector<std::string> keys_of_283 = {
+    "  /                   topics by a regex (--topic): Enter applies, Esc cancels",
+    "  w                   only the pairs with a problem (--problems), or all",
+    "  s                   sort: name, transport, latency, hz, loss, bytes, severity"};
+  for (const auto & line : keys_of_283) {
+    EXPECT_NE(index_of(lines, line), lines.size()) << line;
+  }
+}
+
+TEST(Compose, TheHelpOfTheMatrixHasItsKeysOnly)   // #359
+{
+  const auto p = table(50);
+  Viewport v;
+  v.help = true;
+  v.matrix = true;
+  const auto lines = frame(p, v, 24, 80);
+  EXPECT_EQ(lines.back(), " any key closes this help");
+  std::string keys;
+  for (const auto & l : lines) {
+    if (l.size() > 3 && l.rfind("  ", 0) == 0 && l[3] == ' ') {keys += l[2];}
+    EXPECT_EQ(l.find("Marks"), std::string::npos) << l;
+  }
+  EXPECT_EQ(keys, "qpa/w?");
+  EXPECT_NE(index_of(lines, "  Down j, Up k        one line down, up"), lines.size());
+}
+
+TEST(Compose, TheRowsLeftOutAndTheFilterGiveWayLast)   // #283
+{
+  auto p = table(50);
+  p.foot = {"", "changes: none", "+2 more rows (raise --top)", "filter: --problems: 1 of 3 pairs",
+    "", "shared memory: ok"};
+  p.foot_kept = {2, 3};
+  // 4 fixed lines and 3 rows: what is left is the foot's
+  EXPECT_EQ(
+    frame(p, Viewport{}, 11), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "changes: none", "+2 more rows (raise --top)",
+    "filter: --problems: 1 of 3 pairs", "shared memory: ok", "rows 1-3 of 50", "KEYS"}));
+  EXPECT_EQ(
+    frame(p, Viewport{}, 10), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "+2 more rows (raise --top)",
+    "filter: --problems: 1 of 3 pairs", "… +2 lines", "rows 1-3 of 50", "KEYS"}));
+  EXPECT_EQ(
+    frame(p, Viewport{}, 9), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "+2 more rows (raise --top)", "… +3 lines",
+    "rows 1-3 of 50", "KEYS"}));
+  // one line: the first of them, which says more than "… +4 lines"
+  EXPECT_EQ(
+    frame(p, Viewport{}, 8), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "+2 more rows (raise --top)", "rows 1-3 of 50",
+    "KEYS"}));
+  EXPECT_EQ(
+    frame(p, Viewport{}, 7), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "rows 1-3 of 50", "KEYS"}));
+  // without them the foot is cut from the end, as before
+  p.foot_kept.clear();
+  EXPECT_EQ(
+    frame(p, Viewport{}, 9), (std::vector<std::string>{
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "changes: none", "… +3 lines", "rows 1-3 of 50",
+    "KEYS"}));
+}
+
+TEST(EditLine, TypeTakeBackApplyCancel)   // the line of `/` (#283)
+{
+  std::string text;
+  for (const char c : std::string("/ch")) {
+    EXPECT_EQ(edit_line(text, ch(c)), Edit::Typing);
+  }
+  EXPECT_EQ(text, "/ch");
+  EXPECT_EQ(edit_line(text, ch(0x7F)), Edit::Typing);   // Backspace
+  EXPECT_EQ(text, "/c");
+  EXPECT_EQ(edit_line(text, ch('\b')), Edit::Typing);   // Ctrl-H
+  EXPECT_EQ(text, "/");
+  text += "µ";                                          // a character of two bytes
+  EXPECT_EQ(edit_line(text, ch(0x7F)), Edit::Typing);
+  EXPECT_EQ(text, "/");
+  EXPECT_EQ(edit_line(text, ch('\t')), Edit::Typing);   // control keys type nothing
+  EXPECT_EQ(edit_line(text, KeyEvent{Key::Up}), Edit::Typing);
+  EXPECT_EQ(edit_line(text, KeyEvent{Key::Other}), Edit::Typing);
+  EXPECT_EQ(text, "/");
+  EXPECT_EQ(edit_line(text, ch('\r')), Edit::Apply);
+  EXPECT_EQ(edit_line(text, ch('\n')), Edit::Apply);
+  EXPECT_EQ(edit_line(text, KeyEvent{Key::Escape}), Edit::Cancel);
+  EXPECT_EQ(text, "/");
+  text.clear();
+  EXPECT_EQ(edit_line(text, ch(0x7F)), Edit::Typing);   // nothing to take back
+  EXPECT_EQ(text, "");
+}
+
+TEST(EditLine, ThePromptLine)
+{
+  EXPECT_EQ(
+    prompt_line("chat", ""),
+    " topic regex: chat_   Enter applies, Esc cancels, empty shows all");
+  EXPECT_EQ(
+    prompt_line("(", "not a regex, Esc cancels"), " topic regex: (_   not a regex, Esc cancels");
+}
+
+TEST(SortHold, AMeasuredKeySortsEveryThirdFrame)   // #283
+{
+  SortHold hold;
+  for (const auto key : {std::optional<SortKey>{}, std::optional<SortKey>{SortKey::Name},
+      std::optional<SortKey>{SortKey::Transport}, std::optional<SortKey>{SortKey::Severity}})
+  {
+    for (int frame = 0; frame < 4; ++frame) {
+      EXPECT_TRUE(hold.resort(key));
+    }
+  }
+  for (const SortKey key : {SortKey::Latency, SortKey::Hz, SortKey::Loss, SortKey::Bytes}) {
+    hold.restart();
+    std::vector<bool> sorts;
+    for (int frame = 0; frame < 7; ++frame) {
+      sorts.push_back(hold.resort(key));
+    }
+    EXPECT_EQ(sorts, (std::vector<bool>{true, false, false, true, false, false, true}));
+  }
+  // a key chosen again (`s`) sorts on the next frame
+  hold.restart();
+  EXPECT_TRUE(hold.resort(SortKey::Hz));
+  EXPECT_FALSE(hold.resort(SortKey::Hz));
+  hold.restart();
+  EXPECT_TRUE(hold.resort(SortKey::Latency));
+  // a key that sorts every frame starts the count anew
+  EXPECT_TRUE(hold.resort(SortKey::Name));
+  EXPECT_TRUE(hold.resort(SortKey::Latency));
+  EXPECT_FALSE(hold.resort(SortKey::Latency));
+}
+
+namespace
+{
+/// Topics /a, /b, /c, ... of one pair each, with the latencies given.
+Snapshot latency_snapshot(const std::vector<double> & latencies)
+{
+  Snapshot s;
+  for (size_t i = 0; i < latencies.size(); ++i) {
+    const std::string name = std::string("/") + static_cast<char>('a' + i);
+    for (const bool writer : {true, false}) {
+      Endpoint e;
+      e.is_writer = writer;
+      e.guid = name + (writer ? "W" : "R");
+      e.participant_guid_prefix = writer ? "PW" : "PR";
+      e.dds_topic = "rt" + name;
+      e.dds_type = "std_msgs::msg::dds_::String_";
+      e.ros_topic = name;
+      e.ros_type = "std_msgs/msg/String";
+      e.unicast.push_back(Locator{LocatorKind::UDPv4, "10.0.0.1", 7411});
+      s.endpoints.push_back(e);
+    }
+  }
+  s.topics = summarize(s.endpoints);
+  s.stats.enabled = true;
+  for (size_t i = 0; i < s.topics.size(); ++i) {
+    auto & m = s.topics[i].pairs.at(0).measured;
+    m.available = true;
+    m.latency_available = true;
+    m.latency.add(latencies[i]);
+  }
+  return s;
+}
+
+std::vector<std::string> row_order(const TableParts & parts)
+{
+  std::vector<std::string> keys;
+  for (const auto & a : parts.anchors) {
+    keys.push_back(a.key);
+  }
+  return keys;
+}
+}  // namespace
+
+TEST(HeldRows, TheRowsKeepTheOrderOfAnEarlierFrame)   // #283
+{
+  RenderOptions opt;
+  opt.order.sort = SortKey::Latency;
+  for (const bool simple : {false, true}) {
+    opt.simple = simple;
+    opt.held_rows.clear();
+    const auto before = latency_snapshot({0.001, 0.003, 0.002});
+    EXPECT_EQ(table_row_keys(before, opt), (std::vector<std::string>{"/b", "/c", "/a"}));
+    opt.held_rows = table_row_keys(before, opt);
+    // /a is the slowest now and /d is new: the rows stay, the new one comes after them
+    const auto after = latency_snapshot({0.009, 0.001, 0.002, 0.004});
+    EXPECT_EQ(
+      row_order(render_table_parts(after, opt)),
+      (std::vector<std::string>{"/b", "/c", "/a", "/d"}));
+    // the keys are of every row, --top cuts afterwards
+    opt.order.top = 1;
+    EXPECT_EQ(table_row_keys(after, opt).size(), 4u);
+    EXPECT_EQ(row_order(render_table_parts(after, opt)), (std::vector<std::string>{"/b"}));
+    opt.order.top.reset();
+    opt.held_rows.clear();
+    EXPECT_EQ(
+      row_order(render_table_parts(after, opt)),
+      (std::vector<std::string>{"/a", "/d", "/c", "/b"}));
+  }
+}
+
+TEST(HeldRows, TheRowsLeftOutAreKeptInTheFoot)   // #283
+{
+  RenderOptions opt;
+  opt.order.top = 1;
+  opt.filter_note = "filter: --problems: 3 of 3 pairs";
+  for (const bool simple : {false, true}) {
+    opt.simple = simple;
+    const auto parts = render_table_parts(latency_snapshot({0.001, 0.002, 0.003}), opt);
+    std::vector<std::string> kept;
+    for (const size_t i : parts.foot_kept) {
+      kept.push_back(parts.foot.at(i));
+    }
+    EXPECT_EQ(
+      kept, (std::vector<std::string>{
+      "+2 more rows (raise --top)", "filter: --problems: 3 of 3 pairs"})) << simple;
+  }
 }
 
 TEST(Scroll, KeysMoveAndStopAtTheEnds)

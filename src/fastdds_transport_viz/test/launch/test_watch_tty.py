@@ -133,6 +133,67 @@ class TestWatchTty(TtyBase):
                         s[-1] == ' q quit   p resume   a all   ? help')
         self.assertFalse(any('TOPIC' in line or '->' in line for line in lines), lines)
         self.assertTrue(any(line.startswith('/talker ') for line in lines), lines)
+        t.key('?')                                 # its own keys only (#359)
+        lines = t.until(lambda s: '  ?                   this help' in s)
+        self.assertIn('  w                   only the pairs with a problem (--problems), or all',
+                      lines)
+        self.assertFalse(any(line.startswith(('  d ', '  v ', '  s ', 'Marks')) for line in lines),
+                         lines)
+        t.key('x')
+        t.until(lambda s: s[-1] == ' q quit   p resume   a all   ? help')
+        self.leave(t)
+
+    def test_filter_and_sort_keys(self):   # #283
+        self.wait_for_topic('/chatter')
+        t = Tty(30, 120, ['--view', 'detailed'], topic='.')
+        self.addCleanup(t.kill)
+        keys = ' q quit   p pause   v pairs'
+        prompt = ' topic regex: {}_   Enter applies, Esc cancels, empty shows all'
+
+        def rows(lines):
+            return [line.split()[0] for line in lines[1:] if line.startswith('   /')]
+
+        t.until(lambda s: keys in s[-1] and {'/chatter', '/rosout'} <= set(rows(s)))
+        t.key('/')                                 # the regex given, to edit
+        t.until(lambda s: s[-1] == prompt.format('.'))
+        t.key('\x7f')
+        for c in '^/chatter$':
+            t.key(c)
+        t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
+        t.key('\r')
+        lines = t.until(lambda s: '  [topic: ^/chatter$]' in s[0] and keys in s[-1] and
+                        rows(s) == ['/chatter'])
+        t.key('/')                                 # Esc leaves the filter as it was
+        t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
+        t.key('x')
+        t.until(lambda s: s[-1] == prompt.format('^/chatter$x'))
+        t.key('\x1b')
+        lines = t.until(lambda s: keys in s[-1])
+        self.assertIn('  [topic: ^/chatter$]', lines[0])
+        t.key('/')
+        t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
+        for c in '\x7f' * 10 + '(\r':             # no regex: Enter keeps the line open
+            t.key(c)
+        t.until(lambda s: s[-1] == ' topic regex: (_   not a regex, Esc cancels')
+        t.key('\x7f')
+        t.key('\r')                                 # empty: every topic
+        t.until(lambda s: '[topic' not in s[0] and keys in s[-1] and '/rosout' in rows(s))
+        t.key('w')
+        t.until(lambda s: s[0].endswith('  [detailed]  [--problems]'))
+        t.key('w')
+        t.until(lambda s: s[0].endswith('  [detailed]') and keys in s[-1])
+        for key in ('transport', 'latency', 'hz', 'loss', 'bytes', 'severity'):
+            t.key('s')
+            t.until(lambda s, key=key: s[0].endswith('  [--sort ' + key + ']'))
+        t.key('s')                                 # and back to the order by name
+        t.until(lambda s: s[0].endswith('  [detailed]'))
+        t.key('?')
+        lines = t.until(lambda s: '  ?                   this help' in s)
+        self.assertIn(
+            '  s                   sort: name, transport, latency, hz, loss, bytes, severity',
+            lines)
+        t.key('x')                                 # any key closes the help
+        t.until(lambda s: keys in s[-1])
         self.leave(t)
 
     def test_narrow_terminal_truncates_and_ctrl_c_quits(self):
