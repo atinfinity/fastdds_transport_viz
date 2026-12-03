@@ -506,14 +506,14 @@ const DecisionRules & decision_rules()
   // Keep in the order of judge_measured(): Decision.MeasuredRulesAreThoseOfJudge walks it over
   // its output (#309). Called once, for the static table below.
   const auto measured = [&]() {
-    const std::vector<std::string> kinds{
-      "measured-udpv4-traffic", "measured-udpv6-traffic", "measured-tcpv4-traffic",
-      "measured-tcpv6-traffic", "measured-shm-traffic", "measured-unknown-traffic"};
-    // The kinds measured are end notes as well as the proof of `traffic`: an IPC split and
-    // data-sharing replaced by a transport report them without passing that step.
-    std::vector<std::string> end_notes{"rtps-packets-lost", "latency-clock-skew-suspected"};
-    end_notes.insert(end_notes.end(), kinds.begin(), kinds.end());
-    return MeasuredDecisionRules{
+      const std::vector<std::string> kinds{
+        "measured-udpv4-traffic", "measured-udpv6-traffic", "measured-tcpv4-traffic",
+        "measured-tcpv6-traffic", "measured-shm-traffic", "measured-unknown-traffic"};
+      // The kinds measured are end notes as well as the proof of `traffic`: an IPC split and
+      // data-sharing replaced by a transport report them without passing that step.
+      std::vector<std::string> end_notes{"rtps-packets-lost", "latency-clock-skew-suspected"};
+      end_notes.insert(end_notes.end(), kinds.begin(), kinds.end());
+      return MeasuredDecisionRules{
       "matched",
       {
         {"matched", "Does Fast DDS match the endpoints?", {"type", "qos", "delivery"},

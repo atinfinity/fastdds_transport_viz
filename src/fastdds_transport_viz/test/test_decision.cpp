@@ -666,21 +666,33 @@ TEST(Decision, RulesAreThoseOfDecide)
 /// table to what became of the prediction, and the two paths leave no code over.
 TEST(Decision, MeasuredRulesAreThoseOfJudge)
 {
+  // Verdicts are told apart by what judge_measured() reads of them, and by their predicted
+  // path: two that agree in both are judged alike and walk the tables alike. The whole grid
+  // would take minutes.
+  const auto & rules = decision_rules();
   std::map<std::string, Verdict> verdicts;
   for_each_decided_pair(
-    [&verdicts](const std::string &, const Verdict & v) {
-      // what judge_measured() reads of a verdict
-      std::string key = to_string(v.transport) + " " + to_string(v.confidence) + " " +
-        to_string(v.locator.kind) + " |";
-      for (const auto & c : v.reasons) {key += " " + c;}
-      key += " |";
-      for (const auto & c : v.warnings) {key += " " + c;}
+    [&verdicts, &rules](const std::string &, const Verdict & v) {
+      const auto has = [](const std::vector<std::string> & of, const char * code) {
+        return std::find(of.begin(), of.end(), code) != of.end() ? "1" : "0";
+      };
+      std::string key = to_string(v.transport) + " " + to_string(v.confidence) +
+      (v.locator.kind == LocatorKind::Invalid ? " -" : " locator") + " " +
+      has(v.warnings, "qos-incompatible") + has(v.reasons, "type-name-mismatch") +
+      has(v.reasons, "type-information-mismatch") +
+      has(v.warnings, "shm-ipc-namespace-split") + has(v.reasons, "both-shm-locators") +
+      has(v.reasons, "intra-process") + has(v.reasons, "datasharing-unverified-by-traffic") +
+      " |";
+      for (const auto & s : decision_path(rules, codes_of(v)).steps) {
+        key += " " + s.first + "/" + s.second;
+      }
       verdicts.emplace(key, v);
     });
   ASSERT_GT(verdicts.size(), 50u);
-  const auto & rules = decision_rules();
   std::map<std::string, std::set<std::string>> taken;
   size_t cases = 0;
+  // many facts give one set of codes: walk each set once
+  std::map<std::set<std::string>, std::pair<DecisionPath, std::set<std::string>>> walked;
   // a kind RTPS_SENT can name: the predicted one where it is one, SHM for the others
   const auto kind = [](Transport t) {
       return t == Transport::None || t == Transport::DataSharing ? Transport::SHM : t;
@@ -706,27 +718,35 @@ TEST(Decision, MeasuredRulesAreThoseOfJudge)
         judge_measured(after, f);
         ++cases;
         const auto codes = codes_of(after);
-        const auto path = measured_path(rules, codes);
-        const std::string what = kv.first + " / transports " + std::to_string(transports.size()) +
-          ", facts " + std::to_string(bits) + ": " + joined(codes);
-        ASSERT_EQ(path.unknown, "") << what;
-        ASSERT_FALSE(path.end.has_value()) << what;
+        auto it = walked.find(codes);
+        if (it == walked.end()) {
+          auto path = measured_path(rules, codes);
+          // the predicted path and the measured one account for every code between them
+          auto claimed = decision_path(rules, codes).claimed;
+          claimed.insert(path.claimed.begin(), path.claimed.end());
+          it = walked.emplace(codes, std::make_pair(std::move(path), std::move(claimed))).first;
+        }
+        const auto & path = it->second.first;
+        const auto & claimed = it->second.second;
+        const auto what = [&]() {
+            return kv.first + " / transports " + std::to_string(transports.size()) +
+                   ", facts " + std::to_string(bits) + ": " + joined(codes);
+          };
+        ASSERT_EQ(path.unknown, "") << what();
+        ASSERT_FALSE(path.end.has_value()) << what();
         // what the end says became of the prediction is what did
         const bool kept = after.transport == before.transport;
         if (path.verdict == "replaced") {
-          ASSERT_FALSE(kept) << what;
+          ASSERT_FALSE(kept) << what();
         } else if (path.verdict == "confirmed") {
-          ASSERT_TRUE(kept) << what;
-          ASSERT_EQ(after.confidence, Confidence::Certain) << what;
+          ASSERT_TRUE(kept) << what();
+          ASSERT_EQ(after.confidence, Confidence::Certain) << what();
         } else {
-          ASSERT_EQ(path.verdict, "unchanged") << what;
-          ASSERT_TRUE(kept) << what;
-          ASSERT_EQ(after.confidence, before.confidence) << what;
+          ASSERT_EQ(path.verdict, "unchanged") << what();
+          ASSERT_TRUE(kept) << what();
+          ASSERT_EQ(after.confidence, before.confidence) << what();
         }
-        // the predicted path and the measured one account for every code between them
-        auto claimed = decision_path(rules, codes).claimed;
-        claimed.insert(path.claimed.begin(), path.claimed.end());
-        ASSERT_EQ(claimed, codes) << what << "/ claimed " << joined(claimed);
+        ASSERT_EQ(claimed, codes) << what() << "/ claimed " << joined(claimed);
         for (const auto & s : path.steps) {
           taken[s.first].insert(s.second);
         }
@@ -734,6 +754,8 @@ TEST(Decision, MeasuredRulesAreThoseOfJudge)
     }
   }
   EXPECT_EQ(cases, verdicts.size() * 4 * 2048);
+  RecordProperty("verdicts", static_cast<int>(verdicts.size()));
+  RecordProperty("code_sets", static_cast<int>(walked.size()));
   // ... and no outcome of the table is one judge_measured() never takes
   for (const auto & s : rules.measured.steps) {
     for (const auto & o : s.outcomes) {
