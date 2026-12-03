@@ -1005,6 +1005,7 @@
     const tip = w => (own(desc, w) || '') + (own(rem, w) ? ` Fix: ${own(rem, w)}` : '');
     const note = {
       'discovery-participants-high': '40 or more SIMPLE participants, each discovers every other one',
+      'discovery-multicast-over-wifi': 'SIMPLE participants of this host use multicast discovery on a Wi-Fi interface',
       'discovery-traffic-dominant': 'more metatraffic than everything else the nodes sent, 10 kB/s or more',
     };
     const load = doc && doc.discovery_load;

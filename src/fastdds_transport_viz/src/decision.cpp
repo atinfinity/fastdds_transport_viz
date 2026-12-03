@@ -2085,6 +2085,36 @@ DiscoveryLoad discovery_load(const Snapshot & snapshot)
   if (simple >= kDiscoveryParticipantsHigh) {
     load.warnings.push_back("discovery-participants-high");
   }
+  // Multicast discovery over Wi-Fi: what the participant announces (SIMPLE) and what the
+  // kernel says: the socket behind its unicast metatraffic port, and a socket that is not the
+  // tool's on the multicast port of SPDP, which Fast DDS does not announce by default. Fast
+  // DDS rewrites the addresses of a participant of this host to loopback in what the tool
+  // receives, so the address only says "of this host".
+  if (const auto & here = snapshot.discovery_inputs.wireless; here && !here->udp_ports.empty()) {
+    const uint32_t spdp = 7400U + 250U * static_cast<uint32_t>(snapshot.domain);
+    const bool somebody_listens = here->multicast_ports.count(spdp) > 0;
+    const auto over_wifi = [&](const Participant & p) {
+        if (p.own || p.discovery_protocol != "SIMPLE" || p.host_id != snapshot.local_host_id) {
+          return false;
+        }
+        const auto & multicast = p.metatraffic_multicast_locators;
+        const bool listens = somebody_listens || std::any_of(
+          multicast.begin(), multicast.end(), [](const Locator & l) {
+            return l.kind == LocatorKind::UDPv4 && is_multicast(l);
+          });
+        return listens && std::any_of(
+          p.metatraffic_locators.begin(), p.metatraffic_locators.end(),
+          [&](const Locator & l) {
+            if (l.kind != LocatorKind::UDPv4 || here->udp_ports.count(l.port) == 0) {
+              return false;
+            }
+            return is_loopback(l.address) || here->local_addresses.count(l.address) > 0;
+          });
+      };
+    if (std::any_of(snapshot.participants.begin(), snapshot.participants.end(), over_wifi)) {
+      load.warnings.push_back("discovery-multicast-over-wifi");
+    }
+  }
   size_t processes = 0;
   bool known = true;
   for (const auto & kv : hosts) {
@@ -2985,6 +3015,30 @@ const std::map<std::string, CodeInfo> & explanations()
         "ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and "
         "later.",
         Severity::Warning}},
+    {"discovery-multicast-over-wifi", {
+        "A participant of this host uses SIMPLE discovery, the socket of its discovery traffic "
+        "is bound to a wireless interface of this host that is up and carries multicast, or to "
+        "every address while there is such an interface, and a process of this host other "
+        "than the tool listens on the multicast port of discovery (7400 + 250 x domain; or "
+        "the participant announces a multicast locator). Fast DDS sends the announcements of "
+        "a participant with the default settings (SPDP) to 239.255.0.1 out of every interface "
+        "it uses, so they go out over Wi-Fi, also when every node is on this host. On Wi-Fi "
+        "multicast is commonly sent at a low rate and without retransmission, and some access "
+        "points do not forward it: discovery between hosts can be slow or incomplete there. A "
+        "sign, not a proof, and not a measurement: nothing was measured on the wireless link, "
+        "what is seen is who listens and not who sends, and the listening socket is not tied "
+        "to a participant. Wireless is what the kernel says of the interface "
+        "(/sys/class/net/<interface>/wireless or phy80211); the sockets are those of "
+        "/proc/net/udp. Only IPv4, and only participants of the tool's host and network "
+        "namespace: the interfaces of another host are unknown, and a container with its own "
+        "network sees a virtual interface, not the Wi-Fi behind it. Never said when the "
+        "interfaces, /sys, /proc/net/udp or the tool's own sockets cannot be read. No "
+        "interface is named.",
+        "Nothing to fix if discovery works; otherwise ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST "
+        "(Jazzy and later; ROS_LOCALHOST_ONLY=1 on Humble) keeps discovery on this host, "
+        "ROS_STATIC_PEERS adds the other hosts to it, and a Discovery Server or "
+        "ROS2_EASY_MODE=<ip> (Kilted and later) uses no multicast.",
+        Severity::Info}},
     {"discovery-traffic-dominant", {
         "With --stats, the participants sent more metatraffic (discovery: SPDP, EDP, "
         "liveliness, type lookup) than everything else together during the observation, and "
@@ -3036,7 +3090,8 @@ std::vector<std::string> known_codes()
 bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
-    "discovery-participants-high", "discovery-traffic-dominant",
+    "discovery-multicast-over-wifi", "discovery-participants-high",
+    "discovery-traffic-dominant",
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
     "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
     "shm-stale-files",

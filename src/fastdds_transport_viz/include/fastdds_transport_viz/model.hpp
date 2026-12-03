@@ -827,6 +827,20 @@ struct DiscoveryLoadInputs
   /// UDP ports the tool's process is bound to; unset when that could not be read. The
   /// discovery participant is told by them: it never discovers itself.
   std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports;
+  /// What the kernel of this host says for discovery-multicast-over-wifi (host_info.hpp,
+  /// wireless_sockets()).
+  struct Wireless
+  {
+    std::set<std::string> local_addresses;   // every IPv4 address of an interface here
+    /// UDPv4 ports with a socket bound to an address of a wireless interface that is up and
+    /// carries multicast, or to every address while there is such an interface
+    std::set<uint32_t> udp_ports;
+    /// UDPv4 ports with a socket that is not the tool's own and receives multicast: bound to
+    /// every address or to a group address, while there is such an interface
+    std::set<uint32_t> multicast_ports;
+  };
+  /// Unset: could not be read, and the code is never said.
+  std::optional<Wireless> wireless;
 };
 
 /// SIMPLE participants, the tool's own aside, at which discovery-participants-high is reported
@@ -875,6 +889,8 @@ struct DiscoveryLoad
   uint64_t participant_pairs{0};     // n(n-1) of the n SIMPLE participants: arithmetic only
   std::optional<Traffic> traffic;    // unset: no participant reported RTPS_SENT
   /// discovery-participants-high: kDiscoveryParticipantsHigh SIMPLE participants or more.
+  /// discovery-multicast-over-wifi: the discovery socket of a SIMPLE participant of this host
+  /// is bound to a wireless interface, and somebody but the tool listens for the multicast.
   /// discovery-traffic-dominant: the metatraffic measured (multicast and unicast, not that to
   /// the tool) is kDiscoveryTrafficDominantMinBytesPerSecond or more and more than `other`,
   /// and no number is a lower bound. Empty in a document from before the key.

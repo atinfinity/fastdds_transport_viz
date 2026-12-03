@@ -70,7 +70,7 @@
           "items": {
             "type": "string",
             "not": {
-              "enum": ["discovery-participants-high", "discovery-traffic-dominant", "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed", "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost", "udp-fragmentation-heavy", "udp-receive-buffer-overflow"]
+              "enum": ["discovery-multicast-over-wifi", "discovery-participants-high", "discovery-traffic-dominant", "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed", "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible", "shm-stale-files", "socket-buffer-too-small", "stats-samples-lost", "udp-fragmentation-heavy", "udp-receive-buffer-overflow"]
             }
           },
           "description": "codes (transport_viz --list-codes, less the snapshot-level ones no pair or topic carries) no selected pair may carry among its reasons and warnings, nor a selected topic among its unmatched reasons"

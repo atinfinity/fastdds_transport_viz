@@ -1298,6 +1298,9 @@ void render_discovery_load(
     if (w == "discovery-participants-high") {
       os << ": " << kDiscoveryParticipantsHigh
          << " or more SIMPLE participants, each discovers every other one";
+    } else if (w == "discovery-multicast-over-wifi") {
+      os << ": SIMPLE participants of this host use multicast discovery on a Wi-Fi"
+         << " interface";
     } else if (w == "discovery-traffic-dominant") {
       os << ": more metatraffic than everything else the nodes sent, 10 kB/s or more";
     }

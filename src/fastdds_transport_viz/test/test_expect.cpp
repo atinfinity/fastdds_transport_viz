@@ -322,7 +322,8 @@ TEST(Expect, InvalidPoliciesThrow)
     rule(R"({"topic": ".*", "min_pairs": 1}, {"topic": ".*", "max_loss": true})"),
     "rules[1].max_loss");
   // codes of the host or the run, which no pair or topic carries: the rule could never fail
-  for (const char * code : {"discovery-participants-high", "discovery-traffic-dominant",
+  for (const char * code : {"discovery-multicast-over-wifi", "discovery-participants-high",
+      "discovery-traffic-dominant",
       "host-counters-unreadable", "interface-whitelist-unknown",
       "ip-reassembly-failed", "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full",
       "shm-not-visible",

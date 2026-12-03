@@ -789,7 +789,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
   を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
 
-これについてのコードは 2 つあります。1 つ目は **`discovery-participants-high`** (warning) です。`SIMPLE` discovery を使う
+これについてのコードは 3 つあります。1 つ目は **`discovery-participants-high`** (warning) です。`SIMPLE` discovery を使う
 participant が、ツール自身のものを除いて 40 以上あるときに付きます。`discovery:` の行の下の 1 行、文書の
 `discovery_load.warnings`、対処付きの `doctor` の指摘 (終了ステータス 1)、Web ビューアの環境の問題として出ます:
 
@@ -849,6 +849,62 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   discovery をどれだけ見るかは、これらの実行では区別して測っていません。また、ツール自身も測っているものに
   加わっています
 - discovery の方式によらず付きます。Discovery Server のクライアントも metatraffic を送るからです
+
+3 つ目は **`discovery-multicast-over-wifi`** (info) で、`--stats` の有無によらず付きます。このホストの participant が
+マルチキャストの discovery を使っていて、その discovery 用のソケットが無線インターフェースにバインドされているときです。
+出る場所は 2 つ目と同じで、これも `doctor` の終了ステータスは変えません。行は次の形になります (`-v` の行は
+記録していません。コードが付いた実行は下にあります):
+
+```
+discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoints
+  !discovery-multicast-over-wifi: SIMPLE participants of this host use multicast discovery on a Wi-Fi interface
+```
+
+- **なぜ知らせるのか。** `SIMPLE` discovery の participant は、アナウンスを `239.255.0.1` 宛てに、使っている
+  すべてのインターフェースから送ります。ノードがすべてこのホストにあっても同じです。Wi-Fi ではマルチキャストは
+  低いレートで再送なしに送られることが多く、転送しないアクセスポイントもあるので、ホスト間の discovery が遅くなったり
+  不完全になったりすることがあります
+- **条件**は、ツール自身ではない 1 つの participant について次のすべてです。`SIMPLE` を知らせている。ホスト id が
+  ツールと同じ。そのユニキャストの discovery ポートの UDP ソケットが、無線インターフェースの IPv4 アドレスに
+  バインドされているか、無線インターフェースがある状態ですべてのアドレス (`0.0.0.0`、Fast DDS の既定) に
+  バインドされている。そして、ツール自身のものではないソケットが、discovery のマルチキャストポート
+  (7400 + 250 x ドメイン) で、すべてのアドレスかグループアドレスにバインドされて待ち受けている (または participant が
+  discovery 用の UDPv4 マルチキャストロケータをアナウンスしている。Fast DDS は既定ではアナウンスしません)。
+  ソケットは `/proc/net/udp` のものです。インターフェースは、立ち上がって動作中で、ループバックではなく、
+  `MULTICAST` フラグと IPv4 アドレスがあり、カーネルが無線としているもの
+  (`/sys/class/net/<interface>/wireless` か `phy80211` がある) を数えます
+- **見ているのは誰が待ち受けているかで、誰が送っているかではありません。** 既定の設定の participant は、アナウンスを
+  グループ宛てに送り、同じグループで待ち受けます。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant は
+  どちらもしません。そのため、待ち受けているソケットを送信の代わりに見ています。このソケットは participant に
+  結び付けられません。このポートは、このホストの同じドメインのすべてのプロセス (DDS のベンダーを問わず) が共有します
+- **アナウンスされたアドレスではなくソケットを見る理由。** Fast DDS は、同じホストの participant のユニキャスト
+  アドレスを、ツールが受け取る時点で `127.0.0.1` に書き換えます。そのためアナウンスされたアドレスを
+  インターフェースのアドレスと比べることはできません。ポートは比べられます
+- **推測では付けません。** インターフェース、`/sys`、`/proc/net/udp`、ツール自身のソケットが読めないとき、
+  またはインターフェースの 1 つが無線かどうかをカーネルが示さないときは、コードは付きません。`--json` にはコード以外のフィールドは無く、
+  インターフェース名も出しません
+- **見えないもの。** 別ホストの participant (そのインターフェースはここでは分かりません)。ネットワーク名前空間が
+  別のコンテナ (その先が何であれインターフェースは仮想です)。IPv6。participant の initial peers (アナウンス
+  されません)。無線インターフェースを含まないホワイトリストを使う participant は別のアドレスにバインドされるので
+  付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant も、マルチキャストポートにソケットを
+  開かないので付きません。**同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
+  待ち受けないのでコードは消えますが、range が既定のままならアナウンスはグループ宛てに送られ続けます
+  ([測定](pitfalls.ja.md#when-discovery-is-the-load))
+- **兆候であって証明ではなく、測定でもありません。** 無線リンクでは何も測っていません。マルチキャストの discovery が
+  問題なく動く Wi-Fi でもコードは付いたままです。有線と無線の両方があるホストでは、既定の設定の participant は
+  両方を使うので、コードが付きます
+- **Wi-Fi が立ち上がっているホストでは、既定の設定のシステムすべてにこのコードが付きます** (ツールをそのホストのネットワークで動かすとき)。 条件をまとめると
+  そうなります。既定のソケットはすべてのアドレスにバインドされ、既定の participant はマルチキャストポートで
+  待ち受けるからです。このときコードが示すのは discovery がどこへ出ていくかであって、何かがおかしいということでは
+  ありません。discovery が動いているなら何も変わらず、`doctor` はコードが無いときと同じように終了します
+- **確認の方法。** ユニットテストで、保存したソケットの表と偽の `/sys` を使っています。ルールが前提にしている
+  バインド先のアドレスとマルチキャストポートは、`lo` だけのコンテナで読みました ([検証ログ](verification-log.md#verification-results))。
+  Wi-Fi のインターフェースが立ち上がっているホストでの実行 1 回でコードが付きました。Jazzy で、ホストのネットワークを
+  使い、既定の設定のデモの talker と listener を動かしたものです (検証ログの 2026-12-04 の行)。ホストは 1 台だけで、
+  別のホストへは何も送っておらず、リンクでは何も測っていません。まだ確認していないことは
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。Wi-Fi 越しの
+  ホスト間の discovery、インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの
+  持ち主、`config/unicast_discovery.xml` の見落としです
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
@@ -1181,7 +1237,8 @@ discovery が途中だった文書については、ペアが欠けている可�
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
   `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
   `udp-fragmentation-heavy`、`multicast-unavailable`、`ip-reassembly-failed`、
-  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`、`discovery-participants-high`、`discovery-traffic-dominant`) は
+  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`、`discovery-participants-high`、
+  `discovery-multicast-over-wifi`、`discovery-traffic-dominant`) は
   ペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)

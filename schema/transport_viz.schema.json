@@ -1727,7 +1727,7 @@
         },
         "warnings": {
           "type": "array",
-          "description": "document-level warning codes about the discovery load: discovery-participants-high at 40 or more SIMPLE participants, the tool's own aside (the threshold is from the scale verification, #74); discovery-traffic-dominant when traffic has more metatraffic (multicast and unicast bytes, to_tool aside) than other, 10 kB/s of it or more over window_s, and lower_bound is false. Absent in documents of earlier versions",
+          "description": "document-level warning codes about the discovery load: discovery-participants-high at 40 or more SIMPLE participants, the tool's own aside (the threshold is from the scale verification, #74); discovery-multicast-over-wifi when the kernel says of a SIMPLE participant of the tool's host that the socket on its unicast metatraffic port is bound to a wireless interface that is up and carries multicast, or to every address while there is one, and that a socket other than the tool's listens on the multicast port of discovery (never when that cannot be read; no interface is named); discovery-traffic-dominant when traffic has more metatraffic (multicast and unicast bytes, to_tool aside) than other, 10 kB/s of it or more over window_s, and lower_bound is false. Absent in documents of earlier versions",
           "items": {
             "type": "string"
           }

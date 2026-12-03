@@ -4,6 +4,28 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``discovery-multicast-over-wifi`` (#253, information, never changes the exit code of
+  ``doctor``): a participant of the tool's host uses ``SIMPLE`` discovery, the UDP socket on its
+  unicast discovery port is bound to the address of a wireless interface of this host, or to
+  every address while such an interface is up and carries multicast, and a socket that is not
+  the tool's listens on the multicast port of discovery (7400 + 250 x domain). The
+  announcements of a participant with the default settings then go out over Wi-Fi as
+  multicast, where multicast is commonly slow and sometimes not forwarded. It is in the places of
+  ``discovery-traffic-dominant``: a line under the ``discovery:`` line, a note in the simple
+  view, ``discovery_load.warnings`` of ``--json`` (no new key), an information code of
+  ``doctor`` and of the environment in the web viewer, refused by ``check`` in
+  ``forbid_codes``. Wireless is what the kernel says (``/sys/class/net/<interface>/wireless``
+  or ``phy80211``), the sockets are those of ``/proc/net/udp``; the announced address is not
+  used, as Fast DDS rewrites it to loopback for a participant of the same host. Never said
+  when one of these cannot be read, for another host, or for IPv6, and no interface is named.
+  A sign, not a proof: nothing is measured on the link, and it sees who listens, not who
+  sends (a participant with ``config/unicast_discovery.xml`` does not listen and can still
+  send to the group).
+  Tested with saved socket tables and a fake ``/sys``, and seen in one live run on a host whose
+  Wi-Fi interface was up (Jazzy, the demo talker and listener with the default settings); no
+  discovery between hosts over Wi-Fi was run (``docs/verification-log.md``). Every system
+  with the default settings has the code on such a host when the tool runs in its network. An IPv4 alias (``wlan0:1``) is
+  looked up as its interface.
 * ``discovery-traffic-dominant`` (#253, information, never changes the exit code of ``doctor``):
   with ``--stats``, the participants sent more metatraffic (discovery) than everything else
   together during the observation, and 10 kB/s of it or more: ``traffic`` of

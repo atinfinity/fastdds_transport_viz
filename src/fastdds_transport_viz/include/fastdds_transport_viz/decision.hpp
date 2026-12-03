@@ -261,7 +261,12 @@ void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
 /// A packet is metatraffic when its destination is a metatraffic locator announced by a
 /// participant the sender can mean, and not also a locator of user data; which participant
 /// it was is never said, as several can announce one locator. `warnings` gets
-/// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants, and
+/// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants,
+/// discovery-multicast-over-wifi when a SIMPLE participant of the tool's host announces a
+/// UDPv4 unicast locator for its metatraffic, at an address of this host, whose port is among
+/// the `udp_ports` of `discovery_inputs.wireless`, and 7400 + 250 x domain is among its
+/// `multicast_ports` or the participant announces a UDPv4 multicast locator for its
+/// metatraffic (never when `wireless` is unset), and
 /// discovery-traffic-dominant when the metatraffic measured, that to the tool aside, is
 /// kDiscoveryTrafficDominantMinBytesPerSecond or more and more than everything else the
 /// participants sent; never when the numbers are a lower bound. Pure function.
