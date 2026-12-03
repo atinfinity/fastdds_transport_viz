@@ -684,7 +684,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。ホストは 1 台で、Wi-Fi 越しの
 ホスト間の discovery は実行していません
 (まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります)。
-Wi-Fi が立ち上がっているホストでは、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
+Wi-Fi が立ち上がっているホストでは、ツールをそのホストのネットワークで動かすと、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
 何も変わりません。
 
 下の表では、最後の行がすべてのノードが 1 台のホストにあるときの対処

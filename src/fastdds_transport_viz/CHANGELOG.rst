@@ -24,7 +24,7 @@ Forthcoming
   Tested with saved socket tables and a fake ``/sys``, and seen in one live run on a host whose
   Wi-Fi interface was up (Jazzy, the demo talker and listener with the default settings); no
   discovery between hosts over Wi-Fi was run (``docs/verification-log.md``). Every system
-  with the default settings has the code on such a host. An IPv4 alias (``wlan0:1``) is
+  with the default settings has the code on such a host when the tool runs in its network. An IPv4 alias (``wlan0:1``) is
   looked up as its interface.
 * ``discovery-traffic-dominant`` (#253, information, never changes the exit code of ``doctor``):
   with ``--stats``, the participants sent more metatraffic (discovery) than everything else

@@ -982,7 +982,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   and a Wi-Fi network on which multicast discovery works well keeps the code. On a host
   with a wired and a wireless interface, a participant with the default settings uses both
   and has the code.
-- **Every system with the default settings has it on a host whose Wi-Fi is up.** That is
+- **Every system with the default settings has it on a host whose Wi-Fi is up,** when the tool runs in that host's network. That is
   what the conditions come to: the default sockets are bound to every address, and the
   default participant listens on the multicast port. The code then says where discovery
   goes, not that something is wrong, and it changes nothing when discovery works: `doctor`

@@ -730,7 +730,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 evidence that the setting takes it away; only the missing socket on 21650 was seen. It was
 one host: discovery between hosts over Wi-Fi was not run
 ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) has what is still to be checked). Every
-system with the default settings has this code on a host whose Wi-Fi is up, and it changes
+system with the default settings has this code on a host whose Wi-Fi is up when the tool runs in that host's network, and it changes
 nothing when discovery works.
 
 In the table below, the last row is the
