@@ -66,12 +66,17 @@ class Reader:
         # on Lyrical the old name warns
         self._read = getattr(reader, 'read_next_ext', None) or reader.read_next
         self._deserialize, self._string = deserialize_message, String
+        self.whole = False      # whether the last message was read
 
     def __iter__(self):
         """Yield the text of each message."""
         try:
             while self._reader.has_next():
-                yield self._deserialize(self._read()[1], self._string).data
+                data = self._deserialize(self._read()[1], self._string).data
+                # known before the message is written: a signal after the last one ends nothing
+                self.whole = not self._reader.has_next()
+                yield data
+            self.whole = True
         except Exception as error:      # what a broken bag makes rosbag2 raise differs
             raise BagError(f'cannot read the bag: {error}')
 
@@ -124,12 +129,11 @@ class Output:
         fd, self._stdout = self._stdout, None
         if stream is None:
             return
+        error = None
         try:
             stream.flush()
-        except BrokenPipeError:
-            raise
-        except OSError as error:
-            raise BagError(f'cannot write {self.name}: {error.strerror}')
+        except OSError as raised:
+            error = raised
         finally:
             if fd is not None:
                 # what the storage printed is still in the buffer of C, for a pipe or a file
@@ -137,8 +141,15 @@ class Output:
                     ctypes.CDLL(None).fflush(None)
                 os.dup2(stream.fileno(), fd)
             if fd is not None or self._path != '-':
-                with contextlib.suppress(OSError):      # what flush() could not write
+                try:
                     stream.close()
+                except OSError as raised:
+                    # after a flush that failed this is what it could not write, once more
+                    error = error or raised
+        if isinstance(error, BrokenPipeError):
+            raise error
+        if error is not None:
+            raise BagError(f'cannot write {self.name}: {error.strerror}')
 
 
 def convert(messages, output):
@@ -173,25 +184,31 @@ def run(bag, path, topic):
     interrupt = Interrupt()
     interrupt.install()
     done, failed, left = None, None, False
+    reader, whole = None, False
     try:
         output.take_stdout()
-        done = convert(interrupt.lines(Reader(bag, topic)), output)
+        reader = Reader(bag, topic)
+        done = convert(interrupt.lines(reader), output)
     except BrokenPipeError:     # the reader of stdout left, e.g. head
         left = True
     except BagError as error:
         failed = str(error)     # not the error: its traceback keeps the reader of the bag
     finally:
         interrupt.restore()
-    # the reader is gone, with what its storage prints when it closes
-    try:
-        output.close()
-    except BrokenPipeError:
-        left = True
-    except BagError as error:
-        failed = failed or str(error)
+        if reader is not None:
+            whole, reader = reader.whole, None
+        # the reader is gone, with what its storage prints when it closes. Any other exception
+        # goes on from here, and stdout is given back for it as well
+        try:
+            output.close()
+        except BrokenPipeError:
+            left = True
+        except BagError as error:
+            failed = failed or str(error)
     if left:
         return 1
-    if failed is None and interrupt.asked:
+    # a signal after the last message of the bag was read ended nothing
+    if failed is None and interrupt.asked and not whole:
         failed = 'interrupted'
     if failed is not None:
         _say(failed)

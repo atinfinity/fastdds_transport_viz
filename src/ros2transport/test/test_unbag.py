@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """`ros2 transport unbag`: the bags of `ros2 transport bag` and of rosbag2 read back; no DDS."""
 import argparse
+import errno
+import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
 
+from ament_index_python import has_resource
 import pytest
 from rclpy.serialization import serialize_message
 from ros2transport import unbag
@@ -246,6 +250,10 @@ def convert_bag(tmp_path, source, **options):
 
 @pytest.mark.parametrize('mode', ['message', 'file'])
 def test_a_compressed_bag(tmp_path, capsys, mode):
+    if shutil.which('ros2') is None or importlib.util.find_spec('ros2bag') is None:
+        pytest.skip('ros2 bag is not installed')
+    if not has_resource('packages', 'rosbag2_compression_zstd'):
+        pytest.skip('rosbag2_compression_zstd is not installed')
     to_bag(sample(), '-o', tmp_path / 'bag')
     compressed = convert_bag(
         tmp_path, tmp_path / 'bag', compression_mode=mode, compression_format='zstd')
@@ -257,19 +265,107 @@ def test_a_compressed_bag(tmp_path, capsys, mode):
 
 @pytest.mark.parametrize('number', [signal.SIGINT, signal.SIGTERM])
 def test_a_signal_says_that_the_recording_is_not_whole(tmp_path, capsys, monkeypatch, number):
-    def reader(bag, topic):
-        yield line(0)
-        os.kill(os.getpid(), number)
-        yield line(1)
+    class Reader:
+        whole = False
+
+        def __init__(self, bag, topic):
+            pass
+
+        def __iter__(self):
+            yield line(0)
+            os.kill(os.getpid(), number)
+            yield line(1)
 
     before = signal.getsignal(number)
-    monkeypatch.setattr(unbag, 'Reader', reader)
+    monkeypatch.setattr(unbag, 'Reader', Reader)
     assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 1
     assert signal.getsignal(number) == before
     assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n'
     assert capsys.readouterr().err == (
         'ros2 transport unbag: interrupted\n'
         f"ros2 transport unbag: {tmp_path / 'rec.jsonl'} does not have all of the bag\n")
+
+
+def kill_at_the_write(monkeypatch, count):
+    """Send SIGTERM after the write of the document of this count, before the next read."""
+    write, written = unbag.Output.write, []
+
+    def killing(self, text):
+        write(self, text)
+        written.append(text)
+        if len(written) == count:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    monkeypatch.setattr(unbag.Output, 'write', killing)
+
+
+def test_a_signal_after_the_last_message_leaves_a_whole_recording(tmp_path, capsys, monkeypatch):
+    documents(tmp_path / 'bag', line(0), line(1))
+    before = signal.getsignal(signal.SIGTERM)
+    kill_at_the_write(monkeypatch, 2)
+    assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 0
+    assert signal.getsignal(signal.SIGTERM) == before
+    assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n' + line(1) + '\n'
+    err = capsys.readouterr().err
+    assert 'interrupted' not in err and 'does not have all' not in err
+    assert f"documents written to {tmp_path / 'rec.jsonl'}: 2 " in err
+
+
+def test_a_signal_before_the_last_message_of_a_bag(tmp_path, capsys, monkeypatch):
+    documents(tmp_path / 'bag', line(0), line(1))
+    kill_at_the_write(monkeypatch, 1)
+    assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 1
+    assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n'
+    err = capsys.readouterr().err
+    assert 'ros2 transport unbag: interrupted\n' in err
+    assert f"{tmp_path / 'rec.jsonl'} does not have all of the bag\n" in err
+
+
+def test_stdout_is_given_back_after_any_exception(tmp_path, capfd, monkeypatch):
+    class Reader:
+        whole = False
+
+        def __init__(self, bag, topic):
+            pass
+
+        def __iter__(self):
+            yield line(0)
+            raise RuntimeError('unexpected')
+
+    before = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(unbag, 'Reader', Reader)
+    with pytest.raises(RuntimeError, match='unexpected'):
+        run(tmp_path / 'bag', '-o', '-')
+    assert signal.getsignal(signal.SIGTERM) == before
+    os.write(1, b'after\n')
+    captured = capfd.readouterr()
+    assert captured.out == line(0) + '\nafter\n'
+    assert 'after' not in captured.err
+
+
+def test_a_file_that_fails_to_close(tmp_path, capsys, monkeypatch):
+    class Stream:
+
+        def __init__(self, *args):
+            self._file = open(*args)
+
+        def write(self, data):
+            return self._file.write(data)
+
+        def flush(self):
+            self._file.flush()
+
+        def close(self):
+            self._file.close()
+            raise OSError(errno.EIO, os.strerror(errno.EIO))
+
+    documents(tmp_path / 'bag', line(0))
+    monkeypatch.setattr(unbag, 'open', Stream, raising=False)
+    assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 1
+    err = capsys.readouterr().err
+    assert (f"ros2 transport unbag: cannot write {tmp_path / 'rec.jsonl'}: "
+            'Input/output error\n') in err
+    assert 'documents written' not in err
 
 
 def test_no_recording_without_a_document(tmp_path, capsys):
