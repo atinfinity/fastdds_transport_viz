@@ -1447,6 +1447,16 @@ void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats)
     // RTPS_LOST entries already in t.lost_packets: several pairs of the topic between the
     // same two participants share one entry
     std::set<const TrafficSample *> topic_lost;
+    // The writers with a reader that is not data-sharing, read from the verdicts as they were
+    // predicted, before the loop below changes any of them: what a pair is told about the
+    // other readers of its writer must not depend on the order of the pairs (#356).
+    std::set<const Endpoint *> mixed_writers;
+    for (const auto & q : t.pairs) {
+      // a data-sharing reader in another IPC namespace gets no DATA either
+      if (q.verdict.transport != Transport::DataSharing && !is_datasharing_split(q.verdict)) {
+        mixed_writers.insert(q.writer);
+      }
+    }
     for (auto & p : t.pairs) {
       Measurement & m = p.measured;
       const std::string & src = p.writer->participant_guid_prefix;
@@ -1626,15 +1636,7 @@ void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats)
           return same_locator_local(ml.locator, p.verdict.locator, stats.local_addresses);
         });
       if (p.verdict.transport == Transport::DataSharing) {
-        // The other pairs' verdicts as they stand now: those before this one are judged
-        // already, a data-sharing one replaced when DATA was sent (kept as it is, #309).
-        f.all_readers_datasharing = std::all_of(
-          t.pairs.begin(), t.pairs.end(), [&p](const Pair & q) {
-            if (q.writer != p.writer) {return true;}
-            // a data-sharing reader in another IPC namespace gets no DATA either
-            const auto & qv = q.verdict;
-            return qv.transport == Transport::DataSharing || is_datasharing_split(qv);
-          });
+        f.all_readers_datasharing = mixed_writers.count(p.writer) == 0;
       }
       f.packets_lost = m.reliability.available && m.reliability.lost_packets > 0;
       f.clock_skew = m.latency_available && m.latency.mean() < 0.0;

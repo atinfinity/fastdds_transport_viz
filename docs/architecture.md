@@ -311,7 +311,7 @@ its own: `apply_stats()` fills `Pair::measured`, derives the `MeasuredFacts` of 
 (delivered, the kinds that carried packets, whether `DATA_COUNT` grew, ...) and passes them
 to `judge_measured(verdict, facts)`, which sets the codes, the confidence and the transport
 and reads only the verdict and the facts; the other pairs' verdicts reach it only through
-`all_readers_datasharing`, as they stand when the pair is judged
+`all_readers_datasharing`, as they were predicted, so the order of the pairs changes nothing
 ([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309),
 [#356](https://github.com/atinfinity/fastdds_transport_viz/issues/356)).
 

@@ -244,8 +244,8 @@ struct MeasuredFacts
   bool instance_limit_suspected{false};
   bool selected_locator_seen{false};  // Verdict::locator is one of the measured locators
   /// Every reader of the writer in the topic is DATA_SHARING or a data-sharing IPC split, read
-  /// from the other pairs' verdicts as they stand when this pair is judged: the pairs before it
-  /// already judged. Derived only for a DATA_SHARING verdict, false otherwise.
+  /// from the pairs' verdicts as they were predicted, before the statistics changed any of
+  /// them (#356). Derived only for a DATA_SHARING verdict, false otherwise.
   bool all_readers_datasharing{false};
   bool packets_lost{false};           // RTPS_LOST counted packets of the pair (window delta)
   bool clock_skew{false};             // the mean latency is negative
