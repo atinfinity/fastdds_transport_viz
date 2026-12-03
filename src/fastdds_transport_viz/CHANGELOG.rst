@@ -19,7 +19,8 @@ Forthcoming
   with ``--json`` and ``--csv`` they order ``topics`` and keep its first ``<n>``; ``--watch``
   orders every frame anew and names the options in its title. ``--top`` of ``doctor`` is as it
   was and ``doctor`` does not take ``--sort``; ``check`` and ``advise`` take neither (exit
-  status 3). Outside ``doctor``, ``--top`` was an error before.
+  status 3; 2 from ``ros2 transport check`` and ``advise``, whose command line refuses them).
+  Outside ``doctor``, ``--top`` was an error before.
 * ``--problems``, ``--transport <list>`` and ``--code <list>`` choose the pairs that are shown
   (#283): those with an error or a warning as ``doctor`` and the simple view count them, those
   whose transport is one of a comma separated list (``UDPv4``, ``UDPv6``, ``TCPv4``, ``TCPv6``,

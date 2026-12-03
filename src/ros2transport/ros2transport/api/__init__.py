@@ -532,6 +532,8 @@ _CHECK_OPTIONS = tuple(o for o in _DOCTOR_OPTIONS if o[0] != 'top')
 
 def add_check_arguments(parser):
     """Mirror the options of ``transport_viz check`` (see its ``--help``)."""
+    # --top and --sort of `list` are not options here, and must not be read as --topic (#283)
+    parser.allow_abbrev = False
     parser.add_argument(
         'document', metavar='DOCUMENT', nargs='?',
         help="a --json document of transport_viz to check instead of observing ('-' reads "
@@ -573,6 +575,8 @@ _ADVISE_OPTIONS = _CHECK_OPTIONS + (
 
 def add_advise_arguments(parser):
     """Mirror the options of ``transport_viz advise`` (see its ``--help``)."""
+    # --top and --sort of `list` are not options here, and must not be read as --topic (#283)
+    parser.allow_abbrev = False
     parser.add_argument(
         'document', metavar='DOCUMENT', nargs='?',
         help="a --json document of transport_viz to advise on instead of observing ('-' reads "

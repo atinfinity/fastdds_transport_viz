@@ -409,7 +409,8 @@ changes: none
   last for `--sort transport`; for `--sort severity` it is among "the rest".
 - **Equal rows stay by name**, so the order is the same from one run to the next.
 - **With `--all` the kinds stay together**: `topics:`, `actions:`, `services:` and `non-ROS
-  topics:` keep their headings and their order, and the rows are sorted inside each. A `SERVICE`
+  topics:` keep their headings and their order, and the rows are sorted inside each (a kind all
+  of whose rows `--top` cuts has no heading, as a kind without rows has none). A `SERVICE`
   or `ACTION` row has the values of its request and reply topics together.
 - **`--top N` counts rows of the whole table**, in the order it has, whatever their kind, and
   the pairs under a row (`-v`) stay with it. The line `+52 more rows (raise --top)` comes after
@@ -429,7 +430,9 @@ changes: none
   rows of what is gone (`-  /old_topic ... (removed)`) are not rows of the table: they are
   neither counted nor cut, except those of a topic that `--top` hides.
 - **`doctor` has its own `--top`**, of the codes of its report, and no `--sort`; `check` and
-  `advise` take neither (exit status 3).
+  `advise` take neither: `transport_viz` exits with status 3, `ros2 transport check` and
+  `advise` with 2 and the usage error of the command line (`unrecognized arguments`). The two
+  do not take a shortened option name either, so `--top 3` is never read as `--topic 3`.
 
 ## Exit statuses
 

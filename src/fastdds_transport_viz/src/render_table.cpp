@@ -832,10 +832,10 @@ int kind_rank(TopicKind kind)
 }
 
 /// The rows of the table: display_rows(), folded unless -v or --no-fold says otherwise, the
-/// kinds one after the other and by name inside a kind (#286), or by the key of --sort. --top
-/// keeps the first rows of that table; `hidden` is how many it left out (#283).
-std::vector<DisplayRow> table_rows(
-  const Snapshot & snap, const RenderOptions & opt, size_t & hidden)
+/// kinds one after the other and by name inside a kind (#286), or by the key of --sort (#283).
+/// All of them: --top cuts afterwards (shown_rows), what a row says of the other rows of its
+/// service is said of these.
+std::vector<DisplayRow> table_rows(const Snapshot & snap, const RenderOptions & opt)
 {
   auto rows = display_rows(snap.topics);
   if (opt.fold && !(opt.verbose && !opt.simple)) {   // the simple view has no -v
@@ -846,12 +846,13 @@ std::vector<DisplayRow> table_rows(
     rows.begin(), rows.end(), [](const DisplayRow & a, const DisplayRow & b) {
       return kind_rank(a.kind) < kind_rank(b.kind);
     });
-  hidden = 0;
-  if (opt.order.top && rows.size() > *opt.order.top) {
-    hidden = rows.size() - *opt.order.top;
-    rows.resize(*opt.order.top);
-  }
   return rows;
+}
+
+/// How many of table_rows() --top shows: the first ones (#283).
+size_t shown_rows(const std::vector<DisplayRow> & rows, const RenderOptions & opt)
+{
+  return opt.order.top ? std::min(rows.size(), *opt.order.top) : rows.size();
 }
 
 /// A pair row of -v and what is printed under it.
@@ -1422,8 +1423,11 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
 
-  size_t hidden_rows = 0;
-  const auto drows = table_rows(snap, opt, hidden_rows);
+  // all_rows: what --top hides is still there for a row to refer to, as the other row of a
+  // service that makes this one "not matched" and not "no client"
+  auto all_rows = table_rows(snap, opt);
+  const size_t hidden_rows = all_rows.size() - shown_rows(all_rows, opt);
+  const std::vector<DisplayRow> drows(all_rows.begin(), all_rows.end() - hidden_rows);
   std::vector<RowPairs> row_verdicts;
   std::vector<std::vector<std::string>> rows = {
     {"TOPIC", "PUBS", "SUBS", "TRANSPORT", "LATENCY", "LOSS", "VERDICT"}};
@@ -1463,7 +1467,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
       any_likely = true;
       unmeasured = unmeasured && has_code(v.reasons, "datasharing-unverified-by-traffic");
     }
-    row.insert(row.end(), {latency, loss, verdict_cell(r, rp, drows, color)});
+    row.insert(row.end(), {latency, loss, verdict_cell(r, rp, all_rows, color)});
     rows.push_back(row);
   }
   const auto orphans = orphan_ghosts(snap, watch);
@@ -1781,8 +1785,11 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   if (watch) {header.insert(header.begin(), " ");}
   rows.push_back(header);
   // Services and actions are one row per client-server pair, plain topics one row each (#84).
-  size_t hidden_rows = 0;
-  const auto drows = table_rows(snap, opt, hidden_rows);
+  // all_rows: what --top hides is still there for a row to refer to, as the other row of a
+  // service that makes this one "not matched" and not "no client"
+  auto all_rows = table_rows(snap, opt);
+  const size_t hidden_rows = all_rows.size() - shown_rows(all_rows, opt);
+  const std::vector<DisplayRow> drows(all_rows.begin(), all_rows.end() - hidden_rows);
   for (const auto & r : drows) {
     std::vector<std::string> row;
     if (r.topic != nullptr) {

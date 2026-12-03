@@ -1434,6 +1434,11 @@ void apply_pair_filter(Snapshot & snap, const Options & o, RenderOptions & ropt)
 
 /// --sort and --top (#283) on a snapshot about to be shown, after the filters: the table
 /// orders and counts its rows itself, the topics of a JSON or CSV document are ordered here.
+/// Under --watch --json / --csv the snapshot cut here is the one ws.keep() stores. That is
+/// fine: the changes of the next frame are computed by ws.diff() from the pair states of the
+/// whole snapshot, taken before the cut, and the stored snapshot is only read for the rows of
+/// removed pairs, which the table draws and a JSON or CSV document does not. For the table
+/// the snapshot is left whole and the renderer cuts.
 void apply_row_order(Snapshot & snap, const Options & o, RenderOptions & ropt)
 {
   ropt.order = o.order;

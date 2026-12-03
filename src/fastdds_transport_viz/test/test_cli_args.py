@@ -627,6 +627,38 @@ def test_sort_and_top_are_of_what_is_shown_not_of_what_is_compared():   # #283
     assert len(doc['changes']['changed_pairs']) == 17 and len(doc['topics']) == 1
 
 
+def test_top_leaves_what_a_row_says_of_the_rows_it_hides(tmp_path):   # #283
+    # a service whose client and server did not match is two rows, each "not matched" because
+    # the other one is there; the other one cut by --top is still there
+    with open(SAMPLES / 'services.json') as f:
+        doc = json.load(f)
+    emptied = [t for t in doc['topics']
+               if t['dds_topic'] in ('rq/add_two_intsRequest', 'rr/add_two_intsReply')]
+    assert len(emptied) == 2, [t['dds_topic'] for t in doc['topics']]
+    for t in emptied:
+        t['pairs'] = []
+    path = str(tmp_path / 'unmatched.json')
+    with open(path, 'w') as f:
+        json.dump(doc, f)
+
+    def verdicts(*args):
+        r = run('diff', path, path, '--all', '--wide', *args)
+        assert r.returncode == 0, (args, r)
+        table = r.stdout.split('\nchanges:')[0].splitlines()
+        return [line.split('  ')[-1].strip() for line in table
+                if 'SERVICE /add_two_ints ' in line]
+
+    assert verdicts() == ['not matched', 'not matched']
+    assert 'raise --top' not in run('diff', path, path, '--all', '--top', '30').stdout
+    seen = set()
+    for top in range(31):
+        for sort in ([], ['--sort', 'severity'], ['--sort', 'transport']):
+            cut = verdicts('--top', str(top), *sort)
+            assert set(cut) <= {'not matched'}, (top, sort, cut)
+            seen.add(len(cut))
+    assert seen == {0, 1, 2}, seen      # one of the two rows alone was looked at
+
+
 def test_sort_and_top_usage_errors_exit_2():   # #283
     for args, message in (
             (['--sort', 'rate'], "--sort: unknown key 'rate' (one of name, transport, latency, "

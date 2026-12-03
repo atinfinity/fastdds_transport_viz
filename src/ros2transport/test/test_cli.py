@@ -198,7 +198,8 @@ def test_advise_argv():
     assert advise_argv(parse_advise(['-'])) == ['advise', '-']
     for rejected in (['--watch'], ['--csv'], ['--wide'], ['-v'], ['--no-fold'],
                      ['a.json', 'b.json'], ['--problems'], ['--code', 'same-host-guid'],
-                     ['--view', 'simple'], ['--sort', 'name'],
+                     ['--view', 'simple'], ['--sort', 'name'], ['--top', '3'], ['--top', 'x'],
+                     ['--topi', 'x'],
                      ['--kind', 'yaml'], ['--target', 'foxy']):
         with pytest.raises(SystemExit):
             parse_advise(rejected)
@@ -241,7 +242,8 @@ def test_check_argv():
                      ['--expect', 'p', '--watch'], ['--expect', 'p', '--wide'],
                      ['--expect', 'p', '--view', 'simple'], ['--expect', 'p', '--no-fold'],
                      ['--expect', 'p', '--problems'], ['--expect', 'p', '--transport', 'SHM'],
-                     ['--expect', 'p', '--sort', 'name'],
+                     ['--expect', 'p', '--sort', 'name'], ['--expect', 'p', '--top', '3'],
+                     ['--expect', 'p', '--top', 'x'], ['--expect', 'p', '--topi', 'x'],
                      ['--expect', 'p', 'a.json', 'b.json']):
         with pytest.raises(SystemExit):
             parse_check(rejected)
