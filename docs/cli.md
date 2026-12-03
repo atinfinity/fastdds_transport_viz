@@ -167,27 +167,35 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
          +7 more
 ```
 
-- **What makes a group.** The member of a service or an action (`request`, `reply`, …), the
+- **What makes a group.** The member of a service or an action (`request`, `reply`, …) and its
+  direction (the request and the reply of `send_goal` are two groups), the
   transport with its confidence (`SHM` and `SHM?` are two groups), the reason codes in their
   order, and the host of the writer and of the reader. Two pairs or more are a group; a pair
   that agrees with no other is an ordinary pair row.
 - **A problem is never inside a group.** A pair with an error, a warning or a `!` code stays a
   row of its own, with its codes, and these rows come first under the topic. So does, with
   `--stats`, a pair whose measurement is one to look at: a loss or a resend, `measured=none`, or no
-  rate although its writer publishes statistics and another pair of the topic has a rate. On a
+  rate although its writer and its reader publish statistics and another pair of the topic has a
+  rate. The rate comes from the reader's participant (`HISTORY_LATENCY`), so a reader started
+  without `FASTDDS_STATISTICS` has none and its pair stays in its group. On a
   topic that is idle during the observation no pair has a rate, which says nothing about any of
-  them: its pairs group as usual. The groups follow in the order of their first pair.
+  them: its pairs group as usual. For a service or an action, "another pair" is one of the same
+  row of the table: a row is one client and one server, so the pairs of another client of the
+  service are not counted. The groups follow in the order of their first pair.
 - **The line of a group** has the number of pairs and the two hosts under `WRITER -> READER`, the
   transport, the lowest and the highest mean latency of its pairs and the highest of their maxima
-  under `LATENCY` (`199-231 µs (max 268 µs)`; `-` when none is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
+  under `LATENCY` (`199-231 µs (max 268 µs)`; `199-231 µs (max 268 µs, 3 of 7)` when only 3 of
+  its 7 pairs have a latency; `-` when none is measured) and the codes under `REASON`. `HZ`, `LOSS` and `MEASURED` belong to a pair and are
   blank.
 - **The pairs of a group** follow, two blanks further in, with their own measured cells and
   without the codes. The first 5 are listed and `+N more` counts the others; a group of 5 or
   fewer has no such line. `--group-all` lists every pair. The other pairs are in `-v` without
   `--group`, and in `--json`.
-- **`--locators`.** A group whose pairs have the same locator line has it once, under the line of
-  the group. Otherwise each listed pair keeps its own line: the SHM port of every reader is
-  another, so a group of SHM pairs has a line per pair.
+- **`--locators`.** A group whose pairs have the same locators has their line once, under the
+  line of the group. With `--stats` the packets of each locator are counted per pair, so they
+  are left out of the comparison and of the line of the group (`(selected = measured)`); the
+  `MEASURED` cell of each pair has its packets. Otherwise each listed pair keeps its own line: the
+  SHM port of every reader is another, so a group of SHM pairs has a line per pair.
 - **`--advise`.** The `fix` lines belong to the codes, so they are printed once, under the line
   of the group.
 - **`--watch`, `diff` and `whatif`.** A pair with a mark (`+`, `~`) stays a row of its own, after

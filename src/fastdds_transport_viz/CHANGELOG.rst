@@ -4,6 +4,16 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--group`` after the review of #351 (#352). With ``--stats``, a pair without a rate stays on
+  its own only when its reader's participant publishes ``HISTORY_LATENCY``: a reader started
+  without ``FASTDDS_STATISTICS`` next to readers that have it no longer becomes a row to look at.
+  The direction is part of what makes a group, so the request and the reply of an action member
+  (both ``send_goal``) on one host are not one group of two. The latency of a group says how many
+  of its pairs it covers when not all of them are measured: ``199-231 µs (max 268 µs, 3 of 7)``.
+  With ``--locators`` and ``--stats`` the locators of a group are compared without their packet
+  counts, and the one line of the group has none: ``locators: UDPv4 10.0.0.1:7411 (selected =
+  measured)``. Where the codes of the line of a group go to a ``codes:`` line (a terminal without
+  ``--wide``), the line no longer ends in blanks.
 * With ``--stats``, two data-sharing readers of one writer get the same verdict whatever
   the order of the pairs (#356). Where the writer's ``DATA_COUNT`` grew, the first pair judged
   became ``SHM (certain)`` with ``datasharing-data-submessages-sent`` and
