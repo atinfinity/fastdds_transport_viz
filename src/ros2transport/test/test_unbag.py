@@ -3,7 +3,9 @@
 """`ros2 transport unbag`: the bags of `ros2 transport bag` and of rosbag2 read back; no DDS."""
 import argparse
 import json
+import os
 import pathlib
+import signal
 import subprocess
 import sys
 
@@ -150,20 +152,22 @@ def test_another_topic(tmp_path, capsys):
     assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n'
 
 
-def test_the_order_is_that_of_the_bag(tmp_path, capsys):
-    make(tmp_path / 'bag', (TOPIC, String(data=line(5)), 1), (TOPIC, String(data=line(3)), 2),
-         (TOPIC, String(data=line(4)), 3))
+def test_the_order_is_that_of_the_times_in_the_bag(tmp_path, capsys):
+    # neither the order in which they were written nor that of the documents' own times
+    make(tmp_path / 'bag', (TOPIC, String(data=line(4)), 3), (TOPIC, String(data=line(5)), 1),
+         (TOPIC, String(data=line(3)), 2))
     assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 0
     assert (tmp_path / 'rec.jsonl').read_text().splitlines() == [line(5), line(3), line(4)]
     assert '3 (2026-09-21T15:45:23Z .. 2026-09-21T15:45:25Z)' in capsys.readouterr().err
 
 
 def test_messages_that_are_no_document_are_skipped_and_counted(tmp_path, capsys):
+    # the last but one has a line end in a string, which no JSON has
     documents(tmp_path / 'bag', 'hello', line(0), '', line(1)[:-5], line(2, schema_version=2),
-              line(1))
+              line(3)[:-1] + ', "note": "a\nb"}', line(1))
     assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 0
     assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n' + line(1) + '\n'
-    assert 'messages skipped (not a document): 4' in capsys.readouterr().err
+    assert 'messages skipped (not a document): 5' in capsys.readouterr().err
 
 
 def test_a_document_over_several_lines_is_one_line(tmp_path, capsys):
@@ -178,14 +182,94 @@ def test_a_document_over_several_lines_is_one_line(tmp_path, capsys):
     assert 'skipped' not in capsys.readouterr().err
 
 
-def test_text_that_no_file_has_is_no_document():
-    class Lines(list):
-        write = list.append
+def test_stdout_of_a_file_of_sqlite3_has_the_documents_only(tmp_path):
+    # the sqlite3 storage of Humble prints "closing." on stdout
+    to_bag(sample(), '-o', tmp_path / 'bag', '--storage', 'sqlite3')
+    (file,) = (tmp_path / 'bag').glob('*.db3')
+    done = subprocess.run(
+        [sys.executable, '-c', SCRIPT, str(file)], capture_output=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == sample().read_bytes()
 
-    lines = Lines()
-    done = unbag.convert([line(0), line(1)[:-1] + ', "x": "\ud800"}', '\udcff', line(2)], lines)
-    assert lines == [line(0), line(2)]
-    assert done == {'written': 2, 'skipped': 2, 'first': T0 * NS, 'last': (T0 + 2) * NS}
+
+def test_stdout_of_what_is_no_bag_is_empty(tmp_path):
+    done = subprocess.run(
+        [sys.executable, '-c', SCRIPT, str(sample())], capture_output=True, timeout=60)
+    assert done.returncode == 1
+    assert done.stdout == b''
+    assert b'ros2 transport unbag: cannot open the bag' in done.stderr
+
+
+def test_stdout_is_given_back(tmp_path, capfd):
+    documents(tmp_path / 'bag', line(0))
+    assert run(tmp_path / 'bag', '-o', '-') == 0
+    os.write(1, b'after\n')
+    assert capfd.readouterr().out == line(0) + '\nafter\n'
+
+
+def test_a_stdout_that_is_full(tmp_path):
+    documents(tmp_path / 'bag', line(0))
+    with open('/dev/full', 'wb') as full:
+        done = subprocess.run(
+            [sys.executable, '-c', SCRIPT, str(tmp_path / 'bag')], stdout=full,
+            stderr=subprocess.PIPE, timeout=60)
+    assert done.returncode == 1
+    err = done.stderr.decode()
+    assert 'ros2 transport unbag: cannot write stdout: No space left on device' in err
+    assert 'Traceback' not in err and 'Exception ignored' not in err
+    assert 'documents written' not in err
+
+
+def test_a_write_that_fails_names_the_file(tmp_path):
+    output = unbag.Output(str(tmp_path / 'rec.jsonl'))
+    output._stream = open('/dev/full', 'wb')
+    with pytest.raises(unbag.BagError) as raised:
+        for _ in range(100):
+            output.write('x' * 4096)
+        output.close()
+    assert str(raised.value) == (
+        f"cannot write {tmp_path / 'rec.jsonl'}: No space left on device")
+
+
+def convert_bag(tmp_path, source, **options):
+    """Write the bag again with ``ros2 bag convert``, e.g. compressed."""
+    lines = ['output_bags:', f"- uri: {tmp_path / 'converted'}", '  all: true',
+             '  all_topics: true']      # Humble, and Jazzy and later
+    lines += [f'  {name}: {value}' for name, value in options.items()]
+    (tmp_path / 'convert.yaml').write_text('\n'.join(lines) + '\n')
+    done = subprocess.run(
+        ['ros2', 'bag', 'convert', '-i', str(source), '-o', str(tmp_path / 'convert.yaml')],
+        capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    return tmp_path / 'converted'
+
+
+@pytest.mark.parametrize('mode', ['message', 'file'])
+def test_a_compressed_bag(tmp_path, capsys, mode):
+    to_bag(sample(), '-o', tmp_path / 'bag')
+    compressed = convert_bag(
+        tmp_path, tmp_path / 'bag', compression_mode=mode, compression_format='zstd')
+    assert f'compression_mode: {mode.upper()}' in (compressed / 'metadata.yaml').read_text()
+    assert run(compressed, '-o', tmp_path / 'rec.jsonl') == 0
+    assert (tmp_path / 'rec.jsonl').read_bytes() == sample().read_bytes()
+    assert 'documents written' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('number', [signal.SIGINT, signal.SIGTERM])
+def test_a_signal_says_that_the_recording_is_not_whole(tmp_path, capsys, monkeypatch, number):
+    def reader(bag, topic):
+        yield line(0)
+        os.kill(os.getpid(), number)
+        yield line(1)
+
+    before = signal.getsignal(number)
+    monkeypatch.setattr(unbag, 'Reader', reader)
+    assert run(tmp_path / 'bag', '-o', tmp_path / 'rec.jsonl') == 1
+    assert signal.getsignal(number) == before
+    assert (tmp_path / 'rec.jsonl').read_text() == line(0) + '\n'
+    assert capsys.readouterr().err == (
+        'ros2 transport unbag: interrupted\n'
+        f"ros2 transport unbag: {tmp_path / 'rec.jsonl'} does not have all of the bag\n")
 
 
 def test_no_recording_without_a_document(tmp_path, capsys):

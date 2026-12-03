@@ -711,12 +711,18 @@ ros2 transport unbag run1_transport -o - | tail -n 1 > last.json    # the last d
 
 `BAG` is the directory of a bag, or a file of it (`.mcap`, `.db3`), of `ros2 transport bag` or of
 any tool of rosbag2: a bag merged with the data, or one that `ros2 bag record` made of the topic.
-A line is the text of a message as it is, in the order of the bag. The time of a message in
-the bag is not used, each document has its own `observed_at`, so a `--time-offset` of `bag` leaves
-no trace in the recording, and the recording of a bag written without `--changes-only` is the
-recording it was made of, byte for byte. The other topics are not read, those of `--numeric`
-among them. A message that is no document is skipped and counted on stderr, and a document over
-several lines is written as one.
+A line is the text of a message as it is, in the order of the times in the bag. The time itself
+is not written, each document has its own `observed_at`, so a `--time-offset` of `bag` leaves
+no trace in the recording. The recording of a bag written without `--changes-only` has the
+documents of the recording it was made of, and is that recording byte for byte where every line of
+it was a document, none older than the one before it, and the last ended with a line end: `bag`
+leaves out the other lines, and puts a document that is older than the one before it at its time. The
+other topics are not read, those of `--numeric` among them. A message that is no document is
+skipped and counted on stderr, and a document over several lines is written as one.
+
+A compressed bag (`ros2 bag record --compression-mode message` or `file`) is read as well, where
+its `metadata.yaml` is there to say so. Of a bag compressed by file rosbag2 leaves the decompressed
+files in the directory of the bag.
 
 | Option | |
 |---|---|
