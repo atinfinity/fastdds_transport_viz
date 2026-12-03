@@ -49,8 +49,9 @@ std::string node_identity(
 {
   if (!e.node_name.empty()) {return e.node_name;}
   const auto named = participant_nodes.find(e.participant_guid_prefix);
-  return named != participant_nodes.end() ? named->second :
-         "participant " + e.participant_guid_prefix;
+  if (named != participant_nodes.end()) {return named->second;}
+  // a malformed document may have no prefix (#359)
+  return "participant " + (e.participant_guid_prefix.empty() ? "?" : e.participant_guid_prefix);
 }
 
 namespace
@@ -89,15 +90,19 @@ std::map<std::string, std::string> process_labels(
       }
     }
   }
+  // "host(?)" for the empty prefix of a malformed document (#359)
+  const auto label = [](const Process & p, const std::string & id) {
+      return p.host + "(" + (id.empty() ? "?" : id) + ")";
+    };
   std::map<std::string, std::string> labels;
   std::map<std::string, size_t> uses;
   for (const auto & [key, p] : processes) {
-    labels[key] = p.host + "(" + (p.pids.size() == 1 ? *p.pids.begin() : p.part) + ")";
+    labels[key] = label(p, p.pids.size() == 1 ? *p.pids.begin() : p.part);
     ++uses[labels[key]];
   }
   for (const auto & [key, p] : processes) {
     // a pid seen twice on one host: two containers, or a restart within the observation
-    if (uses[labels[key]] > 1) {labels[key] = p.host + "(" + p.part + ")";}
+    if (uses[labels[key]] > 1) {labels[key] = label(p, p.part);}
   }
   uses.clear();
   for (const auto & [key, label] : labels) {
@@ -106,7 +111,7 @@ std::map<std::string, std::string> process_labels(
   for (const auto & [key, p] : processes) {
     // the part too is the same (another host id in bytes 2 and 3), whether it came from a
     // collision or from a process without one pid: the whole process key
-    if (uses[labels[key]] > 1) {labels[key] = p.host + "(" + key + ")";}
+    if (uses[labels[key]] > 1) {labels[key] = label(p, key);}
   }
   return labels;
 }
@@ -122,13 +127,16 @@ struct Axis
   size_t folded{0};
   std::map<std::string, size_t> index;
 
-  Axis(const std::map<std::string, size_t> & counts, std::optional<size_t> max)
+  Axis(const std::map<std::string, size_t> & counts, std::optional<size_t> max, bool fold_one)
   {
     std::vector<std::pair<std::string, size_t>> order(counts.begin(), counts.end());
     std::stable_sort(
       order.begin(), order.end(),
       [](const auto & a, const auto & b) {return a.second > b.second;});
-    const size_t kept = max ? std::min(*max, order.size()) : order.size();
+    size_t kept = max ? std::min(*max, order.size()) : order.size();
+    // "+1 more" takes the row or the slot of the entity it would hide (#359): under a limit
+    // of entities only two or more fold
+    if (!fold_one && order.size() - kept == 1) {kept = order.size();}
     folded = order.size() - kept;
     for (size_t i = 0; i < order.size(); ++i) {
       index[order[i].first] = std::min(i, kept);
@@ -157,7 +165,7 @@ struct Tally
 
 Matrix build_matrix(
   const Snapshot & snap, const RenderOptions & opt, MatrixAxis axis,
-  std::optional<size_t> max_rows, std::optional<size_t> max_columns)
+  std::optional<size_t> max_rows, std::optional<size_t> max_columns, bool fold_one_column)
 {
   std::map<std::string, std::string> nodes, processes;
   if (axis == MatrixAxis::Node) {nodes = participant_nodes(snap);}
@@ -181,7 +189,7 @@ Matrix build_matrix(
       ++reads[ends.back().second];
     }
   }
-  const Axis rows(writes, max_rows), columns(reads, max_columns);
+  const Axis rows(writes, max_rows, false), columns(reads, max_columns, fold_one_column);
   std::vector<std::vector<Tally>> tally(
     rows.labels.size(), std::vector<Tally>(columns.labels.size()));
   size_t n = 0;
