@@ -39,7 +39,7 @@ def _add_matrix_arguments(add, ignored):
              "the pairs between the two by transport, 'SHM 120, NONE 2!', with a '!' where one "
              'of them has an error or a warning and with --stats the packets lost. A process is '
              'host(pid) with --stats, else its part of the GUID prefix. Nodes and processes: the '
-             "12 rows and columns with the most pairs, the others (two or more) counted under "
+             '12 rows and columns with the most pairs, the others (two or more) counted under '
              "'+N more', where on a terminal the columns that do not fit go too (not with "
              '--wide). Not with '
              '--sort, --top, --view, -v, --explain, --locators, --advise, --group; ignored with '
