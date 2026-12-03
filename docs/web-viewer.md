@@ -256,12 +256,13 @@ rules ([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)) i
 statistics judge the pair, in the same form; there **what was announced and measured** opens what
 the document has of both sides and what the statistics measured of the pair. It ends with what the
 measurement did to the prediction: *confirmed: X*, *replaced by X* or *prediction kept: X*, where X
-is the transport of the pair in the document; when the prediction is kept or confirmed but the
-predicted path ends at another transport, a line below says so. **Other codes** then lists the
-codes that neither path accounts for. A document without statistics shows *Not measured* instead of
-the list. A document with statistics from a version without the `measured` table shows what was
-measured and the codes that the rules do not emit below the path; when a measurement changed the
-transport, the line says what the document reports.
+is the transport of the pair in the document; when the measurement does not replace the prediction
+(it keeps or confirms it, or stops at a question it cannot tell) and the predicted path ends at
+another transport, a line below says so. **Other codes** then lists the codes that neither path
+accounts for. A document without statistics shows *Not measured* instead of the list. A document
+with statistics from a version without the `measured` table shows what was measured and the codes
+that the rules do not emit below the path; when a measurement changed the transport, the line says
+what the document reports.
 
 The questions come from the document (`decision_rules`,
 [#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)); the viewer has no table

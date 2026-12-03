@@ -234,7 +234,8 @@ document* となって止まり、transport は出ません。その先の問い
 順に、同じ形で並べたものです。ここで **what was announced and measured** を開くと、文書が持つ両端の情報と、
 統計がそのペアについて実測したものが出ます。最後には、実測が予測をどうしたかが出ます。
 *confirmed: X*、*replaced by X*、*prediction kept: X* のいずれかで、X は文書にあるペアの transport です。
-予測が保たれた、または確かめられたのに予測の経路が別の transport で終わる場合は、その下の行がそう伝えます。
+実測が予測を置き換えず (保つ、確かめる、または分からない問いで止まる)、予測の経路が別の transport で
+終わる場合は、その下の行がそう伝えます。
 続く **Other codes** には、どちらの経路も扱わないコードが並びます。統計の無い文書では、リストの代わりに
 *Not measured* と出ます。`measured` の表が無い版の、統計のある文書では、実測されたものと、ルールが出さない
 コードが経路の下に続きます。実測が transport を変えた場合は、文書の transport (*the document reports …*)
