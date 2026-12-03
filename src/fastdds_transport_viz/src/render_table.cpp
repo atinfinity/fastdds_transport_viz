@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "fastdds_transport_viz/decision.hpp"
+#include "fastdds_transport_viz/matrix.hpp"
 #include "fastdds_transport_viz/render.hpp"
 #include "fastdds_transport_viz/verdict.hpp"
 
@@ -1656,6 +1657,87 @@ void prepend_summary(TableParts & parts, const Snapshot & snap, const RenderOpti
   parts.summary = lines.size();
 }
 
+/// The width of the rows as emit_row() writes them.
+size_t rows_width(const std::vector<std::vector<std::string>> & rows)
+{
+  const auto widths = column_widths(rows);
+  size_t width = 0;
+  for (const size_t w : widths) {
+    width += w + 2;
+  }
+  return width - std::min<size_t>(width, 2);
+}
+
+/// --matrix (#285): the header of the readers' entities, a row per writers' entity, then the
+/// changes and what the filters left. A row is a block to scroll by, as a topic is.
+TableParts render_matrix_parts(const Snapshot & snap, const RenderOptions & opt)
+{
+  const MatrixAxis axis = *opt.matrix;
+  const bool whole = axis == MatrixAxis::Host || opt.matrix_max == 0;
+  const std::optional<size_t> limit =
+    whole ? std::nullopt : std::optional<size_t>(opt.matrix_max);
+  const auto grid = [&](const Matrix & m) {
+      std::vector<std::vector<std::string>> rows;
+      rows.push_back({"from \\ to"});
+      for (const auto & c : m.columns) {
+        rows.front().push_back(printable(c));
+      }
+      for (size_t r = 0; r < m.rows.size(); ++r) {
+        rows.push_back({printable(m.rows[r])});
+        for (const auto & cell : m.cells[r]) {
+          rows.back().push_back(matrix_cell_text(cell, snap.stats.enabled, opt.color));
+        }
+      }
+      return rows;
+    };
+  Matrix m = build_matrix(snap, opt, axis, limit, limit);
+  auto rows = grid(m);
+  if (!whole && opt.fit_width > 0) {
+    // on a terminal the columns with the fewest pairs give way to "+N more" until it fits
+    size_t kept = m.columns.size() - (m.folded_columns > 0 ? 1 : 0);
+    while (kept > 0 && rows_width(rows) > opt.fit_width) {
+      m = build_matrix(snap, opt, axis, limit, --kept);
+      rows = grid(m);
+    }
+  }
+  TableParts parts;
+  if (m.pairs > 0) {
+    const auto widths = column_widths(rows);
+    emit_row(parts.head, rows.front(), widths, opt.max_width);
+    for (size_t r = 1; r < rows.size(); ++r) {
+      parts.anchors.push_back({parts.body.size(), m.rows[r - 1], false});
+      emit_row(parts.body, rows[r], widths, opt.max_width);
+    }
+  }
+  auto & foot = parts.foot;
+  const auto add = [&](const std::string & line) {
+      foot.push_back(truncate_visible(line, opt.max_width));
+    };
+  if (opt.watch && !opt.watch->summary.empty()) {
+    foot.push_back("");
+    add(paint("changes: ", BOLD, opt.color) + opt.watch->summary);
+  }
+  if (m.folded_rows + m.folded_columns > 0) {
+    if (foot.empty()) {foot.push_back("");}
+    add(
+      "+N more: the " + std::string(axis == MatrixAxis::Node ? "nodes" : "processes") +
+      " with the fewest pairs (--matrix-all shows them all)");
+  }
+  if (!opt.filter_note.empty()) {
+    if (foot.empty() && m.pairs > 0) {foot.push_back("");}
+    add(opt.filter_note);
+  } else if (snap.topics.empty()) {
+    add("(no endpoints discovered in domain " + std::to_string(snap.domain) + ")");
+    if (opt.live && snap.endpoints.empty()) {
+      add("check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes");
+    }
+  } else if (m.pairs == 0) {
+    add("(no writer -> reader pairs)");
+  }
+  prepend_summary(parts, snap, opt);
+  return parts;
+}
+
 }  // namespace
 
 ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt)
@@ -1670,7 +1752,6 @@ ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt)
     if (p.severity == Severity::Warning) {++s.warnings;}
   }
   std::map<Transport, ViewSummary::TransportCount> by_transport;
-  std::map<std::string, std::string> node_of;   // participant -> a node name of its endpoints
   for (const auto & t : snap.topics) {
     for (const auto & p : t.pairs) {
       auto & count = by_transport[p.verdict.transport];
@@ -1678,12 +1759,8 @@ ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt)
       ++count.pairs;
       count.error = count.error || has_error(p.verdict);
     }
-    for (const auto * side : {&t.writers, &t.readers}) {
-      for (const auto * e : *side) {
-        if (!e->node_name.empty()) {node_of[e->participant_guid_prefix] = e->node_name;}
-      }
-    }
   }
+  const auto node_of = participant_nodes(snap);   // participant -> a node name of its endpoints
   for (const auto & kv : by_transport) {
     s.transports.push_back(kv.second);
   }
@@ -1698,16 +1775,28 @@ ViewSummary view_summary(const Snapshot & snap, const RenderOptions & opt)
     for (const auto * side : {&t.writers, &t.readers}) {
       for (const auto * e : *side) {
         hosts.insert(host_label(snap, *e, opt));
-        const auto named = node_of.find(e->participant_guid_prefix);
-        nodes.insert(
-          !e->node_name.empty() ? e->node_name :
-          named != node_of.end() ? named->second : "participant " + e->participant_guid_prefix);
+        nodes.insert(node_identity(*e, node_of));
       }
     }
   }
   s.hosts = hosts.size();
   s.nodes = nodes.size();
   return s;
+}
+
+std::string matrix_cell_text(const MatrixCell & cell, bool stats, bool color)
+{
+  if (cell.pairs == 0) {return "-";}
+  std::string text;
+  for (const auto & e : cell.transports) {
+    const bool error = e.level == Level::Error;
+    text += (text.empty() ? "" : ", ") +
+      paint(to_string(e.transport), ansi_for(e.transport, error), color) + " " +
+      std::to_string(e.pairs);
+    if (e.level >= Level::Warning) {text += paint("!", error ? RED : YELLOW, color);}
+  }
+  if (stats && cell.lost > 0) {text += ", " + std::to_string(cell.lost) + " lost";}
+  return text;
 }
 
 std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt)
@@ -1764,6 +1853,9 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 {
+  if (opt.matrix) {
+    return render_matrix_parts(snap, opt);
+  }
   if (opt.simple) {
     TableParts simple = render_simple_parts(snap, opt);
     prepend_summary(simple, snap, opt);

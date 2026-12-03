@@ -81,6 +81,7 @@ add_library(${PROJECT_NAME}_lib
   src/ros_discovery_info_observer.cpp
   src/stats_observer.cpp
   src/render_table.cpp
+  src/matrix.cpp
   src/render_json.cpp
   src/render_advice.cpp
   src/render_csv.cpp
@@ -192,6 +193,8 @@ if(BUILD_TESTING)
   target_compile_definitions(test_render PRIVATE FTV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   ament_add_gtest(test_watch_view test/test_watch_view.cpp)
   target_link_libraries(test_watch_view ${PROJECT_NAME}_lib)
+  ament_add_gtest(test_matrix test/test_matrix.cpp)
+  target_link_libraries(test_matrix ${PROJECT_NAME}_lib)
   ament_add_gtest(test_render_json test/test_render_json.cpp)
   target_link_libraries(test_render_json ${PROJECT_NAME}_lib)
   target_compile_definitions(test_render_json PRIVATE
