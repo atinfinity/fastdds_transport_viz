@@ -86,6 +86,11 @@ Edit edit_line(std::string & text, const KeyEvent & event);
 /// The key line while `/` is open: what is typed, and `error` when Enter found no regex in it.
 std::string prompt_line(const std::string & text, const std::string & error);
 
+/// The key line of --watch (#366): what the keys of the view do. `/`, `w` and `s` (no `s`
+/// under --matrix) are named where the line fits in `cols` (0 = not cut) with them; `?`
+/// lists every key.
+std::string key_line(bool paused, bool matrix, bool simple, size_t cols);
+
 /// When --watch sorts its rows again (#283): every frame for name, transport and severity;
 /// a measurement (latency, hz, loss, bytes) changes from frame to frame and would make rows
 /// jump, so its order is taken on the first frame after the key was chosen, then every
@@ -95,8 +100,10 @@ class SortHold
 public:
   /// The key was chosen: the next frame sorts.
   void restart() {age_ = 0;}
-  /// One frame: whether it sorts by `key` (true) or keeps the held order.
-  bool resort(const std::optional<SortKey> & key);
+  /// One frame: whether it sorts by `key` (true) or keeps the held order. A frame that a key
+  /// `forced` between two of the interval does not count (#366): it sorts when a sort is due,
+  /// and otherwise leaves the next one where it was.
+  bool resort(const std::optional<SortKey> & key, bool forced = false);
 
 private:
   int age_{0};

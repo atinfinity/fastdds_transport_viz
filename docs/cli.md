@@ -475,7 +475,8 @@ changes: none
 - **`--top N` counts rows of the whole table**, in the order it has, whatever their kind, and
   the pairs under a row (`-v`) stay with it. The line `+52 more rows (raise --top)` comes after
   the `changes:` line and before the `filter:` line; there is none when nothing is left out.
-  `--top 0` shows the foot alone. `--top` works without `--sort`: the first rows by name.
+  `--top 0` shows the foot alone, in every view: a table without a row has no column header, and
+  no blank line before its foot. `--top` works without `--sort`: the first rows by name.
 - **After the filters.** `--topic`, `--node`, `--problems`, `--transport` and `--code` choose
   the pairs, the rows are sorted by what is left of them, and `--top` cuts last.
   `--problems --sort severity --top 10` is the ten worst topics.
@@ -487,7 +488,9 @@ changes: none
   measurement (`latency`, `hz`, `loss`, `bytes`) changes from frame to frame and would make the
   rows jump: it orders them on the first frame after the key was chosen (`--sort` or the `s` key)
   and then every third frame, and in between the rows keep their places; a new row comes after
-  them. `--json` and `--csv` order every document.
+  them. A frame that a key brings between two of the interval (`p`, `d`, ...) does not
+  count as one of the three. A key that changes which rows there are (`a`, `w`, `/`) orders
+  them again on its frame. `--json` and `--csv` order every document.
 - **Changes are of the whole picture**, as with the filters: the `changes:` line, `changes` of
   the JSON and the exit status of `diff` and `whatif` are what they are without the two. The
   rows of what is gone (`-  /old_topic ... (removed)`) are not rows of the table: they are
@@ -513,7 +516,13 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
   `w` turns a `--problems` given off, and `s` goes on from the `--sort` given. `--transport`,
   `--code`, `--node` and `--top` stay as they were given.
 - **The frame after Enter on `/` compares with nothing** (`changes: first frame`): the topics
-  the regex hides or shows again are not marked as gone or new.
+  the regex hides or shows again are not marked as gone or new. The same holds for `a` when it
+  turns `--all` on or off, and what it hides or shows; its step from all to all unfolded
+  compares as every frame does.
+- **The line of the keys names `/ topic`, `w problems` and `s sort`** before `? help` where the
+  terminal is wide enough for the whole line (78 columns in the simple view, 110 in the detailed
+  one, 57 under `--matrix`, and one more while paused); on a narrower one it is the line without
+  them, and `?` lists them.
 - **`--matrix` takes `/` and `w`**, which choose the pairs it counts, and not `s`: the matrix has
   its own order.
 - **Without a terminal** (stdout or stdin not one, or `--json`, `--csv`) there are no keys.

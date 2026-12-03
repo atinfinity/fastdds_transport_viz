@@ -761,6 +761,16 @@ std::vector<std::string> cut_lines(const std::string & text, size_t max_width)
 /// a filter hid (#283): on a short terminal they give way last (TableParts::foot_kept).
 void keep_in_foot(TableParts & parts, size_t hidden_rows, const RenderOptions & opt)
 {
+  // The blank line over the foot is there for the rows (#366): a table without a row has no
+  // header either, so its foot starts the output, or follows the blank line of the summary.
+  auto & foot = parts.foot;
+  if (parts.body.empty()) {
+    foot.erase(
+      foot.begin(),
+      std::find_if(foot.begin(), foot.end(), [](const std::string & l) {return !l.empty();}));
+  } else if (!foot.empty() && !foot.front().empty()) {
+    foot.insert(foot.begin(), "");
+  }
   std::vector<std::string> notes;
   if (hidden_rows > 0) {
     notes.push_back(truncate_visible(more_rows_note(hidden_rows), opt.max_width));
@@ -2010,7 +2020,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     rows[i + 1].back() = opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
       fitted_cell(row_codes[i], room_for_last(widths, opt.fit_width), color);
   }
-  emit_row(parts.head, rows[0], widths, opt.max_width);
+  // no header over no row, as in the simple view
+  if (rows.size() > 1) {emit_row(parts.head, rows[0], widths, opt.max_width);}
 
   // The pair rows of -v, per row of the table. They are built before the first one is
   // printed: their cells stand under one heading (#284), so all of them share its widths.
