@@ -4,6 +4,13 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport bag --numeric`` also writes numbers that a tool can plot (#316), on topics
+  beside the document topic (``/transport_viz/...``): ``pairs/total``, ``pairs/<transport>``
+  (``shm``, ``data_sharing``, ``udpv4``, ``udpv6``, ``tcpv4``, ``tcpv6``, ``none``) and
+  ``warnings``, the pairs with a warning, as ``std_msgs/msg/UInt32``, and for a recording with
+  ``--stats`` ``delivered_per_s`` and ``bytes`` of all pairs as ``std_msgs/msg/Float64``. Every
+  document gives one message on each, at its time, also one that ``--changes-only`` leaves out.
+  Without the option the bag is as before.
 * ``ros2 transport bag --changes-only`` writes a document only when its pairs differ from those of
   the document written before it (#316): a pair that was added or removed, or one whose transport,
   confidence, measured transports, locators or warnings differ, as ``--watch`` marks them. The

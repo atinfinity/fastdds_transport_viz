@@ -44,8 +44,15 @@ class BagVerb(VerbExtension):
             help='write a document only if a pair was added, changed or removed since the '
                  'document written before it, as --watch marks them (+, ~, -); the first is '
                  'always written')
+        parser.add_argument(
+            '--numeric', action='store_true',
+            help='also write numbers that a tool can plot, one of every document on each of '
+                 'the topics beside --topic: pairs/total, pairs/<transport> (shm, data_sharing, '
+                 'udpv4, udpv6, tcpv4, tcpv6, none) and warnings, the pairs with a warning '
+                 '(std_msgs/msg/UInt32), and of a recording with --stats delivered_per_s and '
+                 'bytes, of all pairs (std_msgs/msg/Float64)')
 
     def main(self, *, args):
         return run(
             args.recording, args.output, args.topic, args.storage,
-            args.storage_preset_profile, args.time_offset, args.changes_only)
+            args.storage_preset_profile, args.time_offset, args.changes_only, args.numeric)

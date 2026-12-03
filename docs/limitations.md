@@ -72,7 +72,9 @@ what to know when reading its output.
   visible with `buffer-companion-unmatched`, and its parent pair then shows no traffic of its
   own ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119)).
 - **A recording as a bag.** `ros2 transport bag` writes the documents as text, and a tool that
-  plots numbers does not plot them. A recording of a version before `observed_at_ns`
+  plots numbers does not plot them; `--numeric` adds a few numbers of each document that it does
+  plot, the pairs per transport and what was measured in sum, and no number of a single pair
+  ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)). A recording of a version before `observed_at_ns`
   ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) has only the whole second of its
   `observed_at`: what came first within a second, the data or the transport, is not told. The
   published Docker image has no rosbag2 ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259)).
