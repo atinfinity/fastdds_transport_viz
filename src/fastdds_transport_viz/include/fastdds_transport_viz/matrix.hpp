@@ -26,13 +26,15 @@ std::string to_string(MatrixAxis axis);
 std::map<std::string, std::string> participant_nodes(const Snapshot & snap);
 
 /// The node of an endpoint as the summary line counts it (#285): its name, else a node name
-/// of its participant, else "participant <prefix>" (as the web viewer).
+/// of its participant, else "participant <prefix>" (as the web viewer), "participant ?" for
+/// the empty prefix of a malformed document.
 std::string node_identity(
   const Endpoint & e, const std::map<std::string, std::string> & participant_nodes);
 
 /// process_key() (advice.hpp) -> label: "host(pid)" where the endpoints of the process report
 /// one pid (--stats), else "host(<bytes 4 to 7 of the prefix>)", the whole prefix for another
-/// vendor. Two processes with one label both take the one of their prefix.
+/// vendor. Two processes with one label both take the one of their prefix. "host(?)" for the
+/// empty prefix of a malformed document.
 std::map<std::string, std::string> process_labels(
   const Snapshot & snap, const RenderOptions & opt);
 
@@ -65,6 +67,7 @@ struct Matrix
 
 /// The matrix of the pairs of `snap` along `axis`: at most `max_rows` rows and `max_columns`
 /// columns of entities (nullopt = all of them), the others in one "+N more" row or column.
+/// One entity over the limit is shown: "+1 more" would take its place and save nothing.
 /// Equal counts are in the order of the labels.
 Matrix build_matrix(
   const Snapshot & snap, const RenderOptions & opt, MatrixAxis axis,

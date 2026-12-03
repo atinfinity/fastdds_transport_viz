@@ -272,7 +272,9 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 - **The size.** Hosts are all shown. Nodes and processes: the 12 rows and the 12 columns with
   the most pairs, the others counted in a `+N more` row and column, and a line at the foot that
   says so. On a terminal the columns with the fewest pairs go to `+N more` too until the matrix
-  fits its width; `--wide` keeps them. `--matrix-all AXIS` shows every row and column.
+  fits its width; `--wide` keeps them. One row or column alone is never folded, as `+1 more`
+  would take as much room: a 13th is shown, and the fold starts at `+2 more`. `--matrix-all AXIS`
+  shows every row and column.
 - **What it counts** is what the table would show: `--topic`, `--node`, `--all`, `--problems`,
   `--transport`, `--code` and `--changes-only` change it, and `--problems`, `--transport` and
   `--code` add their `filter:` line to the foot. `--summary` puts its line on top; the findings

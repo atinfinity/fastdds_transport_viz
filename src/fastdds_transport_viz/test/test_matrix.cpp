@@ -188,6 +188,62 @@ TEST_F(MatrixTest, TheOthersFoldIntoOneRowAndColumn)
   EXPECT_EQ(all.folded_rows, 0u);
 }
 
+TEST_F(MatrixTest, OneEntityOverTheLimitIsShownNotFolded)
+{
+  // "+1 more" is as wide as the entity it stands for (#359)
+  auto & t = topic();
+  for (int i = 0; i < 13; ++i) {
+    char id[16];
+    std::snprintf(id, sizeof(id), "%02x.00.00.00", i + 1);
+    const auto * w = endpoint("/w" + std::to_string(i), "h", prefix(id), true);
+    const auto * r = endpoint("/r" + std::to_string(i), "h", prefix(id, "01.00.00.00"), false);
+    for (int k = 0; k <= i; ++k) {
+      pair(t, w, r);
+    }
+  }
+  const auto m = build_matrix(snap, opt, MatrixAxis::Node, 12, 12);
+  ASSERT_EQ(m.rows.size(), 13u);
+  EXPECT_EQ(m.rows.back(), "/w0");
+  EXPECT_EQ(m.row_pairs.back(), 1u);
+  EXPECT_EQ(m.folded_rows, 0u);
+  ASSERT_EQ(m.columns.size(), 13u);
+  EXPECT_EQ(m.columns.back(), "/r0");
+  EXPECT_EQ(m.folded_columns, 0u);
+  // two over the limit fold
+  const auto two = build_matrix(snap, opt, MatrixAxis::Node, 11, 11);
+  ASSERT_EQ(two.rows.size(), 12u);
+  EXPECT_EQ(two.rows.back(), "+2 more");
+  EXPECT_EQ(two.folded_rows, 2u);
+  EXPECT_EQ(two.columns.back(), "+2 more");
+  // the table says nothing of "+N more" then
+  opt.matrix = MatrixAxis::Node;
+  const auto table = render_table(snap, opt);
+  EXPECT_NE(table.find("/r0"), std::string::npos);
+  EXPECT_EQ(table.find("more"), std::string::npos);
+}
+
+TEST_F(MatrixTest, AnEmptyGuidPrefixIsAQuestionMark)
+{
+  // a malformed document (#359): not "participant " nor "local()"
+  const auto * w = endpoint("", "", "", true);
+  const auto * r = endpoint("/reader", "h", prefix("02.00.00.00"), false);
+  auto & t = topic();
+  pair(t, w, r);
+  EXPECT_EQ(node_identity(*w, participant_nodes(snap)), "participant ?");
+  EXPECT_EQ(process_labels(snap, opt).at(process_key(*w)), "local(?)");
+  const auto nodes = build_matrix(snap, opt, MatrixAxis::Node, std::nullopt, std::nullopt);
+  EXPECT_EQ(nodes.rows, std::vector<std::string>({"participant ?"}));
+  const auto processes =
+    build_matrix(snap, opt, MatrixAxis::Process, std::nullopt, std::nullopt);
+  EXPECT_EQ(processes.rows, std::vector<std::string>({"local(?)"}));
+  EXPECT_EQ(processes.columns, std::vector<std::string>({"h(02.00.00.00)"}));
+  // with a pid the process has a label of its own
+  const auto * p = endpoint("", "h", "", true, "199");
+  snap.topics.clear();
+  pair(topic(), p, r);
+  EXPECT_EQ(process_labels(snap, opt).at(process_key(*p)), "h(199)");
+}
+
 TEST_F(MatrixTest, ProcessIsTheProcessPartOfTheGuidPrefixOrItsPid)
 {
   // two participants of one process (bytes 0 to 7 equal), one of a process with a pid
@@ -299,6 +355,19 @@ TEST_F(MatrixTest, TableIsTheMatrixWithTheColumnsThatFitATerminal)
     "/writer    SHM 4      SHM 3      SHM 3\n"
     "\n"
     "+N more: the nodes with the fewest pairs (--matrix-all shows them all)\n");
+  // a width that "+1 more" would fit: one column alone is not folded (#359)
+  opt.fit_width = 52;
+  EXPECT_EQ(render_table(snap, opt), fitted);
+  opt.fit_width = 54;
+  EXPECT_EQ(render_table(snap, opt), whole);
+  // nor is the one over --matrix's limit
+  opt.fit_width = 0;
+  opt.matrix_max = 3;
+  EXPECT_EQ(render_table(snap, opt), whole);
+  opt.matrix_max = 2;
+  EXPECT_EQ(render_table(snap, opt), fitted);
+  opt.fit_width = 40;
+  opt.matrix_max = 12;
   // hosts are never folded, nor with --matrix-all
   opt.matrix_max = 0;
   EXPECT_EQ(render_table(snap, opt), whole);
