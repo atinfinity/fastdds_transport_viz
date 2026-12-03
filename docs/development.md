@@ -593,6 +593,17 @@ the original host: that may take minutes, and an index may be left out with a wa
 re-run the job. Signatures are checked as before; `packages.ros.org` is as the images set it
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)).
 
+The `commit subjects` job checks that the subject of every non-merge commit of a pull request
+is a Conventional Commit, as
+[CONTRIBUTING.md](https://github.com/atinfinity/fastdds_transport_viz/blob/main/CONTRIBUTING.md#commit-messages)
+describes: `scripts/check_commit_subjects.py <range>` prints each subject that does not
+fit with the reason. The range is `HEAD^1..HEAD^2` of the merge commit GitHub makes for the pull
+request, that is what the merge would bring to `main` now; the base the pull request was opened
+on is not used, since `main` may have moved since. It runs for every pull request, documentation-only ones included, on the
+runner without a container, after the script's own tests (`python3 scripts/test_check_commit_subjects.py`,
+which need git only), and `CI result` counts it
+([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
+
 The build-and-test jobs other than Rolling's run on a CI deps image instead, where there is one:
 `ghcr.io/atinfinity/fastdds_transport_viz-ci-deps:<distro>-<arch>[-gui]`, which is
 `ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` installed

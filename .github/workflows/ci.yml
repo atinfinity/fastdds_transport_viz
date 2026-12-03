@@ -420,6 +420,28 @@ jobs:
           load: true
       - run: scripts/image_smoke_test.sh fastdds_transport_viz:smoke
 
+  # The subject of every non-merge commit of the pull request is a Conventional Commit (#326):
+  # release-please takes the version from them, and a merge commit brings each one to main.
+  # The range is between the parents of the merge commit that is checked out, main and the
+  # branch: what the merge would bring. `pull_request.base.sha` is main when the pull request
+  # was opened, so after a rebase or a merge of main its range had main's newer commits too.
+  # No `needs: changes`: a docs-only pull request has commits too. A manual run has no range
+  # and runs the tests of the script only.
+  commit-subjects:
+    name: commit subjects
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the commits of the pull request, not only its merge commit
+      - run: python3 scripts/test_check_commit_subjects.py
+      - if: github.event_name == 'pull_request'
+        run: python3 scripts/check_commit_subjects.py 'HEAD^1..HEAD^2'
+
   # Single check for main's branch protection (a skipped matrix job reports an unexpanded
   # name, so the per-distro / per-arch names cannot be required directly): `changes` has to
   # succeed, and every job it needs has to pass, or to be skipped where its `if` says so. A
@@ -427,7 +449,7 @@ jobs:
   # build-and-test-rolling is not among them: it neither counts nor is waited for.
   ci-result:
     name: CI result
-    needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image]
+    needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image, commit-subjects]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -443,6 +465,7 @@ jobs:
           WEB_UNIT_TESTS: ${{ needs.web-unit-tests.result }}
           ACTIONLINT: ${{ needs.actionlint.result }}
           RELEASE_IMAGE: ${{ needs.release-image.result }}
+          COMMIT_SUBJECTS: ${{ needs.commit-subjects.result }}
         run: |
           failed=0
           echo "changes: $CHANGES ($EVENT, code: $CODE, workflows: $WORKFLOWS, image: $IMAGE)"
@@ -466,4 +489,6 @@ jobs:
           check web-unit-tests "$WEB_UNIT_TESTS" "$CODE" pull_request
           check actionlint "$ACTIONLINT" "$WORKFLOWS" pull_request push
           check release-image "$RELEASE_IMAGE" "$IMAGE" pull_request push
+          # no filter: every pull request has commits
+          check commit-subjects "$COMMIT_SUBJECTS" true pull_request
           exit "$failed"

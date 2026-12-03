@@ -8,6 +8,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # "build(deps): bump ...", which the commit subjects job of ci.yml accepts (#326); left to
+    # itself Dependabot also wrote "Bump the actions group ..."
+    commit-message:
+      prefix: build
+      include: scope
     # one pull request for every action that moved, verified by the ordinary PR matrix
     groups:
       actions:

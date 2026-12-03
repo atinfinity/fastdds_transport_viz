@@ -51,10 +51,43 @@ step with the English ones.
   applied automatically.
 - Two aggregate checks are required to pass before merging: `CI result` of
   `.github/workflows/ci.yml` (`colcon build` and `colcon test` against Humble, Jazzy and
-  Lyrical, a coverage build and the web viewer tests) and `Docs result` of
+  Lyrical, a coverage build, the web viewer tests and the
+  [commit subjects](#commit-messages)) and `Docs result` of
   `.github/workflows/docs.yml` (a strict Zensical build of the site and an offline link check of every
   Markdown file with lychee). Rolling is a job of its own that `CI result` does not wait for:
   a Rolling failure does not block a pull request, and the weekly `.github/workflows/rolling.yml` run reports it.
+
+## Commit messages
+
+The subject of every commit follows [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>[(<scope>)][!]: <description>
+```
+
+- The type is one of `feat`, `fix`, `docs`, `test`, `ci`, `build`, `refactor`, `perf`, `style`
+  and `chore`, in lower case. `feat` is a new feature and raises the minor version at the next
+  release, `fix` a bug fix and raises the patch version; the others make no release of their own.
+- The scope is optional and names the part that changes, without a space:
+  `feat(whatif): ...`, `test(stats): ...`, `fix(list,watch): ...`.
+- A breaking change has `!` before the colon (`feat(json)!: ...`) or a `BREAKING CHANGE: ...`
+  footer in the body. Use them where the
+  [API stability policy](src/fastdds_transport_viz/QUALITY_DECLARATION.md#api-stability-policy-1iv)
+  calls the change major, and only there.
+- One space follows the colon. The issue goes at the end: `fix(watch): Esc and a key (#366)`.
+
+Pull requests are merged with a merge commit, so each of their commits reaches `main`: the
+`commit subjects` job of `ci.yml` checks every commit the merge would bring to `main`, not the
+title of the pull request, and skips merge commits. A `fixup!`, `squash!` or `amend!` commit and
+git's `Revert "..."` subject do not pass: squash the former, and reword the latter
+(`fix: revert ...`). To check before pushing:
+
+```
+python3 scripts/check_commit_subjects.py origin/main..HEAD
+```
+
+`git rebase -i origin/main` with `reword` changes the subject of a commit that does not fit
+([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
 
 ## License
 
