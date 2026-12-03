@@ -36,6 +36,9 @@
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
 #include "typesPubSubTypes.h"     // vendored statistics types (Fast DDS 2.14)
 #endif
+#if FTV_LOCAL_READER_MAY_DANGLE
+#include <fastrtps/xmlparser/XMLProfileManager.h>
+#endif
 
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
@@ -49,6 +52,29 @@
 
 using namespace fastdds_transport_viz;  // NOLINT
 namespace fdds = eprosima::fastdds::dds;
+
+#if FTV_LOCAL_READER_MAY_DANGLE
+// The participants of a test match each other inside the process, and Fast DDS below 2.14.4
+// keeps the pointer to a matched reader after its participant is deleted (#215): the next
+// delete_datareader of another participant announces the removal to that deleted reader and
+// crashes, about once in 160 runs of ReadsWhatAnRmwWrites on a loaded host (#346). Off here as
+// in the tool (disable_intraprocess_delivery() in main.cpp), before the first participant.
+class NoIntraprocessDelivery : public ::testing::Environment
+{
+public:
+  void SetUp() override
+  {
+    fdds::DomainParticipantFactory::get_instance()->load_profiles();
+    using eprosima::fastrtps::xmlparser::XMLProfileManager;
+    auto settings = XMLProfileManager::library_settings();
+    settings.intraprocess_delivery = eprosima::fastrtps::INTRAPROCESS_OFF;
+    XMLProfileManager::library_settings(settings);
+  }
+};
+
+const auto * const no_intraprocess_delivery =
+  ::testing::AddGlobalTestEnvironment(new NoIntraprocessDelivery);
+#endif
 
 TEST(FastDdsUtil, ConvertLocatorKinds)
 {
