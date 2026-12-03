@@ -589,7 +589,7 @@
     const open = new Set([...panel.node().querySelectorAll('.path details[open], .path-measured details[open]')].map(d => d.dataset.step));
     const facts = (step, key) => {
       const rows = (Array.isArray(step.facts) ? step.facts : []).flatMap(f => pathFacts(f, vp, state.doc));
-      return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>what the endpoints announce</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
+      return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>${key.startsWith('measured:') ? 'what was announced and measured' : 'what the endpoints announce'}</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
     };
     const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
     const chip = transport => `<span class="badge" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;

@@ -231,7 +231,9 @@ document* となって止まり、transport は出ません。その先の問い
 経路は予測です。統計 (`--stats`) があると、その下に 2 つ目のリスト **Measured** が破線のレールで続きます。
 ルールの `measured` の表
 ([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)) の問いを、統計がペアを判定する
-順に、同じ形で並べたものです。最後には、実測が予測をどうしたかが出ます。*confirmed: X*、*replaced by X*、
+順に、同じ形で並べたものです。ここで **what was announced and measured** を開くと、文書が持つ両端の情報と、
+統計がそのペアについて実測したものが出ます。最後には、実測が予測をどうしたかが出ます。
+*confirmed: X*、*replaced by X*、
 *prediction kept: X* のいずれかで、X は文書にあるペアの transport です。続く **Other codes** には、
 どちらの経路も扱わないコードが並びます。統計の無い文書では、リストの代わりに *Not measured* と出ます。
 `measured` の表が無い版の、統計のある文書では、実測されたものと、ルールが出さないコードが経路の下に
