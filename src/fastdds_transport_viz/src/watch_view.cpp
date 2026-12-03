@@ -42,7 +42,8 @@ Key tilde_key(const std::string & number)
 }
 
 /// How the lines of a terminal are shared out. The parts that do not fit give way in this
-/// order: the blank lines of the foot, its end, the key line, the column header.
+/// order: the blank line under the summary (#285), the blank lines of the foot, its end, the
+/// summary, the key line, the column header.
 struct Layout
 {
   bool fits{true};                 // everything, nothing scrolls
@@ -71,6 +72,10 @@ Layout layout(const TableParts & parts, size_t rows)
     return l;
   }
   l.fits = false;
+  size_t summary = parts.summary;
+  if (summary > 0 && summary <= l.head.size() && l.head[summary - 1].empty()) {
+    l.head.erase(l.head.begin() + static_cast<std::ptrdiff_t>(--summary));
+  }
   const size_t wanted = std::min(kMinRegion, lines);
   const auto without_foot = [&l]() {return l.title + l.head.size() + l.position + l.keys;};
   const size_t fixed = without_foot() + wanted;
@@ -83,6 +88,9 @@ Layout layout(const TableParts & parts, size_t rows)
     const size_t cut = l.foot.size() - kept;
     l.foot.resize(kept);
     if (budget > 0) {l.foot.push_back("… +" + std::to_string(cut) + " lines");}
+  }
+  if (without_foot() + wanted > rows && summary <= l.head.size()) {
+    l.head.erase(l.head.begin(), l.head.begin() + static_cast<std::ptrdiff_t>(summary));
   }
   if (without_foot() + wanted > rows) {l.keys = 0;}
   if (without_foot() + wanted > rows) {l.head.clear();}

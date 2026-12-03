@@ -187,6 +187,40 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
   `--watch` に切り替えのキーは無いので、`--group` を付けて起動します。
 - `--json` と `--csv` では無視され、simple 表示では `-v` と同じくエラーになります。
 
+### サマリー行 (`--summary`) {#the-summary-line---summary}
+
+端末では、表の先頭に内容を数えた 1 行と空行が付きます。
+
+```console
+$ ros2 transport diff sample.json sample.json --summary
+4 topics, 28 pairs: SHM 17, UDPv4 10, DATA_SHARING 1 | 0 errors, 3 warnings | 1 host, 5 nodes
+
+TOPIC
+```
+
+- **出る場所。** 既定では標準出力が端末のときだけなので、パイプ、ファイル、スクリプトが受け取る
+  テキストは変わりません。`--summary` は端末でなくても出し、`--no-summary` は常に出しません。両方を
+  指定した場合は後のものが有効です。`list`、`--watch`、`diff`、`whatif` の表に、どちらの表示でも
+  付きます。`--json` と `--csv` はこの 2 つのオプションを無視し、文書にこの行のフィールドは
+  ありません。`doctor`、`check`、`advise` ではエラーになります。端末より長い行は ` | ` の位置で
+  折り返します。`--watch` では折り返さずに切り詰めます。
+- **数える対象** は表に出ているものなので、`--topic`、`--node`、`--all`、`--problems`、
+  `--transport`、`--code`、`--changes-only` で変わります。トピックが 1 つも無い表にサマリー行は
+  ありません。
+  - トピックとペアは `doctor` の 1 行目と同じです。DDS トピックを数えるので、`--all` ではサービスは
+    request と reply の 2 トピックです。
+  - transport は `TRANSPORT` 列のもので、ペアの多い順、`NONE` は最後です。推定 (`SHM?`) は
+    その transport に数えます。
+  - エラーと警告は、その深刻度で使われている理由コードの数で、ペアの数ではありません。`doctor` の
+    1 行目の 2 つの数と同じです。どちらも無ければ `no errors or warnings` です。
+  - ホストはこれらのトピックのエンドポイントの `@host` ラベル、ノードはノード名で数えます。ノード名の
+    無いエンドポイントはその participant のノードに数え、ノード名の 1 つも無い participant は 1 ノードです。
+- **バー。** 色が有効 (`--color`) なら、2 行目に割合を transport の色で描きます。ペアの 1/40 ごとに
+  1 ブロック、transport ごとに最低 1 ブロックです:
+  `SHM ████████████████████████  UDPv4 ██████████████  DATA_SHARING █`。
+- **`--watch`。** 表と一緒に描き直します。フレーム全体が入らない小さな端末では、この行の下の空行を
+  最初に省きます。サマリー行そのものは、表のフッターの後、キーの行と列ヘッダーの前に省きます。
+
 ### `REASON` 列 {#the-reason-column}
 
 この列のコードは意味の順に並びます。エラー (そのペアは通信できない)、警告、それ以外の `!` 付きのコード
@@ -257,6 +291,8 @@ $ ros2 transport whatif sample.json --set datasharing=off --group --topic parame
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
 | `--group` | ペアの行をまとめる: member、transport と confidence、理由コード、ホストが同じトピックのペアを 1 行にし、共通の内容を 1 度だけ出して、先頭の 5 ペアと `+N more` を続ける。問題のあるペアは単独のまま先頭に並び、印のあるペアがその後に続く。[ペアをまとめる](#grouping-the-pairs---group) を参照 (`-v` を暗黙に有効化。`--json` と `--csv` では無視される) |
 | `--group-all` | `--group` と同じで、グループのすべてのペアを出す |
+| `--summary` | 表の先頭に、トピック、transport ごとのペア、エラーと警告のコード、ホスト、ノードを数えた 1 行を出す ([サマリー行](#the-summary-line---summary))。端末では既定。`--json` と `--csv` では無視 |
+| `--no-summary` | サマリー行を出さない (端末でも)。`--summary` と `--no-summary` は後のものが有効 |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
@@ -338,7 +374,8 @@ filter: --problems: 1 of 5 pairs
 なら後の文書に `changes` オブジェクトを加えて出します。ペアはノード名で対応付けるので
 (`--key node`、既定)、ノードの再起動は変化になりません。GUID で対応付ける `--key guid` は
 `--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。`--group` は変化の無いペアをまとめます
-([ペアをまとめる](#grouping-the-pairs---group))。終了コードは
+([ペアをまとめる](#grouping-the-pairs---group))。`--summary` / `--no-summary` は `list` と同じで
+([サマリー行](#the-summary-line---summary))、後の文書を数えます。終了コードは
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
 [仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
@@ -350,7 +387,7 @@ filter: --problems: 1 of 5 pairs
 状態とで判定ルールを適用し、動くペアに `diff` と同じ印 (`~`) と理由コード `whatif-setting` を
 付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
 後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
-結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。終了コードは、動くペアが無ければ 0、
+結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数えます。終了コードは、動くペアが無ければ 0、
 あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-設定の予測)。
 
 ## `doctor`: コードごとの報告

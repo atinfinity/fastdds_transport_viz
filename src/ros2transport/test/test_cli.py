@@ -105,6 +105,11 @@ def test_list_argv_all_options():
     # #283; the binary checks the names
     assert list_argv(parse(['--code', 'a,b', '--transport', 'UDPv4,NONE', '--problems'])) == [
         '--problems', '--transport', 'UDPv4,NONE', '--code', 'a,b']
+    # #285: the one given last, as the binary reads the two
+    assert list_argv(parse(['--summary', '-v'])) == ['-v', '--summary']
+    assert list_argv(parse(['--no-summary'])) == ['--no-summary']
+    assert list_argv(parse(['--summary', '--no-summary'])) == ['--no-summary']
+    assert list_argv(parse(['--no-summary', '--summary'])) == ['--summary']
 
 
 def test_color_rejects_unknown():
@@ -156,8 +161,8 @@ def test_doctor_options_match_binary_help():
     assert DOCTOR_ONLY <= binary_help_options()
     expected = mirrored_options(add_list_arguments) - {
         '--problems', '--transport', '--code', '--no-fold', '--verbose', '--explain',
-        '--locators', '--advise', '--group', '--group-all', '--csv', '--view', '--wide',
-        '--watch', '--interval'} | DOCTOR_ONLY
+        '--locators', '--advise', '--group', '--group-all', '--summary', '--no-summary', '--csv',
+        '--view', '--wide', '--watch', '--interval'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
@@ -247,7 +252,7 @@ def test_doctor_argv():
         'doctor', '--top', '3', 'doc.json']
     assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
     for rejected in (['-v'], ['--no-fold'], ['--explain'], ['--locators'], ['--advise'],
-                     ['--group'], ['--group-all'],
+                     ['--group'], ['--group-all'], ['--summary'], ['--no-summary'],
                      ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json'], ['--problems'],
                      ['--transport', 'SHM'], ['--code', 'same-host-guid']):
@@ -275,6 +280,8 @@ def test_diff_argv_positionals_first_then_options():
         'diff', 'a.json', '-', '--topic', '^/ch', '--problems', '--transport', 'SHM', '--code',
         'same-host-guid', '--no-fold', '-v', '--json', '--color',
         'never', '--view', 'detailed', '--wide', '--key', 'guid', '--changes-only']
+    assert diff_argv(parse_diff(['a.json', 'b.json', '--summary', '-v'])) == [
+        'diff', 'a.json', 'b.json', '-v', '--summary']     # #285
     with pytest.raises(SystemExit):
         parse_diff(['--key', 'name', 'a', 'b'])
     with pytest.raises(SystemExit):
@@ -297,6 +304,8 @@ def test_whatif_argv_keeps_the_order_of_the_settings():
         'reliability=BEST_EFFORT@topic=^/scan$@role=reader', '--topic', '^/ch', '--transport',
         'NONE', '-v', '--json',
         '--view', 'detailed', '--changes-only']
+    assert whatif_argv(parse_whatif(['a.json', '--set', 'datasharing=off', '--no-summary'])) == [
+        'whatif', 'a.json', '--set', 'datasharing=off', '--no-summary']     # #285
     for rejected in (['a.json'], ['--set', 'datasharing=off'], ['a', 'b', '--set', 'x=y'],
                      ['a', '--set', 'x=y', '--key', 'guid'], ['a', '--set', 'x=y', '--stats']):
         with pytest.raises(SystemExit):

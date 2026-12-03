@@ -45,7 +45,8 @@ class TestWatchTtyScroll(TtyBase):
     def test_every_row_is_reachable_in_a_small_window(self):
         # pause only once a pair is in the table: before the tool matches one, the head has no
         # pair heading and the frozen lines differ (once on Lyrical in CI)
-        t = self.paused(16, 110, ['-v', '--all', '--explain'], row=('WRITER -> READER',))
+        t = self.paused(
+            16, 110, ['-v', '--all', '--explain', '--color', 'always'], row=('WRITER -> READER',))
         lines = t.screen()
         title = lines[0]
         self.assertTrue(title.startswith('transport_viz  domain '), title)
@@ -53,13 +54,16 @@ class TestWatchTtyScroll(TtyBase):
         while True:
             self.assertEqual(len(lines), 16, lines)        # full, and no newline at its end
             self.assertEqual(lines[0], title)              # from the cache: nothing observed
-            self.assertIn('TOPIC', lines[1])
-            self.assertIn('WRITER -> READER', lines[2])    # -v: the pair cells (#284)
+            # the summary and its bar (#285: a terminal, with colors), without a blank line
+            self.assertRegex(lines[1], r'^\d+ topics, \d+ pairs?: ')
+            self.assertRegex(lines[2], r'^[A-Za-z_0-9]+ █+')
+            self.assertIn('TOPIC', lines[3])
+            self.assertIn('WRITER -> READER', lines[4])    # -v: the pair cells (#284)
             self.assertTrue(any(line.startswith('changes: ') for line in lines), lines)
             self.assertIn(self.KEYS, lines[-1])
             first, last, count = self.position(lines)
             for i in range(first, last + 1):
-                seen[i] = lines[3 + i - first]
+                seen[i] = lines[5 + i - first]
             if last == count:
                 break
             t.key(' ')
@@ -72,7 +76,7 @@ class TestWatchTtyScroll(TtyBase):
 
         t.key('g')
         lines = t.until(lambda s: (self.position(s) or (0,))[0] == 1 and self.KEYS in s[-1])
-        self.assertEqual(lines[3], seen[1])
+        self.assertEqual(lines[5], seen[1])
         t.key('G')
         lines = t.until(
             lambda s: (self.position(s) or (0, 0))[1] == count and self.KEYS in s[-1])

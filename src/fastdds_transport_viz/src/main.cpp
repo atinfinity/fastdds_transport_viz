@@ -127,6 +127,8 @@ struct Options
   bool group{false};       // --group, --group-all
   bool group_all{false};   // --group-all: every pair of a group is listed
   bool advise{false};
+  // --summary, --no-summary: the summary line on top of the table (#285)
+  enum class Summary { Auto, Always, Never } summary{Summary::Auto};
   bool all{false};
   bool no_fold{false};        // --no-fold: every service on a row of its own (#286)
   bool watch{false};
@@ -237,6 +239,14 @@ void usage()
     "                     comes first, then a pair with a mark\n"
     "                     (ignored with --json and --csv)\n"
     "  --group-all        --group, with every pair of a group listed\n"
+    "  --summary          print the summary line on top of the table without a terminal too:\n"
+    "                     the topics and pairs shown, the pairs of each transport, the error\n"
+    "                     and warning codes in use (the numbers of doctor), the hosts and\n"
+    "                     nodes, and where the colors are on a bar of the shares under it\n"
+    "                     (default: only when stdout is a terminal, and a view without a\n"
+    "                     topic has none; ignored with --json and --csv)\n"
+    "  --no-summary       no summary line, on a terminal either (of the two options the\n"
+    "                     last one given counts)\n"
     "  --json             emit JSON (schema_version 1) instead of a table\n"
     "  --csv              emit CSV instead of a table: a header row, then one row per\n"
     "                     writer -> reader pair (RFC 4180 quoting, an empty cell where\n"
@@ -278,8 +288,9 @@ void usage()
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
     "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
-    "--group-all, and --problems, --transport and --code, which choose what is shown of the\n"
-    "after document and of the removed pairs, not what is compared, and:\n"
+    "--group-all, --summary, --no-summary, and --problems, --transport and --code, which\n"
+    "choose what is shown of the after document and of the removed pairs, not what is\n"
+    "compared, and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -292,8 +303,8 @@ void usage()
     "are and with the setting, and the pairs that move are marked (~) as in diff. Measurements\n"
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
-    "--advise, --group, --group-all, --changes-only, --problems, --transport and --code (the\n"
-    "three choose what is shown of the prediction) and:\n"
+    "--advise, --group, --group-all, --summary, --no-summary, --changes-only, --problems,\n"
+    "--transport and --code (the three choose what is shown of the prediction) and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -445,6 +456,10 @@ bool parse(int argc, char ** argv, Options & o)
       o.group = true;
       o.group_all = o.group_all || a == "--group-all";
       o.verbose = true;   // a group is of pair rows
+    } else if (a == "--summary") {
+      o.summary = Options::Summary::Always;
+    } else if (a == "--no-summary") {
+      o.summary = Options::Summary::Never;
     } else if (a == "--advise") {
       o.advise = true;
       o.verbose = true;   // same: the fix lines hang under pair rows
@@ -587,8 +602,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold", "--problems", "--transport", "--code"})
+        "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to doctor: it prints a report, not the table\n";
@@ -605,8 +620,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold", "--problems", "--transport", "--code"})
+        "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to check: it prints the violations, not the table\n";
@@ -628,8 +643,8 @@ bool parse(int argc, char ** argv, Options & o)
   }
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
-        "--locators", "--advise", "--group", "--group-all", "--list-codes", "--wide", "--view",
-        "--no-fold", "--problems", "--transport", "--code"})
+        "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
+        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code"})
     {
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to advise: it prints the fixes, not the table\n";
@@ -726,6 +741,13 @@ bool use_color(const Options & o)
   return o.color == Options::Color::Always ||
          (o.color == Options::Color::Auto && isatty(STDOUT_FILENO) &&
          std::getenv("NO_COLOR") == nullptr);
+}
+
+/// The summary line (#285): on a terminal, or where --summary asks for it.
+bool show_summary(const Options & o)
+{
+  return o.summary == Options::Summary::Always ||
+         (o.summary == Options::Summary::Auto && isatty(STDOUT_FILENO));
 }
 
 /// Columns of the terminal on stdout, 0 without one.
@@ -1450,6 +1472,7 @@ int run_diff(const Options & o)
   ropt.simple = simple_view(o);
   ropt.live = false;
   ropt.color = use_color(o);
+  ropt.summary = show_summary(o);
   set_width(ropt, o, terminal_columns());
 
   Snapshot before, after;
@@ -1503,6 +1526,7 @@ int run_whatif(const Options & o)
   ropt.simple = simple_view(o);
   ropt.live = false;
   ropt.color = use_color(o);
+  ropt.summary = show_summary(o);
   set_width(ropt, o, terminal_columns());
 
   const std::string & path = o.files[0];
@@ -1774,6 +1798,7 @@ int observe(int argc, char ** argv, Options & o)
     ropt.simple = simple_view(o);
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
     ropt.color = use_color(o);
+    ropt.summary = show_summary(o);
 
     const auto start = std::chrono::steady_clock::now();
     fastdds_transport_viz::HostWindow host_window;

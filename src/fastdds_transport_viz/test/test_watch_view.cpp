@@ -147,6 +147,36 @@ TEST(Compose, TitleHeaderAndFootStay)
   }
 }
 
+TEST(Compose, TheBlankLineUnderTheSummaryGivesWayFirst)   // #285
+{
+  auto p = table(3);
+  p.head = {"SUMMARY", "BAR", "", "HEAD"};
+  p.summary = 3;
+  const std::vector<std::string> whole = {
+    "TITLE", "", "SUMMARY", "BAR", "", "HEAD", "/t0", "/t1", "/t2", "", "changes: none",
+    "shared memory: ok", "", "KEYS"};
+  EXPECT_EQ(frame(p, Viewport{}, 14), whole);
+  // one line short: the blank lines of the title and of the summary, and a position line
+  const std::vector<std::string> tight = {
+    "TITLE", "SUMMARY", "BAR", "HEAD", "/t0", "/t1", "/t2", "", "changes: none",
+    "shared memory: ok", "rows 1-3 of 3", "KEYS"};
+  EXPECT_EQ(frame(p, Viewport{}, 13), tight);
+  // the foot gives way before the summary
+  const std::vector<std::string> no_foot = {
+    "TITLE", "SUMMARY", "BAR", "HEAD", "/t0", "/t1", "/t2", "rows 1-3 of 3", "KEYS"};
+  EXPECT_EQ(frame(p, Viewport{}, 9), no_foot);
+  // then the summary, before the key line and the column header
+  const std::vector<std::string> no_summary = {
+    "TITLE", "HEAD", "/t0", "/t1", "/t2", "rows 1-3 of 3", "KEYS"};
+  EXPECT_EQ(frame(p, Viewport{}, 8), no_summary);
+  EXPECT_EQ(frame(p, Viewport{}, 7), no_summary);
+  const std::vector<std::string> no_keys = {"TITLE", "HEAD", "/t0", "/t1", "/t2", "rows 1-3 of 3"};
+  EXPECT_EQ(frame(p, Viewport{}, 6), no_keys);
+  for (size_t rows = 1; rows < 20; ++rows) {
+    EXPECT_LE(frame(p, Viewport{}, rows).size(), rows);
+  }
+}
+
 TEST(Compose, ChangesOutsideTheView)
 {
   auto p = table(20, 2);
