@@ -2964,10 +2964,10 @@ const std::map<std::string, CodeInfo> & explanations()
         "synthetic system, 40 processes of one node each with 1000 topics on one 8-CPU host, "
         "in which a participant that had just started, the tool, finished discovering within "
         "its default 3 s on none of Humble, Jazzy, Kilted and Lyrical (on Kilted it saw 37 of "
-        "the 40); with 20 processes and 500 topics it finished on Jazzy and not on Lyrical. "
-        "It is a sign, not a proof: nothing is measured for it, the count is of what the tool "
-        "discovered, and a system of this size can work well. Clients of a Discovery Server "
-        "are not counted.",
+        "the 40); with 20 processes and 500 topics it finished on Jazzy and, in all runs but "
+        "one, not on Lyrical. It is a sign, not a proof: nothing is measured for it, the count "
+        "is of what the tool discovered, and a system of this size can work well. Clients of a "
+        "Discovery Server are not counted.",
         "Have fewer participants (the nodes of one process share one: a component container, "
         "or a launch file that composes them), or use a Discovery Server, whose clients "
         "exchange discovery data with the server and not with each other: "

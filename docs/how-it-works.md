@@ -881,7 +881,7 @@ processes of one node each, with 100, 500 and 1000 topics, on one host with 8 CP
 participant that has just started has to discover all the others before it can do its work,
 and the tool is such a participant: with 40 processes it finished within its default 3 s on
 none of Humble, Jazzy, Kilted and Lyrical (3.0 to 3.1 s, the timeout; on Kilted it saw 37 of
-the 40 participants). With 20 it finished on Jazzy (1.4 to 2.5 s) and not on Lyrical (3.0 s).
+the 40 participants). With 20 it finished on Jazzy (1.4 to 2.5 s) and, in all runs but one, not on Lyrical (3.0 s).
 So 40 is the smallest size at which it ran into the timeout on every distribution measured,
 not the smallest at which it did on one.
 What this does not say:
