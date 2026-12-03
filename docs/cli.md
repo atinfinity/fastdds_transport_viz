@@ -233,6 +233,48 @@ TOPIC
   frame the blank line under it goes first, and the line itself after the foot of the table
   and before the line of the keys and the column header.
 
+### A matrix of the pairs (`--matrix`)
+
+`--matrix host`, `--matrix node` or `--matrix process` prints, instead of the table, who talks
+to whom: a row for each host, node or process that writes, a column for each one that reads,
+and in a cell the pairs between the two by transport.
+
+```console
+$ ros2 transport diff sample.json sample.json --matrix node
+from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /talker
+/talker        SHM 1                  SHM 2      UDPv4 2!       SHM 1         SHM 1
+/bounded_pub   SHM 1, DATA_SHARING 1  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/bounded_sub   SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener      SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener_udp  UDPv4 1!               UDPv4 1!   UDPv4 1!       UDPv4 1!      UDPv4 1!
+```
+
+- **A cell** has the transports of its pairs, the one with the most pairs first and `NONE`
+  last, as the summary line, and `-` when there is no pair. A `!` marks a transport where one of
+  its pairs has an error (red) or a warning (yellow), the pairs that `--problems` keeps. With
+  `--stats`, `, 3 lost` adds the packets lost (`RTPS_LOST`) between the participants of the
+  cell. The rows and the columns go from the most pairs to the fewest.
+- **The axes.** A host is the `@host` label of the pair rows. A node is one of the summary line:
+  an endpoint without a node name counts with the node of its participant. A process is the
+  first 8 bytes of the GUID prefix of a Fast DDS participant (the whole prefix for another
+  vendor), shown as `host(pid)` where the document has the pid (`--stats`) and as
+  `host(c7.00.27.5b)`, its part of the prefix, where it has not or where two processes of a
+  host have one pid (two containers).
+- **The size.** Hosts are all shown. Nodes and processes: the 12 rows and the 12 columns with
+  the most pairs, the others counted in a `+N more` row and column, and a line at the foot that
+  says so. On a terminal the columns with the fewest pairs go to `+N more` too until the matrix
+  fits its width; `--wide` keeps them. `--matrix-all AXIS` shows every row and column.
+- **What it counts** is what the table would show: `--topic`, `--node`, `--all`, `--problems`,
+  `--transport`, `--code` and `--changes-only` change it, and the foot has their `filter:`
+  line. `--summary` puts its line on top. `--sort`, `--top`, `--view`, `-v`, `--explain`,
+  `--locators`, `--advise` and `--group` do not apply to it (exit status 2), and
+  `$TRANSPORT_VIZ_VIEW` is left out. `--json` and `--csv` ignore it; `doctor`, `check` and
+  `advise` refuse it.
+- **`diff`, `whatif` and `--watch`.** `diff` shows the matrix of the after document and
+  `whatif` the one of the prediction, with the `changes:` line under it and the same exit
+  status; the cells have no `+`, `~` or `-` marks. `--watch` redraws it with the keys `q`, `p`,
+  `a` and `?`, and scrolls it a row at a time.
+
 ### The `REASON` column
 
 The codes of the column are ordered by what they say: the errors (the pair cannot communicate),
@@ -319,6 +361,8 @@ the other commands are in `ros2 transport <command> --help`.
 | `--group-all` | `--group`, with every pair of a group listed |
 | `--summary` | start the table with a line that counts its topics, its pairs by transport, the error and warning codes, the hosts and the nodes, see [The summary line](#the-summary-line---summary); the default on a terminal; ignored with `--json` and `--csv` |
 | `--no-summary` | no summary line, on a terminal either; of `--summary` and `--no-summary` the last one counts |
+| `--matrix AXIS` | instead of the table, a matrix of the pairs between the hosts, nodes or processes (`host`, `node`, `process`) of their writers and readers, by transport, see [A matrix of the pairs](#a-matrix-of-the-pairs---matrix); not with `--sort`, `--top`, `--view` and the options of the pairs; ignored with `--json` and `--csv` |
+| `--matrix-all AXIS` | `--matrix`, with every row and column |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
@@ -465,7 +509,8 @@ of the nodes is not a change) or by GUIDs (`--key guid`, what `--watch` does);
 `--changes-only` keeps only the topics that moved. `--group` groups the pairs that did not
 move ([Grouping the pairs](#grouping-the-pairs---group)), and `--summary` / `--no-summary` are
 those of `list` ([The summary line](#the-summary-line---summary)): the line counts the after
-document. The exit status is 0 without changes, 1
+document. `--matrix` shows the after document as a matrix
+([A matrix of the pairs](#a-matrix-of-the-pairs---matrix)). The exit status is 0 without changes, 1
 with, 2 on an error, so it works in scripts. The web viewer compares two documents the same
 way and highlights the result. Details in
 [How it works](how-it-works.md#comparing-two-snapshots).
@@ -480,7 +525,7 @@ in `diff`, with the reason code `whatif-setting`. The settings are `reliability=
 after one say which endpoints get it, and `--set` can be repeated. A setting whose outcome the
 document does not determine is refused with the reason. Measurements are left out. `--group`
 groups the pairs that do not move, and the summary line (`--summary`, `--no-summary`) counts the
-prediction. The exit status
+prediction, as `--matrix` shows it. The exit status
 is 0 when no pair moves, 1 when one does, 2 on an error. Details in
 [How it works](how-it-works.md#what-if-predicting-a-setting).
 

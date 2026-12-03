@@ -9,6 +9,22 @@ Forthcoming
   ``replaced`` or ``unchanged`` for the predicted transport (``schema_version`` stays 1). A
   document of an earlier version has none, so its rules are not this binary's: ``diff`` writes
   it again without ``decision_rules``, as it does a document of before #257.
+* ``--matrix host|node|process`` prints, instead of the table, a matrix of the pairs (#285): a
+  row for each host, node or process that writes, a column for each one that reads, and in a cell
+  the pairs between the two by transport, ``SHM 17, UDPv4 10!, DATA_SHARING 1``, the most pairs
+  first and ``NONE`` last, ``!`` where one of them has an error (red) or a warning (yellow), and
+  with ``--stats`` the packets lost; ``-`` without a pair. A node is one of the summary line; a
+  process is the first 8 bytes of a Fast DDS GUID prefix, shown as ``host(pid)`` where the
+  document has the pid and as its part of the prefix where it has not. Hosts are all shown; of the
+  nodes and processes the 12 rows and columns with the most pairs, the others in a ``+N more`` row
+  and column that a line at the foot explains, and on a terminal the columns that do not fit go
+  there too (not with ``--wide``); ``--matrix-all <axis>`` shows them all. It is for the
+  one-shot run, ``--watch`` (keys ``q``, ``p``, ``a``, ``?``), ``diff`` (the after document) and
+  ``whatif`` (the prediction), with the ``changes:`` line and the exit status unchanged. The
+  filters and ``--all`` choose the pairs it counts, ``--summary`` puts its line on top;
+  ``--sort``, ``--top``, ``--view``, ``-v``, ``--explain``, ``--locators``, ``--advise`` and
+  ``--group`` are an error with it (exit status 2), ``$TRANSPORT_VIZ_VIEW`` is left out, ``--json``
+  and ``--csv`` ignore it and ``doctor``, ``check`` and ``advise`` refuse it (exit status 3).
 * ``--sort <key>`` orders the rows of the table and ``--top <n>`` shows the first of them (#283),
   for the one-shot run, ``--watch``, ``diff`` and ``whatif``. The keys are ``name`` (the default,
   the order so far), ``transport`` (``NONE`` first, then UDP, TCP, ``SHM``, ``DATA_SHARING``, a
