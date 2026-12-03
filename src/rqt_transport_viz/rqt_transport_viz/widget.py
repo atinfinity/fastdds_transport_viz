@@ -9,6 +9,7 @@ from python_qt_binding.QtGui import QFontDatabase
 from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QAbstractItemView
 from python_qt_binding.QtWidgets import QCheckBox
+from python_qt_binding.QtWidgets import QFileDialog
 from python_qt_binding.QtWidgets import QHBoxLayout
 from python_qt_binding.QtWidgets import QLabel
 from python_qt_binding.QtWidgets import QLineEdit
@@ -22,6 +23,7 @@ from python_qt_binding.QtWidgets import QTreeWidgetItem
 from python_qt_binding.QtWidgets import QVBoxLayout
 from python_qt_binding.QtWidgets import QWidget
 
+from rqt_transport_viz.model import HOLD
 from rqt_transport_viz.model import MAX_LONG
 from rqt_transport_viz.model import Model
 from rqt_transport_viz.model import report
@@ -29,6 +31,12 @@ from rqt_transport_viz.model import text
 from rqt_transport_viz.runner import arguments
 from rqt_transport_viz.runner import Doctor
 from rqt_transport_viz.runner import Runner
+from rqt_transport_viz.source import events_url
+from rqt_transport_viz.source import frame
+from rqt_transport_viz.source import is_url
+from rqt_transport_viz.source import load
+from rqt_transport_viz.source import shown
+from rqt_transport_viz.stream import Stream
 
 COLUMNS = ('Name', 'Transport', 'Confidence', 'Measured', 'Latency', 'Hz', 'Codes', 'Change')
 WIDTHS = (340, 110, 100, 100, 80, 60, 260)
@@ -60,22 +68,26 @@ def _int(value, default):
 
 class TransportWidget(QWidget):
     """
-    Show the documents of a running transport_viz.
+    Show the documents of a running transport_viz, of a file or of a transport_viz_web.
 
     Strings of a document are only ever plain text: cells, a plain text edit and labels of the
     plain text format. No tooltip carries one, because a tooltip takes markup.
     """
 
-    def __init__(self, parent=None, runner=None, doctor=None):
+    def __init__(self, parent=None, runner=None, doctor=None, stream=None):
         super().__init__(parent)
         self.setObjectName('TransportWidget')
         self.setWindowTitle('Fast DDS Transports')
         self._model = Model()
         self._runner = runner or Runner(self)
         self._doctor = doctor or Doctor(self)
+        self._stream = stream or Stream(self)
+        self._source = ''       # what was started: '' for a child, a file or the URL of the events
+        self._state = ''        # of the connection to a stream
+        self._recording = None  # of a file
         self._asked = False     # for the report on the latest document
         self._code = None       # of the selected row of the report
-        self._argv = None       # of the child, to tell what a restart would change
+        self._wanted = None     # the source and the arguments, to tell what a restart would change
         self._why = ''          # why there is no child
         self._bad = 0
         self._unexpected = False
@@ -96,6 +108,16 @@ class TransportWidget(QWidget):
         self.stats.setToolTip('Also measure (--stats); the nodes need FASTDDS_STATISTICS')
         self.every = QCheckBox('All')
         self.every.setToolTip('Also services, actions and other DDS topics (--all)')
+        self.source = QLineEdit()
+        self.source.setPlaceholderText(
+            'Empty: the nodes of this host. Or a file, a --json document or a recording. '
+            'Or the http(s):// URL of a transport_viz_web')
+        self.browse = QPushButton('Open…')
+        self.browse.setToolTip('A --json document, or a recording (JSON Lines)')
+        self.frame = QSpinBox()
+        self.frame.setPrefix('Frame ')
+        self.frame.setToolTip('The document of the recording')
+        self.frame.setVisible(False)
         self.start_button = QPushButton('Start')
         self.stop_button = QPushButton('Stop')
         self.filter = QLineEdit()
@@ -154,14 +176,25 @@ class TransportWidget(QWidget):
                   self.every, self.start_button, self.stop_button, self.filter, self.problems):
             controls.addWidget(w)
         controls.setStretchFactor(self.filter, 1)
+        sources = QHBoxLayout()
+        for w in (_label('Source'), self.source, self.browse, self.frame):
+            sources.addWidget(w)
         layout = QVBoxLayout(self)
+        layout.addLayout(sources)
         layout.addLayout(controls)
         layout.addWidget(self.splitter, 1)
         layout.addWidget(self.status)
 
         self._runner.documents.connect(self._documents)
         self._runner.stopped.connect(self._stopped)
+        self._stream.documents.connect(self._documents)
+        self._stream.stopped.connect(self._stopped)
+        self._stream.state.connect(self._stated)
         self._doctor.reported.connect(self._reported)
+        self.source.textChanged.connect(lambda _: self._buttons())
+        self.source.returnPressed.connect(lambda: self.start())
+        self.browse.clicked.connect(lambda: self._browse())
+        self.frame.valueChanged.connect(lambda _: self._show_frame())
         self.tabs.currentChanged.connect(lambda _: self._ask())
         self.report_tree.currentItemChanged.connect(self._select_code)
         self.start_button.clicked.connect(lambda: self.start())
@@ -177,7 +210,7 @@ class TransportWidget(QWidget):
         self.tree.itemExpanded.connect(self._expand)
         self._buttons()
 
-    # ---- the child ----
+    # ---- the source ----
 
     def arguments(self):
         """Return the arguments of transport_viz for the controls."""
@@ -186,30 +219,58 @@ class TransportWidget(QWidget):
             None if domain == DEFAULT_DOMAIN else domain, self.stats.isChecked(),
             self.every.isChecked(), self.interval.value())
 
+    def _want(self):
+        """Return the source of the controls, and the arguments of a child."""
+        location = self.source.text().strip()
+        return (location, None) if location else ('', self.arguments())
+
+    @property
+    def running(self):
+        """Return whether there is a child or a stream."""
+        return self._runner.running or self._stream.running
+
     def start(self):
-        """Observe with the controls as they are, from the start."""
+        """Show the source of the controls as they are, from the start."""
         self._model = Model()
         self._why = ''
+        self._state = ''
         self._bad = 0
         self._unexpected = False
-        self._argv = self.arguments()
+        self._recording = None
+        self._wanted = self._want()
+        location, argv = self._wanted
         self._doctor.stop()
         self._asked = False
         self._reported(None, '')
+        self.frame.setVisible(False)
+        self._stream.stop()
+        if location and self._runner.running:
+            self._runner.stop()
         self._draw()
-        self._runner.start(self._argv)
+        if not location:
+            self._source = ''
+            self._runner.start(argv)
+        elif is_url(location):
+            self._source = events_url(location)
+            self._stream.start(self._source)
+        else:
+            self._source = location
+            self._open(location)
         self._buttons()
         self._say()
 
     def stop(self):
-        """End the observation; what it showed stays."""
-        if self._runner.running:
-            self._runner.stop()
+        """End the observation or the stream; what it showed stays."""
+        if self.running:
+            if self._runner.running:
+                self._runner.stop()
+            self._stream.stop()
             self._stopped('stopped')
 
     def shutdown(self):
         """End the observation for good."""
         self._runner.stop()
+        self._stream.stop()
         self._doctor.stop()
 
     def closeEvent(self, event):  # noqa: N802
@@ -234,15 +295,55 @@ class TransportWidget(QWidget):
         self._buttons()
         self._say()
 
+    def _stated(self, state):
+        self._state = text(state, MAX_LONG)
+        self._buttons()
+        self._say()
+
+    def _browse(self):
+        name, _ = QFileDialog.getOpenFileName(
+            self, 'Open a document or a recording', self.source.text().strip(),
+            'JSON and JSON Lines (*.json *.jsonl);;All files (*)')
+        if name:
+            self.source.setText(name)
+            self.start()
+
+    def _open(self, path):
+        try:
+            self._recording = load(path)
+        except (OSError, ValueError) as e:
+            self._why = text(f'cannot open: {e}', MAX_LONG)
+            return
+        self._bad = self._recording.bad
+        count = len(self._recording.frames)
+        self.frame.blockSignals(True)
+        self.frame.setRange(1, count)
+        self.frame.setSuffix(f' of {count}')
+        self.frame.setValue(count)          # the latest, as of an observation
+        self.frame.blockSignals(False)
+        self.frame.setVisible(count > 1)
+        self._show_frame()
+
+    def _show_frame(self):
+        if self._recording is None:
+            return
+        # with the marks of the frames before it, as while it was recorded
+        index = self.frame.value() - 1
+        self._model = Model()
+        self._documents(
+            [frame(self._recording, i) for i in range(max(0, index - HOLD + 1), index + 1)], 0)
+
     def _buttons(self):
-        running = self._runner.running
-        changed = running and self.arguments() != self._argv
+        running = self.running
+        changed = running and self._want() != self._wanted
+        for w in (self.domain, self.interval, self.stats, self.every):
+            w.setEnabled(not self.source.text().strip())    # of a child only
         self.start_button.setText(
             'Restart to apply' if changed else 'Restart' if running else 'Start')
         self.stop_button.setEnabled(running)
         # grey, but still to be read: what it shows is no longer updated
         palette = self.palette()
-        if not running:
+        if not running and self._recording is None:
             palette.setColor(QPalette.ColorRole.Text, palette.color(
                 QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text))
         self.tree.setPalette(palette)
@@ -329,7 +430,13 @@ class TransportWidget(QWidget):
         if rows is None and self._model.document is not None:
             rows = self._model.rows(self.filter.text(), self.problems.isChecked())
         parts = []
-        if self._why:
+        if self._source:
+            frames = len(self._recording.frames) if self._recording is not None else 0
+            state = self._why or self._state or (
+                f'frame {self.frame.value()} of {frames}' if frames > 1 else '')
+            source = shown(self._source) if is_url(self._source) else self._source
+            parts.append(text(source) + (f': {state}' if state else ''))
+        elif self._why:
             parts.append(self._why)
         elif self._runner.running and self._model.document is None:
             parts.append('waiting for the first document')
@@ -401,6 +508,7 @@ class TransportWidget(QWidget):
 
     def save(self, settings):
         """Write the controls to the settings of the instance."""
+        settings.set_value('source', self.source.text())
         settings.set_value('domain', self.domain.value())
         settings.set_value('interval', self.interval.value())
         settings.set_value('stats', self.stats.isChecked())
@@ -412,6 +520,7 @@ class TransportWidget(QWidget):
 
     def restore(self, settings):
         """Read the controls from the settings of the instance."""
+        self.source.setText(str(settings.value('source') or ''))
         self.domain.setValue(_int(settings.value('domain'), DEFAULT_DOMAIN))
         self.interval.setValue(_int(settings.value('interval'), 2))
         self.stats.setChecked(_is_true(settings.value('stats'), False))

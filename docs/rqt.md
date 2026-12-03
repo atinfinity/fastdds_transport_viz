@@ -4,7 +4,8 @@
 the writer -> reader pairs, the transport of each and its problems, updated while the nodes run and
 next to the other panels of rqt. It starts `transport_viz --watch --json` and shows what that prints,
 so it tells the same as the [command line](cli.md); for a graph, a history and recordings there is the
-[web viewer](web-viewer.md).
+[web viewer](web-viewer.md). It also shows a saved document, a recording, or what a `transport_viz_web`
+on another host observes ([Other sources](#other-sources)).
 
 ![the rqt panel with the Doctor tab](images/rqt-panel.png)
 
@@ -27,7 +28,8 @@ so and observes nothing. There may be several panels, each with a domain of its 
 
 | Control | What it does |
 |---|---|
-| Domain, Every, Stats, All | `--domain` (`default`: `ROS_DOMAIN_ID`, or 0), `--interval`, `--stats`, `--all`. A change takes effect with `Restart to apply` |
+| Source, Open…, Frame | Empty: the nodes of this host. A file or a URL: [Other sources](#other-sources) |
+| Domain, Every, Stats, All | `--domain` (`default`: `ROS_DOMAIN_ID`, or 0), `--interval`, `--stats`, `--all`, for the nodes of this host only. A change takes effect with `Restart to apply` |
 | Start / Restart, Stop | The observation starts with the panel. After `Stop` the rows stay, in grey |
 | Filter | A regular expression on the topics and the nodes, applied at once |
 | Problems only | Only the rows with a problem |
@@ -65,4 +67,37 @@ shown. The line above it has the worst severity and the counts, or why there is 
 `NaN` or an `Infinity` is not given to it.
 
 A frame shows 5000 rows at most and says how many it leaves out, and so does the report. The line at
-the bottom has the domain, the time of the document, the counts and why an observation ended.
+the bottom has the domain, the time of the document, the counts and why an observation ended. With
+another source it starts with that source and its state.
+
+## Other sources
+
+`Source` says where the documents come from. Empty, the panel observes the nodes of this host itself.
+Type a file or a URL, which starts with `http://` or `https://`, and press Enter or `Start`; rqt
+saves it with the perspective, like the other controls.
+
+- **A file**: a document that `transport_viz --json` wrote, or a recording, which is the JSON Lines
+  of `transport_viz --watch --json` or of `transport_viz_web --record`, as the web viewer
+  [replays](web-viewer.md#recording-and-replaying). `Open…` asks for the file.
+    - A recording opens with its last document, and `Frame` steps through the others. **Change**
+      is as it was while the recording was made: the marks of the frame and of the two before it.
+    - Lines that are no document are left out and counted (`lines not read`).
+    - A file has 256 MB at most. `Start` reads it again.
+- **A URL** such as `http://robot:8765`: the documents of the
+  [`transport_viz_web`](web-viewer.md#live-mode) at that address, read from its `/events`. This
+  is for a robot whose nodes this host cannot discover: start `transport_viz_web --bind 0.0.0.0`
+  on the robot, with the options of the observation (`--stats`, `--interval`, `--domain`), since
+  the controls of the panel do not reach it. `transport_viz_web` has no authentication.
+    - When the connection is lost the rows stay, the line at the bottom says why, and the panel
+      connects again, after the second that `transport_viz_web` asks for. It also does when nothing
+      has arrived for 45 seconds.
+      The document that `transport_viz_web` sends again to a new connection is not shown twice.
+    - When `transport_viz_web` says that its observation ended, for example
+      `transport_viz exited with code 1`, that is the end here as well, as on its page: the line
+      at the bottom keeps the reason, and `Start` connects again.
+    - An address that answers with something else than a stream of events ends it, with for
+      example `no stream of events: HTTP 404`.
+    - The line at the bottom shows the URL without a user and password in it.
+
+The **Doctor** tab works with every source: the `transport_viz` of this host makes the report on the
+document that is shown, for a recording the one of the chosen frame.

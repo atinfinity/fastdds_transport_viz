@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Render the rqt panel with a saved --json document into a PNG, without a display.
 
-    rqt_screenshot.py [document.json] [output.png] [--tab details|doctor] [--size WxH]
+    rqt_screenshot.py [document.json] [output.png] [--tab details|doctor] [--size WxH] [--open]
 
 By default web/sample/sample.json into docs/images/rqt-panel.png, with the Doctor tab. Nothing
 is observed: the panel is given the document as its child would print it, and the report is
-the one of the installed `transport_viz doctor`. Run it in the `gui` container, after a build
+the one of the installed `transport_viz doctor`. With --open the panel opens the file itself, as
+its source, which may then be a recording. Run it in the `gui` container, after a build
 of the workspace (docs/development.md); Qt renders offscreen.
 """
 import argparse
@@ -47,9 +48,10 @@ def main():
     parser.add_argument('output', nargs='?', default=ROOT / 'docs' / 'images' / 'rqt-panel.png')
     parser.add_argument('--tab', choices=('details', 'doctor'), default='doctor')
     parser.add_argument('--size', default='1280x720')
+    parser.add_argument('--open', action='store_true', help='as the source of the panel')
     args = parser.parse_args()
     width, height = (int(n) for n in args.size.split('x'))
-    document = json.loads(pathlib.Path(args.document).read_text())
+    document = {} if args.open else json.loads(pathlib.Path(args.document).read_text())
 
     app = QApplication(sys.argv[:1])
     app.setStyle('Fusion')              # the same picture with Qt 5 and Qt 6
@@ -58,10 +60,14 @@ def main():
     panel.resize(width, height)
     panel.stats.setChecked(document.get('stats', {}).get('enabled') is True)
     panel.show()
+    panel.tree.setFocus()               # no cursor in the picture
+    if args.open:
+        panel.source.setText(str(args.document))
     panel.start()
     if args.tab == 'doctor':
         panel.tabs.setCurrentWidget(panel.doctor)
-    runner.documents.emit([document], 0)
+    if not args.open:
+        runner.documents.emit([document], 0)
     end = time.monotonic() + 30
     while args.tab == 'doctor' and not panel.report_status.text():
         if time.monotonic() > end:

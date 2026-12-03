@@ -5,7 +5,8 @@
 `rqt_transport_viz` は [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html) のプラグインです。
 writer -> reader のペア、それぞれの transport と問題を、ノードの実行中に更新しながら、rqt の他のパネルと並べて
 表示します。`transport_viz --watch --json` を起動してその出力を表示するので、内容は [コマンドライン](cli.ja.md) と
-同じです。グラフ、履歴、録画には [web viewer](web-viewer.ja.md) があります。
+同じです。グラフ、履歴、録画には [web viewer](web-viewer.ja.md) があります。保存した文書、録画、別のホストの
+`transport_viz_web` が観測している内容も表示できます ([他のソース](#other-sources))。
 
 ![Doctor タブを開いた rqt パネル](images/rqt-panel.png)
 
@@ -28,7 +29,8 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 
 | 操作 | 内容 |
 |---|---|
-| Domain、Every、Stats、All | `--domain` (`default`: `ROS_DOMAIN_ID`、無ければ 0)、`--interval`、`--stats`、`--all`。変更は `Restart to apply` で反映されます |
+| Source、Open…、Frame | 空欄: このホストのノード。ファイルまたは URL: [他のソース](#other-sources) |
+| Domain、Every、Stats、All | `--domain` (`default`: `ROS_DOMAIN_ID`、無ければ 0)、`--interval`、`--stats`、`--all`。このホストのノードを観測するときだけ使います。変更は `Restart to apply` で反映されます |
 | Start / Restart、Stop | 観測はパネルと同時に始まります。`Stop` の後も行は灰色で残ります |
 | Filter | トピックとノードに対する正規表現。すぐに反映されます |
 | Problems only | 問題のある行だけを表示 |
@@ -64,4 +66,31 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 渡しません。
 
 1 回に表示するのは最大 5000 行で、省いた行数を表示します。報告も同じです。最下行は、ドメイン、
-文書の時刻、件数と、観測が終わった理由です。
+文書の時刻、件数と、観測が終わった理由です。他のソースでは、先頭にそのソースと状態を表示します。
+
+## 他のソース {#other-sources}
+
+`Source` は文書の取得元です。空欄なら、パネル自身がこのホストのノードを観測します。ファイルか URL
+(`http://` または `https://` で始まるもの) を入力して Enter か `Start` を押します。他の操作と同じく、rqt が perspective と一緒に保存します。
+
+- **ファイル**: `transport_viz --json` が出力した文書、または録画です。録画は `transport_viz --watch --json`
+  か `transport_viz_web --record` の JSON Lines で、web viewer が[再生](web-viewer.ja.md#録画と再生)するものと
+  同じです。`Open…` でファイルを選べます。
+    - 録画は最後の文書を表示して開き、`Frame` で他の文書に移れます。**Change** は録画中と同じで、
+      そのフレームと直前 2 フレームの印です。
+    - 文書でない行は読み飛ばし、その数を表示します (`lines not read`)。
+    - ファイルは最大 256 MB です。`Start` で読み直します。
+- **URL** (例: `http://robot:8765`): そのアドレスの [`transport_viz_web`](web-viewer.ja.md#ライブモード) の文書を、
+  `/events` から読みます。このホストからノードを discovery できないロボットのためのものです。ロボット側で
+  `transport_viz_web --bind 0.0.0.0` を、観測のオプション (`--stats`、`--interval`、`--domain`) を付けて
+  起動してください。パネルの操作はそちらには届きません。`transport_viz_web` に認証はありません。
+    - 接続が切れても行は残り、最下行に理由を表示して、`transport_viz_web` が指定する 1 秒後に接続し直します。
+      45 秒間何も届かないときも接続し直します。
+      新しい接続に `transport_viz_web` がもう一度送る文書は、二重には表示しません。
+    - `transport_viz_web` が観測の終了を知らせたとき (例: `transport_viz exited with code 1`) は、その
+      ページと同じく、ここでも終了です。最下行に理由が残り、`Start` で接続し直します。
+    - イベントのストリーム以外を返すアドレスでは終了します。たとえば `no stream of events: HTTP 404` です。
+    - 最下行の URL には、ユーザー名とパスワードを表示しません。
+
+**Doctor** タブはどのソースでも使えます。表示中の文書 (録画では選んだフレームの文書) に対して、このホストの
+`transport_viz` が報告を作ります。

@@ -16,3 +16,8 @@ Forthcoming
   ``doctor`` does; what is kept of its stderr is bounded while it runs; a document with a ``NaN`` or
   an ``Infinity`` is not given to it, with a message of its own; and the line above the report says
   how many rows over 5000 it leaves out (#378).
+* More sources, with the new ``Source`` control: a file, which is a ``--json`` document or a
+  recording (JSON Lines) whose documents ``Frame`` steps through, and the URL of a
+  ``transport_viz_web``, whose ``/events`` the panel reads and connects to again when the connection
+  is lost, until the stream says that its observation ended. The line at the bottom starts with
+  the source and its state, and the ``Doctor`` tab reports on every source (#314).

@@ -1,6 +1,6 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""The panel with a runner that starts nothing, and the plugin."""
+"""The panel with a runner and a stream that start nothing, and the plugin."""
 import json
 import sys
 
@@ -18,6 +18,9 @@ from rqt_transport_viz import runner
 from rqt_transport_viz import widget as module
 from rqt_transport_viz.plugin import TransportPlugin
 from rqt_transport_viz.widget import TransportWidget
+from sse_server import event
+from sse_server import head
+from sse_server import Server
 import test_model as docs
 
 
@@ -41,6 +44,25 @@ class FakeRunner(QObject):
         self.running = False
 
 
+class FakeStream(QObject):
+
+    documents = Signal(list, int)
+    stopped = Signal(str)
+    state = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.running = False
+        self.started = []
+
+    def start(self, url):
+        self.started.append(url)
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
 class FakeDoctor(QObject):
 
     reported = Signal(object, str)
@@ -60,7 +82,7 @@ class FakeDoctor(QObject):
 @pytest.fixture
 def panel():
     runner = FakeRunner()
-    w = TransportWidget(runner=runner, doctor=FakeDoctor())
+    w = TransportWidget(runner=runner, doctor=FakeDoctor(), stream=FakeStream())
     w.fake = runner
     w.resize(1000, 600)
     w.show()
@@ -486,6 +508,297 @@ def test_the_report_of_the_binary():
     assert w.report_tree.topLevelItem(0).text(1) == 'reader-no-shm-locator'
     assert 'fix: Enable SHM on the reader' in w.report_details.toPlainText()
     w.close()
+
+
+# ---- the other sources ----
+
+RECORDING = docs.SAMPLES / 'recording.jsonl'
+needs_samples = pytest.mark.skipif(not docs.SAMPLES.is_dir(), reason='no web/sample here')
+GREY = (QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text)
+
+
+def saved(tmp_path, *documents, name='saved.json'):
+    path = tmp_path / name
+    path.write_text('\n'.join(json.dumps(d) for d in documents))
+    return str(path)
+
+
+def test_a_document_of_a_file(panel, tmp_path):
+    path = saved(tmp_path, docs.document(*two()))
+    assert panel.domain.isEnabled() and panel.stats.isEnabled()
+    panel.source.setText(f'  {path} ')
+    assert panel.start_button.text() == 'Restart to apply'
+    assert not any(w.isEnabled() for w in (
+        panel.domain, panel.interval, panel.stats, panel.every))
+    panel.start_button.click()
+    # the child is ended, and there is none for a file
+    assert not panel.fake.running and len(panel.fake.started) == 1
+    assert not panel._stream.running
+    assert len(tops(panel)) == 2
+    assert panel.status.text() == (
+        f'{path} | domain 0 | 2026-12-01T00:00:00Z | 2 topics, 3 pairs, 1 with problems'
+        ' | +0 ~0 -0')
+    assert not panel.frame.isVisible()
+    assert panel.start_button.text() == 'Start' and not panel.stop_button.isEnabled()
+    # not grey: nothing ended
+    assert panel.tree.palette().color(QPalette.ColorRole.Text) != panel.palette().color(*GREY)
+    panel.source.setText('')
+    assert panel.domain.isEnabled()
+    panel.start_button.click()
+    assert len(panel.fake.started) == 2 and tops(panel) == []
+    assert panel.status.text() == 'waiting for the first document'
+
+
+def test_return_opens_the_source(panel, tmp_path):
+    panel.source.setText(saved(tmp_path, docs.document(*two())))
+    panel.source.returnPressed.emit()
+    assert len(tops(panel)) == 2
+
+
+def test_the_report_on_a_file(panel, tmp_path):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    panel.source.setText(saved(tmp_path, docs.document(*two())))
+    panel.start()
+    assert panel._doctor.asked == [docs.document(*two())]
+
+
+@needs_samples
+def test_the_frames_of_a_recording(panel):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    panel.source.setText(str(RECORDING))
+    panel.start()
+    assert panel.frame.isVisible()
+    assert (panel.frame.minimum(), panel.frame.maximum(), panel.frame.value()) == (1, 25, 25)
+    assert panel.frame.text() == 'Frame 25 of 25'
+    assert panel.status.text().startswith(
+        f'{RECORDING}: frame 25 of 25 | domain 0 | 2026-09-21T15:45:44Z | 1 topics, 1 pairs')
+    assert [d['observed_at'] for d in panel._doctor.asked] == ['2026-09-21T15:45:44Z']
+    (topic,) = tops(panel)
+    assert topic.child(0).text(7) == ''
+    # the pair that the frame before left out
+    panel.frame.setValue(7)
+    assert panel.status.text().startswith(
+        f'{RECORDING}: frame 7 of 25 | domain 0 | 2026-09-21T15:45:26Z')
+    assert [d['observed_at'] for d in panel._doctor.asked][1:] == ['2026-09-21T15:45:26Z']
+    assert tops(panel)[0].child(0).text(7) == '+'
+    # marked for three frames, as while it was recorded: the one that left in 6, the new one of 7
+    marks = []
+    for number in (5, 6, 8, 9, 10, 1):
+        panel.frame.setValue(number)
+        (topic,) = tops(panel)
+        marks.append([topic.child(i).text(7) for i in range(topic.childCount())])
+    assert marks == [[''], ['-'], ['+', '-'], ['+'], [''], ['']]
+    # another source has no frames
+    panel.source.setText('')
+    panel.start()
+    assert not panel.frame.isVisible()
+    panel.frame.setValue(3)
+    assert tops(panel) == []
+
+
+def test_the_lines_of_a_recording_that_are_none(panel, tmp_path):
+    path = tmp_path / 'r.jsonl'
+    path.write_text(f'{json.dumps(docs.document(*two()))}\nno\n{json.dumps(docs.document())}\n[')
+    panel.source.setText(str(path))
+    panel.start()
+    assert panel.status.text().startswith(f'{path}: frame 2 of 2 | 2 lines not read | domain 0')
+    assert tops(panel) == []
+    panel.frame.setValue(1)
+    assert len(tops(panel)) == 2
+    assert panel.status.text().startswith(f'{path}: frame 1 of 2 | 2 lines not read | domain 0')
+
+
+def test_a_file_that_cannot_be_opened(panel, tmp_path):
+    show(panel, *two())
+    panel.source.setText(str(tmp_path / 'none.json'))
+    panel.start()
+    assert panel.status.text() == (
+        f"{tmp_path / 'none.json'}: cannot open: [Errno 2] No such file or directory: "
+        f"'{tmp_path / 'none.json'}'")
+    assert tops(panel) == [] and not panel.frame.isVisible()
+    path = tmp_path / '<b>x.json'
+    path.write_text('{"x": 1}')
+    panel.source.setText(str(path))
+    panel.start()
+    assert panel.status.text() == f'{path}: cannot open: no transport_viz --json document'
+    # a file that opens after one that did not
+    path.write_text(json.dumps(docs.document(*two())))
+    panel.start()
+    assert len(tops(panel)) == 2 and panel.status.text().startswith(f'{path} | domain 0 | ')
+
+
+def test_open_asks_for_a_file(panel, tmp_path, monkeypatch):
+    path = saved(tmp_path, docs.document(*two()))
+    asked = []
+
+    def dialog(parent, title, start, filters):
+        asked.append((title, start, filters))
+        return (path if len(asked) == 1 else '', filters)
+
+    monkeypatch.setattr(module.QFileDialog, 'getOpenFileName', dialog)
+    panel.browse.click()
+    assert panel.source.text() == path and len(tops(panel)) == 2
+    assert asked == [('Open a document or a recording', '',
+                      'JSON and JSON Lines (*.json *.jsonl);;All files (*)')]
+    # no file chosen: nothing changes
+    panel.browse.click()
+    assert asked[1][1] == path
+    assert panel.source.text() == path and len(tops(panel)) == 2
+
+
+def test_a_stream(panel):
+    panel.source.setText('http://robot:8765/')
+    assert panel.start_button.text() == 'Restart to apply' and not panel.domain.isEnabled()
+    panel.start_button.click()
+    stream = panel._stream
+    assert stream.started == ['http://robot:8765/events'] and not panel.fake.running
+    assert panel.start_button.text() == 'Restart' and panel.stop_button.isEnabled()
+    assert panel.status.text() == 'http://robot:8765/events'
+    stream.state.emit('connecting')
+    assert panel.status.text() == 'http://robot:8765/events: connecting'
+    stream.state.emit('connected')
+    stream.documents.emit([docs.document(*two())], 1)
+    assert len(tops(panel)) == 2
+    assert panel.status.text().startswith(
+        'http://robot:8765/events: connected | 1 lines not read | domain 0 | ')
+    black = panel.tree.palette().color(QPalette.ColorRole.Text)
+    assert black != panel.palette().color(*GREY)
+    # a lost connection: the rows stay as they are, the stream goes on
+    stream.state.emit('Connection refused;\n<b>connecting again</b>')
+    assert panel.status.text().startswith(
+        'http://robot:8765/events: Connection refused; <b>connecting again</b> | 1 lines')
+    assert len(tops(panel)) == 2 and panel.stop_button.isEnabled()
+    assert panel.tree.palette().color(QPalette.ColorRole.Text) == black
+    panel.source.setText('http://other:1')
+    assert panel.start_button.text() == 'Restart to apply'
+    panel.source.setText(' http://robot:8765/ ')
+    assert panel.start_button.text() == 'Restart'
+    panel.stop_button.click()
+    assert not stream.running and not panel.stop_button.isEnabled()
+    assert panel.status.text().startswith('http://robot:8765/events: stopped | 1 lines')
+    assert panel.tree.palette().color(QPalette.ColorRole.Text) == panel.palette().color(*GREY)
+    assert len(tops(panel)) == 2
+
+
+def test_the_password_of_a_url_is_not_shown(panel):
+    panel.source.setText('http://me:secret@robot:8765')
+    panel.start()
+    assert panel._stream.started == ['http://me:secret@robot:8765/events']
+    panel._stream.state.emit('connecting')
+    assert panel.status.text() == 'http://robot:8765/events: connecting'
+
+
+def test_the_end_that_a_stream_tells(panel):
+    panel.source.setText('http://robot:8765')
+    panel.start()
+    stream = panel._stream
+    stream.state.emit('connected')
+    stream.documents.emit([docs.document()], 0)
+    stream.running = False
+    stream.stopped.emit('transport_viz exited with code 3')
+    assert panel.status.text().startswith(
+        'http://robot:8765/events: transport_viz exited with code 3 | domain 0 | ')
+    assert panel.start_button.text() == 'Start' and not panel.stop_button.isEnabled()
+
+
+def test_no_stream(panel):
+    panel.source.setText('https://robot/viz/index.html?live=1')
+    panel.start()
+    stream = panel._stream
+    assert stream.started == ['https://robot/viz/events']
+    stream.state.emit('connecting')
+    stream.running = False
+    stream.stopped.emit('no stream of events: HTTP 404')
+    assert panel.status.text() == 'https://robot/viz/events: no stream of events: HTTP 404'
+    assert panel.start_button.text() == 'Start' and not panel.stop_button.isEnabled()
+
+
+def test_a_child_after_a_stream(panel):
+    panel.source.setText('http://robot:8765')
+    panel.start()
+    panel._stream.state.emit('connected')
+    panel.source.setText('')
+    panel.start()
+    assert not panel._stream.running and panel.fake.running
+    assert panel.status.text() == 'waiting for the first document'
+
+
+def test_the_report_on_a_stream(panel):
+    panel.tabs.setCurrentWidget(panel.doctor)
+    panel.source.setText('http://robot:8765')
+    panel.start()
+    panel._stream.documents.emit([docs.document(*two())], 0)
+    assert panel._doctor.asked == [docs.document(*two())]
+
+
+def test_closing_ends_the_stream(panel):
+    panel.source.setText('http://robot:8765')
+    panel.start()
+    panel.close()
+    assert not panel._stream.running
+
+
+def test_the_source_is_a_setting(panel, tmp_path):
+    path = saved(tmp_path, docs.document(*two()))
+    panel.source.setText(path)
+    settings = Settings()
+    panel.save(settings)
+    assert settings['source'] == path
+    other = TransportWidget(runner=FakeRunner(), doctor=FakeDoctor(), stream=FakeStream())
+    other.restore(settings)
+    # as the plugin does: the settings, then the start
+    other.start()
+    assert other.source.text() == path and other.tree.topLevelItemCount() == 2
+    assert other._runner.started == []
+    other.restore(Settings())
+    assert other.source.text() == ''
+    other.close()
+
+
+def binary_report(w):
+    qt.wait_until(lambda: w.report_status.text())
+    assert w.report_status.text() == (
+        'worst: warning | 0 errors, 3 warnings, 12 info | 28 pairs, 4 topics')
+    assert w.report_tree.topLevelItemCount() == 15
+
+
+def test_the_report_of_the_binary_on_a_file():
+    """The panel with a file, the real stream and the real ``transport_viz doctor``."""
+    if not (docs.SAMPLES.is_dir() and find_binary()):
+        pytest.skip('no transport_viz or no web/sample here')
+    w = TransportWidget(runner=FakeRunner())
+    w.tabs.setCurrentWidget(w.doctor)
+    w.source.setText(str(docs.SAMPLES / 'sample.json'))
+    w.start()
+    assert w._runner.started == [] and w.tree.topLevelItemCount() == 4
+    binary_report(w)
+    w.close()
+
+
+def test_the_report_of_the_binary_on_a_stream():
+    """The panel with a server on the loopback and the real ``transport_viz doctor``."""
+    if not (docs.SAMPLES.is_dir() and find_binary()):
+        pytest.skip('no transport_viz or no web/sample here')
+
+    def answer(handler, n):
+        head(handler)
+        event(handler, 'document', json.loads((docs.SAMPLES / 'sample.json').read_text()), 1)
+        server.wait()
+
+    server = Server(answer)
+    try:
+        w = TransportWidget(runner=FakeRunner())
+        w.tabs.setCurrentWidget(w.doctor)
+        w.source.setText(server.url)
+        w.start()
+        qt.wait_until(lambda: w.tree.topLevelItemCount() == 4)
+        assert w.status.text().startswith(
+            f'{server.url}/events: connected | domain 0 | 2026-09-22T04:01:17Z | ')
+        assert w._runner.started == []
+        binary_report(w)
+        w.close()
+    finally:
+        server.close()
 
 
 class Context:
