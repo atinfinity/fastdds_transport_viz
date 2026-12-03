@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <deque>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -124,6 +125,26 @@ TEST(RowSortParse, TheOptionsAsGiven)
   // --top 0 is given too
   order.top = 0;
   EXPECT_TRUE(order.active());
+}
+
+TEST(RowSortParse, TheSKeyOfWatchCyclesTheKeys)   // #283
+{
+  std::optional<SortKey> key;
+  std::vector<std::string> cycle;
+  for (int i = 0; i < 8; ++i) {
+    key = next_sort_key(key);
+    cycle.push_back(key ? to_string(*key) : "-");
+  }
+  EXPECT_EQ(
+    cycle, (std::vector<std::string>{
+    "transport", "latency", "hz", "loss", "bytes", "severity", "-", "transport"}));
+  EXPECT_EQ(next_sort_key(SortKey::Name), SortKey::Transport);   // --sort name: the default
+  for (const SortKey k : {SortKey::Latency, SortKey::Hz, SortKey::Loss, SortKey::Bytes}) {
+    EXPECT_TRUE(measured_key(k)) << to_string(k);
+  }
+  for (const SortKey k : {SortKey::Name, SortKey::Transport, SortKey::Severity}) {
+    EXPECT_FALSE(measured_key(k)) << to_string(k);
+  }
 }
 
 TEST(RowSortParse, TheRowsLeftOutAreCounted)

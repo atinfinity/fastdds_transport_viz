@@ -8,10 +8,12 @@
 #define FASTDDS_TRANSPORT_VIZ__WATCH_VIEW_HPP_
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "fastdds_transport_viz/render.hpp"
+#include "fastdds_transport_viz/row_sort.hpp"
 
 namespace fastdds_transport_viz
 {
@@ -21,6 +23,7 @@ enum class Key
   None,    // nothing
   Other,   // a key without a meaning here
   Char,    // KeyEvent::ch
+  Escape,  // a lone ESC: nothing followed it in time, or a control key did
   Up,
   Down,
   PageUp,
@@ -37,7 +40,8 @@ struct KeyEvent
 
 /// The first key of `buf`; `consumed` is how many of its bytes that took. An escape sequence
 /// without a meaning is swallowed as a whole (Other), so that its letters are no keys. None and
-/// 0 bytes: the buffer is empty or ends inside a sequence (a lone ESC too), read on.
+/// 0 bytes: the buffer is empty or ends inside a sequence (a lone ESC too), read on; the
+/// caller takes a lone ESC that nothing followed in time as Escape.
 KeyEvent parse_key(const std::string & buf, size_t & consumed);
 
 /// What is in sight: `top` is the first visible line of the rows followed by the legend. From
@@ -49,6 +53,7 @@ struct Viewport
   size_t offset{0};
   size_t top{0};
   bool help{false};
+  bool matrix{false};   // --matrix: the help lists the keys it takes
 };
 
 /// Move the view by a scroll key (arrows or j k, Space PgDn, b PgUp, g Home, G End) on a
@@ -65,6 +70,37 @@ void reanchor(Viewport & view, const TableParts & parts, size_t rows);
 std::vector<std::string> compose(
   const std::string & title, const TableParts & parts, const std::string & key_line,
   const Viewport & view, size_t rows, size_t cols);
+
+/// What a key did to the line that `/` opens (#283).
+enum class Edit
+{
+  Typing,
+  Apply,    // Enter
+  Cancel    // Esc
+};
+
+/// One key on the line of `/`: a printable byte is typed, Backspace takes the last character
+/// back, Enter applies, Esc cancels; any other key does nothing.
+Edit edit_line(std::string & text, const KeyEvent & event);
+
+/// The key line while `/` is open: what is typed, and `error` when Enter found no regex in it.
+std::string prompt_line(const std::string & text, const std::string & error);
+
+/// When --watch sorts its rows again (#283): every frame for name, transport and severity;
+/// a measurement (latency, hz, loss, bytes) changes from frame to frame and would make rows
+/// jump, so its order is taken on the first frame after the key was chosen, then every
+/// WatchState::kHoldFrames frames, and held in between.
+class SortHold
+{
+public:
+  /// The key was chosen: the next frame sorts.
+  void restart() {age_ = 0;}
+  /// One frame: whether it sorts by `key` (true) or keeps the held order.
+  bool resort(const std::optional<SortKey> & key);
+
+private:
+  int age_{0};
+};
 
 /// The bytes that paint a frame over the previous one.
 std::string paint_sequence(const std::vector<std::string> & lines);

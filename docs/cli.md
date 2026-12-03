@@ -276,7 +276,8 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 - **`diff`, `whatif` and `--watch`.** `diff` shows the matrix of the after document and
   `whatif` the one of the prediction, with the `changes:` line under it and the same exit
   status; the cells have no `+`, `~` or `-` marks. `--watch` redraws it with the keys `q`, `p`,
-  `a` and `?`, and scrolls it a row at a time.
+  `a`, `/`, `w` and `?`, and scrolls it a row at a time; its `?` help lists these keys and the
+  scroll keys only.
 
 ### The `REASON` column
 
@@ -378,7 +379,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--top N` | show at most N rows of the table and count the rest in a line at its foot, `+52 more rows (raise --top)`; with `--json` and `--csv`, the first N topics |
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row. A table with rows of more than one kind lists the kinds one after the other, each under a heading and by name inside it: `topics:`, `actions:`, `services:`, `non-ROS topics:` (and `removed:` for the topics, services and actions that are gone, in `diff` and `--watch`). A kind without rows has no heading, a table of one kind has none. `--json`, `--csv` and the web viewer are unchanged |
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
-| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
+| `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), `/ w s` (see [Keys of `--watch`](#keys-of---watch)), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
@@ -409,7 +410,8 @@ filter: --problems: 1 of 5 pairs
 - **The foot says what is hidden.** `filter: --problems: 1 of 5 pairs` counts the pairs shown and
   the pairs there are after `--topic`, `--node` and `--all`, and likewise the topics without
   pairs when there are any. A table the filter emptied has this line, not `(no endpoints
-  discovered ...)`. `--watch` has the options in its title line too.
+  discovered ...)`. `--watch` has the options in its title line too. On a terminal too short for
+  the foot, this line and `+N more rows` are the last of it to give way.
 - **`--json` and `--csv` are pruned the same way**, as `--topic`, `--node` and `--changes-only`
   prune them: `topics`, and with them the pairs and the endpoints of each topic. `endpoints`,
   `participants` and the rest of the document stay whole.
@@ -469,9 +471,12 @@ changes: none
 - **`--json` and `--csv`**: `topics` is ordered by the same key, topic by topic (a service is
   its `rq/` and `rr/` topics there, each with its own value), and `--top N` keeps the first N
   topics. Nothing in the document says that it was cut.
-- **`--watch` orders every frame anew**, so a row moves when its value does, and the title line
-  names the options: `[--sort latency --top 5]`. There is no key to change the order while it
-  runs yet.
+- **`--watch` orders every frame anew by `name`, `transport` and `severity`**, so a row moves
+  when its value does, and the title line names the options: `[--sort latency --top 5]`. A
+  measurement (`latency`, `hz`, `loss`, `bytes`) changes from frame to frame and would make the
+  rows jump: it orders them on the first frame after the key was chosen (`--sort` or the `s` key)
+  and then every third frame, and in between the rows keep their places; a new row comes after
+  them. `--json` and `--csv` order every document.
 - **Changes are of the whole picture**, as with the filters: the `changes:` line, `changes` of
   the JSON and the exit status of `diff` and `whatif` are what they are without the two. The
   rows of what is gone (`-  /old_topic ... (removed)`) are not rows of the table: they are
@@ -480,6 +485,27 @@ changes: none
   `advise` take neither: `transport_viz` exits with status 3, `ros2 transport check` and
   `advise` with 2 and the usage error of the command line (`unrecognized arguments`). The two
   do not take a shortened option name either, so `--top 3` is never read as `--topic 3`.
+
+## Keys of `--watch`
+
+On a terminal `--watch` takes keys; `?` lists them. Besides those that change the view (`d v e
+a l f`) and scroll it, three keys change what the options above choose, and the title line shows
+them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort latency]`.
+
+| Key | What it does |
+|---|---|
+| `/` | type a regex of `--topic` on the line of the keys, with the one in use to edit: Enter applies it, Esc leaves the one in use, Backspace takes a character back; an empty regex shows every topic. Enter on a text that is no regex says so and keeps the line open |
+| `w` | `--problems` on or off |
+| `s` | the next key of `--sort`: `transport`, `latency`, `hz`, `loss`, `bytes`, `severity`, then the order by name again. A measurement holds the order for three frames, see [Sorting the rows](#sorting-the-rows) |
+
+- **The options of the command line are where the keys start**: `/` edits the `--topic` given,
+  `w` turns a `--problems` given off, and `s` goes on from the `--sort` given. `--transport`,
+  `--code`, `--node` and `--top` stay as they were given.
+- **The frame after Enter on `/` compares with nothing** (`changes: first frame`): the topics
+  the regex hides or shows again are not marked as gone or new.
+- **`--matrix` takes `/` and `w`**, which choose the pairs it counts, and not `s`: the matrix has
+  its own order.
+- **Without a terminal** (stdout or stdin not one, or `--json`, `--csv`) there are no keys.
 
 ## Exit statuses
 

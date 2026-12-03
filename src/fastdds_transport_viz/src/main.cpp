@@ -226,7 +226,8 @@ void usage()
     "                     most bytes sent first) or severity (errors, then warnings). Rows\n"
     "                     without the value (nothing measured: no --stats) come last, equal\n"
     "                     rows stay by name; with --all, inside each kind of row. --watch\n"
-    "                     orders every frame anew\n"
+    "                     orders every frame anew, by latency, hz, loss or bytes every\n"
+    "                     third frame, the rows holding their places in between\n"
     "  --top <n>          show at most this many rows of the table, the rest counted. With\n"
     "                     --json and --csv the two order `topics` and keep its first <n>\n"
     "  --all              include services/actions and non-ROS DDS topics; a service or an\n"
@@ -303,10 +304,12 @@ void usage()
     "  --watch            keep observing and re-render every --interval seconds, marking\n"
     "                     added (+), changed (~) and removed (-) pairs; on a terminal, keys:\n"
     "                     q quit, p pause, d simple or detailed view, v pairs, e legend,\n"
-    "                     a all (folded, unfolded, off), l locators, f fixes, arrows or\n"
-    "                     j/k, PgUp/PgDn or b/Space, Home/End or g/G scroll, ? help. With\n"
-    "                     --json, emits one compact document per line (JSON Lines) with a\n"
-    "                     `changes` object\n"
+    "                     a all (folded, unfolded, off), l locators, f fixes, / a topic\n"
+    "                     regex (Enter applies, Esc cancels), w --problems on or off,\n"
+    "                     s the next --sort key, arrows or j/k, PgUp/PgDn or b/Space,\n"
+    "                     Home/End or g/G scroll, ? help; --matrix takes q, p, a, /, w,\n"
+    "                     the scroll keys and ?. With --json, emits one compact document\n"
+    "                     per line (JSON Lines) with a `changes` object\n"
     "  --interval <sec>   refresh period for --watch (default: 2)\n"
     "  --list-codes       list all reason codes with descriptions and remedies and exit\n"
     "  -h, --help         this help\n"
@@ -1394,7 +1397,8 @@ public:
   bool enabled() const {return enabled_;}
 
   /// Wait up to timeout_ms for a key; Key::None when there is none. The rest of an escape
-  /// sequence is waited for once more, then what there is of it is Key::Other (a lone ESC too).
+  /// sequence is waited for once more, then what there is of it is Key::Other, and a lone ESC
+  /// Key::Escape.
   fastdds_transport_viz::KeyEvent read_key(int timeout_ms)
   {
     if (!enabled_) {
@@ -1412,10 +1416,11 @@ public:
       char buf[256];
       ssize_t n = 0;
       if (poll(&fd, 1, timeout_ms) > 0) {n = read(STDIN_FILENO, buf, sizeof(buf));}
-      if (n <= 0) {
-        const bool broken_off = !input_.empty();
+      if (n <= 0) {   // nothing more came: a lone ESC is Esc, the rest of a sequence none
+        using fastdds_transport_viz::Key;
+        const Key key = input_.empty() ? Key::None : input_ == "\033" ? Key::Escape : Key::Other;
         input_.clear();
-        return {broken_off ? fastdds_transport_viz::Key::Other : fastdds_transport_viz::Key::None};
+        return {key};
       }
       input_.append(buf, static_cast<size_t>(n));
     }
@@ -2098,10 +2103,18 @@ int observe(int argc, char ** argv, Options & o)
       std::string title;
       fastdds_transport_viz::TableParts parts;
       fastdds_transport_viz::Viewport view;
+      view.matrix = ropt.matrix.has_value();
       size_t rows = 0, cols = 0;
+      // `/` (#283): the regex being typed on the key line, and why Enter did not take it
+      std::optional<std::string> typing;
+      std::string typing_error;
+      // `s` (#283): a measured key holds the order of the rows for some frames
+      fastdds_transport_viz::SortHold hold;
+      std::vector<std::string> held_rows;
       const auto repaint = [&]() {
-          const std::string keys = std::string(" q quit   p ") +
-            (paused ? "resume" : "pause") +
+          const std::string keys = typing ?
+            fastdds_transport_viz::prompt_line(*typing, typing_error) :
+            std::string(" q quit   p ") + (paused ? "resume" : "pause") +
             (ropt.matrix ? "   a all   ? help" :
             ropt.simple ? "   d details   a all   ? help" :
             "   v pairs   e legend   a all   l locators   f fixes   ? help");
@@ -2150,6 +2163,13 @@ int observe(int argc, char ** argv, Options & o)
             set_width(ropt, o, cols);
             ropt.watch = &ws.deco;
             ropt.hint = !term.enabled();   // the key line says it
+            ropt.held_rows.clear();
+            if (hold.resort(o.order.sort)) {
+              held_rows = o.order.sort && fastdds_transport_viz::measured_key(*o.order.sort) ?
+                fastdds_transport_viz::table_row_keys(snap, ropt) : std::vector<std::string>{};
+            } else {
+              ropt.held_rows = held_rows;
+            }
             // -v unfolds the services of a node as --no-fold does, the simple view has no -v
             const bool unfolded = !ropt.fold || (o.verbose && !ropt.simple);
             const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
@@ -2224,6 +2244,27 @@ int observe(int argc, char ** argv, Options & o)
           repaint();
           continue;
         }
+        if (typing && !(is_char && event.ch == 3)) {   // the line of `/`, Ctrl-C quits
+          const auto edit = fastdds_transport_viz::edit_line(*typing, event);
+          typing_error.clear();
+          if (edit == fastdds_transport_viz::Edit::Apply) {
+            try {
+              std::regex{*typing};
+              o.topic_regex = *typing;   // empty: every topic
+              typing.reset();
+              // --topic chooses in collect(), before the comparison: the frame after it
+              // compares with nothing, so the topics it hid or shows again are no '-' or '+'
+              ws = fastdds_transport_viz::WatchState{};
+              force = true;
+            } catch (const std::regex_error &) {
+              typing_error = "not a regex, Esc cancels";
+            }
+          } else if (edit == fastdds_transport_viz::Edit::Cancel) {
+            typing.reset();
+          }
+          repaint();
+          continue;
+        }
         if (fastdds_transport_viz::scroll(view, event, parts, rows)) {
           repaint();
           continue;
@@ -2233,12 +2274,19 @@ int observe(int argc, char ** argv, Options & o)
             ropt.simple = false;
             force = true;
           };
-        // the matrix has no view to change and no pairs to open
-        if (ropt.matrix && std::string("dDvVeElLfF").find(event.ch) != std::string::npos) {
+        // the matrix has no view to change, no pairs to open and no order of rows
+        if (ropt.matrix && std::string("dDvVeElLfFsS").find(event.ch) != std::string::npos) {
           continue;
         }
         switch (event.ch) {
           case '?': view.help = true; repaint(); break;
+          case '/': typing = o.topic_regex; typing_error.clear(); repaint(); break;
+          case 'w': case 'W': o.filter.problems = !o.filter.problems; force = true; break;
+          case 's': case 'S':
+            o.order.sort = fastdds_transport_viz::next_sort_key(o.order.sort);
+            hold.restart();
+            force = true;
+            break;
           case 'q': case 'Q': case 3: quit = true; break;     // 3 = Ctrl-C in raw mode
           case 'p': case 'P': paused = !paused; force = true; break;
           case 'd': case 'D': ropt.simple = !ropt.simple; force = true; break;

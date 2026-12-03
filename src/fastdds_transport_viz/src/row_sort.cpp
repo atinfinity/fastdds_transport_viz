@@ -4,7 +4,9 @@
 #include "fastdds_transport_viz/row_sort.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -170,6 +172,20 @@ SortKey parse_sort_key(const std::string & text)
     names += (names.empty() ? "" : ", ") + to_string(key);
   }
   throw RowSortError("--sort: unknown key '" + text + "' (one of " + names + ")");
+}
+
+bool measured_key(SortKey key)
+{
+  return key == SortKey::Latency || key == SortKey::Hz || key == SortKey::Loss ||
+         key == SortKey::Bytes;
+}
+
+std::optional<SortKey> next_sort_key(const std::optional<SortKey> & key)
+{
+  const SortKey * end = std::end(kKeys);
+  const SortKey * at = std::find(std::begin(kKeys), end, key.value_or(SortKey::Name));
+  if (at == end || at + 1 == end) {return std::nullopt;}
+  return *(at + 1);
 }
 
 std::string RowOrder::text() const

@@ -46,6 +46,14 @@ std::string to_string(SortKey key);   // "name", "transport", ...
 /// "latency" -> SortKey::Latency. Throws RowSortError for any other text than a key.
 SortKey parse_sort_key(const std::string & text);
 
+/// Whether the key orders by a measurement (latency, hz, loss, bytes), which changes from
+/// frame to frame under --watch.
+bool measured_key(SortKey key);
+
+/// The key after `key` in the order of --sort, for the `s` key of --watch: name (or none),
+/// transport, latency, hz, loss, bytes, severity, then none again (the order without --sort).
+std::optional<SortKey> next_sort_key(const std::optional<SortKey> & key);
+
 /// --sort and --top as given.
 struct RowOrder
 {
