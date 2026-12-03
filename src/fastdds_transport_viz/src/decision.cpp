@@ -1787,6 +1787,15 @@ bool announcements_pending(
   return false;
 }
 
+bool others_discovered(
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::set<ParticipantPrefix> & own)
+{
+  return std::any_of(
+    live_participants.begin(), live_participants.end(),
+    [&own](const ParticipantPrefix & p) {return own.count(p) == 0;});
+}
+
 std::string incomplete_discovery_warning(
   const DiscoveryStatus & status, double quiet, double timeout, bool stats)
 {

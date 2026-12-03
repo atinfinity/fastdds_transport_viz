@@ -32,9 +32,11 @@ if [[ "$distro" != humble ]]; then
              -e "FASTDDS_STATISTICS=RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC")
 fi
 containers=(ftv_smoke_talker ftv_smoke_listener ftv_smoke_web)
-cleanup() { docker rm -f "${containers[@]}" >/dev/null 2>&1 || true; }
+err=""   # the tool's stderr of the --json run (#296)
+cleanup() { docker rm -f "${containers[@]}" >/dev/null 2>&1 || true; [[ -z "$err" ]] || rm -f "$err"; }
 trap cleanup EXIT
 cleanup
+err="$(mktemp)"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -67,11 +69,21 @@ out="$(docker run --rm "${host[@]}" "$image")" || fail "the default command"
 grep -q '/chatter' <<<"$out" || fail "the default command shows no /chatter: $out"
 echo "PASS: --help and the default command"
 
-doc="$(docker run --rm "${host[@]}" "$image" ros2 transport list --json --timeout 6)"
+# #296: this step once returned `topics: []` within 1.9 s and the log held only `.topics`. On a
+# failure print the whole document and the tool's stderr, with FTV_PROFILE's discovery timing
+# (events, first_event_ms, last_event_ms), so the next occurrence can be read.
+doc="$(docker run --rm "${host[@]}" -e FTV_PROFILE=1 "$image" \
+  ros2 transport list --json --timeout 6 2>"$err")" || fail "list --json: $(cat "$err")"
 jq -e '[.topics[] | select(.topic == "/chatter") | .pairs[]
         | select(.transport == "SHM" and (.reasons | index("same-host-guid")))] | length == 1' \
-  <<<"$doc" >/dev/null || fail "/chatter is not one SHM pair: $(jq -c '.topics' <<<"$doc")"
+  <<<"$doc" >/dev/null \
+  || fail "/chatter is not one SHM pair: $(jq -c '.topics' <<<"$doc" 2>/dev/null)
+--- the whole document
+$doc
+--- the tool's stderr
+$(cat "$err")"
 echo "PASS: /chatter predicted SHM"
+cat "$err" >&2   # warnings of a passing run stay in the log
 
 if [[ "$distro" != humble ]]; then
   doc="$(docker run --rm "${host[@]}" "$image" ros2 transport list --json --stats)"
