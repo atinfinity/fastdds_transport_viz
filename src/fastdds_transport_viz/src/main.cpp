@@ -55,6 +55,7 @@
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/expect.hpp"
 #include "fastdds_transport_viz/host_info.hpp"
+#include "fastdds_transport_viz/matrix.hpp"
 #include "fastdds_transport_viz/model.hpp"
 #include "fastdds_transport_viz/pair_filter.hpp"
 #include "fastdds_transport_viz/parse_json.hpp"
@@ -130,6 +131,9 @@ struct Options
   bool advise{false};
   // --summary, --no-summary: the summary line on top of the table (#285)
   enum class Summary { Auto, Always, Never } summary{Summary::Auto};
+  // --matrix, --matrix-all: the pairs between hosts, nodes or processes instead of the table
+  std::optional<fastdds_transport_viz::MatrixAxis> matrix;
+  bool matrix_all{false};   // --matrix-all: every row and column
   bool all{false};
   bool no_fold{false};        // --no-fold: every service on a row of its own (#286)
   bool watch{false};
@@ -259,6 +263,19 @@ void usage()
     "                     topic has none; ignored with --json and --csv)\n"
     "  --no-summary       no summary line, on a terminal either (of the two options the\n"
     "                     last one given counts)\n"
+    "  --matrix <axis>    host|node|process: instead of the table, a matrix of the pairs\n"
+    "                     with a row per host, node or process that writes and a column per\n"
+    "                     one that reads; a cell counts the pairs between the two by\n"
+    "                     transport, 'SHM 120, NONE 2!', with a '!' where one of them has an\n"
+    "                     error or a warning and with --stats the packets lost. A process is\n"
+    "                     host(pid) with --stats, else its part of the GUID prefix. Nodes\n"
+    "                     and processes: the 12 rows and columns with the most pairs, the\n"
+    "                     others counted under '+N more', where on a terminal the columns\n"
+    "                     that do not fit go too (not with --wide). Not with --sort, --top,\n"
+    "                     --view, -v, --explain, --locators, --advise, --group; ignored\n"
+    "                     with --json and --csv\n"
+    "  --matrix-all <axis>\n"
+    "                     --matrix, with every row and column\n"
     "  --json             emit JSON (schema_version 1) instead of a table\n"
     "  --csv              emit CSV instead of a table: a header row, then one row per\n"
     "                     writer -> reader pair (RFC 4180 quoting, an empty cell where\n"
@@ -300,9 +317,9 @@ void usage()
     "(-) marked as in --watch, or with --json the after document plus a `changes` object.\n"
     "Exit status: 0 no changes, 1 changes, 2 error. Takes --json, --color, --wide, --view,\n"
     "--topic, --node, --all, --no-fold, -v, --explain, --locators, --advise, --group,\n"
-    "--group-all, --summary, --no-summary, --sort, --top, and --problems, --transport and\n"
-    "--code, which choose what is shown of the after document and of the removed pairs, not\n"
-    "what is compared, and:\n"
+    "--group-all, --summary, --no-summary, --sort, --top, --matrix, --matrix-all, and\n"
+    "--problems, --transport and --code, which choose what is shown of the after document\n"
+    "and of the removed pairs, not what is compared, and:\n"
     "  --key <mode>       node|guid: match the pairs of the two documents by (topic, writer\n"
     "                     node, reader node), which survives restarting the nodes (default;\n"
     "                     locator port numbers, renumbered by a restart, are ignored), or\n"
@@ -316,8 +333,8 @@ void usage()
     "are left out. Exit status: 0 no pair moves, 1 a pair moves, 2 error. Takes --json,\n"
     "--color, --wide, --view, --topic, --node, --all, --no-fold, -v, --explain, --locators,\n"
     "--advise, --group, --group-all, --summary, --no-summary, --changes-only, --sort, --top,\n"
-    "--problems, --transport and --code (the three choose what is shown of the prediction)\n"
-    "and:\n"
+    "--matrix, --matrix-all, --problems, --transport and --code (the three choose what is\n"
+    "shown of the prediction) and:\n"
     "  --set <setting>    KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader], may be\n"
     "                     repeated (the last one wins); the selectors say which endpoints get\n"
     "                     it, all of the document by default. Settings:\n"
@@ -482,6 +499,15 @@ bool parse(int argc, char ** argv, Options & o)
       o.summary = Options::Summary::Always;
     } else if (a == "--no-summary") {
       o.summary = Options::Summary::Never;
+    } else if (a == "--matrix" || a == "--matrix-all") {
+      const std::string axis = need(i, a.c_str());
+      if (verdict_command(o)) {continue;}   // refused below, whatever it says
+      o.matrix = fastdds_transport_viz::matrix_axis_from_string(axis);
+      if (!o.matrix) {
+        std::cerr << a << " expects host, node or process\n";
+        return false;
+      }
+      o.matrix_all = o.matrix_all || a == "--matrix-all";
     } else if (a == "--advise") {
       o.advise = true;
       o.verbose = true;   // same: the fix lines hang under pair rows
@@ -625,7 +651,8 @@ bool parse(int argc, char ** argv, Options & o)
   if (o.command == "doctor") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--matrix", "--matrix-all", "--list-codes", "--wide", "--view", "--no-fold",
+        "--problems", "--transport", "--code",
         "--sort"})
     {
       if (seen.count(flag)) {
@@ -643,7 +670,8 @@ bool parse(int argc, char ** argv, Options & o)
   if (o.command == "check") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--matrix", "--matrix-all", "--list-codes", "--wide", "--view", "--no-fold",
+        "--problems", "--transport", "--code",
         "--sort", "--top"})
     {
       if (seen.count(flag)) {
@@ -667,7 +695,8 @@ bool parse(int argc, char ** argv, Options & o)
   if (o.command == "advise") {
     for (const char * flag : {"--watch", "--interval", "--csv", "-v", "--verbose", "--explain",
         "--locators", "--advise", "--group", "--group-all", "--summary", "--no-summary",
-        "--list-codes", "--wide", "--view", "--no-fold", "--problems", "--transport", "--code",
+        "--matrix", "--matrix-all", "--list-codes", "--wide", "--view", "--no-fold",
+        "--problems", "--transport", "--code",
         "--sort", "--top"})
     {
       if (seen.count(flag)) {
@@ -696,6 +725,17 @@ bool parse(int argc, char ** argv, Options & o)
       if (seen.count(flag)) {
         std::cerr << flag << " does not apply to " << o.command
                   << " on a document: it was already observed\n";
+        return false;
+      }
+    }
+  }
+  if (o.matrix) {
+    for (const char * flag : {"--sort", "--top", "--view", "-v", "--verbose", "--explain",
+        "--locators", "--advise", "--group", "--group-all"})
+    {
+      if (seen.count(flag)) {
+        std::cerr << flag << " does not apply to --matrix: it is a view of its own, of the "
+          "pairs counted and ordered by host, node or process\n";
         return false;
       }
     }
@@ -789,11 +829,18 @@ void set_width(RenderOptions & ropt, const Options & o, size_t columns)
   ropt.wrap_width = o.wide ? 0 : columns > 0 ? columns : 80;
 }
 
+/// --matrix (#285): the matrix instead of the table, all of it with --matrix-all.
+void set_matrix(RenderOptions & ropt, const Options & o)
+{
+  ropt.matrix = o.matrix;
+  ropt.matrix_max = o.matrix_all ? 0 : ropt.matrix_max;
+}
+
 /// Whether the table is the simple one (#299): an option that asks for details, --view,
 /// $TRANSPORT_VIZ_VIEW, or simple. The variable is not read for an output without views.
 bool simple_view(const Options & o)
 {
-  if (o.json || o.csv || verdict_command(o) || detail_flag(o)) {return false;}
+  if (o.json || o.csv || verdict_command(o) || detail_flag(o) || o.matrix) {return false;}
   if (!o.view.empty()) {return o.view == "simple";}
   const char * env = std::getenv("TRANSPORT_VIZ_VIEW");
   const std::string value = env ? env : "";
@@ -1512,6 +1559,7 @@ int run_diff(const Options & o)
   ropt.live = false;
   ropt.color = use_color(o);
   ropt.summary = show_summary(o);
+  set_matrix(ropt, o);
   set_width(ropt, o, terminal_columns());
 
   Snapshot before, after;
@@ -1567,6 +1615,7 @@ int run_whatif(const Options & o)
   ropt.live = false;
   ropt.color = use_color(o);
   ropt.summary = show_summary(o);
+  set_matrix(ropt, o);
   set_width(ropt, o, terminal_columns());
 
   const std::string & path = o.files[0];
@@ -1840,6 +1889,7 @@ int observe(int argc, char ** argv, Options & o)
     ropt.compact = o.json && o.watch;   // JSON Lines: one document per line
     ropt.color = use_color(o);
     ropt.summary = show_summary(o);
+    set_matrix(ropt, o);
 
     const auto start = std::chrono::steady_clock::now();
     fastdds_transport_viz::HostWindow host_window;
@@ -2052,7 +2102,8 @@ int observe(int argc, char ** argv, Options & o)
       const auto repaint = [&]() {
           const std::string keys = std::string(" q quit   p ") +
             (paused ? "resume" : "pause") +
-            (ropt.simple ? "   d details   a all   ? help" :
+            (ropt.matrix ? "   a all   ? help" :
+            ropt.simple ? "   d details   a all   ? help" :
             "   v pairs   e legend   a all   l locators   f fixes   ? help");
           term.paint(
             fastdds_transport_viz::compose(title, parts, keys, view, rows, cols));
@@ -2102,11 +2153,15 @@ int observe(int argc, char ** argv, Options & o)
             // -v unfolds the services of a node as --no-fold does, the simple view has no -v
             const bool unfolded = !ropt.fold || (o.verbose && !ropt.simple);
             const char * all_title = !o.all ? "" : unfolded ? "  [all, unfolded]" : "  [all]";
+            // the view, where a terminal has keys to change it; --matrix has its own
+            std::string view_title = !term.enabled() || ropt.simple ? "" : "  [detailed]";
+            if (term.enabled() && ropt.matrix) {
+              view_title = "  [matrix " + fastdds_transport_viz::to_string(*ropt.matrix) + "]";
+            }
             std::ostringstream header;
             header << "transport_viz  domain " << domain << "  " << snap.observed_at
                    << "  refresh " << o.interval << "s" << (paused ? "  [PAUSED]" : "")
-                   << all_title
-                   << (term.enabled() && !ropt.simple ? "  [detailed]" : "");
+                   << all_title << view_title;
             if (!o.topic_regex.empty()) {
               header << "  [topic: " << o.topic_regex << "]";   // the user's own argument
             }
@@ -2178,6 +2233,10 @@ int observe(int argc, char ** argv, Options & o)
             ropt.simple = false;
             force = true;
           };
+        // the matrix has no view to change and no pairs to open
+        if (ropt.matrix && std::string("dDvVeElLfF").find(event.ch) != std::string::npos) {
+          continue;
+        }
         switch (event.ch) {
           case '?': view.help = true; repaint(); break;
           case 'q': case 'Q': case 3: quit = true; break;     // 3 = Ctrl-C in raw mode

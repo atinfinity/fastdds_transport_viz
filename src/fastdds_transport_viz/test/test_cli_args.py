@@ -1022,6 +1022,120 @@ def test_summary_line_on_a_terminal_or_when_asked():   # #285
             assert r.returncode == 0, (flag, more, r)
 
 
+# --matrix (#285) of web/sample/sample.json: one host, five nodes, a process each
+MATRIX_HOST_OF_SAMPLE = """\
+from \\ to     6dfc8fe8f981
+6dfc8fe8f981  SHM 17, UDPv4 10!, DATA_SHARING 1
+"""
+MATRIX_NODE_OF_SAMPLE = """\
+from \\ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /talker
+/talker        SHM 1                  SHM 2      UDPv4 2!       SHM 1         SHM 1
+/bounded_pub   SHM 1, DATA_SHARING 1  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/bounded_sub   SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener      SHM 1                  SHM 1      UDPv4 1!       SHM 1         SHM 1
+/listener_udp  UDPv4 1!               UDPv4 1!   UDPv4 1!       UDPv4 1!      UDPv4 1!
+"""
+
+
+def matrix_of(*args, status=0):
+    r = run(*args, '--color', 'never')
+    assert r.returncode == status and r.stderr == '', r
+    return r.stdout
+
+
+def test_matrix_counts_the_pairs_between_hosts_nodes_or_processes():   # #285
+    changes = '\nchanges: none\n'
+    assert matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'host') == \
+        MATRIX_HOST_OF_SAMPLE + changes
+    assert matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'node') == \
+        MATRIX_NODE_OF_SAMPLE + changes
+    # a process is host(pid) where the document has the pids: a node each in the sample
+    process = matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'process').splitlines()
+    assert process[1].split()[:2] == ['6dfc8fe8f981(201)', 'SHM'], process
+    assert len(process) == 1 + 5 + 2, process
+    # two hosts; one pid on each of them
+    easy = str(SAMPLES / 'easy_mode.json')
+    assert matrix_of('diff', easy, easy, '--matrix', 'host').splitlines()[:2] == [
+        'from \\ to     4cf78910653d', '09bea98e19da  TCPv4 1']
+    assert matrix_of('diff', easy, easy, '--matrix', 'process').splitlines()[1] == \
+        '09bea98e19da(26)  TCPv4 1'
+    # without the pids: the process part of the GUID prefix
+    services = str(SAMPLES / 'services.json')
+    head = matrix_of('diff', services, services, '--matrix', 'process').splitlines()[0]
+    assert re.fullmatch(r'from \\ to( +local\([0-9a-f]{2}\.00\.[0-9a-f.]{5}\))+', head), head
+    # every pair is in a cell: as many as the summary line counts
+    summary = matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'host', '--summary')
+    assert summary == SUMMARY_OF_SAMPLE + '\n\n' + MATRIX_HOST_OF_SAMPLE + changes
+    # the after document of diff, the prediction of whatif
+    after = matrix_of('diff', BEFORE, AFTER, '--matrix', 'node', status=1)
+    assert after.endswith('\nchanges: +2 pairs  -2 pairs  ~1 changed\n'), after
+    r = run('whatif', SAMPLE, '--set', 'datasharing=off', '--matrix', 'host', '--color', 'never')
+    assert r.returncode == 1 and r.stdout.endswith(
+        '\n\nfrom \\ to     6dfc8fe8f981\n6dfc8fe8f981  SHM 18, UDPv4 10!\n\n'
+        'changes: ~1 changed\n'), r
+    # the colors of the table: '!' red for an error, yellow for a warning
+    colored = run('diff', SAMPLE, SAMPLE, '--matrix', 'host', '--color', 'always').stdout
+    assert '10\033[33m!\033[0m' in colored, colored
+    assert re.sub(r'\033\[\d+m', '', colored) == MATRIX_HOST_OF_SAMPLE + changes
+
+
+def test_matrix_of_the_pairs_the_filters_leave():   # #285
+    problems = matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'node', '--problems')
+    lines = problems.splitlines()
+    assert lines[0].split()[3] == '/listener_udp', lines
+    assert lines[-1] == 'filter: --problems: 10 of 28 pairs, 0 of 1 topic without pairs', lines
+    assert 'SHM' not in problems
+    chatter = matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'node', '--topic', '^/chatter$')
+    assert chatter.splitlines()[:2] == [
+        'from \\ to  /listener  /listener_udp', '/talker    SHM 1      UDPv4 1!'], chatter
+    nothing = matrix_of('diff', SAMPLE, SAMPLE, '--matrix', 'node', '--topic', '^/nothing$')
+    assert not nothing.startswith('from'), nothing
+
+
+def test_matrix_on_a_terminal_folds_the_columns_that_do_not_fit():   # #285
+    args = ('diff', SAMPLE, SAMPLE, '--color', 'never', '--no-summary')
+    wide = run_on_terminal(200, *args, '--matrix', 'node')
+    assert wide == MATRIX_NODE_OF_SAMPLE + '\nchanges: none\n', wide
+    narrow = run_on_terminal(60, *args, '--matrix', 'node').splitlines()
+    assert len(narrow) == 1 + 5 + 3, narrow       # the rows stay
+    assert all(len(line) <= 60 for line in narrow[:6]), narrow
+    assert re.search(r' \+[2-4] more$', narrow[0]), narrow
+    assert narrow[-1] == '+N more: the nodes with the fewest pairs (--matrix-all shows them all)'
+    # --matrix-all, also before --matrix, and --wide keep every column; hosts are not folded
+    for more in (['--matrix-all', 'node'], ['--matrix-all', 'process', '--matrix', 'node'],
+                 ['--matrix', 'node', '--wide']):
+        assert run_on_terminal(60, *args, *more) == wide, more
+    assert run_on_terminal(30, *args, '--matrix', 'host') == \
+        MATRIX_HOST_OF_SAMPLE + '\nchanges: none\n'
+
+
+def test_matrix_usage():   # #285
+    for flag in ('--matrix', '--matrix-all'):
+        r = run('diff', SAMPLE, SAMPLE, flag, 'topic')
+        assert r.returncode == 2 and f'{flag} expects host, node or process' in r.stderr, r
+        for other in (['--sort', 'name'], ['--top', '3'], ['--view', 'simple'], ['-v'],
+                      ['--verbose'], ['--explain'], ['--locators'], ['--advise'], ['--group'],
+                      ['--group-all']):
+            r = run('diff', SAMPLE, SAMPLE, flag, 'node', *other)
+            assert r.returncode == 2, (flag, other, r)
+            assert f'{other[0]} does not apply to --matrix' in r.stderr, (flag, other, r)
+        for command in (['doctor'], ['check', '--expect', PASS], ['advise']):
+            r = run(*command, SAMPLE, flag, 'host')
+            assert r.returncode == 3 and f'{flag} does not apply to {command[0]}' in r.stderr, r
+        # $TRANSPORT_VIZ_VIEW is not an option: the matrix leaves it
+        for view in ('simple', 'detailed'):
+            r = run_view(view, 'diff', SAMPLE, SAMPLE, flag, 'host', '--color', 'never')
+            assert r.stdout == MATRIX_HOST_OF_SAMPLE + '\nchanges: none\n', r
+        # what has no table ignores it
+        for out in ('--json', '--csv'):
+            assert run('diff', SAMPLE, SAMPLE, out, flag, 'node').stdout == \
+                run('diff', SAMPLE, SAMPLE, out).stdout, out
+        r = run(flag, 'host', '--timeout', '0.5', '--quiet', '0')
+        assert r.returncode == 0, r
+    help_text = run('--help').stdout
+    assert '  --matrix <axis>' in help_text and '  --matrix-all <axis>' in help_text
+
+
 def test_wide_is_ignored_where_there_is_no_table():
     assert run('--wide', '--list-codes').stdout == run('--list-codes').stdout
     assert run('diff', '--wide', '--json', BEFORE, AFTER).stdout == \
