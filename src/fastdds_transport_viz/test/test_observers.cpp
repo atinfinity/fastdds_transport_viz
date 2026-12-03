@@ -36,9 +36,6 @@
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
 #include "typesPubSubTypes.h"     // vendored statistics types (Fast DDS 2.14)
 #endif
-#if FTV_LOCAL_READER_MAY_DANGLE
-#include <fastrtps/xmlparser/XMLProfileManager.h>
-#endif
 
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
@@ -58,17 +55,15 @@ namespace fdds = eprosima::fastdds::dds;
 // keeps the pointer to a matched reader after its participant is deleted (#215): the next
 // delete_datareader of another participant announces the removal to that deleted reader and
 // crashes, about once in 160 runs of ReadsWhatAnRmwWrites on a loaded host (#346). Off here as
-// in the tool (disable_intraprocess_delivery() in main.cpp), before the first participant.
+// in the tool, by the same disable_intraprocess_delivery() (#390), before the first participant.
+// Only below 2.14.4: on 3.x that function also turns the delivery off, and the tests there keep
+// the default of Fast DDS.
 class NoIntraprocessDelivery : public ::testing::Environment
 {
 public:
   void SetUp() override
   {
-    fdds::DomainParticipantFactory::get_instance()->load_profiles();
-    using eprosima::fastrtps::xmlparser::XMLProfileManager;
-    auto settings = XMLProfileManager::library_settings();
-    settings.intraprocess_delivery = eprosima::fastrtps::INTRAPROCESS_OFF;
-    XMLProfileManager::library_settings(settings);
+    disable_intraprocess_delivery();
   }
 };
 

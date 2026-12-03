@@ -64,6 +64,23 @@ bool profile_finds_by_unicast(const eprosima::fastdds::dds::DomainParticipantQos
 /// profile_finds_by_unicast() of the default participant QoS, after the profiles are loaded.
 bool default_profile_finds_by_unicast();
 
+/// Turns off the intra-process delivery of Fast DDS in this process; call it before the first
+/// participant is created. It does nothing on a 2.x from 2.14.4, which has neither defect.
+///
+/// The participants of the tool match each other and Fast DDS delivers between them by calling
+/// the reader of the other one. Two defects of Fast DDS are on that path:
+/// - below 2.14.4 the pointer to that reader is kept after its participant is deleted: at exit the
+///   next participant to go, announcing the removal of its endpoints, called a deleted reader and
+///   crashed after the output was written (#215);
+/// - on 3.x the type lookup services of two participants of one process can wait for each other's
+///   locks forever, which stalls discovery on their threads and hangs the tool when it deletes a
+///   reader (#327, eProsima/Fast-DDS#6193; seen on 3.6.2, and by the sources 3.2.6 and 3.6.3 no
+///   longer hold the lock involved). It stays off on every 3.x: the library found at run time can
+///   be older than the headers.
+/// What the tool reads about other processes never goes through this delivery, so it is off in
+/// this process, whatever a profile says (the profiles are loaded first: they would set it again).
+void disable_intraprocess_delivery();
+
 /// Announced QoS -> model strings / kinds.
 std::string reliability_to_string(const eprosima::fastdds::dds::ReliabilityQosPolicy & q);
 std::string durability_to_string(const eprosima::fastdds::dds::DurabilityQosPolicy & q);
