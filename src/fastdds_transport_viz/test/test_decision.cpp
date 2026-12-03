@@ -3425,6 +3425,21 @@ TEST(AnnouncementsPending, OnlyAWriterOnTheTopicCounts)
   EXPECT_FALSE(announcements_pending(announced, {prefix(1), prefix(2)}, eps, {}));
 }
 
+// others_discovered() (#296): the tool's own participants alone never let a run stop on quiet.
+
+TEST(OthersDiscovered, TheToolsOwnParticipantsAloneAreNotEnough)
+{
+  // the rclcpp participant and the observer's: what a run sees before any node answers
+  EXPECT_FALSE(others_discovered({prefix(1), prefix(2)}, {prefix(1), prefix(2)}));
+  EXPECT_FALSE(others_discovered({}, {prefix(1)}));
+}
+
+TEST(OthersDiscovered, AnotherLiveParticipantIs)
+{
+  EXPECT_TRUE(others_discovered({prefix(1), prefix(2), prefix(3)}, {prefix(1), prefix(2)}));
+  EXPECT_TRUE(others_discovered({prefix(3)}, {}));
+}
+
 // ROS_DISCOVERY_SERVER parsed with Fast DDS's rules (#86)
 TEST(DiscoveryServerEnv, DefaultsThePortAndReadsADomainIdBelow420)
 {

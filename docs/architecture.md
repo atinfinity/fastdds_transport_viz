@@ -136,7 +136,13 @@ sequenceDiagram
    of every counter to report a window delta, while `HISTORY_LATENCY` is a best-effort,
    volatile reader of depth 100 (`kStatsLatencyHistoryDepth`), because its samples are
    counted per pair for the `HZ` column ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143)).
-   Without `--stats` the loop stops early after `--quiet` seconds without discovery events.
+   Without `--stats` the loop stops early after `--quiet` seconds without discovery events,
+   and a one-shot run only once a participant other than the tool's own is live
+   (`others_discovered()`: the tool's own participants are discovered within milliseconds,
+   and their events alone ended runs with no topic,
+   [#296](https://github.com/atinfinity/fastdds_transport_viz/issues/296)).
+   The same holds with `--stats` below: a one-shot run does not settle before such a
+   participant is live, so on an empty domain it runs to `--timeout` (30 s by default there).
    With it quiet is not enough: a one-shot run stops on the settle rule (`stats_settled()`,
    not before 5 s: every matched `RTPS_SENT` writer heard from and the measured instances
    towards discovered readers unchanged for `max(--quiet, 3)` s,

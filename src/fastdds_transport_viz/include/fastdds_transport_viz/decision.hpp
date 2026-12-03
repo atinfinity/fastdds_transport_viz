@@ -304,6 +304,15 @@ bool announcements_pending(
   const std::vector<Endpoint> & discovered,
   const std::set<std::string> & own_prefixes);
 
+/// May a one-shot run stop on --quiet (#74, #296)? Only once a participant other than the
+/// tool's own (`own`, every participant of this process) is live: the tool discovers its own
+/// rclcpp participant within milliseconds, and counting those events let a run stop on quiet
+/// before any node was discovered, with `topics: []`. A participant that has left does not
+/// count either. Pure function.
+bool others_discovered(
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::set<ParticipantPrefix> & own);
+
 /// How long a one-shot run waits past --quiet for an announcement still to be read (#331).
 /// Bounded: a sample can never come (a context with no node yet, another distribution's
 /// layout, a non-ROS writer on that topic), and it would burn --timeout on every run.

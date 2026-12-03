@@ -981,6 +981,20 @@ std::set<std::string> own_participant_prefixes(int domain)
   return prefixes;
 }
 
+// The same participants as own_participant_prefixes(), keyed as live_participants() keys them.
+std::set<fastdds_transport_viz::ParticipantPrefix> own_participants(int domain)
+{
+  std::set<fastdds_transport_viz::ParticipantPrefix> own;
+  for (const auto * p : eprosima::fastdds::dds::DomainParticipantFactory::get_instance()->
+    lookup_participants(static_cast<eprosima::fastdds::dds::DomainId_t>(domain)))
+  {
+    fastdds_transport_viz::ParticipantPrefix prefix{};
+    std::copy_n(std::begin(p->guid().guidPrefix.value), prefix.size(), prefix.begin());
+    own.insert(prefix);
+  }
+  return own;
+}
+
 // Hand the observer the destinations every discovered reader receives on, and answer how many
 // pairs could show a packet at all - both from the one snapshot passed in, so the two numbers
 // never come from two different pictures. An RTPS_SENT instance only counts as a measured pair
@@ -1985,6 +1999,8 @@ int observe(int argc, char ** argv, Options & o)
     // ros_discovery_info sample changed something (the key of #135)
     uint64_t announcements_key = UINT64_MAX;
     bool announcements_unread = false;
+    // #296: every participant of this process exists by now (the rclcpp node's, the observer's)
+    const auto tool_participants = own_participants(domain);
     // Wait until --timeout, or until discovery has been quiet for --quiet
     // seconds (but never less than --quiet seconds in total).
     for (;; ) {
@@ -1997,9 +2013,14 @@ int observe(int argc, char ** argv, Options & o)
       double since_last = std::chrono::duration<double>(now - observer.last_event()).count();
       if (elapsed >= o.timeout) {break;}
       // Quiet only counts once something was discovered: on a busy host the first participant
-      // announcement can take longer than --quiet, which printed an empty table (#74).
+      // announcement can take longer than --quiet, which printed an empty table (#74). For a
+      // one-shot run the tool's own participants do not count: their events alone ended runs
+      // with `topics: []` while the nodes were up (#296). --watch keeps the plain rule: its
+      // next frame shows what the first one missed, and an empty domain still gets a frame.
       const bool quiet_now = o.quiet > 0 && elapsed >= o.quiet && since_last >= o.quiet &&
-        observer.event_count() > 0;
+        observer.event_count() > 0 &&
+        (o.watch ||
+        fastdds_transport_viz::others_discovered(observer.live_participants(), tool_participants));
       // #331: discovery can go quiet before the nodes' ros_discovery_info samples are read
       // (under load), and completeness could not be judged; a one-shot run waits for them up
       // to kAnnouncementGraceSeconds past --quiet. --watch keeps the plain rule (#177): its

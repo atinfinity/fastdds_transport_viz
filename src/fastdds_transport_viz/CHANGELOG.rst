@@ -4,6 +4,13 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* A one-shot run no longer stops on ``--quiet`` before a participant other than the tool's own
+  is live (#296). The tool discovers its own participants within milliseconds, and their events
+  alone ended runs on quiet after about 1 s with ``topics: []`` while the nodes were still to
+  answer (1 to 2 of 40 runs next to a talker and a listener). On a domain with no other participant
+  a one-shot run now waits the whole ``--timeout`` (3 s, or 30 s with ``--stats``, which
+  no longer settles there at about 5 s); ``--watch`` keeps the old rule. The image
+  smoke test prints the whole document and the tool's stderr when its ``--json`` step fails.
 * ``discovery-multicast-over-wifi`` (#253, information, never changes the exit code of
   ``doctor``): a participant of the tool's host uses ``SIMPLE`` discovery, the UDP socket on its
   unicast discovery port is bound to the address of a wireless interface of this host, or to
