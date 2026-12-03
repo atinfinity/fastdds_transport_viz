@@ -852,6 +852,17 @@ TEST(RenderJson, TheWarningsOfTheDiscoveryLoad)   // #253
   EXPECT_EQ(again.discovery_load->warnings, s.discovery_load->warnings);
   EXPECT_EQ(render_json(again, RenderOptions{}), text);
 
+  // both codes of the load, in the order they were judged
+  s.discovery_load->warnings = {"discovery-participants-high", "discovery-traffic-dominant"};
+  const auto both = render_json(s, RenderOptions{});
+  doc = json::parse(both);
+  EXPECT_EQ(doc["discovery_load"]["warnings"], json(s.discovery_load->warnings));
+  EXPECT_EQ(doc["reason_code_severities"]["discovery-traffic-dominant"], "info");
+  EXPECT_TRUE(doc["reason_code_descriptions"].contains("discovery-traffic-dominant"));
+  EXPECT_TRUE(doc["reason_code_remedies"]["discovery-traffic-dominant"].is_string());
+  EXPECT_EQ(parse_json(both).discovery_load->warnings, s.discovery_load->warnings);
+  EXPECT_EQ(render_json(parse_json(both), RenderOptions{}), both);
+
   // a document from before the key: no warning, and the key is written from then on
   doc["discovery_load"].erase("warnings");
   const auto older = parse_json(doc.dump());

@@ -85,7 +85,7 @@ const std::set<std::string> & advice_prose_codes()
     "datasharing-disabled-reader", "datasharing-disabled-writer",
     "datasharing-domain-ids-mismatch", "datasharing-no-delivery-observed",
     "datasharing-unverified-by-traffic", "delivered-without-measured-traffic", "different-host",
-    "discovery-participants-high",
+    "discovery-participants-high", "discovery-traffic-dominant",
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
     "latency-clock-skew-suspected", "measured-locator-mismatch", "multicast-unavailable",
     "no-common-transport",

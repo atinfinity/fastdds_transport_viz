@@ -1003,7 +1003,10 @@
     const desc = descriptions || {};
     const rem = remedies || {};
     const tip = w => (own(desc, w) || '') + (own(rem, w) ? ` Fix: ${own(rem, w)}` : '');
-    const note = { 'discovery-participants-high': '40 or more SIMPLE participants, each discovers every other one' };
+    const note = {
+      'discovery-participants-high': '40 or more SIMPLE participants, each discovers every other one',
+      'discovery-traffic-dominant': 'more metatraffic than everything else the nodes sent, 10 kB/s or more',
+    };
     const load = doc && doc.discovery_load;
     const warnings = list(load && typeof load === 'object' && load.warnings).map(String).map(w =>
       `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : ''));

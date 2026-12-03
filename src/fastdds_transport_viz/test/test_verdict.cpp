@@ -39,7 +39,8 @@ Transport transport_of(const std::string & name)
 /// The info codes that Verdict::warnings or a document-level list can hold: '!' in the
 /// detailed view.
 const std::set<std::string> kMarkedInfo = {
-  "datasharing-not-used", "delivered-without-measured-traffic", "host-counters-unreadable",
+  "datasharing-not-used", "delivered-without-measured-traffic", "discovery-traffic-dominant",
+  "host-counters-unreadable",
   "ip-reassembly-failed", "latency-clock-skew-suspected", "multicast-unavailable",
   "no-traffic-observed",
   "rtps-sent-absent", "shm-not-visible", "stats-not-enabled-on-writer", "stats-samples-lost",

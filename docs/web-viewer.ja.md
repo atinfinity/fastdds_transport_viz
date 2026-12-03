@@ -93,9 +93,11 @@ Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。
 つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
 データグラムを失ったノードです (無い文書には行自体がありません)。最後の行には、通常の discovery でなかった
 場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) と、文書にあれば
-[discovery の負荷](how-it-works.ja.md#discovery-load) が出ます。`SIMPLE` の participant が 40 以上あるときは、
-その後ろに警告 `!discovery-participants-high` が付きます。説明と対処はツールチップに出て、**Problems** タブには
-環境の問題として載ります。
+[discovery の負荷](how-it-works.ja.md#discovery-load) が出ます。その後ろに警告が付くことがあります。
+`SIMPLE` の participant が 40 以上あるときの `!discovery-participants-high` と、測った metatraffic が
+ノードの送ったそれ以外のすべてより多く、かつ 10 kB/s 以上のときの `!discovery-traffic-dominant` (info) です。
+説明と対処はそれぞれのツールチップに出て、**Problems** タブには環境についてのコードとして、1 つ目は warning、
+2 つ目は info で載ります。
 
 **Table** タブは CLI の `--verbose` と同じ形です: トピックごとの見出し行の下にペア行が並びます。
 見出し行にはドキュメントのトピック集計 (`topics[]`) が出ます: writer / reader の数、ペアが使う

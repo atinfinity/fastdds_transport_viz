@@ -101,9 +101,11 @@ with the nodes that lost datagrams; a document without it has no such line.
 The last line is how the tool itself took part when that was not plain discovery (`observed as
 SUPER_CLIENT of UDPv4 …`, or the Easy Mode address), and the
 [discovery load](how-it-works.md#discovery-load), when the document has it, followed by its
-warning `!discovery-participants-high` when there are 40 or more `SIMPLE` participants; the
-description and the fix are its tooltip, and the **Problems** tab has it as a problem of the
-environment.
+warnings: `!discovery-participants-high` when there are 40 or more `SIMPLE` participants, and
+`!discovery-traffic-dominant` when the measured metatraffic is more than everything else the
+nodes sent and 10 kB/s or more (an information). The description and the fix are the tooltip
+of each, and the **Problems** tab has them among the codes of the environment, the first as a
+warning and the second as an information.
 
 The **Table** tab has the CLI's `--verbose` shape: a header row per topic with the pair rows
 beneath it. The header carries the document's topic aggregates (`topics[]`): the writer and

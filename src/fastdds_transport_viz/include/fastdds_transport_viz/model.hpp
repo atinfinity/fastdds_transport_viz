@@ -838,6 +838,14 @@ struct DiscoveryLoadInputs
 /// in all runs but one not on Lyrical (3.0 s).
 inline constexpr size_t kDiscoveryParticipantsHigh = 40;
 
+/// Metatraffic the participants sent, in bytes per second, from which discovery-traffic-dominant
+/// can be reported (#253): the floor meant to keep a small idle system silent, on which metatraffic
+/// is always most of the traffic. A choice, not a measured limit: it is above every observation of
+/// the two demo nodes recorded in docs/pitfalls.md "When discovery is the load" (152 B/s to 7.76
+/// kB/s, whatever the discovery settings), and nothing says that less is harmless or more is
+/// harmful.
+inline constexpr double kDiscoveryTrafficDominantMinBytesPerSecond = 10000.0;
+
 /// How much there is to discover, and the metatraffic measured (#253). The tool's own
 /// participants are in no figure but `own_participants` and `traffic.to_tool`.
 struct DiscoveryLoad
@@ -867,7 +875,9 @@ struct DiscoveryLoad
   uint64_t participant_pairs{0};     // n(n-1) of the n SIMPLE participants: arithmetic only
   std::optional<Traffic> traffic;    // unset: no participant reported RTPS_SENT
   /// discovery-participants-high: kDiscoveryParticipantsHigh SIMPLE participants or more.
-  /// Empty in a document from before the key.
+  /// discovery-traffic-dominant: the metatraffic measured (multicast and unicast, not that to
+  /// the tool) is kDiscoveryTrafficDominantMinBytesPerSecond or more and more than `other`,
+  /// and no number is a lower bound. Empty in a document from before the key.
   std::vector<std::string> warnings;
 };
 

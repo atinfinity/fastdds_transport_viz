@@ -1167,6 +1167,42 @@ TEST(RenderTable, AWarningOfTheDiscoveryLoadIsALineUnderIt)   // #253
   EXPECT_NE(out.find("the scale verification of this tool (#74)"), std::string::npos) << out;
 }
 
+TEST(RenderTable, DominantMetatrafficIsALineUnderTheDiscoveryLoad)   // #253
+{
+  auto s = snapshot();
+  s.stats.enabled = true;
+  s.discovery_load.emplace();
+  auto & load = *s.discovery_load;
+  load.participants = 2;
+  load.protocols = {{"SIMPLE", 2}};
+  load.participant_pairs = 2;
+  load.endpoints = 58;
+  auto & t = load.traffic.emplace();
+  t.window_s = 8.0;
+  t.participants_reporting = 2;
+  t.sent.multicast.bytes = 16000.0;
+  t.sent.unicast.bytes = 80000.0;
+  t.sent.other.bytes = 8000.0;
+  load.warnings = {"discovery-participants-high", "discovery-traffic-dominant"};
+  auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(
+    out.find(
+      " | metatraffic 12.0 kB/s (multicast 2.00 kB/s), to this tool 0 B/s, other 1.00 kB/s "
+      "over 8.0 s\n"
+      "  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every "
+      "other one\n"
+      "  !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, "
+      "10 kB/s or more\n"),
+    std::string::npos) << out;
+
+  RenderOptions explain;
+  explain.explain = true;
+  out = render_table(s, explain);
+  EXPECT_NE(
+    out.find("  discovery-traffic-dominant\n      With --stats, the participants sent more "),
+    std::string::npos) << out;
+}
+
 TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
 {
   WatchDecorations w;
@@ -1816,6 +1852,23 @@ TEST(RenderSimple, ManyParticipantsAreAProblemOfTheMachine)   // #253
   s.discovery_load->warnings.clear();
   out = render_table(s, simple_options());
   EXPECT_EQ(out.find("discovery-participants-high"), std::string::npos) << out;
+}
+
+TEST(RenderSimple, DominantMetatrafficIsANote)   // #253
+{
+  auto s = snapshot();
+  s.discovery_load.emplace();
+  s.discovery_load->warnings = {"discovery-traffic-dominant"};
+  auto out = render_table(s, simple_options());
+  // an information: a note, which may be wrapped, and neither a problem nor a fix
+  EXPECT_NE(out.find("discovery: discovery is most of what the nodes send"), std::string::npos) <<
+    out;
+  EXPECT_NE(out.find("(discovery-traffic-dominant)"), std::string::npos) << out;
+  EXPECT_EQ(out.find("! discovery:"), std::string::npos) << out;
+  EXPECT_EQ(out.find("fix:"), std::string::npos) << out;
+  s.discovery_load->warnings.clear();
+  out = render_table(s, simple_options());
+  EXPECT_EQ(out.find("discovery-traffic-dominant"), std::string::npos) << out;
 }
 
 TEST(RenderSimple, NoMulticastFlagIsANote)   // #252

@@ -2119,6 +2119,17 @@ DiscoveryLoad discovery_load(const Snapshot & snapshot)
   traffic.lower_bound = traffic.participants_reporting < load.participants || limited ||
     classified.unknown || statistics_counter_samples_lost(snapshot.stats) > 0 ||
     snapshot.stats.samples_rejected > 0;
+  // Discovery dominates: more metatraffic than everything else together, which is user data
+  // and more (the statistics topics the tool asks for, what cannot be told), so `other` can
+  // only be too high for this. What was sent to the tool is there because the tool runs and is
+  // on neither side. A lower bound says nothing about which side is the larger one.
+  const double metatraffic = traffic.sent.multicast.bytes + traffic.sent.unicast.bytes;
+  if (!traffic.lower_bound && traffic.window_s > 0.0 &&
+    metatraffic / traffic.window_s >= kDiscoveryTrafficDominantMinBytesPerSecond &&
+    metatraffic > traffic.sent.other.bytes)
+  {
+    load.warnings.push_back("discovery-traffic-dominant");
+  }
   return load;
 }
 
@@ -2974,6 +2985,26 @@ const std::map<std::string, CodeInfo> & explanations()
         "ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and "
         "later.",
         Severity::Warning}},
+    {"discovery-traffic-dominant", {
+        "With --stats, the participants sent more metatraffic (discovery: SPDP, EDP, "
+        "liveliness, type lookup) than everything else together during the observation, and "
+        "10 kB/s of it or more: the 'metatraffic' and 'other' of the discovery line. What "
+        "they sent to this tool is on neither side. 'other' is the user data and more (the "
+        "statistics the tool asks for, destinations that cannot be told), so discovery is "
+        "rather more of the traffic than less. The 10 kB/s are meant to keep a small idle system "
+        "silent, on which metatraffic is always most of the traffic; they are a choice above what "
+        "two demo nodes were seen to send (at most 7.76 kB/s, see 'When discovery is the load' in "
+        "docs/pitfalls.md), not a measured limit. It is not said when a number is a lower "
+        "bound ('at least'). It says what the traffic is made of, not that something is "
+        "wrong: 12 processes that published once in 20 s had it one second after their start "
+        "and still more than a minute later, on Jazzy and on Lyrical, and the same 12 "
+        "publishing at 10 Hz, with about as much metatraffic, did not (see docs/pitfalls.md). "
+        "A system that sends little data by design keeps the code and can be fine.",
+        "Nothing to fix when the nodes send little data by design: the code stays as long as "
+        "they do. If more data was expected, look for what does not arrive. For less "
+        "discovery, have fewer participants (compose nodes into one process) or use a "
+        "Discovery Server (ROS_DISCOVERY_SERVER=<ip>:<port> on every node); measure again.",
+        Severity::Info}},
   };
   return m;
 }
@@ -3005,7 +3036,7 @@ std::vector<std::string> known_codes()
 bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
-    "discovery-participants-high",
+    "discovery-participants-high", "discovery-traffic-dominant",
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
     "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
     "shm-stale-files",

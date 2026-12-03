@@ -864,7 +864,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **Not measured** without statistics in the nodes, and never on Humble (`traffic` is `null`):
   with `--stats` the line then says so. Not measured is never 0.
 
-One code is about it, **`discovery-participants-high`** (warning): 40 or more participants use
+Two codes are about it. The first is **`discovery-participants-high`** (warning): 40 or more participants use
 `SIMPLE` discovery, the tool's own not counted. It is a line under the `discovery:` line, in
 `discovery_load.warnings` of the document, a finding of `doctor` (exit status 1) with its
 fix, and a problem of the environment in the web viewer:
@@ -893,8 +893,44 @@ What this does not say:
 - clients of a Discovery Server and participants that do not announce their type are not
   counted: they do not discover each other one by one.
 
-No code judges the metatraffic: a threshold that separates too much from
-enough was not found, and on an idle system metatraffic is most of the traffic.
+The second is **`discovery-traffic-dominant`** (information), with `--stats` only: the
+participants sent **more metatraffic than everything else together**, and **10 kB/s of it or
+more**. It is a line under the `discovery:` line and in `discovery_load.warnings` as well, a
+note in the simple view and an information of the environment in the web viewer, and it
+never changes the exit status of `doctor`:
+
+```
+discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 endpoints | metatraffic 26.6 kB/s (multicast 1.44 kB/s), to this tool 14.1 kB/s, other 5.28 kB/s over 8.0 s
+  !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
+```
+
+(12 `scale_load` processes that publish 20 topics once in 20 s, in a Jazzy container; the run
+is in [Common pitfalls](pitfalls.md#when-discovery-is-the-load).)
+
+- **What is compared** are two numbers of the line: **metatraffic** (multicast and unicast)
+  against **other**. **to this tool** is on neither side: it is there because the tool runs.
+- **More than everything else** needs no threshold: it is what "dominant" means. **other** is
+  the user data and more (the statistics topics the tool asks for, destinations that cannot be
+  told), so it can only be too high for this, and the code is rather said too seldom than too
+  often.
+- **The 10 kB/s are a floor, not a limit.** On an idle system metatraffic is always most of
+  the traffic, so without a floor two nodes that say nothing would have the code. The floor is a choice:
+  it is above every observation of the two demo nodes in the tables of
+  [When discovery is the load](pitfalls.md#when-discovery-is-the-load) (152 B/s to 7.76 kB/s,
+  whatever the discovery settings). Nothing was measured that says less is harmless or more
+  is harmful, and a system with more participants that sends next to nothing is above it: the
+  12 processes of the example.
+- **Never on a lower bound.** When the line says **at least**, either number may be too low,
+  and which is the larger one is not known: no code. Nor is there one without a measurement.
+- **It says what the traffic is made of, not that something is wrong**, which is why it is an
+  information. The 12 processes of the example had the code one second after their start and
+  still more than a minute later, on Jazzy and on Lyrical; the same 12 publishing at 10 Hz
+  sent about as much metatraffic and did not have it. A system that sends little data by
+  design keeps the code and can be fine with it. What a one-shot run right after the start
+  sees of the discovery of the start was not told apart in these runs, and the tool takes
+  part in what it measures.
+- It is said whatever the discovery protocol: clients of a Discovery Server send metatraffic too.
+
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
 [Common pitfalls](pitfalls.md#when-discovery-is-the-load). A document of an earlier version has
@@ -1252,7 +1288,7 @@ and at least one **assertion**, which every selected pair has to satisfy:
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
   `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `multicast-unavailable`,
   `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
-  `rtps-sent-absent`, `discovery-participants-high`), are on no pair or
+  `rtps-sent-absent`, `discovery-participants-high`, `discovery-traffic-dominant`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;

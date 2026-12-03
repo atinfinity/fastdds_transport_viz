@@ -296,6 +296,10 @@ run starts the longest first
   `DiscoveryLoad.WarnsAtManySimpleParticipants` has `discovery-participants-high` at 40
   `SIMPLE` participants and not at 39, nor for clients of a Discovery Server; no launch test
   starts 40 processes, the live runs are in the [verification log](verification-log.md).
+  `DiscoveryLoad.SaysWhenMetatrafficIsMostOfTheTraffic` has `discovery-traffic-dominant` at
+  10 kB/s of metatraffic that is more than everything else, and not below the floor, at
+  equal traffic, on a lower bound or without a measurement; what goes to the tool is on
+  neither side, and `doctor` ends with 0, as the code is an information.
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
   `null`, on Humble too) check it on real nodes.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +
