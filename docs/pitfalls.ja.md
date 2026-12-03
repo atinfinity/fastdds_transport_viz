@@ -602,7 +602,9 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
 ```
 
-同じ実行と Lyrical (3.6.2) での実行の結果は次のとおりです。どの数値も 8 秒の観測 1 回のものです。
+これらの実行と Lyrical (3.6.2) での実行の結果は次のとおりです。どの数値も 8 秒の観測 1 回のものです
+(Jazzy のデモの行はその直前の実行のものです。Lyrical での 12 プロセスの実行が見たペアは 40 で、Jazzy の
+184 に対して discovery が終わる前に測っています)。
 
 | システム | Jazzy | Lyrical |
 |---|---|---|

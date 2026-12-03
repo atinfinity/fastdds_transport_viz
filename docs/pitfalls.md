@@ -643,7 +643,9 @@ discovery: 12 participants (SIMPLE) in 12 processes on 1 host, 132 pairs, 300 en
   !discovery-traffic-dominant: more metatraffic than everything else the nodes sent, 10 kB/s or more
 ```
 
-What the same run and one on Lyrical (3.6.2) showed, each number one observation of 8 s:
+What these runs and one on Lyrical (3.6.2) showed, each number one observation of 8 s (the
+Jazzy demo row is from a run just before; the Lyrical runs of the 12 processes saw 40 pairs
+against 184 on Jazzy, so discovery was not complete when they measured):
 
 | System | Jazzy | Lyrical |
 |---|---|---|

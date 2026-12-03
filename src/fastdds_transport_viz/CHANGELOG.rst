@@ -11,7 +11,7 @@ Forthcoming
   neither side. It is a line under the ``discovery:`` line, a note with its sentence in the
   simple view, in ``discovery_load.warnings`` of ``--json``, one of the information codes of
   ``doctor``, and an information of the environment in the web viewer. ``check`` refuses it
-  in ``forbid_codes``. The 10 kB/s are a floor that keeps a small idle system silent, a choice
+  in ``forbid_codes``. The 10 kB/s are a floor meant to keep a small idle system silent, a choice
   above every observation of two demo nodes in ``docs/pitfalls.md`` (at most 7.76 kB/s) and
   not a measured limit. Never said when the numbers are a lower bound (``at least``). It says
   what the traffic is made of, not that something is wrong: 12 nearly silent ``scale_load``

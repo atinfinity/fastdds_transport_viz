@@ -839,11 +839,11 @@ struct DiscoveryLoadInputs
 inline constexpr size_t kDiscoveryParticipantsHigh = 40;
 
 /// Metatraffic the participants sent, in bytes per second, from which discovery-traffic-dominant
-/// can be reported (#253): the floor that keeps a small idle system silent, on which metatraffic
-/// is always most of the traffic. A choice, not a measured limit: it is above every observation
-/// of the two demo nodes recorded in docs/pitfalls.md "When discovery is the load" (152 B/s to
-/// 7.76 kB/s, whatever the discovery settings), and nothing says that less is harmless or more
-/// is harmful.
+/// can be reported (#253): the floor meant to keep a small idle system silent, on which metatraffic
+/// is always most of the traffic. A choice, not a measured limit: it is above every observation of
+/// the two demo nodes recorded in docs/pitfalls.md "When discovery is the load" (152 B/s to 7.76
+/// kB/s, whatever the discovery settings), and nothing says that less is harmless or more is
+/// harmful.
 inline constexpr double kDiscoveryTrafficDominantMinBytesPerSecond = 10000.0;
 
 /// How much there is to discover, and the metatraffic measured (#253). The tool's own
