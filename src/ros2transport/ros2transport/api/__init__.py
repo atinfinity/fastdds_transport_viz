@@ -199,6 +199,13 @@ def add_list_arguments(parser, exclude=()):
     add(
         '--interval', type=float, metavar='SEC',
         help='refresh period for --watch (default: 2)')
+    add(
+        '--publish', action='store_true',
+        help='with --watch: also publish every frame as the one-line document of '
+             '--watch --json, a std_msgs/msg/String on /transport_viz/document (reliable, '
+             'keep last 1), so that `ros2 bag record` has it next to the data; the table, '
+             "--json or --csv on stdout stay as they are. The topic is the tool's own: it is "
+             'in no document, with its readers')
 
 
 # (argparse destination, binary option, takes a value)
@@ -229,6 +236,7 @@ _LIST_OPTIONS = (
     ('wide', '--wide', False),
     ('watch', '--watch', False),
     ('interval', '--interval', True),
+    ('publish', '--publish', False),
 )
 
 
@@ -254,7 +262,7 @@ def _summary_argv(args):
 # `diff` takes the view and rendering options of `list` (not the observation ones)
 _DIFF_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
-    if o[0] not in ('domain', 'timeout', 'quiet', 'watch', 'interval', 'csv')) + (
+    if o[0] not in ('domain', 'timeout', 'quiet', 'watch', 'interval', 'publish', 'csv')) + (
     ('key', '--key', True),
     ('changes_only', '--changes-only', False),
 )
@@ -523,13 +531,13 @@ def whatif_argv(args):
 _DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--sort', '--no-fold', '-v',
                     '--verbose', '--explain', '--locators', '--advise', '--group', '--group-all',
                     '--summary', '--no-summary', '--matrix', '--matrix-all', '--csv', '--view',
-                    '--wide', '--watch', '--interval')
+                    '--wide', '--watch', '--interval', '--publish')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
         'problems', 'transport', 'code', 'sort', 'top', 'no_fold', 'verbose', 'explain',
         'locators', 'advise', 'group', 'group_all', 'csv', 'view', 'wide', 'watch',
-        'interval')) + (
+        'interval', 'publish')) + (
     ('top', '--top', True),
 )
 

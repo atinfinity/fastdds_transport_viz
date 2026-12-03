@@ -72,6 +72,12 @@
   ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) には `observed_at` の秒単位の時刻しか
   なく、同じ 1 秒の中でデータとトランスポートのどちらが先かは分かりません。公開している Docker イメージに rosbag2 はありません
   ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259))。
+- **文書をトピックにする。** `--watch --publish` は `--interval` ごとに文書全体を送ります。2400 ペアでは
+  1 メッセージが約 5.7 MB になり (その文書の大きさです。この大きさのメッセージは試していません)、`--changes-only` も、プロットできる数値もありません
+  (どちらも `ros2 transport bag` のものです)。記録側はメッセージに `observed_at_ns` ではなく
+  受信した時刻を付けます。このトピックとその reader はトピック名で文書から除くので、`--publish` のない
+  `transport_viz` には見えます。記録側が観測される participant であることは変わりません
+  ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318))。
 
 ## 検証済みの環境
 

@@ -13,7 +13,7 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
-                    [--wide] [--watch [--interval S]]
+                    [--wide] [--watch [--interval S] [--publish]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
                     [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
@@ -366,6 +366,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 | `--all` | サービス/アクションと ROS 以外の DDS トピックも含める。サービスとアクションは生の `rq/` / `rr/` トピックではなく、クライアントとサーバの組ごとに 1 行の `SERVICE` / `ACTION` 行として表示する。rclcpp がどのノードにも用意するパラメータと型記述のサービス (`rcl_interfaces/srv/*Parameters*` と `type_description_interfaces/srv/GetTypeDescription`。名前と型の両方で判定) は、呼ぶクライアントがなく 2 つ以上あるとき、ノードごとに 1 行に畳む: `SERVICE /listener/*  - -> /listener`、TYPE は `[7 parameter / type description services]` (simple ビューでは名前の後ろ。Humble では 6)。クライアントのあるサービスは自分の行に残る。2 種類以上の行がある表は、種類ごとに見出しを付けて順に並べ、その中は名前順: `topics:`、`actions:`、`services:`、`non-ROS topics:` (`diff` と `--watch` では、消えたトピック、サービス、アクションに `removed:`)。行のない種類に見出しはなく、1 種類だけの表には見出しがない。`--json`、`--csv`、Web ビューアは変わらない |
 | `--no-fold` | `--all` のとき、畳む前と同じく各サービスを 1 行ずつ表示する。`-v` も同じ。`--json`、`--csv`、Web ビューアは畳まない |
 | `--watch` | `--interval` 秒ごとに再描画し、追加/変更/削除されたペアを強調する。キー `q p d v e a l f` (`a` はオフ、全部、全部を畳まずに、の順。`--no-fold` の後や `-v` のときは畳まれないので最後の段は飛ばす)、矢印キー・PgUp・PgDn・Home・End でスクロール、`/ w s` ([`--watch` のキー](#keys-of---watch) を参照)、`?` でヘルプ (`--json` 時は `changes` オブジェクト付きの JSON Lines) |
+| `--publish` | `--watch` と併用: 各フレームを `--watch --json` の文書として `/transport_viz/document` にも publish する (`ros2 bag record` 用)。[`--watch --publish`](#--watch---publish-the-documents-as-a-topic) を参照 |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
@@ -510,6 +511,45 @@ changes: none
   行列には独自の並びがあります。
 - **端末でないとき** (stdout か stdin が端末でない、または `--json`、`--csv`) はキーはありません。
 
+## `--watch --publish`: 文書をトピックにする {#--watch---publish-the-documents-as-a-topic}
+
+`--publish` ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)) を付けると、`--watch` は
+各フレームを `/transport_viz/document` に `std_msgs/msg/String` としても publish します。中身は
+`--watch --json` がそのフレームで出力する 1 行の文書で、`changes` オブジェクトもあります。`ros2 bag record` は
+データと同じ bag に、ほかのメッセージと同じく記録側の時計でトランスポートを記録します:
+
+```
+ros2 transport list --watch --stats --publish
+ros2 bag record -o run1 -a
+```
+
+- **stdout は変わりません**: キーの使える表、`--json`、`--csv` のままです。メッセージは同じオプションで
+  `--json` が出力する行なので、絞り込み、`--sort`、`--top`、`--all` は中身にも効きます。
+- **表のキーは文書にも効きます。** 文書はフレームごとに出ます。`p` で表を止めると publish も
+  止まります (`[PAUSED]` を表示するフレームの文書が 1 つ出た後)。すぐにフレームを描くキー
+  (`a`、`w`、`s`、`d`、`v`、`e`、`l`、`f`、`/` の後の Enter) のフレームも、間隔の途中でも
+  一時停止中でも publish されます。スクロールのキーと `?` は観測しないので、何も publish しません。
+  観測や表示の対象を選ぶキー `a`、`/`、`w`、`s` は、それ以降の文書の中身も変えます。表示だけのキー
+  (`d`、`v`、`e`、`l`、`f`) は文書を変えません。
+- **このトピックはどの文書にもありません。** writer はツール自身の participant にあり、その
+  エンドポイントは結果にもともと入りません。reader (記録側、`ros2 topic echo`) も一緒に除きます。
+  除かないと、記録するたびにすべての表に publisher のない `/transport_viz/document` の行が
+  増えるためです。それ以外は観測したままです: 記録側の participant と、ほかのトピックの reader は
+  普通のノードと同じに出ます。`participants` にあるツール自身の participant (`own: true`) は
+  writer が 1 つ増えます。`--publish` のない別の `transport_viz` には、普通のトピックとして見えます。
+- **QoS**: reliable、keep last 1、volatile。後から参加した記録側は次の文書から受け取ります。
+- **bag の時刻**は記録側が受信した時刻です。同じホストでは文書の `observed_at_ns` の
+  7〜37 ms 後でした ([検証ログ](verification-log.md)、英語)。文書には自身の `observed_at_ns` があります。
+- **別の名前**: ノードのトピックと同じく、バイナリを直接起動してリマップします:
+  `ros2 run fastdds_transport_viz transport_viz --watch --publish --ros-args -r
+  /transport_viz/document:=/other`。除かれるのはリマップ後のトピックです。
+- **`--watch` がないとエラーです** (終了コード 2。2 が判定を表す `doctor`、`check`、`advise` では 3)。
+  1 つだけの文書は、記録側がトピックを見つける前に消えてしまうためです。
+
+メッセージは毎回、文書全体です。`--changes-only` と `--numeric` は
+[`ros2 transport bag`](#bag-a-recording-as-a-rosbag2-bag) のもので、こちらは録画を後から、
+各 `observed_at_ns` の時刻で bag に書きます。
+
 ## 終了コード
 
 | コマンド | 0 | 1 | 2 | 3 |
@@ -603,7 +643,8 @@ bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/docu
 録画した 1 文書で、時刻はその `observed_at_ns` (ナノ秒の `observed_at`) です。このキーより前の版の
 録画 ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) では `observed_at` の秒単位の時刻になります。
 観測も publish もせず、録画は viewer で再生できるまま
-残ります。文書でない行は飛ばして数え、書いた bag は読み直して確かめます。
+残ります。文書でない行は飛ばして数え、書いた bag は読み直して確かめます。データを記録している間に
+同じ bag に文書を入れるには [`--watch --publish`](#--watch---publish-the-documents-as-a-topic) を使います。
 
 | オプション | |
 |---|---|

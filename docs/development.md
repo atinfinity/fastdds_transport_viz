@@ -403,7 +403,9 @@ run starts the longest first
   writer resolves to `OFF` and stays on `SHM`, with `type-unbounded` from Jazzy on), `test_shm.py` (the shared-memory report for
   nodes in the tool's IPC namespace), `test_watch.py` (`--watch` without a terminal: a pair
   appears, disappears and comes back while watching, `+`/`-` marks, ghost rows, the
-  `changes` object in `--watch --json`), `test_watch_tty.py` (`--watch` on a pseudo
+  `changes` object in `--watch --json`), `test_publish.py` (`--watch --publish`: the lines of
+  `--watch --json` arrive on `/transport_viz/document`, and the topic is in none of them while
+  the test reads it), `test_watch_tty.py` (`--watch` on a pseudo
   terminal: alternate screen, in-place painting, the `q`/`p`/`v`/`e`/`a` keys, width
   truncation, Ctrl-C), `test_watch_tty_scroll.py` (in a small window every row reachable with
   the title and the footer in place, arrow keys, a resize, `?`, the terminal restored, #282; the

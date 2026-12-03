@@ -517,6 +517,19 @@ bag だけを受け取った人は、[`ros2 transport unbag`](cli.ja.md#unbag-a-
 ros2 transport unbag merged -o rec.jsonl
 ```
 
+**データを記録しながら同じ bag に入れる** ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)):
+`--publish` を付けると、ツール自身が文書を `/transport_viz/document` に publish します。1 つの
+`ros2 bag record` がデータと同じ時計で記録するので、変換もマージも要りません。`transport_viz_web` は
+このオプションをそのまま渡します:
+
+```
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --publish
+ros2 bag record -o run1 -a
+```
+
+メッセージの時刻は記録側が受信した時刻になり、このトピックはどの文書にも入りません。
+[`--watch --publish`](cli.ja.md#--watch---publish-the-documents-as-a-topic) を参照してください。
+
 ## 大きな文書
 
 スケール検証の文書を Apple M3 上のヘッドレス Chrome で開き、

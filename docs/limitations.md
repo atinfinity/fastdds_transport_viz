@@ -78,6 +78,13 @@ what to know when reading its output.
   ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)) has only the whole second of its
   `observed_at`: what came first within a second, the data or the transport, is not told. The
   published Docker image has no rosbag2 ([#259](https://github.com/atinfinity/fastdds_transport_viz/issues/259)).
+- **The documents as a topic.** `--watch --publish` sends every document whole, each
+  `--interval`: about 5.7 MB a message at 2400 pairs (the size of that document; a message of
+  that size was not tried), with no `--changes-only` and no numbers
+  to plot, which are of `ros2 transport bag`. A recorder stamps a message when it receives it,
+  not with its `observed_at_ns`. The topic and its readers are left out of the documents by
+  the topic's name, so a `transport_viz` without `--publish` shows them, and the recorder is
+  still a participant that is observed ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)).
 
 ## Verified on
 

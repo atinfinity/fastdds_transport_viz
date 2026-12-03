@@ -563,6 +563,19 @@ opens it in the viewer:
 ros2 transport unbag merged -o rec.jsonl
 ```
 
+**In the bag of the data, while it is recorded** ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)):
+with `--publish` the tool publishes the documents on `/transport_viz/document` itself, and the one
+`ros2 bag record` has them with the clock it gives the data, with nothing to convert or to merge.
+`transport_viz_web` forwards the option:
+
+```
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --publish
+ros2 bag record -o run1 -a
+```
+
+The time of a message is then when the recorder received it, and the topic is in none of the
+documents; see [`--watch --publish`](cli.md#--watch---publish-the-documents-as-a-topic).
+
 ## Large documents
 
 Measured in headless Chrome on an Apple M3 with documents of the scale verification, after

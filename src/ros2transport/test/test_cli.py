@@ -99,6 +99,7 @@ def test_list_argv_all_options():
         '--stats', '--color', 'never', '--watch', '--interval', '1']
     # --csv is forwarded as is; the binary refuses it next to --json (#83)
     assert list_argv(parse(['--csv', '--watch'])) == ['--csv', '--watch']
+    assert list_argv(parse(['--watch', '--publish'])) == ['--watch', '--publish']   # #318
     assert list_argv(parse(['--wide'])) == ['--wide']
     assert list_argv(parse(['--all', '--no-fold'])) == ['--all', '--no-fold']   # #286
     assert list_argv(parse(['--view', 'detailed'])) == ['--view', 'detailed']
@@ -180,7 +181,7 @@ def test_doctor_options_match_binary_help():
         '--problems', '--transport', '--code', '--sort', '--no-fold', '--verbose', '--explain',
         '--locators', '--advise', '--group', '--group-all', '--summary', '--no-summary',
         '--matrix', '--matrix-all', '--csv', '--view', '--wide', '--watch',
-        '--interval'} | DOCTOR_ONLY
+        '--interval', '--publish'} | DOCTOR_ONLY
     assert mirrored_options(add_doctor_arguments) == expected
 
 
@@ -276,7 +277,8 @@ def test_doctor_argv():
     assert doctor_argv(parse_doctor(['-'])) == ['doctor', '-']
     for rejected in (['-v'], ['--no-fold'], ['--explain'], ['--locators'], ['--advise'],
                      ['--group'], ['--group-all'], ['--summary'], ['--no-summary'],
-                     ['--csv'], ['--watch'], ['--interval', '1'], ['--wide'], ['--top', 'x'],
+                     ['--csv'], ['--watch'], ['--interval', '1'], ['--publish'], ['--wide'],
+                     ['--top', 'x'],
                      ['--view', 'simple'], ['a.json', 'b.json'], ['--problems'],
                      ['--transport', 'SHM'], ['--code', 'same-host-guid'], ['--sort', 'name'],
                      ['--matrix', 'host'], ['--matrix-all', 'node']):
@@ -289,7 +291,8 @@ def test_diff_options_match_binary_help():
     binary_opts = binary_help_options()
     assert DIFF_ONLY <= binary_opts
     expected = mirrored_options(add_list_arguments) - {
-        '--domain', '--timeout', '--quiet', '--watch', '--interval', '--csv'} | DIFF_ONLY
+        '--domain', '--timeout', '--quiet', '--watch', '--interval', '--publish',
+        '--csv'} | DIFF_ONLY
     assert mirrored_options(add_diff_arguments) == expected
 
 

@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes
+  every document on ``/transport_viz/document``, for ``ros2 bag record``.
 * ``ros2 transport unbag BAG -o RECORDING`` writes the documents of a bag back as the JSON Lines
   that the web viewer replays (#317), the other way of ``ros2 transport bag``, for someone who
   was only given the bag. It reads ``/transport_viz/document`` (``--topic``) of
