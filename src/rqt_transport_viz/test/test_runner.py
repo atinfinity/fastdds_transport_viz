@@ -236,6 +236,74 @@ def test_doctor_that_prints_no_report(child, doctor):
     assert doctor.got == [(None, 'transport_viz doctor printed no report')]
 
 
+def test_doctor_that_prints_no_report_says_what_the_child_said(child, doctor):
+    # as a binary without doctor does
+    child('out("Usage: transport_viz [options]")\n'
+          'sys.stderr.write("unknown command: doctor\\n")\nsys.exit(2)')
+    doctor.report({})
+    qt.wait_until(lambda: doctor.got)
+    assert doctor.got == [
+        (None, 'transport_viz doctor printed no report: unknown command: doctor')]
+
+
+def test_what_doctor_keeps_of_stderr_is_bounded(child, doctor, tmp_path):
+    child('for _ in range(300):\n    sys.stderr.write("x" * 10000)\n    sys.stderr.flush()\n'
+          f'open({str(tmp_path / "said")!r}, "w").close()\n'
+          'time.sleep(1)\nsys.stderr.write(" the end")\nsys.exit(3)')
+    doctor.report({})
+    # all of it was read, and the child has not ended
+    qt.wait_until(lambda: (tmp_path / 'said').exists())
+    for _ in range(20):
+        qt.APP.processEvents()
+        time.sleep(0.005)
+    assert doctor.running and doctor.got == []
+    assert len(doctor._stderr) == module.MAX_STDERR
+    qt.wait_until(lambda: doctor.got)
+    ((report, why),) = doctor.got
+    assert report is None and why.startswith('transport_viz doctor exited with 3: xxx')
+    assert why.endswith('x the end') and len(why) < 2100
+
+
+@pytest.mark.parametrize('value', [float('nan'), float('inf'), -float('inf')])
+def test_doctor_is_not_given_what_is_no_json(child, doctor, tmp_path, value):
+    child(f'open({str(tmp_path / "ran")!r}, "w").close()\n' + ECHO)
+    doctor.report({'topics': [{'latency_s': value}]})
+    assert doctor.got == [
+        (None, 'no report: the document has a NaN or an Infinity, which is no JSON')]
+    assert not doctor.running and not (tmp_path / 'ran').exists()
+    # and the next one is reported
+    doctor.report({'topics': [1.5]})
+    qt.wait_until(lambda: len(doctor.got) == 2)
+    assert doctor.got[1][0]['document'] == {'topics': [1.5]}
+
+
+def test_doctor_does_not_write_what_is_no_document(child, doctor):
+    child(ECHO)
+    doctor.report({'x': object()})
+    assert doctor.got == [(None, 'cannot write the document')]
+
+
+def test_doctor_that_does_not_end(child, doctor, monkeypatch, tmp_path):
+    monkeypatch.setattr(module, 'DOCTOR_MS', 300)
+    child(f'n = len(sys.stdin.read())\nif n < 10:\n'
+          f'    open({str(tmp_path / "pid")!r}, "w").write(str(os.getpid()))\n'
+          '    time.sleep(60)\nout(json.dumps(n))')
+    doctor.report({})
+    doctor.report({'waits': True})
+    qt.wait_until(lambda: len(doctor.got) == 2)
+    assert doctor.got == [(None, 'transport_viz doctor did not end in 0.3 s: stopped'), (15, '')]
+    assert qt.gone(int((tmp_path / 'pid').read_text())) and not doctor.running
+    # the time of a report that came is over
+    time.sleep(0.4)
+    for _ in range(20):
+        qt.APP.processEvents()
+    assert len(doctor.got) == 2
+
+
+def test_the_time_of_doctor():
+    assert module.DOCTOR_MS == 120000
+
+
 def test_doctor_that_crashes(child, doctor):
     child('os.kill(os.getpid(), signal.SIGKILL)')
     doctor.report({})

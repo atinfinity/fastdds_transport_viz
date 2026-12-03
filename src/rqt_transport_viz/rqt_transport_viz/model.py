@@ -440,11 +440,12 @@ def report(document):
             # a severity that is not known is never taken for info
             severity != 'info', '\n'.join(lines)))
     other = len(problems) - sum(counts[s] for s in ('error', 'warning', 'info'))
+    hidden = len(problems) - MAX_ROWS
     summary = ' | '.join([
         f"worst: {text(document.get('worst'), MAX_CODE)}",
         f"{counts['error']} errors, {counts['warning']} warnings, {counts['info']} info"
         + (f', {other} other' if other else ''),
         f"{_count(document.get('pairs')) or '?'} pairs, "
         f"{_count(document.get('topics')) or '?'} topics",
-    ])
+    ] + ([f'{hidden} more rows not shown'] if hidden > 0 else []))
     return Report(problems[:MAX_ROWS], summary)
