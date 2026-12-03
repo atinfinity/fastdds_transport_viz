@@ -37,6 +37,7 @@ ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
+                   [--numeric]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -641,6 +642,7 @@ after writing.
 | `--storage-preset-profile NAME` | of the storage, e.g. `zstd_fast` of `mcap`, to compress |
 | `--time-offset SECONDS` | added to every time, for a bag with another clock |
 | `--changes-only` | write a document only when its pairs differ from those of the document written before it |
+| `--numeric` | also write numbers that a tool can plot, on topics beside the document topic |
 
 `--changes-only` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) keeps the
 bag small over a long run: the first document is always written, and after it only a document in
@@ -652,6 +654,29 @@ documents left out are counted on stderr. A document that is written is whole, w
 its moment, but the bag no longer has the rates in between. The comparison is of the pairs in the
 documents: in a recording made with a filter or `--top`, a pair that comes into the view or leaves
 it is a change, and a change of a pair it hides is none.
+
+`--numeric` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) adds topics of numbers,
+for a tool that plots numbers and not text (PlotJuggler, Foxglove, `rqt_plot`). Without it the bag
+is as before. The topics are beside the document topic, `/transport_viz/...` by default and
+`/a/...` with `--topic /a/b`:
+
+| Topic | Type | |
+|---|---|---|
+| `pairs/total` | `std_msgs/msg/UInt32` | the pairs in the document |
+| `pairs/shm`, `pairs/data_sharing`, `pairs/udpv4`, `pairs/udpv6`, `pairs/tcpv4`, `pairs/tcpv6`, `pairs/none` | `std_msgs/msg/UInt32` | the pairs whose `transport` is that one, 0 where there is none |
+| `warnings` | `std_msgs/msg/UInt32` | the pairs with at least one code in `warnings` |
+| `delivered_per_s` | `std_msgs/msg/Float64` | the sum of `measured.delivered_per_s` of the pairs that have one: samples per second |
+| `bytes` | `std_msgs/msg/Float64` | the bytes of the `measured` column, added up |
+
+Every document gives one message on each topic, at the time of the document, also a document that
+`--changes-only` leaves out: the numbers stay a line without gaps while the documents are few.
+`delivered_per_s` and `bytes` have messages only for a document with
+[statistics](statistics.md) (`--stats`). `bytes` is no rate, the documents have none: it is what
+was counted while the pairs were observed, and falls when a pair is gone or comes back. Fast DDS
+counts per participant and locator, so the bytes that a writer's participant sent to a locator are
+added once, however many pairs share them; the traffic of the protocol and of topics a filter left
+out is in the number. The counts are of the pairs in the documents, as the comparison of
+`--changes-only`. A document topic that is itself one of these names is refused.
 
 It needs `rosbag2_py`, which `ros-base` and the desktop have and the published Docker image does not
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`).

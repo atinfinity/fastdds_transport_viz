@@ -16,7 +16,9 @@ from ros2transport import bag
 from ros2transport.verb.bag import BagVerb
 from ros2transport.verb.bag import seconds
 import rosbag2_py
+from std_msgs.msg import Float64
 from std_msgs.msg import String
+from std_msgs.msg import UInt32
 
 T0 = 1790005520                 # 2026-09-21T15:45:20Z
 NS = 10 ** 9
@@ -388,7 +390,8 @@ def test_a_signal_completes_the_bag(tmp_path, number):
 
 def pair(**kwargs):
     measured = {
-        'bytes': 908.0, 'packets': 6, 'delivered_per_s': 1.0, 'transports': ['SHM'],
+        'available': True, 'bytes': 908.0, 'packets': 6, 'delivered_per_s': 1.0,
+        'transports': ['SHM'],
         'locators': [{'address': '', 'bytes': 908.0, 'kind': 'SHM', 'packets': 6, 'port': 7413}],
         **kwargs.pop('measured', {})}
     return {
@@ -531,3 +534,210 @@ def test_pairs_that_are_not_of_the_schema_are_written(topics):
     assert bag.pair_states({'topics': topics}) is None
     lines = [line(0, topics=topics), line(1, topics=topics), line(2), line(3)]
     assert kept(*lines) == lines[:3]
+
+
+# --numeric (#316)
+
+TYPES = {'std_msgs/msg/String': String, 'std_msgs/msg/UInt32': UInt32,
+         'std_msgs/msg/Float64': Float64}
+COUNTS = ['pairs/total', 'pairs/shm', 'pairs/data_sharing', 'pairs/udpv4', 'pairs/udpv6',
+          'pairs/tcpv4', 'pairs/tcpv6', 'pairs/none', 'warnings']
+MEASURED = ['delivered_per_s', 'bytes']
+
+
+def read_numbers(directory, namespace='/transport_viz'):
+    """Return the types of the topics, and of each topic what it has and at which times."""
+    reader = rosbag2_py.SequentialReader()
+    reader.open(rosbag2_py.StorageOptions(uri=str(directory)),
+                rosbag2_py.ConverterOptions('cdr', 'cdr'))
+    topics = {t.name: t.type for t in reader.get_all_topics_and_types()}
+    values, stamps = {}, {}
+    while reader.has_next():
+        topic, data, stamp = reader.read_next()
+        name = topic[len(namespace) + 1:]
+        assert topic == f'{namespace}/{name}'
+        values.setdefault(name, []).append(deserialize_message(data, TYPES[topics[topic]]).data)
+        stamps.setdefault(name, []).append(stamp)
+    return topics, values, stamps
+
+
+def storages():
+    from ament_index_python.packages import get_package_prefix
+    from ament_index_python.packages import PackageNotFoundError
+    # on Humble sqlite3 is in rosbag2_storage_default_plugins, and mcap is not installed with it
+    packages = {'': 'rosbag2_py', 'sqlite3': 'rosbag2_storage_default_plugins',
+                'mcap': 'rosbag2_storage_mcap'}
+    for storage, package in packages.items():
+        marks = []
+        try:
+            get_package_prefix(package)
+        except PackageNotFoundError:
+            marks = [pytest.mark.skip(f'{package} is not installed')]
+        yield pytest.param(storage, marks=marks, id=storage or 'default')
+
+
+@pytest.mark.parametrize('storage', storages())
+def test_numeric_of_the_sample_recording(tmp_path, capsys, storage):
+    # /chatter over SHM, at :25 gone, from :26 over UDPv4, at :35 gone, from :36 over SHM
+    lines = sample().read_text().splitlines()
+    documents = [json.loads(text) for text in lines]
+    assert run(sample(), '-o', tmp_path / 'bag', '--numeric', '--storage', storage) == 0
+    topics, values, stamps = read_numbers(tmp_path / 'bag')
+    assert topics == {
+        '/transport_viz/document': 'std_msgs/msg/String',
+        **{f'/transport_viz/{name}': 'std_msgs/msg/UInt32' for name in COUNTS},
+        **{f'/transport_viz/{name}': 'std_msgs/msg/Float64' for name in MEASURED}}
+    assert values.pop('document') == lines
+    shm = [1] * 5 + [0] * 11 + [1] * 9
+    udpv4 = [0] * 6 + [1] * 9 + [0] * 10
+    assert values.pop('pairs/shm') == shm
+    assert values.pop('pairs/udpv4') == udpv4
+    assert values.pop('pairs/total') == [a + b for a, b in zip(shm, udpv4)]
+    for name in ('pairs/data_sharing', 'pairs/udpv6', 'pairs/tcpv4', 'pairs/tcpv6', 'pairs/none',
+                 'warnings'):
+        assert values.pop(name) == [0] * 25, name
+    measured = [[p['measured'] for t in d['topics'] for p in t['pairs']] for d in documents]
+    # no pair at :25 and :35, and no rate yet in the first document of a pair that is back
+    assert values.pop('delivered_per_s') == [
+        (m[0]['delivered_per_s'] or 0.0) if m else 0.0 for m in measured]
+    assert values['bytes'] == [m[0]['bytes'] if m else 0.0 for m in measured]
+    assert values.pop('bytes')[3:8] == [1504.0, 1660.0, 0.0, 780.0, 936.0]
+    assert values == {}
+    assert all(of_topic == [(T0 + i) * NS for i in range(25)] for of_topic in stamps.values())
+    assert len(stamps) == 12
+    err = capsys.readouterr().err
+    assert (f"documents written to {tmp_path / 'bag'}: 25 "
+            '(2026-09-21T15:45:20Z .. 2026-09-21T15:45:44Z)') in err
+    assert 'numbers written to the topics beside /transport_viz/document: 275' in err
+
+
+def test_without_numeric_there_is_one_topic(tmp_path, recording, capsys):
+    assert arguments('r', '-o', 'b').numeric is False
+    assert run(recording(frame(0, pair())), '-o', tmp_path / 'bag') == 0
+    topics, values, _ = read_numbers(tmp_path / 'bag')
+    assert topics == {'/transport_viz/document': 'std_msgs/msg/String'}
+    assert list(values) == ['document']
+    assert 'numbers' not in capsys.readouterr().err
+
+
+def test_numeric_has_every_document_also_with_changes_only(tmp_path, capsys):
+    assert run(sample(), '-o', tmp_path / 'bag', '--numeric', '--changes-only') == 0
+    _, values, stamps = read_numbers(tmp_path / 'bag')
+    assert len(values.pop('document')) == 5
+    assert stamps.pop('document') == [(T0 + i) * NS for i in (0, 5, 6, 15, 16)]
+    assert sorted(values) == sorted(COUNTS + MEASURED)
+    assert values['pairs/total'] == [1] * 5 + [0] + [1] * 9 + [0] + [1] * 9
+    assert all(of_topic == [(T0 + i) * NS for i in range(25)] for of_topic in stamps.values())
+    err = capsys.readouterr().err
+    assert 'documents not written (the same pairs as the one written before): 20' in err
+    assert f"documents written to {tmp_path / 'bag'}: 5 " in err
+    assert 'numbers written to the topics beside /transport_viz/document: 275' in err
+
+
+def test_numeric_without_statistics_has_the_counts_only(tmp_path, recording, capsys):
+    unmeasured = {'available': False, 'bytes': 0.0, 'delivered_per_s': None, 'locators': []}
+    lines = (frame(0, pair(measured=unmeasured)), frame(1))
+    assert run(recording(*lines), '-o', tmp_path / 'bag', '--numeric') == 0
+    assert 'numbers written to the topics beside /transport_viz/document: 18' in (
+        capsys.readouterr().err)
+    topics, values, _ = read_numbers(tmp_path / 'bag')
+    assert len(topics) == 12
+    assert sorted(values) == sorted(COUNTS + ['document'])
+    assert values['pairs/total'] == [1, 0] and values['pairs/shm'] == [1, 0]
+
+
+def test_numeric_topics_are_beside_the_document_topic(tmp_path, recording, capsys):
+    path = recording(frame(0, pair()))
+    assert run(path, '-o', tmp_path / 'bag', '--numeric', '--topic', '/a/b') == 0
+    topics, values, _ = read_numbers(tmp_path / 'bag', '/a')
+    assert sorted(topics) == sorted(f'/a/{name}' for name in COUNTS + MEASURED + ['b'])
+    assert values['pairs/shm'] == [1] and values['bytes'] == [908.0]
+    assert run(path, '-o', tmp_path / 'root', '--numeric', '--topic', '/document') == 0
+    assert '/pairs/total' in read_numbers(tmp_path / 'root', '')[0]
+    assert 'numbers written to the topics beside /document: 11' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('topic', ['/transport_viz/warnings', '/bytes'])
+def test_a_document_topic_that_is_the_topic_of_a_number(tmp_path, recording, capsys, topic):
+    path = recording(frame(0, pair()))
+    assert run(path, '-o', tmp_path / 'bag', '--numeric', '--topic', topic) == 1
+    assert f'--topic {topic}: with --numeric this is the topic of a number' in (
+        capsys.readouterr().err)
+    assert not (tmp_path / 'bag').exists()
+    assert run(path, '-o', tmp_path / 'bag', '--topic', topic) == 0
+
+
+def numbers(*pairs, **kwargs):
+    return bag.numbers(json.loads(frame(0, *pairs, **kwargs)))
+
+
+def test_the_numbers_of_a_document():
+    udp = {'address': '10.0.0.1', 'bytes': 100.0, 'kind': 'UDPv4', 'packets': 1, 'port': 7413}
+    result = numbers(
+        pair(),
+        # of the same participant to the same locator: the counter of the pair above
+        pair(writer_guid='w1', reader_guid='r2', warnings=['measured-transport-mismatch']),
+        pair(writer_guid='w2', reader_guid='r1', measured={'delivered_per_s': 2.5}),
+        pair(reader_guid='r3', transport='UDPv4', warnings=['a', 'b'],
+             measured={'delivered_per_s': None, 'locators': [udp]}),
+        pair(reader_guid='r4', transport='DATA_SHARING', measured={'available': False}),
+        pair(reader_guid='r5', transport='NONE', measured={'available': False}),
+        pair(reader_guid='r6', transport='QUIC', measured={'available': False}))
+    assert result == {
+        'pairs/total': 7, 'pairs/shm': 3, 'pairs/data_sharing': 1, 'pairs/udpv4': 1,
+        'pairs/udpv6': 0, 'pairs/tcpv4': 0, 'pairs/tcpv6': 0, 'pairs/none': 1, 'warnings': 2,
+        'delivered_per_s': 4.5, 'bytes': 1916.0}
+    assert list(result) == COUNTS + MEASURED == list(bag.NUMBERS)
+
+
+def test_the_bytes_of_one_participant_are_counted_once():
+    # as in a document: <guid prefix of the participant>|<entity>
+    one = pair(writer_guid='01.0f|00.03', reader_guid='01.0e|00.04')
+    same_two = pair(writer_guid='01.0f|00.05', reader_guid='01.0e|00.06')
+    other = pair(writer_guid='01.0d|00.03', reader_guid='01.0e|00.04')
+    assert numbers(one)['bytes'] == 908.0
+    assert numbers(one, same_two)['bytes'] == 908.0
+    assert numbers(one, same_two, other)['bytes'] == 1816.0
+    assert numbers(one, same_two, other)['delivered_per_s'] == 3.0
+
+
+def test_measured_numbers_are_there_with_statistics_only():
+    unmeasured = pair(measured={'available': False, 'delivered_per_s': None, 'locators': []})
+    assert sorted(numbers(unmeasured)) == sorted(COUNTS)
+    assert sorted(numbers()) == sorted(COUNTS)
+    # statistics and no pair: nothing was sent, which is a number
+    empty = numbers(stats={'enabled': True})
+    assert (empty['delivered_per_s'], empty['bytes'], empty['pairs/total']) == (0.0, 0.0, 0)
+    assert sorted(numbers(stats={'enabled': False})) == sorted(COUNTS)
+
+
+@pytest.mark.parametrize('topics, total', [
+    ([5], 0), ([{'topic': '/t', 'pairs': 5}], 0), ([{'topic': '/t', 'pairs': [5]}], 0),
+    ([{'topic': '/t'}], 0),
+    ([{'topic': '/t', 'pairs': [{'writer_guid': 'w1'}]}], 1),
+    ([{'topic': '/t', 'pairs': [dict(pair(), measured=5, transport=5, warnings=5)]}], 1),
+    ([{'topic': '/t', 'pairs': [pair(measured={'locators': [5, {'bytes': 'x'}, {'bytes': True}],
+                                               'delivered_per_s': 'fast'})]}], 1),
+    ([{'topic': '/t', 'pairs': [pair(measured={'locators': 5, 'delivered_per_s': True})]}], 1),
+    ([{'topic': '/t', 'pairs': [pair(measured={
+        'locators': [{'bytes': 10 ** 400}], 'delivered_per_s': 10 ** 400})]}], 1),
+])
+def test_numbers_of_what_is_not_of_the_schema(topics, total):
+    result = bag.numbers({'topics': topics, 'stats': 5})
+    assert result['pairs/total'] == total
+    assert all(type(result[name]) is int for name in COUNTS)
+    assert all(result.get(name, 0.0) == 0.0 for name in MEASURED)
+
+
+def test_numbers_that_rosbag2_did_not_write(tmp_path, recording, capsys, monkeypatch):
+    written = bag.Writer.write_numbers
+
+    def lossy(self, values, stamp):
+        written(self, {'warnings': 0}, stamp)
+        return len(values)
+
+    monkeypatch.setattr(bag.Writer, 'write_numbers', lossy)
+    assert run(recording(frame(0, pair()), frame(1)), '-o', tmp_path / 'bag', '--numeric') == 1
+    err = capsys.readouterr().err
+    assert 'has 4 of 22 messages' in err
+    assert 'written to' not in err

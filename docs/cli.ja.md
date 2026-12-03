@@ -38,6 +38,7 @@ ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
+                   [--numeric]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -599,6 +600,7 @@ bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/docu
 | `--storage-preset-profile NAME` | ストレージのプリセット。`mcap` の `zstd_fast` なら圧縮する |
 | `--time-offset SECONDS` | すべての時刻に足す秒数。別の時計の bag に合わせる |
 | `--changes-only` | 直前に書いた文書とペアが異なる文書だけを書く |
+| `--numeric` | グラフにできる数値も、文書のトピックと同じ名前空間のトピックに書く |
 
 `--changes-only` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) は、長い実行でも
 bag を小さく保ちます。最初の文書は必ず書き、その後はペアが追加・削除・変化した文書だけを書きます。
@@ -609,6 +611,28 @@ bag を小さく保ちます。最初の文書は必ず書き、その後はペ�
 その時点のレートを含む完全な文書ですが、その間のレートは bag に残りません。比べるのは文書にある
 ペアです。フィルタや `--top` を付けて記録したものでは、表示に入ったペアや表示から出たペアは変化で、
 隠れたペアの変化は数えません。
+
+`--numeric` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) は、数値のトピックを
+加えます。テキストではなく数値をグラフにするツール (PlotJuggler、Foxglove、`rqt_plot`) のためのものです。
+付けなければ bag はこれまでと同じです。トピックは文書のトピックと同じ名前空間に置きます。既定では
+`/transport_viz/...`、`--topic /a/b` なら `/a/...` です:
+
+| トピック | 型 | |
+|---|---|---|
+| `pairs/total` | `std_msgs/msg/UInt32` | 文書にあるペアの数 |
+| `pairs/shm`、`pairs/data_sharing`、`pairs/udpv4`、`pairs/udpv6`、`pairs/tcpv4`、`pairs/tcpv6`、`pairs/none` | `std_msgs/msg/UInt32` | `transport` がその値であるペアの数。無ければ 0 |
+| `warnings` | `std_msgs/msg/UInt32` | `warnings` にコードが 1 つ以上あるペアの数 |
+| `delivered_per_s` | `std_msgs/msg/Float64` | `measured.delivered_per_s` があるペアの合計 (1 秒あたりのサンプル数) |
+| `bytes` | `std_msgs/msg/Float64` | `measured` 列のバイト数の合計 |
+
+どの文書も、その文書の時刻で各トピックに 1 メッセージを書きます。`--changes-only` が書かなかった
+文書の分も書くので、文書が少なくても数値は途切れません。`delivered_per_s` と `bytes` は
+[統計](statistics.ja.md) (`--stats`) のある文書の分だけです。`bytes` はレートではありません (文書に
+レートはありません)。ペアを観測している間に数えた値で、ペアが消えたときや戻った直後は下がります。
+Fast DDS は participant とロケータごとに数えるので、writer の participant が 1 つのロケータへ送った
+バイト数は、それを共有するペアがいくつあっても 1 回だけ足します。プロトコル自身の通信や、フィルタで
+外したトピックの通信もこの値に入ります。数えるのは `--changes-only` の比較と同じく、文書にあるペア
+です。文書のトピックがこれらの名前のどれかと同じになる指定は受け付けません。
 
 `rosbag2_py` が必要です。`ros-base` と desktop にはあり、公開している Docker イメージにはありません
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`)。

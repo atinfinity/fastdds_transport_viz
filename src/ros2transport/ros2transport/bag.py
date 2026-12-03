@@ -12,6 +12,10 @@ With ``changes_only`` a document is written only when its pairs differ from thos
 written before it (#316): a pair that came or went, or one whose ``PairState`` differs, which is
 what ``--watch`` marks with ``+``, ``-`` and ``~``. The counters and rates of a pair differ in
 every document and do not count.
+
+With ``numeric`` every document also gives one number on each topic of ``NUMBERS``, beside the
+document topic, for a tool that plots numbers and not text (#316): the pairs of each transport,
+the pairs with a warning, and what was measured. ``changes_only`` leaves out none of them.
 """
 import contextlib
 import datetime
@@ -24,6 +28,13 @@ DEFAULT_TOPIC = '/transport_viz/document'
 EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 NS = 10 ** 9
 MAX_STAMP = 2 ** 63 - 1
+# the transports of a pair, as to_string(Transport) of the tool writes them (model.cpp)
+TRANSPORTS = ('SHM', 'DATA_SHARING', 'UDPv4', 'UDPv6', 'TCPv4', 'TCPv6', 'NONE')
+# the numeric topics, below the namespace of the document topic, and the std_msgs type of each
+COUNTS = ('pairs/total', *(f'pairs/{name.lower()}' for name in TRANSPORTS), 'warnings')
+MEASURED = ('delivered_per_s', 'bytes')
+NUMBERS = {**dict.fromkeys(COUNTS, 'UInt32'), **dict.fromkeys(MEASURED, 'Float64')}
+MAX_COUNT = 2 ** 32 - 1
 
 
 class BagError(Exception):
@@ -90,6 +101,65 @@ def pair_states(document):
     return states
 
 
+def _number(value):
+    try:
+        return float(value) if type(value) in (int, float) else None    # not a bool
+    except OverflowError:       # an int that no float is
+        return None
+
+
+def numbers(document):
+    """
+    Return the numbers of a document for the topics of ``NUMBERS``, by the name of each.
+
+    The counts are of the pairs in the document: all of them, those of each transport and those
+    with a warning. ``delivered_per_s`` is the sum of the rates of the pairs that have one, and
+    ``bytes`` what the ``measured`` column counts, once per counter: Fast DDS counts per
+    participant of a writer and locator, and every pair between the same two shares the number.
+    The two are missing for a document without statistics, which has nothing to add up. What is
+    not as in the schema is not counted.
+    """
+    counts = dict.fromkeys(COUNTS, 0)
+    rate, sent, measured = 0.0, {}, False
+    stats = document.get('stats')
+    if isinstance(stats, dict) and stats.get('enabled') is True:
+        measured = True
+    topics = document.get('topics')
+    for topic in topics if isinstance(topics, list) else ():
+        pairs = topic.get('pairs') if isinstance(topic, dict) else None
+        for pair in pairs if isinstance(pairs, list) else ():
+            if not isinstance(pair, dict):
+                continue
+            counts['pairs/total'] += 1
+            transport = pair.get('transport')
+            if isinstance(transport, str) and transport in TRANSPORTS:
+                counts[f'pairs/{transport.lower()}'] += 1
+            if pair.get('warnings'):
+                counts['warnings'] += 1
+            of_pair = pair.get('measured')
+            if not isinstance(of_pair, dict) or of_pair.get('available') is not True:
+                continue
+            measured = True
+            rate += _number(of_pair.get('delivered_per_s')) or 0.0
+            participant = str(pair.get('writer_guid')).split('|')[0]
+            locators = of_pair.get('locators')
+            for locator in locators if isinstance(locators, list) else ():
+                amount = _number(locator.get('bytes')) if isinstance(locator, dict) else None
+                if amount is not None:
+                    sent[json.dumps([participant, _identity(locator)])] = amount
+    result = {name: min(count, MAX_COUNT) for name, count in counts.items()}
+    if measured:
+        result['delivered_per_s'] = float(rate)
+        result['bytes'] = float(sum(sent.values()))
+    return result
+
+
+def numeric_topics(topic):
+    """Return the topic of each name of ``NUMBERS`` beside the document topic."""
+    namespace = topic.rsplit('/', 1)[0]
+    return {name: f'{namespace}/{name}' for name in NUMBERS}
+
+
 class Stamps:
     """The bag times of the documents, in the order of the recording."""
 
@@ -116,15 +186,15 @@ class Stamps:
 
 
 class Writer:
-    """A bag of one topic; its directory appears with the first document."""
+    """A bag of the document topic and the numeric ones; it appears with the first document."""
 
-    def __init__(self, directory, topic, storage, preset):
+    def __init__(self, directory, topic, storage, preset, numeric=False):
         try:
             import rosbag2_py
             from rclpy.exceptions import InvalidTopicNameException
             from rclpy.serialization import serialize_message
             from rclpy.validate_full_topic_name import validate_full_topic_name
-            from std_msgs.msg import String
+            import std_msgs.msg
         except ImportError as error:
             distro = os.environ.get('ROS_DISTRO', '<distro>')
             raise BagError(
@@ -134,8 +204,14 @@ class Writer:
             validate_full_topic_name(topic)
         except InvalidTopicNameException as error:
             raise BagError(f'--topic {topic}: {error}')
+        # name: (topic, type), the namespace of a valid topic gives valid ones
+        self._numbers = {
+            name: (of_name, getattr(std_msgs.msg, NUMBERS[name]))
+            for name, of_name in (numeric_topics(topic).items() if numeric else ())}
+        if topic in [of_name for of_name, _ in self._numbers.values()]:
+            raise BagError(f'--topic {topic}: with --numeric this is the topic of a number')
         self._rosbag2 = rosbag2_py
-        self._serialize, self._string = serialize_message, String
+        self._serialize, self._string = serialize_message, std_msgs.msg.String
         self._directory, self._topic = directory, topic
         self._storage, self._preset = storage, preset
         self._writer = None
@@ -158,12 +234,15 @@ class Writer:
                 ('storage', self._storage), ('preset', self._preset)) if value]
             what = f" with {' and '.join(chosen)}" if chosen else ''
             raise BagError(f'cannot open the bag{what}: {error}')
-        meta = {'name': self._topic, 'type': 'std_msgs/msg/String', 'serialization_format': 'cdr'}
-        try:
-            topic = self._rosbag2.TopicMetadata(**meta)         # Humble
-        except TypeError:
-            topic = self._rosbag2.TopicMetadata(id=0, **meta)
-        writer.create_topic(topic)
+        types = [(self._topic, 'String')]
+        types += [(of_name, NUMBERS[name]) for name, (of_name, _) in self._numbers.items()]
+        for name, of_type in types:
+            meta = {'name': name, 'type': f'std_msgs/msg/{of_type}', 'serialization_format': 'cdr'}
+            try:
+                topic = self._rosbag2.TopicMetadata(**meta)         # Humble
+            except TypeError:
+                topic = self._rosbag2.TopicMetadata(id=0, **meta)
+            writer.create_topic(topic)
         self._writer = writer
 
     def write(self, line, stamp):
@@ -174,6 +253,20 @@ class Writer:
             self._writer.write(self._topic, self._serialize(self._string(data=line)), stamp)
         except RuntimeError as error:
             raise BagError(f'cannot write to the bag: {error}')
+
+    def write_numbers(self, values, stamp):
+        """Write the numbers of one document and return how many messages that is."""
+        written = 0
+        try:
+            if self._writer is None:
+                self._open()
+            for name, (topic, message) in self._numbers.items():
+                if name in values:
+                    self._writer.write(topic, self._serialize(message(data=values[name])), stamp)
+                    written += 1
+        except RuntimeError as error:
+            raise BagError(f'cannot write to the bag: {error}')
+        return written
 
     def close(self):
         """Close the bag, which completes its files."""
@@ -269,10 +362,10 @@ class Interrupt:
             yield line
 
 
-def convert(lines, writer, offset_ns=0, changes_only=False):
+def convert(lines, writer, offset_ns=0, changes_only=False, numeric=False):
     """Write the documents of ``lines`` (bytes) and return what happened, as a dict."""
     stamps = Stamps(offset_ns)
-    done = {'written': 0, 'skipped': 0, 'out_of_range': 0, 'unchanged': 0,
+    done = {'written': 0, 'skipped': 0, 'out_of_range': 0, 'unchanged': 0, 'numbers': 0,
             'first': None, 'last': None}
     states = None       # of the document written last
     for raw in lines:
@@ -291,15 +384,19 @@ def convert(lines, writer, offset_ns=0, changes_only=False):
         if at is None:
             done['out_of_range'] += 1
             continue
+        unchanged = False
         if changes_only:
             before, states = states, pair_states(parsed[0])
-            if done['written'] and states is not None and states == before:
-                done['unchanged'] += 1
-                continue
-        writer.write(line, at)
-        done['written'] += 1
-        done['first'] = at if done['first'] is None else done['first']
-        done['last'] = at
+            unchanged = bool(done['written']) and states is not None and states == before
+        if unchanged:
+            done['unchanged'] += 1
+        else:
+            writer.write(line, at)
+            done['written'] += 1
+            done['first'] = at if done['first'] is None else done['first']
+            done['last'] = at
+        if numeric:     # of every document, also of one that changes_only leaves out
+            done['numbers'] += writer.write_numbers(numbers(parsed[0]), at)
     done['backwards'] = stamps.backwards
     return done
 
@@ -324,7 +421,8 @@ def _open_recording(recording, interrupt):
         yield stream
 
 
-def run(recording, directory, topic, storage, preset, offset_ns, changes_only=False):
+def run(recording, directory, topic, storage, preset, offset_ns, changes_only=False,
+        numeric=False):
     """Convert a recording, or stdin for '-', and return the exit status."""
     live = recording == '-'
     directory = directory.rstrip('/') or directory      # rosbag2 names the files after it
@@ -337,8 +435,8 @@ def run(recording, directory, topic, storage, preset, offset_ns, changes_only=Fa
     writer = None
     try:
         with _open_recording(recording, interrupt) as stream:
-            writer = Writer(directory, topic, storage, preset)
-            done = convert(interrupt.lines(stream), writer, offset_ns, changes_only)
+            writer = Writer(directory, topic, storage, preset, numeric)
+            done = convert(interrupt.lines(stream), writer, offset_ns, changes_only, numeric)
     except (BagError, OSError) as error:
         _say(error)
         return 1
@@ -370,11 +468,15 @@ def run(recording, directory, topic, storage, preset, offset_ns, changes_only=Fa
     except Exception as error:      # what a broken bag makes rosbag2 raise differs
         _say(f'{directory} cannot be read back, is the disk full? {error}')
         return 1
-    if in_bag != done['written']:
-        _say(f"{directory} has {in_bag} of {done['written']} documents, is the disk full?")
+    expected = done['written'] + done['numbers']
+    if in_bag != expected:
+        what = 'messages' if numeric else 'documents'
+        _say(f'{directory} has {in_bag} of {expected} {what}, is the disk full?')
         return 1
     _say(f"documents written to {directory}: {done['written']} "
          f"({_iso(done['first'])} .. {_iso(done['last'])})")
+    if numeric:
+        _say(f"numbers written to the topics beside {topic}: {done['numbers']}")
     if interrupt.asked and not live:
         _say('interrupted: the rest of the recording is not in the bag')
         return 1
