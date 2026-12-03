@@ -61,14 +61,18 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 #meta .code.warn b { color: var(--warn); font-family: ui-monospace, Menlo, monospace; }
 #panel .code .desc { display: block; color: var(--muted); margin-left: 12px; }
 #panel .code .fix { display: block; margin-left: 12px; }
-/* decision path of the selected pair (#257): the border is the rail, the state is in the text */
-#panel .path { list-style: none; margin: 0; padding: 0; }
-#panel .path > li { border-left: 3px solid var(--line); padding: 2px 0 8px 10px; }
-#panel .path > li.taken { border-left-color: var(--accent); }
-#panel .path > li.unknown { border-left-color: var(--warn); }
-#panel .path > li.skipped { border-left-style: dashed; color: var(--muted); }
-#panel .path > li.end { border-left-color: transparent; padding-bottom: 0; }
-#panel .path summary { color: var(--muted); cursor: pointer; }
+/* decision path of the selected pair (#257): the border is the rail, the state is in the text;
+   the measured path below it (#309) has the same markup on a dashed rail, a dotted one where
+   a step is not asked, so the two tell apart without colour */
+#panel .path, #panel .path-measured { list-style: none; margin: 0; padding: 0; }
+#panel :is(.path, .path-measured) > li { border-left: 3px solid var(--line); padding: 2px 0 8px 10px; }
+#panel :is(.path, .path-measured) > li.taken { border-left-color: var(--accent); }
+#panel :is(.path, .path-measured) > li.unknown { border-left-color: var(--warn); }
+#panel :is(.path, .path-measured) > li.skipped { border-left-style: dashed; color: var(--muted); }
+#panel :is(.path, .path-measured) > li.end { border-left-color: transparent; padding-bottom: 0; }
+#panel .path-measured > li { border-left-style: dashed; }
+#panel .path-measured > li.skipped { border-left-style: dotted; }
+#panel :is(.path, .path-measured) summary { color: var(--muted); cursor: pointer; }
 .badge { display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; color: #fff; background: var(--c-none); }
 .badge.likely { opacity: .75; }
 .badge.warn { background: var(--warn); }
