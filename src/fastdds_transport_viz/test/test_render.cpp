@@ -2861,6 +2861,15 @@ Snapshot many_readers_snapshot(size_t readers)
   return s;
 }
 
+/// The participant of the endpoint `at` of many_readers_snapshot() publishes HISTORY_LATENCY:
+/// a reader of it reports the latency of its pairs, which their rate is counted from.
+void reports_latency(Snapshot & s, size_t at)
+{
+  auto & e = s.endpoints[at];
+  e.participant_guid_prefix = "PR" + std::to_string(at);
+  s.stats.statistics_writers.insert({e.participant_guid_prefix, kStatsHistoryLatencyTopic});
+}
+
 std::vector<std::string> grouped_body(const Snapshot & s, RenderOptions opt)
 {
   opt.verbose = opt.group = true;
@@ -2964,6 +2973,95 @@ TEST(RenderPairGroup, TheLatencyOfAGroupIsTheRangeOfItsPairs)
   EXPECT_NE(body[1].find("  199 µs-1.62 ms (max 3.00 ms)  "), std::string::npos) << body[1];
 }
 
+TEST(RenderPairGroup, TheLatencyOfAGroupSaysHowManyPairsItCovers)
+{
+  // 7 pairs on this host, 3 of them with a latency
+  Snapshot s = many_readers_snapshot(6);
+  const double means[] = {0.000231, 0.000199, 0.000210};
+  for (size_t i = 0; i < 3; ++i) {
+    s.topics[0].pairs[i].measured.latency_available = true;
+    s.topics[0].pairs[i].measured.latency.add(means[i]);
+  }
+  auto body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(body[1].find("    7 pairs, local -> local  "), 0u) << body[1];
+  EXPECT_NE(body[1].find("  199-231 µs (max 231 µs, 3 of 7)  "), std::string::npos) << body[1];
+  // every pair of the group: nothing to add
+  for (size_t i = 3; i < 7; ++i) {
+    s.topics[0].pairs[i].measured.latency_available = true;
+    s.topics[0].pairs[i].measured.latency.add(0.000205);
+  }
+  body = grouped_body(s, RenderOptions());
+  EXPECT_NE(body[1].find("  199-231 µs (max 231 µs)  "), std::string::npos) << body[1];
+}
+
+TEST(RenderPairGroup, LocatorsOnceUnderStatsWhateverThePacketsOfAPair)
+{
+  // the two pairs of the other host are reached at one address, and each has its packets
+  Snapshot s = many_readers_snapshot(2);
+  auto & pairs = s.topics[0].pairs;
+  ASSERT_EQ(pairs.size(), 5u);
+  const uint64_t packets[] = {40, 41};
+  for (size_t i = 0; i < 2; ++i) {
+    auto & p = pairs[3 + i];
+    ASSERT_EQ(p.verdict.locator.kind, LocatorKind::UDPv4);
+    p.measured.available = true;
+    p.measured.transports = {Transport::UDPv4};
+    p.measured.packets = packets[i];
+    p.measured.locators = {MeasuredLocator{p.verdict.locator, packets[i], 0.0}};
+  }
+  RenderOptions opt;
+  opt.locators = true;
+  auto body = grouped_body(s, opt);
+  // one line for the group, without a count; the counts are in the cells of the pairs
+  EXPECT_EQ(
+    starting(body, "        locators: UDPv4 10.0.0.1:7411 (selected = measured)"), 1u);
+  EXPECT_EQ(starting(body, "          locators: UDPv4 "), 0u);
+  EXPECT_EQ(starting(body, "          locators: SHM port "), 3u);
+  // another locator carried the packets of one pair: a line under each pair, with its count
+  pairs[4].measured.locators[0].locator.port = 7500;
+  body = grouped_body(s, opt);
+  EXPECT_EQ(starting(body, "        locators: UDPv4 "), 0u);
+  EXPECT_EQ(
+    starting(body, "          locators: UDPv4 10.0.0.1:7411 (selected = measured, 40 pkt)"), 1u);
+  EXPECT_EQ(starting(body, "          locators: selected UDPv4 10.0.0.1:7411 | measured "), 1u);
+  // without --group a pair has its line with its count
+  opt.verbose = true;
+  pairs[4].measured.locators[0].locator.port = 7411;
+  const auto plain = render_table_parts(s, opt).body;
+  EXPECT_EQ(
+    starting(plain, "        locators: UDPv4 10.0.0.1:7411 (selected = measured, 41 pkt)"), 1u);
+}
+
+TEST(RenderPairGroup, TheCodesOfAGroupOnALineOfTheirOwnWhereTheyDoNotFit)
+{
+  // a terminal without --wide: the codes of the line of a group do not fit beside its cells
+  const Snapshot s = many_readers_snapshot(2);
+  RenderOptions opt;
+  opt.verbose = opt.group = true;
+  const auto wide = render_table_parts(s, opt);
+  ASSERT_EQ(wide.body.size(), 8u) << wide.text();
+  opt.fit_width = 100;
+  const auto parts = render_table_parts(s, opt);
+  const auto & body = parts.body;
+  ASSERT_EQ(body.size(), 10u) << parts.text();
+  // the line of the group ends at its last cell, and its codes follow before its pairs
+  EXPECT_EQ(body[1].find("    3 pairs, local -> local  "), 0u) << body[1];
+  EXPECT_EQ(body[1].find("same-host-guid"), std::string::npos) << body[1];
+  EXPECT_NE(body[1].back(), ' ') << '[' << body[1] << ']';
+  EXPECT_EQ(
+    body[2], "        codes: same-host-guid,datasharing-disabled-writer,both-shm-locators");
+  EXPECT_EQ(body[3].find("      /talker@local -> /listener@local  "), 0u) << body[3];
+  // a pair of a group has no codes, so no such line either
+  EXPECT_EQ(body[6].find("    2 pairs, local -> host:09090909  "), 0u) << body[6];
+  EXPECT_NE(body[6].back(), ' ') << '[' << body[6] << ']';
+  EXPECT_EQ(body[7].find("        codes: "), 0u) << body[7];
+  EXPECT_EQ(starting(body, "        codes: "), 2u) << parts.text();
+  EXPECT_EQ(starting(body, "      /talker@local -> "), 5u) << parts.text();
+  for (const auto & line : body) {
+    EXPECT_LE(line.size(), 100u) << line;
+  }
+}
+
 TEST(RenderPairGroup, LocatorsOnceWhenEqualAndTheFixLinesOnce)
 {
   const Snapshot s = many_readers_snapshot(2);
@@ -3050,6 +3148,7 @@ TEST(RenderPairGroup, AMeasurementToLookAtStaysOnItsOwn)
   pairs[1].measured.reliability.lost_packets = 2;   // a loss
   pairs[2].measured.reliability.resent = 1;         // a resend
   pairs[3].measured.rate_available = false;         // statistics, and no rate
+  reports_latency(s, 4);                            // ... of its reader too
   pairs[4].measured.transports.clear();             // measured=none
   pairs[4].measured.delivered = false;
   const auto body = grouped_body(s, RenderOptions());
@@ -3140,6 +3239,9 @@ TEST(RenderPairGroup, AnIdleTopicGroupsUnderStats)
   // look at, and the pairs without statistics are still a group
   pairs[2].measured.rate_available = true;
   pairs[2].measured.delivered_per_s = 10.0;
+  for (size_t at = 1; at <= 5; ++at) {
+    reports_latency(s, at);   // every reader on this host
+  }
   body = grouped_body(s, RenderOptions());
   ASSERT_EQ(body.size(), 9u);
   for (size_t i = 1; i <= 5; ++i) {
@@ -3147,6 +3249,83 @@ TEST(RenderPairGroup, AnIdleTopicGroupsUnderStats)
     EXPECT_NE(body[i].find("same-host-guid"), std::string::npos) << body[i];
   }
   EXPECT_EQ(body[6].find("    2 pairs, local -> host:09090909  "), 0u) << body[6];
+}
+
+TEST(RenderPairGroup, AReaderWithoutStatisticsIsNotAPairWithoutARate)
+{
+  // statistics of the writer; three readers report their latency and have a rate, two were
+  // started without FASTDDS_STATISTICS: nothing says their pairs are to look at
+  Snapshot s = many_readers_snapshot(4);
+  auto & pairs = s.topics[0].pairs;
+  for (size_t i = 0; i < 5; ++i) {
+    auto & m = pairs[i].measured;
+    m.available = m.delivered = true;
+    m.transports = {Transport::SHM};
+    if (i < 3) {
+      m.rate_available = true;
+      m.delivered_per_s = 10.0;
+      reports_latency(s, 1 + i);
+    }
+  }
+  auto body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 10u);
+  EXPECT_EQ(body[1].find("    5 pairs, local -> local  "), 0u) << body[1];
+  EXPECT_EQ(body[7].find("    2 pairs, local -> host:09090909  "), 0u) << body[7];
+  // one of the two has statistics after all: its pair has no rate where others have one
+  reports_latency(s, 5);
+  body = grouped_body(s, RenderOptions());
+  ASSERT_EQ(body.size(), 10u);
+  EXPECT_EQ(body[1].find("    /talker@local -> /reader_3@local  "), 0u) << body[1];
+  EXPECT_EQ(body[2].find("    4 pairs, local -> local  "), 0u) << body[2];
+  // a document without the list of the statistics writers: a sample of the participant
+  s.stats.statistics_writers.clear();
+  body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(body[1].find("    5 pairs, local -> local  "), 0u) << body[1];
+  s.stats.participants_with_stats.insert(s.endpoints[5].participant_guid_prefix);
+  body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(body[1].find("    /talker@local -> /reader_3@local  "), 0u) << body[1];
+}
+
+TEST(RenderPairGroup, TheTwoDirectionsOfAnActionMemberAreNotOneGroup)
+{
+  // send_goal of one client and one server: a request pair and a reply pair, both named
+  // "send_goal", on one host
+  constexpr char kGoal[] = "example_interfaces::action::dds_::Fibonacci_SendGoal_Request_";
+  constexpr char kResult[] = "example_interfaces::action::dds_::Fibonacci_SendGoal_Response_";
+  constexpr char kRequest[] = "rq/fibonacci/_action/send_goalRequest";
+  constexpr char kReply[] = "rr/fibonacci/_action/send_goalReply";
+  Snapshot s;
+  s.local_host_id = {1, 2, 3, 4};
+  s.endpoints = {
+    service_ep(true, "W1", "/client", kRequest, kGoal, kClientPrefix),
+    service_ep(false, "R1", "/server", kRequest, kGoal, kServerPrefix),
+    service_ep(true, "W2", "/server", kReply, kResult, kServerPrefix),
+    service_ep(false, "R2", "/client", kReply, kResult, kClientPrefix)};
+  const auto no_problem = [&s]() {
+      s.topics = summarize(s.endpoints);
+      for (auto & t : s.topics) {
+        for (auto & p : t.pairs) {
+          p.verdict.transport = Transport::SHM;
+          p.verdict.reasons = {"same-host-guid"};
+          p.verdict.warnings.clear();
+        }
+      }
+    };
+  no_problem();
+  RenderOptions plain;
+  plain.verbose = true;
+  auto body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(starting(body, "    send_goal /client@local -> /server@local  "), 1u);
+  EXPECT_EQ(starting(body, "    send_goal /server@local -> /client@local  "), 1u);
+  EXPECT_EQ(body, render_table_parts(s, plain).body);
+  // a second client: two pairs each way, a group each way
+  s.endpoints.push_back(service_ep(true, "W3", "/client_b", kRequest, kGoal, kClientPrefix));
+  s.endpoints.push_back(service_ep(false, "R3", "/client_b", kReply, kResult, kClientPrefix));
+  no_problem();
+  body = grouped_body(s, RenderOptions());
+  EXPECT_EQ(starting(body, "    send_goal 2 pairs, local -> local  "), 2u);
+  EXPECT_EQ(starting(body, "      send_goal /client"), 2u);
+  EXPECT_EQ(starting(body, "      send_goal /server@local -> /client"), 2u);
 }
 
 // ---- the summary line (#285) ------------------------------------------------------
