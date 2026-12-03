@@ -1767,6 +1767,7 @@ TableParts render_matrix_parts(const Snapshot & snap, const RenderOptions & opt)
   } else if (m.pairs == 0) {
     add("(no writer -> reader pairs)");
   }
+  keep_in_foot(parts, 0, opt);
   prepend_summary(parts, snap, opt);
   return parts;
 }

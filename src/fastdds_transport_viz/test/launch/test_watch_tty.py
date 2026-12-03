@@ -163,6 +163,8 @@ class TestWatchTty(TtyBase):
         t.key('\r')
         lines = t.until(lambda s: '  [topic: ^/chatter$]' in s[0] and keys in s[-1] and
                         rows(s) == ['/chatter'])
+        # the comparison starts anew: the topics the regex hid are no ghost rows
+        self.assertFalse(any('/rosout' in line for line in lines), lines)
         t.key('/')                                 # Esc leaves the filter as it was
         t.until(lambda s: s[-1] == prompt.format('^/chatter$'))
         t.key('x')

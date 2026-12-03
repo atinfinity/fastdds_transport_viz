@@ -24,7 +24,8 @@ Forthcoming
   frame, and keep their places in between, so they no longer jump with every frame. On a terminal
   too short for the foot of the table, ``+N more rows`` and the ``filter:`` line are the last of
   it to give way. Under ``--matrix`` the ``?`` help lists only the keys the matrix takes (#359):
-  ``q``, ``p``, ``a``, ``/``, ``w``, the scroll keys and ``?``.
+  ``q``, ``p``, ``a``, ``/``, ``w``, the scroll keys and ``?``. The frame after ``/`` compares
+  with nothing, so the topics the regex hides or shows again are not marked as gone or new.
 * The ``decision_rules`` of the ``--json`` document have a ``measured`` table (#309): the order in
   which the statistics judge a pair, of the same shape, whose answers end in ``confirmed``,
   ``replaced`` or ``unchanged`` for the predicted transport (``schema_version`` stays 1). A

@@ -2252,6 +2252,9 @@ int observe(int argc, char ** argv, Options & o)
               std::regex{*typing};
               o.topic_regex = *typing;   // empty: every topic
               typing.reset();
+              // --topic chooses in collect(), before the comparison: the frame after it
+              // compares with nothing, so the topics it hid or shows again are no '-' or '+'
+              ws = fastdds_transport_viz::WatchState{};
               force = true;
             } catch (const std::regex_error &) {
               typing_error = "not a regex, Esc cancels";
