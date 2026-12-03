@@ -1724,6 +1724,13 @@
               }
             }
           ]
+        },
+        "warnings": {
+          "type": "array",
+          "description": "document-level warning codes about the discovery load: discovery-participants-high at 40 or more SIMPLE participants, the tool's own aside (the threshold is from the scale verification, #74). Absent in documents of earlier versions",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

@@ -43,7 +43,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 矢印 | 判定を示すツールチップ (ペアが 1 つなら最初の問題も) | ツールチップなし |
 | **Table** タブ | トピック、publisher、subscription、transport、(測れていれば) 遅延と損失、判定 | すべての列 |
 | ツールバー | トピックのフィルタと "hide ROS internal topics"。ほかのフィルタと操作、箱の凡例は **More** の中 (既定値でないものは常に表示) | すべてのフィルタと操作 |
-| ヘッダ | 共有メモリとホストの行は、警告があるときだけ。discovery の行はなし | すべての行 |
+| ヘッダ | 共有メモリ、ホスト、discovery の行は、警告があるときだけ | すべての行 |
 
 ヘッダの **Simple** / **Detailed** で切り替えます。選択はブラウザが記憶し、アドレスにも入ります。
 `?view=simple` と `?view=detailed` は記憶された選択より優先されます。
@@ -93,7 +93,9 @@ Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。
 つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
 データグラムを失ったノードです (無い文書には行自体がありません)。最後の行には、通常の discovery でなかった
 場合のツール自身の参加の仕方 (`observed as SUPER_CLIENT of UDPv4 …` や Easy Mode のアドレス) と、文書にあれば
-[discovery の負荷](how-it-works.ja.md#discovery-load) が出ます。
+[discovery の負荷](how-it-works.ja.md#discovery-load) が出ます。`SIMPLE` の participant が 40 以上あるときは、
+その後ろに警告 `!discovery-participants-high` が付きます。説明と対処はツールチップに出て、**Problems** タブには
+環境の問題として載ります。
 
 **Table** タブは CLI の `--verbose` と同じ形です: トピックごとの見出し行の下にペア行が並びます。
 見出し行にはドキュメントのトピック集計 (`topics[]`) が出ます: writer / reader の数、ペアが使う

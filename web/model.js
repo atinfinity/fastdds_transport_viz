@@ -845,7 +845,7 @@
 
   /** Codes of the environment the tool ran in: no pair and no topic of theirs. */
   function environmentCodes(doc) {
-    return [doc.shm, doc.host, doc.stats].flatMap(section => list(section && section.warnings));
+    return [doc.shm, doc.host, doc.stats, doc.discovery_load].flatMap(section => list(section && section.warnings));
   }
 
   /**
@@ -993,6 +993,21 @@
   /** The header line of discovery: how it was observed (#86, nothing for SIMPLE) and its load (#253). */
   function discoveryText(doc) {
     return [observerText(doc), discoveryLoadText(doc)].filter(Boolean).join(' · ');
+  }
+
+  /**
+   * discoveryText() as HTML with the warnings of `discovery_load` (#253) after it, as the CLI
+   * prints them under its line; '' when there is neither.
+   */
+  function discoveryHtml(doc, descriptions, remedies) {
+    const desc = descriptions || {};
+    const rem = remedies || {};
+    const tip = w => (own(desc, w) || '') + (own(rem, w) ? ` Fix: ${own(rem, w)}` : '');
+    const note = { 'discovery-participants-high': '40 or more SIMPLE participants, each discovers every other one' };
+    const load = doc && doc.discovery_load;
+    const warnings = list(load && typeof load === 'object' && load.warnings).map(String).map(w =>
+      `<span class="code warn" title="${escapeHtml(tip(w))}"><b>!${escapeHtml(w)}</b></span>` + (own(note, w) ? `: ${escapeHtml(note[w])}` : ''));
+    return [escapeHtml(discoveryText(doc)), ...warnings].filter(Boolean).join(' · ');
   }
 
   function observerText(doc) {
@@ -1257,7 +1272,7 @@
     return v;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, discoveryHtml, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems,
     decisionPath, measuredPath, pathFacts,

@@ -393,6 +393,24 @@ test('problems: the overflow is a problem of the environment, as doctor has it (
   assert.deepEqual([row.severity, row.environment, row.pairs], ['warning', true, 0]);
 });
 
+test('discoveryHtml, problems: discovery-participants-high of the discovery load (#253)', () => {
+  const load = { participants: 40, protocols: { SIMPLE: 40 }, participant_pairs: 1560, endpoints: 2000 };
+  const line = 'discovery: 40 participants (SIMPLE), 1560 pairs, 2000 endpoints';
+  assert.equal(M.discoveryHtml({ discovery_load: load }), line);
+  const code = 'discovery-participants-high';
+  const doc = { ...overflow(), discovery_load: { ...load, warnings: [code] } };
+  doc.reason_code_severities = { ...doc.reason_code_severities, [code]: 'warning' };
+  assert.equal(M.discoveryHtml(doc, { [code]: 'many <b>' }, { [code]: 'fewer' }),
+    `${line} · <span class="code warn" title="many &lt;b&gt; Fix: fewer"><b>!${code}</b></span>: 40 or more SIMPLE participants, each discovers every other one`);
+  const row = M.problemsOf(doc, M.buildModel(doc).pairs).problems.find(p => p.code === code);
+  assert.deepEqual([row.severity, row.environment, row.pairs], ['warning', true, 0]);
+  // a document that is none of ours, or one from before the key
+  assert.equal(M.discoveryHtml({}), '');
+  assert.equal(M.discoveryHtml(null), '');
+  assert.equal(M.discoveryHtml({ discovery_load: { ...load, warnings: 'x' } }), line);
+  assert.equal(M.discoveryHtml({ discovery_load: { ...load, warnings: ['<i>'] } }), `${line} · <span class="code warn" title=""><b>!&lt;i&gt;</b></span>`);
+});
+
 test('statsText: sample count, what the tool lost, and the document-level warning', () => {
   assert.equal(M.statsText(null), 'no statistics');
   assert.equal(M.statsText({ enabled: false }), 'no statistics');

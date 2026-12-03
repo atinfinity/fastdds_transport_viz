@@ -833,6 +833,33 @@ TEST(RenderJson, TheDiscoveryLoad)   // #253
   EXPECT_FALSE(again.discovery_load->processes);
 }
 
+TEST(RenderJson, TheWarningsOfTheDiscoveryLoad)   // #253
+{
+  auto s = snapshot();
+  auto doc = json::parse(render_json(s, RenderOptions{}));
+  EXPECT_EQ(doc["discovery_load"]["warnings"], json::array());
+  EXPECT_FALSE(doc["reason_code_severities"].contains("discovery-participants-high"));
+
+  s.discovery_load->warnings = {"discovery-participants-high"};
+  const auto text = render_json(s, RenderOptions{});
+  doc = json::parse(text);
+  EXPECT_EQ(doc["discovery_load"]["warnings"], json({"discovery-participants-high"}));
+  EXPECT_EQ(doc["reason_code_severities"]["discovery-participants-high"], "warning");
+  EXPECT_TRUE(doc["reason_code_descriptions"].contains("discovery-participants-high"));
+  EXPECT_TRUE(doc["reason_code_remedies"].contains("discovery-participants-high"));
+  EXPECT_EQ(doc["schema_version"], 1);
+  const auto again = parse_json(text);
+  EXPECT_EQ(again.discovery_load->warnings, s.discovery_load->warnings);
+  EXPECT_EQ(render_json(again, RenderOptions{}), text);
+
+  // a document from before the key: no warning, and the key is written from then on
+  doc["discovery_load"].erase("warnings");
+  const auto older = parse_json(doc.dump());
+  EXPECT_TRUE(older.discovery_load->warnings.empty());
+  doc["discovery_load"]["warnings"] = json::array({1});
+  EXPECT_THROW(parse_json(doc.dump()), ParseError);
+}
+
 TEST(ParseJson, ADocumentWithoutTheDiscoveryLoadRendersNone)
 {
   auto doc = json::parse(render_json(snapshot(), RenderOptions{}));
@@ -856,7 +883,9 @@ TEST(ParseJson, ABrokenDiscoveryLoadIsRejected)
   for (const auto & kv : doc["discovery_load"].items()) {
     auto broken = doc;
     broken["discovery_load"].erase(kv.key());
-    EXPECT_THROW(parse_json(broken.dump()), ParseError) << kv.key();
+    if (kv.key() != "warnings") {   // absent in a document from before the key
+      EXPECT_THROW(parse_json(broken.dump()), ParseError) << kv.key();
+    }
     broken = doc;
     broken["discovery_load"][kv.key()] = "x";
     EXPECT_THROW(parse_json(broken.dump()), ParseError) << kv.key();

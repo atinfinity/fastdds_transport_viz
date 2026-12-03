@@ -364,6 +364,7 @@ def test_policy_matches_expect_schema(policy):
     {'topic': '.*', 'forbid_codes': ['interface-whitelist-unknown']},
     {'topic': '.*', 'forbid_codes': ['udp-fragmentation-heavy']},
     {'topic': '.*', 'forbid_codes': ['multicast-unavailable']},
+    {'topic': '.*', 'forbid_codes': ['discovery-participants-high']},
 ])
 def test_expect_schema_rejects_what_check_rejects(rule):
     errors = list(VALIDATOR(load(EXPECT_SCHEMA)).iter_errors(

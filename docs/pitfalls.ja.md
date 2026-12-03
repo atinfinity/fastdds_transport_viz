@@ -17,7 +17,8 @@
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
-8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。その負荷を判定するコードはありません。
+8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。participant の数を数えるコードが 1 つあり、
+通信量を判定するコードはありません。
 
 QoS、受信バッファ、インスタンスの上限、data-sharing、残ったファイルの各節の出力は、2026-11-30 に `ros:jazzy`
 コンテナ (Fast DDS 2.14.6、x86_64) で、このリポジトリをビルドして採取したものです。`...` は省略した部分です。
@@ -562,10 +563,31 @@ shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 M
 
 ## discovery が負荷になるとき {#when-discovery-is-the-load}
 
-これを示すコードはありません。`discovery:` の行 ([discovery の負荷](how-it-works.ja.md#discovery-load)) に、
+`discovery:` の行 ([discovery の負荷](how-it-works.ja.md#discovery-load)) に、
 participant の数と、`--stats` ならそれらが送る metatraffic の量が出ます。それがネットワークにとって多すぎるかは、
 自分で判断してください。`participant_pairs` は `SIMPLE` の participant 数の 2 乗で増え、どの participant も
 自分のエンドポイントをほかのすべての participant に知らせます。
+
+数についてのコードが 1 つあります。`discovery-participants-high` (warning) は、`SIMPLE` の participant が
+ツール自身のものを除いて 40 以上あるときに付き、`doctor` は終了ステータス 1 で報告します。次は、Jazzy のコンテナで
+ノード 1 つの `scale_load` プロセス 40 個 (トピック 20 個) を動かしたときの出力です (2026-12-03、Fast DDS 2.14.6):
+
+```
+discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 endpoints
+  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
+```
+
+```
+$ transport_viz doctor
+transport_viz doctor: 0 errors, 1 warning (1640 pairs, 22 topics)
+
+warning  discovery-participants-high  environment
+         fix: Have fewer participants (the nodes of one process share one: a component container, or a launch file that composes them), or use a Discovery Server, whose clients exchange discovery data with the server and not with each other: ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later.
+```
+
+39 プロセスではこの行は出ず、`doctor` は 0 で終わります。40 は、[規模の検証](development.md#scale-verification) で
+発見にツールの既定の待ち時間 3 秒がかかった規模です ([数の由来](how-it-works.ja.md#discovery-load))。下の表の
+最初の 2 行を検討する価値があるという兆候であり、何かがおかしいという証明ではありません。
 
 | 対処 | 使えるディストリビューション | 設定 |
 |---|---|---|

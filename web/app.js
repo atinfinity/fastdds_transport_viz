@@ -12,7 +12,7 @@
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
   const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
-    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryText, participantTrafficText, IPC_TEXT, SPLIT_CODE,
+    humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
@@ -835,7 +835,7 @@
     const warns = s => !simple() || !!(s && Array.isArray(s.warnings) && s.warnings.length);
     d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies, d.host && d.host.profile));
     d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
-    d3.select('#discovery').text(simple() ? '' : discoveryText(d));
+    d3.select('#discovery').html(!warns(d.discovery_load) ? '' : discoveryHtml(d, d.reason_code_descriptions, d.reason_code_remedies));
   }
 
   let renders = 0;

@@ -85,6 +85,7 @@ const std::set<std::string> & advice_prose_codes()
     "datasharing-disabled-reader", "datasharing-disabled-writer",
     "datasharing-domain-ids-mismatch", "datasharing-no-delivery-observed",
     "datasharing-unverified-by-traffic", "delivered-without-measured-traffic", "different-host",
+    "discovery-participants-high",
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
     "latency-clock-skew-suspected", "measured-locator-mismatch", "multicast-unavailable",
     "no-common-transport",
@@ -380,6 +381,10 @@ private:
     std::vector<std::string> all = snap_.shm.warnings;
     all.insert(all.end(), snap_.host.warnings.begin(), snap_.host.warnings.end());
     all.insert(all.end(), snap_.stats.warnings.begin(), snap_.stats.warnings.end());
+    if (snap_.discovery_load) {
+      const auto & load = snap_.discovery_load->warnings;
+      all.insert(all.end(), load.begin(), load.end());
+    }
     return all;
   }
 

@@ -4,6 +4,20 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``discovery-participants-high`` (#253, warning): 40 or more participants use ``SIMPLE``
+  discovery, the tool's own not counted, so each of them discovers every other one. It is a line
+  under the ``discovery:`` line of the detailed view, a problem with its sentence in the simple
+  view, ``discovery_load.warnings`` of ``--json`` (a new key, an empty array without the code;
+  ``schema_version`` stays 1, and a document without the key reads as no warning), a finding of
+  ``doctor`` with its fix (fewer participants by composition, or a Discovery Server), which
+  then exits with 1, and a problem of the environment in the web viewer, where the discovery
+  line is now also in the simple view when it warns. ``check`` refuses the code in
+  ``forbid_codes``, as it does every code of no pair. The 40 are from the scale verification
+  (#74): the smallest synthetic system (40 processes of one node each, 1000 topics, one 8-CPU
+  host) in which the tool, a participant that had just started, had not finished discovering
+  within its default 3 s on any of Humble, Jazzy, Kilted and Lyrical; with 20 processes it had
+  on Jazzy. A sign, not a proof: nothing is measured for it, clients of a Discovery Server are
+  not counted, and a system of this size can work well.
 * ``--watch --publish`` also publishes every frame on ``/transport_viz/document`` as a
   ``std_msgs/msg/String``, the one-line document of ``--watch --json``, so that ``ros2 bag record``
   has the transports in the bag of the data (#318). The topic is that of ``ros2 transport bag``.
