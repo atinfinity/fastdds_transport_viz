@@ -2224,7 +2224,7 @@ TEST(Codes, SnapshotCodesAreKnownAndFew)
   for (const auto & c : known_codes()) {
     if (is_snapshot_code(c)) {++snapshot;}
   }
-  EXPECT_EQ(snapshot, 12u);
+  EXPECT_EQ(snapshot, 13u);
   EXPECT_FALSE(is_snapshot_code("latency-clock-skew-suspected"));
   EXPECT_FALSE(is_snapshot_code("no-matching-reader"));
 }
@@ -4763,6 +4763,60 @@ TEST(DiscoveryLoad, CountsWithoutTheToolsOwnParticipants)
   EXPECT_EQ(load.participants, 0u);
   EXPECT_EQ(load.participant_pairs, 0u);
   EXPECT_EQ(load.hosts, 0u);
+}
+
+TEST(DiscoveryLoad, WarnsAtManySimpleParticipants)   // #253
+{
+  EXPECT_EQ(kDiscoveryParticipantsHigh, 40u);   // the texts of the code say 40
+  auto s = load_snapshot();   // 3 SIMPLE participants and the tool's own
+  s.stats.enabled = false;
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  const auto many = [&s](size_t simple) {
+      s.participants.resize(4);
+      for (size_t i = 3; i < simple; ++i) {
+        const std::string n = (i < 10 ? "0" : "") + std::to_string(i);
+        s.participants.push_back(
+          load_participant("01.0f.aa.aa." + n + ".00.00.00.00.00.00.00", 7500 + 2 * i));
+      }
+    };
+  many(39);
+  EXPECT_EQ(discovery_load(s).participant_pairs, 39u * 38u);
+  EXPECT_TRUE(discovery_load(s).warnings.empty());   // the tool's own is not counted
+  many(40);
+  const std::vector<std::string> high{"discovery-participants-high"};
+  EXPECT_EQ(discovery_load(s).participant_pairs, 40u * 39u);
+  EXPECT_EQ(discovery_load(s).warnings, high);
+  s.stats.enabled = true;   // with and without the measured traffic
+  EXPECT_EQ(discovery_load(s).warnings, high);
+  sent(s, LOAD_A, udp4("127.0.0.1", 7412));
+  ASSERT_TRUE(discovery_load(s).traffic);
+  EXPECT_EQ(discovery_load(s).warnings, high);
+
+  // a warning with a remedy, of no pair: doctor says it and exits 1
+  EXPECT_EQ(severity("discovery-participants-high"), Severity::Warning);
+  EXPECT_TRUE(is_snapshot_code("discovery-participants-high"));
+  ASSERT_TRUE(remedy("discovery-participants-high"));
+  EXPECT_NE(remedy("discovery-participants-high")->find("Discovery Server"), std::string::npos);
+  EXPECT_NE(remedy("discovery-participants-high")->find("component"), std::string::npos);
+  apply_discovery_load(s);
+  auto report = doctor_report(s, true);
+  EXPECT_EQ(report.exit_code(), 1);
+  ASSERT_EQ(report.problems.size(), 1u);
+  EXPECT_EQ(report.problems[0].code, "discovery-participants-high");
+  EXPECT_EQ(report.problems[0].severity, Severity::Warning);
+
+  // clients of a Discovery Server do not discover each other
+  for (auto & p : s.participants) {
+    if (!p.own) {p.discovery_protocol = "CLIENT";}
+  }
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // a participant that does not say its type is not counted either
+  for (auto & p : s.participants) {
+    if (!p.own) {p.discovery_protocol = "";}
+  }
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  apply_discovery_load(s);
+  EXPECT_EQ(doctor_report(s, true).exit_code(), 0);
 }
 
 TEST(DiscoveryLoad, SumsWhatWasSentDuringTheObservation)

@@ -789,8 +789,35 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - ノードで statistics が有効でないとき、そして Humble では常に、**測れません** (`traffic` は `null`)。`--stats`
   を付けていれば、行にそう表示します。測れないことを 0 とは表示しません。
 
-理由コードも `doctor` の指摘もありません。多すぎるかどうかを分ける閾値は見つかっておらず、何も流れていないシステムでは metatraffic が通信の大半を占める
-ためです。`diff` は比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
+これについてのコードは **`discovery-participants-high`** (warning) の 1 つです。`SIMPLE` discovery を使う
+participant が、ツール自身のものを除いて 40 以上あるときに付きます。`discovery:` の行の下の 1 行、文書の
+`discovery_load.warnings`、対処付きの `doctor` の指摘 (終了ステータス 1)、Web ビューアの環境の問題として出ます:
+
+```
+discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 endpoints
+  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
+```
+
+40 という数は [規模の検証](development.md#scale-verification)
+([#74](https://github.com/atinfinity/fastdds_transport_viz/issues/74)、[検証ログ](verification-log.md) の
+"Scale results") から決めました。検証用の合成システムは、8 CPU のホスト 1 台の上の、ノード 1 つのプロセス
+10、20、40 個と、トピック 100、500、1000 個です。起動したばかりの participant は、仕事を始める前にほかのすべてを
+発見しなければならず、ツールもそういう participant です。40 プロセスでは、Humble、Jazzy、Kilted、Lyrical の
+どれでも、既定の 3 秒以内に発見が終わりませんでした (3.0 から 3.1 秒、つまりタイムアウト。Kilted では 40 のうち
+37 の participant しか見えませんでした)。20 プロセスでは、Jazzy では終わり (1.4 から 2.5 秒)、Lyrical では
+1 回を除いて終わりませんでした (3.0 秒)。つまり 40 は、測ったすべてのディストリビューションでタイムアウトに達した最小の規模であり、
+どれか 1 つで達した最小の規模ではありません。このコードから
+言えないこと:
+
+- **兆候であって証明ではありません**。このコードのために何かを測ってはおらず、participant が 40 のシステムが
+  問題なく動くこともあります。検証の各段階はトピック数も違うので、participant の数だけの影響は測っていません。
+  また、ホスト 1 台はネットワークではありません
+- 数えるのはツールが発見したものです。`--timeout` が短いと、実際より少なく見えることがあります
+- Discovery Server のクライアントと、種別を知らせない participant は数えません。これらは互いを 1 つずつ
+  発見しないからです
+
+metatraffic を判定するコードはありません。多すぎるかどうかを分ける閾値は見つかっておらず、何も流れていないシステムでは metatraffic が通信の大半を占める
+ためです。`diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
 このページ群のうち、この行ができる前に採取した出力にもありません。
 
@@ -1121,7 +1148,8 @@ discovery が途中だった文書については、ペアが欠けている可�
   スナップショット単位のコード (`shm-not-visible`、`shm-stale-files`、`shm-nearly-full`、
   `udp-receive-buffer-overflow`、`socket-buffer-too-small`、`interface-whitelist-unknown`、
   `udp-fragmentation-heavy`、`multicast-unavailable`、`ip-reassembly-failed`、
-  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`) はペアにもトピックにも付かないので、ここでは
+  `host-counters-unreadable`、`stats-samples-lost`、`rtps-sent-absent`、`discovery-participants-high`) は
+  ペアにもトピックにも付かないので、ここでは
   拒否します
 - `max_latency_us`: ペアの書き込みから通知までの平均レイテンシの上限 (マイクロ秒)
 - `max_loss`: ペアの RTPS_LOST パケット数の上限 (表と同じく参加者単位)

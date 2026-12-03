@@ -160,6 +160,7 @@ json discovery_load_json(const DiscoveryLoad & d)
     traffic["lower_bound"] = d.traffic->lower_bound;
     out["traffic"] = std::move(traffic);
   }
+  out["warnings"] = d.warnings;
   return out;
 }
 
@@ -427,6 +428,9 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
   }
   for (const auto & w : snap.stats.warnings) {
     codes.insert(w);
+  }
+  if (snap.discovery_load) {
+    codes.insert(snap.discovery_load->warnings.begin(), snap.discovery_load->warnings.end());
   }
   json descriptions = json::object();
   json remedies = json::object();   // same keys; null where there is nothing to change

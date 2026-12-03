@@ -1137,6 +1137,36 @@ TEST(RenderTable, TheDiscoveryLoadIsOneLine)   // #253
       "140 endpoints\n"), std::string::npos) << out;
 }
 
+TEST(RenderTable, AWarningOfTheDiscoveryLoadIsALineUnderIt)   // #253
+{
+  auto s = snapshot();
+  s.discovery_load.emplace();
+  auto & load = *s.discovery_load;
+  load.participants = 40;
+  load.protocols = {{"SIMPLE", 40}};
+  load.participant_pairs = 1560;
+  load.endpoints = 2000;
+  const std::string line = "\ndiscovery: 40 participants (SIMPLE), 1560 pairs, 2000 endpoints\n";
+  const std::string note =
+    "  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every "
+    "other one\n";
+  auto out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find(line), std::string::npos) << out;
+  EXPECT_EQ(out.find("discovery-participants-high"), std::string::npos) << out;
+  load.warnings = {"discovery-participants-high"};
+  out = render_table(s, RenderOptions{});
+  EXPECT_NE(out.find(line + note), std::string::npos) << out;
+
+  // --explain describes a code that no pair carries
+  RenderOptions explain;
+  explain.explain = true;
+  out = render_table(s, explain);
+  EXPECT_NE(
+    out.find("  discovery-participants-high\n      40 or more participants use SIMPLE discovery"),
+    std::string::npos) << out;
+  EXPECT_NE(out.find("the scale verification of this tool (#74)"), std::string::npos) << out;
+}
+
 TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
 {
   WatchDecorations w;
@@ -1768,6 +1798,24 @@ TEST(RenderSimple, HeavyFragmentationIsANoteWithTheWorstPair)   // #252
   EXPECT_NE(
     out.find("1 pair(s), the most about 64000 B in 44 IP fragments at MTU 1500"),
     std::string::npos) << out;
+}
+
+TEST(RenderSimple, ManyParticipantsAreAProblemOfTheMachine)   // #253
+{
+  auto s = snapshot();
+  s.discovery_load.emplace();
+  s.discovery_load->warnings = {"discovery-participants-high"};
+  // the simple view has no discovery line; the warning is said with its sentence
+  auto out = render_table(s, simple_options());
+  EXPECT_NE(
+    out.find(
+      "\n! discovery: many participants discover each other (40 or more)\n"
+      "  (discovery-participants-high)\n  fix: Have fewer participants"),
+    std::string::npos) << out;
+  EXPECT_EQ(out.find(" pairs, "), std::string::npos) << out;
+  s.discovery_load->warnings.clear();
+  out = render_table(s, simple_options());
+  EXPECT_EQ(out.find("discovery-participants-high"), std::string::npos) << out;
 }
 
 TEST(RenderSimple, NoMulticastFlagIsANote)   // #252

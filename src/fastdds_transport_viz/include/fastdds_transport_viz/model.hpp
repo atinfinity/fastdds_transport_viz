@@ -829,6 +829,15 @@ struct DiscoveryLoadInputs
   std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports;
 };
 
+/// SIMPLE participants, the tool's own aside, at which discovery-participants-high is reported
+/// (#253). From the scale verification (#74, docs/verification-log.md "Scale results"): the
+/// smallest rung of the synthetic ladder, 40 processes of one node each, at which a
+/// participant that had just started (the tool) finished discovering within its default 3 s
+/// on none of the distributions measured (Humble, Jazzy, Kilted, Lyrical: 3.0 to 3.1 s, the
+/// timeout; on Kilted it saw 37 of the 40). At 20 it finished on Jazzy (1.4 to 2.5 s) and
+/// in all runs but one not on Lyrical (3.0 s).
+inline constexpr size_t kDiscoveryParticipantsHigh = 40;
+
 /// How much there is to discover, and the metatraffic measured (#253). The tool's own
 /// participants are in no figure but `own_participants` and `traffic.to_tool`.
 struct DiscoveryLoad
@@ -857,6 +866,9 @@ struct DiscoveryLoad
   size_t max_endpoints_per_participant{0};
   uint64_t participant_pairs{0};     // n(n-1) of the n SIMPLE participants: arithmetic only
   std::optional<Traffic> traffic;    // unset: no participant reported RTPS_SENT
+  /// discovery-participants-high: kDiscoveryParticipantsHigh SIMPLE participants or more.
+  /// Empty in a document from before the key.
+  std::vector<std::string> warnings;
 };
 
 struct Snapshot

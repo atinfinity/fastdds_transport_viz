@@ -16,7 +16,8 @@ the text of every code is in `ros2 transport codes`.
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
-An eighth section is about [discovery](#when-discovery-is-the-load), whose load no code judges.
+An eighth section is about [discovery](#when-discovery-is-the-load): one code counts the
+participants, none judges the traffic.
 
 The output in the sections QoS, receive buffer, instance limit, data-sharing and stale files
 was captured on 2026-11-30 in a `ros:jazzy` container (Fast DDS 2.14.6, x86_64) with a build of
@@ -599,11 +600,35 @@ none. It says `changes: none` for the documents before and after the cleaning.
 
 ## When discovery is the load
 
-No code finds this one. The `discovery:` line
+The `discovery:` line
 ([Discovery load](how-it-works.md#discovery-load)) says how many participants there are and,
 with `--stats`, how much metatraffic they send; whether that is too much for your network is
 for you to judge. `participant_pairs` grows with the square of the `SIMPLE` participants, and
 every one of them tells every other one about its endpoints.
+
+One code is about the number, `discovery-participants-high` (warning): 40 or more `SIMPLE`
+participants, the tool's own not counted. `doctor` reports it with exit status 1. This is 40
+`scale_load` processes of one node each and 20 topics in a Jazzy container (2026-12-03,
+Fast DDS 2.14.6):
+
+```
+discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 endpoints
+  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
+```
+
+```
+$ transport_viz doctor
+transport_viz doctor: 0 errors, 1 warning (1640 pairs, 22 topics)
+
+warning  discovery-participants-high  environment
+         fix: Have fewer participants (the nodes of one process share one: a component container, or a launch file that composes them), or use a Discovery Server, whose clients exchange discovery data with the server and not with each other: ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later.
+```
+
+With 39 processes there is no such line and `doctor` exits with 0. 40 is the smallest size
+at which, in the [scale verification](development.md#scale-verification), discovery ran into
+the 3 s the tool waits by default on every distribution measured; at 20 it did on Lyrical and not on Jazzy,
+the two measured there ([where the number comes from](how-it-works.md#discovery-load)): a sign that
+the first two rows below are worth it, not a proof that something is wrong.
 
 | Remedy | Where | What to set |
 |---|---|---|

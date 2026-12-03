@@ -1293,6 +1293,14 @@ void render_discovery_load(
     }
   }
   os << "\n";
+  for (const auto & w : d.warnings) {
+    os << "  " << paint_code({printable(w), true, severity(w)}, color);
+    if (w == "discovery-participants-high") {
+      os << ": " << kDiscoveryParticipantsHigh
+         << " or more SIMPLE participants, each discovers every other one";
+    }
+    os << "\n";
+  }
 }
 }  // namespace
 
@@ -1696,6 +1704,11 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
   if (snap.host.present) {
     for (const auto & w : snap.host.warnings) {
       machine("host", w);
+    }
+  }
+  if (snap.discovery_load) {
+    for (const auto & w : snap.discovery_load->warnings) {
+      machine("discovery", w);
     }
   }
   for (const auto & [code, pairs] : notes) {
@@ -2392,6 +2405,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
     for (const auto & w : snap.stats.warnings) {
       used.insert(w);
+    }
+    if (snap.discovery_load) {
+      used.insert(snap.discovery_load->warnings.begin(), snap.discovery_load->warnings.end());
     }
     for (const auto & t : snap.topics) {
       for (const auto & r : t.unmatched_reasons) {

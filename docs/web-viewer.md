@@ -43,7 +43,7 @@ pairs; the simple one, the default, says less about each of them
 | Arrow | a tooltip with the verdict, the first problem of a single pair included | no tooltip |
 | **Table** tab | topic, publishers, subscriptions, transport, latency and loss when measured, verdict | all columns |
 | Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls and the legend of the boxes under **More**, except those that are not at their default | all filters and controls |
-| Header | the lines about the shared memory and the host when they have a warning; no discovery line | all lines |
+| Header | the lines about the shared memory, the host and the discovery when they have a warning | all lines |
 
 The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
 address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
@@ -100,7 +100,10 @@ The third one is the document's `host` object, the
 with the nodes that lost datagrams; a document without it has no such line.
 The last line is how the tool itself took part when that was not plain discovery (`observed as
 SUPER_CLIENT of UDPv4 …`, or the Easy Mode address), and the
-[discovery load](how-it-works.md#discovery-load), when the document has it.
+[discovery load](how-it-works.md#discovery-load), when the document has it, followed by its
+warning `!discovery-participants-high` when there are 40 or more `SIMPLE` participants; the
+description and the fix are its tooltip, and the **Problems** tab has it as a problem of the
+environment.
 
 The **Table** tab has the CLI's `--verbose` shape: a header row per topic with the pair rows
 beneath it. The header carries the document's topic aggregates (`topics[]`): the writer and

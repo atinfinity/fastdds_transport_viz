@@ -571,6 +571,9 @@ DiscoveryLoad discovery_load(const json & j)
     t.lower_bound = at(traffic, "lower_bound", where).get<bool>();
     d.traffic = t;
   }
+  // absent in documents from before discovery-participants-high
+  const auto warnings = j.find("warnings");
+  if (warnings != j.end()) {d.warnings = warnings->get<std::vector<std::string>>();}
   return d;
 }
 

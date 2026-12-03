@@ -864,9 +864,38 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **Not measured** without statistics in the nodes, and never on Humble (`traffic` is `null`):
   with `--stats` the line then says so. Not measured is never 0.
 
-There is no reason code and no finding in `doctor` about it: a threshold that separates too much from
+One code is about it, **`discovery-participants-high`** (warning): 40 or more participants use
+`SIMPLE` discovery, the tool's own not counted. It is a line under the `discovery:` line, in
+`discovery_load.warnings` of the document, a finding of `doctor` (exit status 1) with its
+fix, and a problem of the environment in the web viewer:
+
+```
+discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 endpoints
+  !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
+```
+
+The 40 are from the [scale verification](development.md#scale-verification)
+([#74](https://github.com/atinfinity/fastdds_transport_viz/issues/74), the "Scale results" of
+the [verification log](verification-log.md)). Its synthetic systems have 10, 20 and 40
+processes of one node each, with 100, 500 and 1000 topics, on one host with 8 CPUs. A
+participant that has just started has to discover all the others before it can do its work,
+and the tool is such a participant: with 40 processes it finished within its default 3 s on
+none of Humble, Jazzy, Kilted and Lyrical (3.0 to 3.1 s, the timeout; on Kilted it saw 37 of
+the 40 participants). With 20 it finished on Jazzy (1.4 to 2.5 s) and, in all runs but one, not on Lyrical (3.0 s).
+So 40 is the smallest size at which it ran into the timeout on every distribution measured,
+not the smallest at which it did on one.
+What this does not say:
+
+- it is **a sign, not a proof**: nothing is measured for it, and a system of 40 participants
+  can work well. The rungs differ in their topics too, so the number of participants alone
+  was not measured, and one host is not a network;
+- it counts what the tool discovered: with a short `--timeout` it can see fewer than there are;
+- clients of a Discovery Server and participants that do not announce their type are not
+  counted: they do not discover each other one by one.
+
+No code judges the metatraffic: a threshold that separates too much from
 enough was not found, and on an idle system metatraffic is most of the traffic.
-`diff` does not compare it (it shows the line of the second document, like the two lines above it)
+`diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
 [Common pitfalls](pitfalls.md#when-discovery-is-the-load). A document of an earlier version has
 no such line, and neither has output elsewhere in these pages that was captured before it existed.
@@ -1223,7 +1252,7 @@ and at least one **assertion**, which every selected pair has to satisfy:
   `shm-nearly-full`, `udp-receive-buffer-overflow`, `socket-buffer-too-small`,
   `interface-whitelist-unknown`, `udp-fragmentation-heavy`, `multicast-unavailable`,
   `ip-reassembly-failed`, `host-counters-unreadable`, `stats-samples-lost`,
-  `rtps-sent-absent`), are on no pair or
+  `rtps-sent-absent`, `discovery-participants-high`), are on no pair or
   topic and are refused here;
 - `max_latency_us`: the highest mean write-to-notification latency of a pair, in
   microseconds;

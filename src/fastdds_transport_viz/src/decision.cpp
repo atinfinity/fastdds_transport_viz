@@ -2082,6 +2082,9 @@ DiscoveryLoad discovery_load(const Snapshot & snapshot)
     }
   }
   load.participant_pairs = simple > 0 ? static_cast<uint64_t>(simple) * (simple - 1) : 0;
+  if (simple >= kDiscoveryParticipantsHigh) {
+    load.warnings.push_back("discovery-participants-high");
+  }
   size_t processes = 0;
   bool known = true;
   for (const auto & kv : hosts) {
@@ -2952,6 +2955,25 @@ const std::map<std::string, CodeInfo> & explanations()
         "Server (ROS_DISCOVERY_SERVER). If the interface does carry multicast, turn its flag "
         "on: 'ip link set <interface> multicast on'.",
         Severity::Info}},
+    {"discovery-participants-high", {
+        "40 or more participants use SIMPLE discovery, the tool's own not counted. Each of "
+        "them announces itself to every other one and exchanges its endpoints with it, so the "
+        "discovery traffic, the memory it takes and the time a node needs after its start to "
+        "see the others grow with the square of their number: the pairs of the discovery "
+        "line. The 40 are from the scale verification of this tool (#74): the smallest "
+        "synthetic system, 40 processes of one node each with 1000 topics on one 8-CPU host, "
+        "in which a participant that had just started, the tool, finished discovering within "
+        "its default 3 s on none of Humble, Jazzy, Kilted and Lyrical (on Kilted it saw 37 of "
+        "the 40); with 20 processes and 500 topics it finished on Jazzy and, in all runs but "
+        "one, not on Lyrical. It is a sign, not a proof: nothing is measured for it, the count "
+        "is of what the tool discovered, and a system of this size can work well. Clients of a "
+        "Discovery Server are not counted.",
+        "Have fewer participants (the nodes of one process share one: a component container, "
+        "or a launch file that composes them), or use a Discovery Server, whose clients "
+        "exchange discovery data with the server and not with each other: "
+        "ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and "
+        "later.",
+        Severity::Warning}},
   };
   return m;
 }
@@ -2983,6 +3005,7 @@ std::vector<std::string> known_codes()
 bool is_snapshot_code(const std::string & code)
 {
   static const std::set<std::string> codes{
+    "discovery-participants-high",
     "host-counters-unreadable", "interface-whitelist-unknown", "ip-reassembly-failed",
     "multicast-unavailable", "rtps-sent-absent", "shm-nearly-full", "shm-not-visible",
     "shm-stale-files",
@@ -3109,8 +3132,11 @@ DoctorReport doctor_report(const Snapshot & snap, bool stats)
     }
   }
   // the document-level warnings: shared memory and kernel counters of this
-  // environment, statistics losses
-  for (const auto * warnings : {&snap.shm.warnings, &snap.host.warnings, &snap.stats.warnings}) {
+  // environment, statistics losses, the discovery load
+  static const std::vector<std::string> none;
+  for (const auto * warnings : {&snap.shm.warnings, &snap.host.warnings, &snap.stats.warnings,
+      snap.discovery_load ? &snap.discovery_load->warnings : &none})
+  {
     for (const auto & c : *warnings) {
       by_code[c];
     }

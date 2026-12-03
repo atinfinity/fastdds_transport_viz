@@ -293,6 +293,9 @@ run starts the longest first
   `web/test/fixtures/decision_path/measured_cases.json`.
 - `test_decision` also covers `discovery_load()` (#253): what the counts leave out, and which
   destination locator is metatraffic, the tool's or neither, with ports shared by hosts.
+  `DiscoveryLoad.WarnsAtManySimpleParticipants` has `discovery-participants-high` at 40
+  `SIMPLE` participants and not at 39, nor for clients of a Discovery Server; no launch test
+  starts 40 processes, the live runs are in the [verification log](verification-log.md).
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
   `null`, on Humble too) check it on real nodes.
 - `test_decision` also covers `diff_snapshots()`: the GUID key sees a restart as removed +
