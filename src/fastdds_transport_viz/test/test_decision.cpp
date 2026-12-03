@@ -1612,6 +1612,239 @@ TEST(ApplyStats, NoWriterInstanceLimitSuspectedWithoutTheLimit)
   EXPECT_TRUE(has(p.verdict.warnings, "no-traffic-observed"));
 }
 
+// ---- judge_measured(): the verdict half of apply_stats (#309) -------------------
+
+namespace
+{
+Verdict predicted(
+  Transport transport, std::vector<std::string> reasons = {},
+  std::vector<std::string> warnings = {})
+{
+  Verdict v;
+  v.transport = transport;
+  v.confidence = Confidence::Likely;
+  v.reasons = std::move(reasons);
+  v.warnings = std::move(warnings);
+  return v;
+}
+
+/// A writer with statistics; packets in the window when a kind carried them.
+MeasuredFacts measured(std::vector<Transport> transports, bool delivered = false)
+{
+  MeasuredFacts f;
+  f.available = true;
+  f.delivered = delivered;
+  f.transports = std::move(transports);
+  f.packets_zero = f.transports.empty();
+  return f;
+}
+
+using Codes = std::vector<std::string>;
+}  // namespace
+
+TEST(JudgeMeasured, LostPacketsAndClockSkewComeFirstWhateverTheVerdict)
+{
+  auto f = measured({}, true);
+  f.packets_lost = true;
+  f.clock_skew = true;
+  auto none = predicted(Transport::None, {}, {"qos-incompatible"});
+  judge_measured(none, f);
+  EXPECT_EQ(
+    none.warnings, (Codes{"qos-incompatible", "rtps-packets-lost", "latency-clock-skew-suspected",
+      "qos-incompatible-but-delivered"}));
+  auto g = measured({Transport::UDPv6});
+  g.packets_lost = true;
+  g.clock_skew = true;
+  auto udp = predicted(Transport::UDPv4);
+  judge_measured(udp, g);
+  EXPECT_EQ(
+    udp.warnings,
+    (Codes{"rtps-packets-lost", "latency-clock-skew-suspected", "measured-transport-mismatch"}));
+}
+
+TEST(JudgeMeasured, APairFastDdsNeverMatchesOnlyReportsADelivery)
+{
+  const std::vector<std::pair<Verdict, std::string>> cases = {
+    {predicted(Transport::None, {}, {"qos-incompatible"}), "qos-incompatible-but-delivered"},
+    {predicted(Transport::None, {"type-name-mismatch"}), "type-name-mismatch-but-delivered"},
+    {predicted(Transport::None, {"type-information-mismatch"}),
+      "type-information-mismatch-but-delivered"},
+    // the QoS first, then the name
+    {predicted(Transport::None, {"type-name-mismatch"}, {"qos-incompatible"}),
+      "qos-incompatible-but-delivered"},
+  };
+  for (const auto & [before, warning] : cases) {
+    auto v = before;
+    judge_measured(v, measured({Transport::SHM}));   // traffic alone says nothing
+    EXPECT_EQ(v.transport, Transport::None);
+    EXPECT_EQ(v.confidence, Confidence::Likely);
+    EXPECT_EQ(v.reasons, before.reasons);
+    EXPECT_EQ(v.warnings, before.warnings);
+    judge_measured(v, measured({Transport::SHM}, true));
+    Codes expected = before.warnings;
+    expected.push_back(warning);
+    EXPECT_EQ(v.reasons, before.reasons);
+    EXPECT_EQ(v.warnings, expected);
+  }
+}
+
+TEST(JudgeMeasured, AnIpcSplitStaysNoneAndOnlyAContradictionWarns)
+{
+  auto f = measured({Transport::SHM, Transport::UDPv4});
+  f.non_shm_packets_in_window = true;
+  auto one_shm = predicted(Transport::None, {}, {"shm-ipc-namespace-split"});
+  judge_measured(one_shm, f);
+  EXPECT_EQ(one_shm.transport, Transport::None);
+  EXPECT_EQ(one_shm.reasons, (Codes{"measured-shm-traffic", "measured-udpv4-traffic"}));
+  EXPECT_EQ(one_shm.warnings, (Codes{"shm-ipc-namespace-split"}));
+
+  f.delivered = true;
+  auto both_shm = predicted(Transport::None, {"both-shm-locators"}, {"shm-ipc-namespace-split"});
+  judge_measured(both_shm, f);
+  EXPECT_EQ(both_shm.transport, Transport::None);
+  EXPECT_EQ(both_shm.confidence, Confidence::Likely);
+  EXPECT_EQ(
+    both_shm.warnings, (Codes{"shm-ipc-namespace-split", "shm-ipc-namespace-split-but-delivered",
+      "shm-ipc-namespace-split-but-non-shm-traffic"}));
+}
+
+TEST(JudgeMeasured, AWriterWithoutStatisticsIsOnlyWarnedAbout)
+{
+  auto f = measured({Transport::SHM}, true);
+  f.available = false;
+  auto v = predicted(Transport::SHM, {"both-shm-locators"});
+  judge_measured(v, f);
+  EXPECT_EQ(v.transport, Transport::SHM);
+  EXPECT_EQ(v.confidence, Confidence::Likely);
+  EXPECT_EQ(v.reasons, (Codes{"both-shm-locators"}));
+  EXPECT_EQ(v.warnings, (Codes{"stats-not-enabled-on-writer"}));
+}
+
+TEST(JudgeMeasured, IntraProcessIsKeptWithoutPacketsAndDroppedWithThem)
+{
+  auto idle = predicted(Transport::SHM, {"intra-process"});
+  judge_measured(idle, measured({}));
+  EXPECT_EQ(idle.reasons, (Codes{"intra-process"}));
+  EXPECT_EQ(idle.warnings, (Codes{"no-traffic-observed"}));
+
+  auto delivered = predicted(Transport::SHM, {"intra-process"});
+  judge_measured(delivered, measured({}, true));
+  EXPECT_EQ(delivered.reasons, (Codes{"intra-process"}));
+  EXPECT_TRUE(delivered.warnings.empty());
+  EXPECT_EQ(delivered.confidence, Confidence::Likely);
+
+  auto sent = predicted(Transport::SHM, {"intra-process"});
+  judge_measured(sent, measured({Transport::UDPv4}));
+  EXPECT_EQ(sent.reasons, (Codes{"measured-udpv4-traffic"}));
+  EXPECT_EQ(sent.warnings, (Codes{"measured-transport-mismatch"}));
+}
+
+TEST(JudgeMeasured, DataSharingIsConfirmedReplacedOrKept)
+{
+  struct Case
+  {
+    MeasuredFacts facts;
+    std::string reason;
+    Confidence confidence;
+  };
+  auto with_data_count = [](bool all_readers_datasharing) {
+      auto f = measured({Transport::SHM}, true);   // heartbeats
+      f.data_count_available = true;
+      f.all_readers_datasharing = all_readers_datasharing;
+      return f;
+    };
+  const std::vector<Case> kept = {
+    {measured({}, true), "datasharing-confirmed-no-traffic", Confidence::Certain},
+    {with_data_count(false), "datasharing-ambiguous-mixed-readers", Confidence::Likely},
+    {with_data_count(true), "datasharing-confirmed-no-data-submessages", Confidence::Certain},
+    {measured({Transport::SHM}, true), "datasharing-ambiguous-participant-traffic",
+      Confidence::Likely},
+    {measured({Transport::SHM}), "datasharing-ambiguous-participant-traffic", Confidence::Likely},
+    {measured({}), "datasharing-no-delivery-observed", Confidence::Likely},
+  };
+  for (const auto & c : kept) {
+    auto v = predicted(Transport::DataSharing, {"datasharing-unverified-by-traffic"});
+    judge_measured(v, c.facts);
+    EXPECT_EQ(v.transport, Transport::DataSharing) << c.reason;
+    EXPECT_EQ(v.confidence, c.confidence) << c.reason;
+    EXPECT_EQ(v.reasons, (Codes{c.reason}));
+    EXPECT_TRUE(v.warnings.empty()) << c.reason;
+  }
+
+  // DATA went through a transport although every reader is a data-sharing one
+  auto f = measured({Transport::UDPv4}, true);
+  f.data_count_available = true;
+  f.all_readers_datasharing = true;
+  f.data_submessages_zero = false;
+  auto v = predicted(Transport::DataSharing, {"datasharing-unverified-by-traffic"});
+  judge_measured(v, f);
+  EXPECT_EQ(v.transport, Transport::UDPv4);
+  EXPECT_EQ(v.confidence, Confidence::Certain);
+  EXPECT_EQ(v.reasons, (Codes{"datasharing-data-submessages-sent", "measured-udpv4-traffic"}));
+  EXPECT_EQ(v.warnings, (Codes{"datasharing-not-used"}));
+}
+
+TEST(JudgeMeasured, NoTrafficAttributedSaysWhy)
+{
+  auto idle = predicted(Transport::UDPv4);
+  judge_measured(idle, measured({}));
+  EXPECT_EQ(idle.warnings, (Codes{"no-traffic-observed"}));
+  auto delivered = predicted(Transport::UDPv4);
+  judge_measured(delivered, measured({}, true));
+  EXPECT_EQ(delivered.warnings, (Codes{"delivered-without-measured-traffic"}));
+  auto f = measured({}, true);
+  f.instance_limit_suspected = true;
+  auto limited = predicted(Transport::UDPv4);
+  judge_measured(limited, f);
+  EXPECT_EQ(limited.warnings, (Codes{"stats-writer-instance-limit-suspected"}));
+  for (const auto * v : {&idle, &delivered, &limited}) {
+    EXPECT_EQ(v->confidence, Confidence::Likely);
+    EXPECT_TRUE(v->reasons.empty());
+  }
+}
+
+TEST(JudgeMeasured, TheMeasuredKindConfirmsOrContradicts)
+{
+  auto udp = [] {
+      auto v = predicted(Transport::UDPv4);
+      v.locator = udp4("10.0.0.2", 7413);
+      return v;
+    };
+  auto f = measured({Transport::UDPv4});
+  f.selected_locator_seen = true;
+  auto confirmed = udp();
+  judge_measured(confirmed, f);
+  EXPECT_EQ(confirmed.confidence, Confidence::Certain);
+  EXPECT_EQ(confirmed.reasons, (Codes{"measured-udpv4-traffic"}));
+  EXPECT_TRUE(confirmed.warnings.empty());
+
+  // the kind agrees, the selected locator carried nothing
+  f.selected_locator_seen = false;
+  auto elsewhere = udp();
+  judge_measured(elsewhere, f);
+  EXPECT_EQ(elsewhere.confidence, Confidence::Certain);
+  EXPECT_EQ(elsewhere.warnings, (Codes{"measured-locator-mismatch"}));
+  auto no_locator = predicted(Transport::UDPv4);   // none selected: nothing to compare
+  judge_measured(no_locator, f);
+  EXPECT_TRUE(no_locator.warnings.empty());
+
+  // another kind: one warning, not also the locator's
+  auto other = udp();
+  judge_measured(other, measured({Transport::SHM}));
+  EXPECT_EQ(other.confidence, Confidence::Likely);
+  EXPECT_EQ(other.reasons, (Codes{"measured-shm-traffic"}));
+  EXPECT_EQ(other.warnings, (Codes{"measured-transport-mismatch"}));
+
+  // older RTPS_SENT samples name the kind, the window has no packet but a delivery
+  auto g = measured({Transport::UDPv4}, true);
+  g.packets_zero = true;
+  g.selected_locator_seen = true;
+  auto stale = udp();
+  judge_measured(stale, g);
+  EXPECT_EQ(stale.confidence, Confidence::Certain);
+  EXPECT_EQ(stale.warnings, (Codes{"delivered-without-measured-traffic"}));
+}
+
 // ---- frame-to-frame diff (--watch) ----------------------------------------------
 
 TEST(Diff, DetectsAddedRemovedAndChangedPairs)

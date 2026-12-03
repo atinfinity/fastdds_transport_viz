@@ -305,7 +305,14 @@ carried packets, upgrades `likely` to `certain` when the measurement agrees, fla
 `measured-transport-mismatch` when it does not, and decides the data-sharing questions
 from `HISTORY_LATENCY` and `DATA_COUNT`. `qos-incompatible` and
 `shm-ipc-namespace-split` pairs stay `NONE`; only a proven delivery adds a warning. It is
-pure too: `test_decision` feeds it hand-made `StatsData`.
+pure too: `test_decision` feeds it hand-made `StatsData`. The verdict half is a function of
+its own: `apply_stats()` fills `Pair::measured`, derives the `MeasuredFacts` of the pair
+(delivered, the kinds that carried packets, whether `DATA_COUNT` grew, ...) and passes them
+to `judge_measured(verdict, facts)`, which sets the codes, the confidence and the transport
+and reads only the verdict and the facts; the other pairs' verdicts reach it only through
+`all_readers_datasharing`, as they stand when the pair is judged
+([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309),
+[#356](https://github.com/atinfinity/fastdds_transport_viz/issues/356)).
 
 ## Fast DDS 2.14 and 3.x
 

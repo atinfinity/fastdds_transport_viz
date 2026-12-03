@@ -1183,6 +1183,150 @@ bool is_datasharing_split(const Verdict & v)
 
 }  // namespace
 
+void judge_measured(Verdict & v, const MeasuredFacts & f)
+{
+  // Notes about the measurement, whatever else the verdict gets: first the packets RTPS_LOST
+  // counted, then a reader's clock behind the writer's (hosts without synchronized clocks).
+  if (f.packets_lost) {v.warnings.push_back("rtps-packets-lost");}
+  if (f.clock_skew) {v.warnings.push_back("latency-clock-skew-suspected");}
+  // Endpoints Fast DDS never matches: their participants do exchange packets, but
+  // none of them belongs to this pair. A delivery proof means the rules above are
+  // wrong for this Fast DDS version: report it rather than hide it. A type that does not
+  // match is a reason rather than a warning (#85, #213), the incompatible QoS a warning.
+  const bool qos_unmatched =
+    std::find(v.warnings.begin(), v.warnings.end(), "qos-incompatible") != v.warnings.end();
+  auto has_reason = [&v](const char * code) {
+      return std::find(v.reasons.begin(), v.reasons.end(), code) != v.reasons.end();
+    };
+  const bool name_unmatched = has_reason("type-name-mismatch");
+  const bool type_information_unmatched = has_reason("type-information-mismatch");
+  if (qos_unmatched || name_unmatched || type_information_unmatched) {
+    if (f.delivered) {
+      v.warnings.push_back(
+        qos_unmatched ? "qos-incompatible-but-delivered" :
+        name_unmatched ? "type-name-mismatch-but-delivered" :
+        "type-information-mismatch-but-delivered");
+    }
+    return;
+  }
+  if (std::find(v.warnings.begin(), v.warnings.end(), "shm-ipc-namespace-split") !=
+    v.warnings.end())
+  {
+    // The writer does send over SHM (into its own /dev/shm), so traffic is expected and
+    // confirms nothing; only a delivery proof contradicts the split.
+    for (auto tr : f.transports) {
+      v.reasons.push_back(measured_reason(tr));
+    }
+    if (f.delivered) {
+      v.warnings.push_back("shm-ipc-namespace-split-but-delivered");
+    }
+    // Fast DDS keeps same-host traffic between two SHM participants on SHM, so non-SHM
+    // packets in the window contradict the split too. Not without SHM on one side: the
+    // other endpoints of the two participants then legitimately talk over UDP.
+    const auto & rs = v.reasons;
+    const bool both_shm = std::find(rs.begin(), rs.end(), "both-shm-locators") != rs.end();
+    if (both_shm && f.non_shm_packets_in_window) {
+      v.warnings.push_back("shm-ipc-namespace-split-but-non-shm-traffic");
+    }
+    return;
+  }
+  if (!f.available) {
+    v.warnings.push_back("stats-not-enabled-on-writer");
+    return;
+  }
+  if (std::find(v.reasons.begin(), v.reasons.end(), "intra-process") != v.reasons.end()) {
+    // The samples never leave the process (#201): there is no packet to measure, and an
+    // unmeasured pair here is the normal state rather than a lost measurement. Measurement
+    // wins - packets from the writer's participant to this reader's locators mean the
+    // prediction was wrong (a custom <prefix>, a build with intra-process delivery off,
+    // or a multicast group shared with readers elsewhere), and the pair is then reported
+    // from what the counters show.
+    if (f.packets_zero) {
+      if (!f.delivered) {v.warnings.push_back("no-traffic-observed");}
+      return;
+    }
+    v.reasons.erase(
+      std::remove(v.reasons.begin(), v.reasons.end(), "intra-process"), v.reasons.end());
+  }
+  if (v.transport == Transport::DataSharing) {
+    // Zero-copy delivery leaves no RTPS trace. Delivery confirmed by
+    // HISTORY_LATENCY plus silence on every locator of the reader => certain.
+    if (f.delivered && f.transports.empty()) {
+      v.confidence = Confidence::Certain;
+      replace_code(
+        v.reasons, "datasharing-unverified-by-traffic", "datasharing-confirmed-no-traffic");
+    } else if (f.delivered && f.data_count_available) {
+      // Reliable data-sharing endpoints still exchange heartbeats, so traffic on the
+      // link proves nothing; the writer's DATA_COUNT (DATA submessages sent through a
+      // transport) does, as long as every reader of the writer uses data-sharing.
+      if (!f.all_readers_datasharing) {
+        replace_code(
+          v.reasons, "datasharing-unverified-by-traffic",
+          "datasharing-ambiguous-mixed-readers");
+      } else if (f.data_submessages_zero) {
+        v.confidence = Confidence::Certain;
+        replace_code(
+          v.reasons, "datasharing-unverified-by-traffic",
+          "datasharing-confirmed-no-data-submessages");
+      } else {
+        // DATA left through a transport although only data-sharing readers exist:
+        // Fast DDS did not use zero-copy. Report what was measured.
+        v.transport = f.transports.empty() ? Transport::SHM : f.transports.front();
+        v.confidence = f.transports.empty() ? Confidence::Likely : Confidence::Certain;
+        replace_code(
+          v.reasons, "datasharing-unverified-by-traffic",
+          "datasharing-data-submessages-sent");
+        for (auto tr : f.transports) {
+          v.reasons.push_back(measured_reason(tr));
+        }
+        v.warnings.push_back("datasharing-not-used");
+      }
+    } else if (!f.transports.empty()) {
+      replace_code(
+        v.reasons, "datasharing-unverified-by-traffic",
+        "datasharing-ambiguous-participant-traffic");
+    } else {
+      replace_code(
+        v.reasons, "datasharing-unverified-by-traffic", "datasharing-no-delivery-observed");
+    }
+    return;
+  }
+  if (f.transports.empty()) {
+    // Samples proven delivered (HISTORY_LATENCY) but no RTPS_SENT entry for any of the
+    // reader's locators: the statistics did not attribute the packets, which is not
+    // the same as an idle link.
+    v.warnings.push_back(
+      f.instance_limit_suspected ? "stats-writer-instance-limit-suspected" :
+      f.delivered ? "delivered-without-measured-traffic" : "no-traffic-observed");
+    return;
+  }
+  bool matches =
+    std::find(f.transports.begin(), f.transports.end(), v.transport) != f.transports.end();
+  for (auto tr : f.transports) {
+    v.reasons.push_back(measured_reason(tr));
+  }
+  if (matches) {
+    v.confidence = Confidence::Certain;
+  } else {
+    v.warnings.push_back("measured-transport-mismatch");
+  }
+  // Locators known from before the observation, delivery proven during it, but no
+  // measured packet: the same situation as above with older RTPS_SENT samples in
+  // hand, so the same code (#149; counted in stats.pairs_delivered_unmeasured).
+  if (f.packets_zero && f.delivered) {
+    v.warnings.push_back("delivered-without-measured-traffic");
+  }
+  // The locator the prediction selected is one of several the reader announced;
+  // Fast DDS may legitimately use another one. Only its complete absence from the
+  // measured traffic says something (a multi-homed reader reached over a different
+  // interface), so compare against the whole set rather than a single locator.
+  // Only worth asking once the kind agrees: a kind that does not is already
+  // measured-transport-mismatch, and saying it twice adds nothing.
+  if (matches && v.locator.kind != LocatorKind::Invalid && !f.selected_locator_seen) {
+    v.warnings.push_back("measured-locator-mismatch");
+  }
+}
+
 void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats)
 {
   if (!stats.enabled) {
@@ -1323,16 +1467,11 @@ void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats)
           t.reliability_available = true;
           t.lost_available |= rel.lost_available;
           t.resent += rel.resent;
-          if (rel.lost_packets > 0) {p.verdict.warnings.push_back("rtps-packets-lost");}
         }
       }
       if (m.latency_available) {
         if (!t.latency_available || m.latency.mean() > t.latency) {t.latency = m.latency.mean();}
         t.latency_available = true;
-        if (m.latency.mean() < 0.0) {
-          // the reader's clock is behind the writer's: hosts without synchronized clocks
-          p.verdict.warnings.push_back("latency-clock-skew-suspected");
-        }
       }
       // DATA_COUNT is published only when the writer actually sends a DATA submessage,
       // so "the participant has a DATA_COUNT writer but no sample arrived" means zero.
@@ -1371,160 +1510,39 @@ void apply_stats(std::vector<TopicSummary> & topics, const StatsData & stats)
         m.bytes_total += s.bytes;
       }
 
-      Verdict & v = p.verdict;
-      // Endpoints Fast DDS never matches: their participants do exchange packets, but
-      // none of them belongs to this pair. A delivery proof means the rules above are
-      // wrong for this Fast DDS version: report it rather than hide it. A type that does not
-      // match is a reason rather than a warning (#85, #213), the incompatible QoS a warning.
-      const bool qos_unmatched =
-        std::find(v.warnings.begin(), v.warnings.end(), "qos-incompatible") != v.warnings.end();
-      auto has_reason = [&v](const char * code) {
-          return std::find(v.reasons.begin(), v.reasons.end(), code) != v.reasons.end();
-        };
-      const bool name_unmatched = has_reason("type-name-mismatch");
-      const bool type_information_unmatched = has_reason("type-information-mismatch");
-      if (qos_unmatched || name_unmatched || type_information_unmatched) {
-        if (m.delivered) {
-          v.warnings.push_back(
-            qos_unmatched ? "qos-incompatible-but-delivered" :
-            name_unmatched ? "type-name-mismatch-but-delivered" :
-            "type-information-mismatch-but-delivered");
-        }
-        continue;
+      // What the verdict reads of all this (#309): judge_measured() sees nothing else.
+      MeasuredFacts f;
+      f.available = m.available;
+      f.delivered = m.delivered;
+      f.data_count_available = m.data_count_available;
+      f.data_submessages_zero = m.data_submessages == 0;
+      f.transports = m.transports;
+      f.packets_zero = m.packets == 0;
+      f.non_shm_packets_in_window = std::any_of(
+        m.locators.begin(), m.locators.end(), [](const MeasuredLocator & l) {
+          return l.locator.kind != LocatorKind::SHM && l.packets > 0;
+        });
+      const auto reported = locators_per_source.find(src);
+      f.instance_limit_suspected = stats.writer_instance_limit &&
+        reported != locators_per_source.end() && reported->second >= kStatsWriterInstanceLimit;
+      f.selected_locator_seen = std::any_of(
+        m.locators.begin(), m.locators.end(), [&](const MeasuredLocator & ml) {
+          return same_locator_local(ml.locator, p.verdict.locator, stats.local_addresses);
+        });
+      if (p.verdict.transport == Transport::DataSharing) {
+        // The other pairs' verdicts as they stand now: those before this one are judged
+        // already, a data-sharing one replaced when DATA was sent (kept as it is, #309).
+        f.all_readers_datasharing = std::all_of(
+          t.pairs.begin(), t.pairs.end(), [&p](const Pair & q) {
+            if (q.writer != p.writer) {return true;}
+            // a data-sharing reader in another IPC namespace gets no DATA either
+            const auto & qv = q.verdict;
+            return qv.transport == Transport::DataSharing || is_datasharing_split(qv);
+          });
       }
-      if (std::find(v.warnings.begin(), v.warnings.end(), "shm-ipc-namespace-split") !=
-        v.warnings.end())
-      {
-        // The writer does send over SHM (into its own /dev/shm), so traffic is expected and
-        // confirms nothing; only a delivery proof contradicts the split.
-        for (auto tr : m.transports) {
-          v.reasons.push_back(measured_reason(tr));
-        }
-        if (m.delivered) {
-          v.warnings.push_back("shm-ipc-namespace-split-but-delivered");
-        }
-        // Fast DDS keeps same-host traffic between two SHM participants on SHM, so non-SHM
-        // packets in the window contradict the split too. Not without SHM on one side: the
-        // other endpoints of the two participants then legitimately talk over UDP.
-        const auto & rs = v.reasons;
-        const bool both_shm = std::find(rs.begin(), rs.end(), "both-shm-locators") != rs.end();
-        auto non_shm_in_window = [](const MeasuredLocator & l) {
-            return l.locator.kind != LocatorKind::SHM && l.packets > 0;
-          };
-        if (both_shm && std::any_of(m.locators.begin(), m.locators.end(), non_shm_in_window)) {
-          v.warnings.push_back("shm-ipc-namespace-split-but-non-shm-traffic");
-        }
-        continue;
-      }
-      if (!m.available) {
-        v.warnings.push_back("stats-not-enabled-on-writer");
-        continue;
-      }
-      if (std::find(v.reasons.begin(), v.reasons.end(), "intra-process") != v.reasons.end()) {
-        // The samples never leave the process (#201): there is no packet to measure, and an
-        // unmeasured pair here is the normal state rather than a lost measurement. Measurement
-        // wins - packets from the writer's participant to this reader's locators mean the
-        // prediction was wrong (a custom <prefix>, a build with intra-process delivery off,
-        // or a multicast group shared with readers elsewhere), and the pair is then reported
-        // from what the counters show.
-        if (m.packets == 0) {
-          if (!m.delivered) {v.warnings.push_back("no-traffic-observed");}
-          continue;
-        }
-        v.reasons.erase(
-          std::remove(v.reasons.begin(), v.reasons.end(), "intra-process"), v.reasons.end());
-      }
-      if (v.transport == Transport::DataSharing) {
-        // Zero-copy delivery leaves no RTPS trace. Delivery confirmed by
-        // HISTORY_LATENCY plus silence on every locator of the reader => certain.
-        if (m.delivered && m.transports.empty()) {
-          v.confidence = Confidence::Certain;
-          replace_code(
-            v.reasons, "datasharing-unverified-by-traffic", "datasharing-confirmed-no-traffic");
-        } else if (m.delivered && m.data_count_available) {
-          // Reliable data-sharing endpoints still exchange heartbeats, so traffic on the
-          // link proves nothing; the writer's DATA_COUNT (DATA submessages sent through a
-          // transport) does, as long as every reader of the writer uses data-sharing.
-          const bool all_readers_datasharing = std::all_of(
-            t.pairs.begin(), t.pairs.end(), [&p](const Pair & q) {
-              if (q.writer != p.writer) {return true;}
-              // a data-sharing reader in another IPC namespace gets no DATA either
-              const auto & qv = q.verdict;
-              return qv.transport == Transport::DataSharing || is_datasharing_split(qv);
-            });
-          if (!all_readers_datasharing) {
-            replace_code(
-              v.reasons, "datasharing-unverified-by-traffic",
-              "datasharing-ambiguous-mixed-readers");
-          } else if (m.data_submessages == 0) {
-            v.confidence = Confidence::Certain;
-            replace_code(
-              v.reasons, "datasharing-unverified-by-traffic",
-              "datasharing-confirmed-no-data-submessages");
-          } else {
-            // DATA left through a transport although only data-sharing readers exist:
-            // Fast DDS did not use zero-copy. Report what was measured.
-            v.transport = m.transports.empty() ? Transport::SHM : m.transports.front();
-            v.confidence = m.transports.empty() ? Confidence::Likely : Confidence::Certain;
-            replace_code(
-              v.reasons, "datasharing-unverified-by-traffic",
-              "datasharing-data-submessages-sent");
-            for (auto tr : m.transports) {
-              v.reasons.push_back(measured_reason(tr));
-            }
-            v.warnings.push_back("datasharing-not-used");
-          }
-        } else if (!m.transports.empty()) {
-          replace_code(
-            v.reasons, "datasharing-unverified-by-traffic",
-            "datasharing-ambiguous-participant-traffic");
-        } else {
-          replace_code(
-            v.reasons, "datasharing-unverified-by-traffic", "datasharing-no-delivery-observed");
-        }
-        continue;
-      }
-      if (m.transports.empty()) {
-        // Samples proven delivered (HISTORY_LATENCY) but no RTPS_SENT entry for any of the
-        // reader's locators: the statistics did not attribute the packets, which is not
-        // the same as an idle link.
-        v.warnings.push_back(
-          (stats.writer_instance_limit && locators_per_source[src] >= kStatsWriterInstanceLimit) ?
-          "stats-writer-instance-limit-suspected" :
-          m.delivered ? "delivered-without-measured-traffic" : "no-traffic-observed");
-        continue;
-      }
-      bool matches =
-        std::find(m.transports.begin(), m.transports.end(), v.transport) != m.transports.end();
-      for (auto tr : m.transports) {
-        v.reasons.push_back(measured_reason(tr));
-      }
-      if (matches) {
-        v.confidence = Confidence::Certain;
-      } else {
-        v.warnings.push_back("measured-transport-mismatch");
-      }
-      // Locators known from before the observation, delivery proven during it, but no
-      // measured packet: the same situation as above with older RTPS_SENT samples in
-      // hand, so the same code (#149; counted in stats.pairs_delivered_unmeasured).
-      if (m.packets == 0 && m.delivered) {
-        v.warnings.push_back("delivered-without-measured-traffic");
-      }
-      // The locator the prediction selected is one of several the reader announced;
-      // Fast DDS may legitimately use another one. Only its complete absence from the
-      // measured traffic says something (a multi-homed reader reached over a different
-      // interface), so compare against the whole set rather than a single locator.
-      // Only worth asking once the kind agrees: a kind that does not is already
-      // measured-transport-mismatch, and saying it twice adds nothing.
-      if (matches && v.locator.kind != LocatorKind::Invalid &&
-        std::none_of(
-          m.locators.begin(), m.locators.end(),
-          [&](const MeasuredLocator & ml) {
-            return same_locator_local(ml.locator, v.locator, stats.local_addresses);
-          }))
-      {
-        v.warnings.push_back("measured-locator-mismatch");
-      }
+      f.packets_lost = m.reliability.available && m.reliability.lost_packets > 0;
+      f.clock_skew = m.latency_available && m.latency.mean() < 0.0;
+      judge_measured(p.verdict, f);
     }
   }
 }
