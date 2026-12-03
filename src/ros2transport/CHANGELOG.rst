@@ -4,6 +4,8 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes
+  every document on ``/transport_viz/document``, for ``ros2 bag record``.
 * ``ros2 transport bag --numeric`` also writes numbers that a tool can plot (#316), on topics
   beside the document topic (``/transport_viz/...``): ``pairs/total``, ``pairs/<transport>``
   (``shm``, ``data_sharing``, ``udpv4``, ``udpv6``, ``tcpv4``, ``tcpv6``, ``none``) and

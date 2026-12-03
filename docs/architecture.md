@@ -165,7 +165,10 @@ sequenceDiagram
    terminal width (`fit_width`), optionally truncated to it (`max_width`), with watch decorations) and
    `render_json()` (pretty or JSON Lines), and `render_csv()` (one row per pair, the header
    left out after the first `--watch` frame).
-6. **`--watch`** repeats collect() and rendering every `--interval` seconds. `diff()`
+6. **`--watch`** repeats collect() and rendering every `--interval` seconds; with `--publish`
+   the frame's `render_json()` line also goes out on `/transport_viz/document`, from a publisher
+   of the tool's rclcpp node: its participant is one of `own_participant_prefixes()`, whose
+   endpoints collect() drops, and collect() drops the readers of that topic too (#318). `diff()`
    compares the `PairState` (transport, confidence, measured transports, the predicted and
    the measured locators, warnings) of
    every pair with the previous frame; the table marks additions and changes for three

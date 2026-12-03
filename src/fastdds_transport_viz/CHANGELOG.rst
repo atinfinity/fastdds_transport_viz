@@ -4,6 +4,15 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--watch --publish`` also publishes every frame on ``/transport_viz/document`` as a
+  ``std_msgs/msg/String``, the one-line document of ``--watch --json``, so that ``ros2 bag record``
+  has the transports in the bag of the data (#318). The topic is that of ``ros2 transport bag``.
+  Stdout stays the table, ``--json`` or ``--csv``. The topic is in no document: its writer is on
+  the tool's own participant, whose endpoints were never in the result, and its readers (the
+  recorder) are left out with it; the tool's own entry in ``participants`` counts one more
+  writer. QoS: reliable, keep last 1, volatile. ``--ros-args -r /transport_viz/document:=/other``
+  gives another name. Without ``--watch`` the option is an error (exit status 2, or 3 from a
+  command with a verdict).
 * Follow-ups to the filters and the sort of ``list`` and ``--watch`` (#366). A table without a
   row is the same in every view: the detailed view no longer prints its column header alone (a
   filter that leaves nothing, ``--top 0``, a domain without endpoints), and the foot of such a

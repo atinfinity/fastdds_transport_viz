@@ -12,7 +12,7 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
-                    [--wide] [--watch [--interval S]]
+                    [--wide] [--watch [--interval S] [--publish]]
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
                     [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
@@ -392,6 +392,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row. A table with rows of more than one kind lists the kinds one after the other, each under a heading and by name inside it: `topics:`, `actions:`, `services:`, `non-ROS topics:` (and `removed:` for the topics, services and actions that are gone, in `diff` and `--watch`). A kind without rows has no heading, a table of one kind has none. `--json`, `--csv` and the web viewer are unchanged |
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), `/ w s` (see [Keys of `--watch`](#keys-of---watch)), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
+| `--publish` | with `--watch`: also publish every frame as the document of `--watch --json`, on `/transport_viz/document`, for `ros2 bag record`; see [`--watch --publish`](#watch-publish) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
@@ -539,6 +540,43 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
   its own order.
 - **Without a terminal** (stdout or stdin not one, or `--json`, `--csv`) there are no keys.
 
+## `--watch --publish`: the documents as a topic {#watch-publish}
+
+With `--publish` ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)), `--watch` also publishes
+every frame on `/transport_viz/document` as a `std_msgs/msg/String`: the one-line document that
+`--watch --json` prints for that frame, with its `changes` object. `ros2 bag record` then has the
+transports in the bag of the data, with the clock of the recorder as every other message:
+
+```
+ros2 transport list --watch --stats --publish
+ros2 bag record -o run1 -a
+```
+
+- **Stdout stays what it is**: the table with its keys, `--json` or `--csv`. The message is the
+  line `--json` prints for the same options, so a filter, `--top` and `--all` choose what is in
+  it too.
+- **The topic is in no document.** Its writer is on the tool's own participant, whose endpoints
+  the result never has, and its readers (the recorder, a `ros2 topic echo`) are left out with
+  it: a recorder would otherwise add a `/transport_viz/document` row, without a publisher, to
+  every table. The rest is observed as it is: the recorder's participant and its readers of the
+  other topics are those of any node, and the entry of the tool's own participant in
+  `participants` (`own: true`) counts one more writer. A `transport_viz` without `--publish`
+  shows the topic of another one as any topic.
+- **QoS**: reliable, keep last 1, volatile. A recorder that joins later starts with the next
+  document.
+- **The time in the bag** is the recorder's, when it received the message: 7 to 37 ms after the
+  document's `observed_at_ns` on one host
+  ([verification log](verification-log.md)). The document has its own `observed_at_ns`.
+- **Another name**: the topic is remapped as that of any node, with the binary itself:
+  `ros2 run fastdds_transport_viz transport_viz --watch --publish --ros-args -r
+  /transport_viz/document:=/other`. The remapped topic is the one left out.
+- **Without `--watch` it is an error** (exit status 2, or 3 from `doctor`, `check` and `advise`,
+  whose 2 is a verdict): a single document would be gone before a recorder has found the topic.
+
+Every message is a whole document: `--changes-only` and `--numeric` are of
+[`ros2 transport bag`](#bag-a-recording-as-a-rosbag2-bag), which writes a recording into a bag
+afterwards, at the time of each `observed_at_ns`.
+
 ## Exit statuses
 
 | Command | 0 | 1 | 2 | 3 |
@@ -643,7 +681,8 @@ per message, as recorded, at the time of its `observed_at_ns` (`observed_at` in 
 of its `observed_at` in whole seconds in a recording of a version before that key
 ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)). Nothing is observed or published, and the
 recording stays what the viewer replays. Other lines are skipped and counted, and the bag is read back
-after writing.
+after writing. To have the documents in the bag of the data while it is recorded, see
+[`--watch --publish`](#watch-publish).
 
 | Option | |
 |---|---|
