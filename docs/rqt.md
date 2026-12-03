@@ -45,8 +45,8 @@ shows them. An endpoint without a node name has its GUID and host, as on the com
   [command line](statistics.md) show: the mean latency of the pair, without the `(max …)` of the
   command line, and the samples per second it delivered (`≥`: at least that many). Where nothing was
   measured they have `-`, also where the command line leaves `HZ` blank. A topic has the latency of
-  its slowest pair. The document has no bytes per second; select a pair for the packets and bytes that were sent
-  to the locators of its reader during the observation (`sent:`).
+  its slowest pair. The document has no bytes per second; select a pair for the packets and bytes that
+  were sent to the locators of its reader during the observation (`sent:`).
 
 - **Codes** has the codes of the problems and `+N` for the other ones. A topic has the codes of why
   its endpoints do not match. Select a row for every code, with its description and its remedy; they stay
@@ -64,5 +64,5 @@ shown. The line above it has the worst severity and the counts, or why there is 
 `transport_viz doctor` is ended when it has not answered after 120 seconds, and a document with a
 `NaN` or an `Infinity` is not given to it.
 
-A frame shows 5000 rows at most and says how many it leaves out, and so does the report. The line at the bottom has the
-domain, the time of the document, the counts and why an observation ended.
+A frame shows 5000 rows at most and says how many it leaves out, and so does the report. The line at
+the bottom has the domain, the time of the document, the counts and why an observation ended.

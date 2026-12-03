@@ -8,9 +8,9 @@ Forthcoming
   ``transport_viz --watch --json`` (#258).
 * The columns ``Latency`` and ``Hz`` with ``Stats``: the mean latency and the delivered rate that
   ``LATENCY`` and ``HZ`` of the command line show, without its ``(max ...)`` and with ``-`` where
-  nothing was measured, and the packets and bytes sent in the details of a pair. A ``Doctor`` tab with the report of
-  ``transport_viz doctor --all`` on the latest document. A screenshot in the documentation and a
-  quality declaration (#315).
+  nothing was measured, and the packets and bytes sent in the details of a pair. A ``Doctor`` tab
+  with the report of ``transport_viz doctor --all`` on the latest document. A screenshot in the
+  documentation and a quality declaration (#315).
 * The ``Doctor`` tab: ``transport_viz doctor`` is ended, and the tab says so, when it has not
   answered after 120 s; "printed no report" comes with what the binary said, as one without
   ``doctor`` does; what is kept of its stderr is bounded while it runs; a document with a ``NaN`` or
