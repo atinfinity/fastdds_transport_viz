@@ -289,7 +289,7 @@ lost は 1 つも報告されず、`RTPS_SENT` のインスタンスが多いと
 `config/statistics_writers.xml.in` の 1 か所にだけあります)。観測対象ノードのマシンにインストール
 されたファイルを使ってください。500 ms は 100 ms、250 ms、500 ms、1 s のうち、
 [規模の検証](development.md#scale-verification)の medium の規模で `--watch` のカバレッジを 1.0 に保てた最長の値です (1 s では 0.21)。どのディストリでも、
-[前の節](#instance-limit)の 2 行で観測対象ノードにこのプロファイルを適用してください。
+[前の節](#instance-limit)のうち、ご使用のディストリのプロファイルの行と `FASTDDS_STATISTICS` の行で、観測対象ノードにこのプロファイルを適用してください。
 
 ## 同梱プロファイルが writer に対して変えているもの {#writer-qos}
 

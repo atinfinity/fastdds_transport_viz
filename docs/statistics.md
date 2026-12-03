@@ -309,7 +309,8 @@ endpoints on a multicast locator, for the
 profiles themselves live once in `config/statistics_writers.xml.in`): use the
 installed files, on the machine of the observed nodes. 500 ms is the longest of 100 ms,
 250 ms, 500 ms and 1 s that kept the `--watch` coverage at 1.0 on the medium rung of the
-[scale verification](development.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the two lines of
+[scale verification](development.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the profiles line of your
+distribution and the `FASTDDS_STATISTICS` line of
 [the previous section](#pitfall-the-10-instance-limit).
 
 ## What the shipped profiles change on the writers
