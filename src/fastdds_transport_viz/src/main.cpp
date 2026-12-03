@@ -1506,6 +1506,13 @@ void apply_pair_filter(Snapshot & snap, const Options & o, RenderOptions & ropt)
   }
 }
 
+/// --sort and --top as a JSON or CSV document has them: the topics in order, then cut.
+void order_topics(Snapshot & snap, const Options & o)
+{
+  if (o.order.sort) {fastdds_transport_viz::sort_topics(snap.topics, *o.order.sort);}
+  if (o.order.top && snap.topics.size() > *o.order.top) {snap.topics.resize(*o.order.top);}
+}
+
 /// --sort and --top (#283) on a snapshot about to be shown, after the filters: the table
 /// orders and counts its rows itself, the topics of a JSON or CSV document are ordered here.
 /// Under --watch --json / --csv the snapshot cut here is the one ws.keep() stores. That is
@@ -1516,9 +1523,20 @@ void apply_pair_filter(Snapshot & snap, const Options & o, RenderOptions & ropt)
 void apply_row_order(Snapshot & snap, const Options & o, RenderOptions & ropt)
 {
   ropt.order = o.order;
-  if (!o.json && !o.csv) {return;}
-  if (o.order.sort) {fastdds_transport_viz::sort_topics(snap.topics, *o.order.sort);}
-  if (o.order.top && snap.topics.size() > *o.order.top) {snap.topics.resize(*o.order.top);}
+  if (o.json || o.csv) {order_topics(snap, o);}
+}
+
+/// The line of --watch --json for a frame, whatever stdout shows (--publish, #318).
+std::string watch_document(const Snapshot & snap, const Options & o, RenderOptions opt)
+{
+  opt.compact = true;
+  if (o.json || o.csv || !o.order.active()) {   // apply_row_order() has ordered it
+    return fastdds_transport_viz::render_json(snap, opt);
+  }
+  // the table sorts and cuts its rows itself and needs the snapshot whole
+  Snapshot ordered = snap;
+  order_topics(ordered, o);
+  return fastdds_transport_viz::render_json(ordered, opt);
 }
 
 /// Read a saved --json document ('-' = stdin) for `transport_viz <verb>`; false (after a
@@ -2182,14 +2200,11 @@ int observe(int argc, char ** argv, Options & o)
           t = prof.now();
           // the line of --watch --json, whatever stdout shows
           std::string document;
-          if (o.json || document_pub) {
-            RenderOptions json_opt = ropt;
-            json_opt.compact = true;
-            document = fastdds_transport_viz::render_json(snap, json_opt);
-          }
+          if (o.json || document_pub) {document = watch_document(snap, o, ropt);}
           if (document_pub) {
             std_msgs::msg::String msg;
-            msg.data = document.substr(0, document.size() - 1);   // without the newline
+            if (o.json) {msg.data = document;} else {msg.data = std::move(document);}
+            msg.data.pop_back();   // the newline of the line
             document_pub->publish(msg);
           }
           if (o.json || o.csv) {

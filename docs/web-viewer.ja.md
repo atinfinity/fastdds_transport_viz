@@ -521,7 +521,7 @@ ros2 bag record -o run1 -a
 ```
 
 メッセージの時刻は記録側が受信した時刻になり、このトピックはどの文書にも入りません。
-[`--watch --publish`](cli.ja.md#watch-publish) を参照してください。
+[`--watch --publish`](cli.ja.md#--watch---publish-the-documents-as-a-topic) を参照してください。
 
 ## 大きな文書
 

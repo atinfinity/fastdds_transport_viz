@@ -566,7 +566,7 @@ ros2 bag record -o run1 -a
 ```
 
 The time of a message is then when the recorder received it, and the topic is in none of the
-documents; see [`--watch --publish`](cli.md#watch-publish).
+documents; see [`--watch --publish`](cli.md#--watch---publish-the-documents-as-a-topic).
 
 ## Large documents
 

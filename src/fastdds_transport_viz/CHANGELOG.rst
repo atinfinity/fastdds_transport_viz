@@ -7,7 +7,8 @@ Forthcoming
 * ``--watch --publish`` also publishes every frame on ``/transport_viz/document`` as a
   ``std_msgs/msg/String``, the one-line document of ``--watch --json``, so that ``ros2 bag record``
   has the transports in the bag of the data (#318). The topic is that of ``ros2 transport bag``.
-  Stdout stays the table, ``--json`` or ``--csv``. The topic is in no document: its writer is on
+  Stdout stays the table, ``--json`` or ``--csv``, and the message is the line of ``--json`` for
+  the same options, ``--sort`` and ``--top`` included. The topic is in no document: its writer is on
   the tool's own participant, whose endpoints were never in the result, and its readers (the
   recorder) are left out with it; the tool's own entry in ``participants`` counts one more
   writer. QoS: reliable, keep last 1, volatile. ``--ros-args -r /transport_viz/document:=/other``

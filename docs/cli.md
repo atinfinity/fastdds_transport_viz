@@ -392,7 +392,7 @@ the other commands are in `ros2 transport <command> --help`.
 | `--all` | include services/actions and non-ROS DDS topics; each service or action is one `SERVICE` / `ACTION` row per client-server pair rather than its raw `rq/` / `rr/` topics. The parameter and type description services that rclcpp offers on every node (`rcl_interfaces/srv/*Parameters*` and `type_description_interfaces/srv/GetTypeDescription`, matched by name and type) are folded into one row per node when no client calls them and there are two or more: `SERVICE /listener/*  - -> /listener` with `[7 parameter / type description services]` in TYPE (after the name in the simple view; six on Humble). A service with a client keeps its row. A table with rows of more than one kind lists the kinds one after the other, each under a heading and by name inside it: `topics:`, `actions:`, `services:`, `non-ROS topics:` (and `removed:` for the topics, services and actions that are gone, in `diff` and `--watch`). A kind without rows has no heading, a table of one kind has none. `--json`, `--csv` and the web viewer are unchanged |
 | `--no-fold` | with `--all`, every service on a row of its own, as before the folding; `-v` does the same. `--json`, `--csv` and the web viewer never fold |
 | `--watch` | re-render every `--interval` seconds, highlighting added/changed/removed pairs; keys `q p d v e a l f` (`a` goes from off to all, then all unfolded, a step skipped where the rows are unfolded anyway: after `--no-fold` or with `-v`), `/ w s` (see [Keys of `--watch`](#keys-of---watch)), arrow keys, PgUp, PgDn, Home and End scroll, `?` help (with `--json`: JSON Lines with a `changes` object) |
-| `--publish` | with `--watch`: also publish every frame as the document of `--watch --json`, on `/transport_viz/document`, for `ros2 bag record`; see [`--watch --publish`](#watch-publish) |
+| `--publish` | with `--watch`: also publish every frame as the document of `--watch --json`, on `/transport_viz/document`, for `ros2 bag record`; see [`--watch --publish`](#--watch---publish-the-documents-as-a-topic) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
@@ -540,7 +540,7 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
   its own order.
 - **Without a terminal** (stdout or stdin not one, or `--json`, `--csv`) there are no keys.
 
-## `--watch --publish`: the documents as a topic {#watch-publish}
+## `--watch --publish`: the documents as a topic
 
 With `--publish` ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318)), `--watch` also publishes
 every frame on `/transport_viz/document` as a `std_msgs/msg/String`: the one-line document that
@@ -553,8 +553,15 @@ ros2 bag record -o run1 -a
 ```
 
 - **Stdout stays what it is**: the table with its keys, `--json` or `--csv`. The message is the
-  line `--json` prints for the same options, so a filter, `--top` and `--all` choose what is in
-  it too.
+  line `--json` prints for the same options, so a filter, `--sort`, `--top` and `--all` choose
+  what is in it too.
+- **The keys of the table reach the documents.** A document goes out with every frame: `p`
+  pauses the publishing with the table, after one more document for the frame that shows
+  `[PAUSED]`, and a key that asks for a frame at once (`a`, `w`, `s`, `d`, `v`, `e`, `l`, `f`,
+  an Enter after `/`) has that frame published too, between two intervals and while paused;
+  the scroll keys and `?` observe nothing and publish nothing. The keys that choose what is
+  observed or shown, `a`, `/`, `w` and `s`, choose it for the documents from then on; those of
+  the view (`d`, `v`, `e`, `l`, `f`) change nothing in them.
 - **The topic is in no document.** Its writer is on the tool's own participant, whose endpoints
   the result never has, and its readers (the recorder, a `ros2 topic echo`) are left out with
   it: a recorder would otherwise add a `/transport_viz/document` row, without a publisher, to
@@ -682,7 +689,7 @@ of its `observed_at` in whole seconds in a recording of a version before that ke
 ([#319](https://github.com/atinfinity/fastdds_transport_viz/issues/319)). Nothing is observed or published, and the
 recording stays what the viewer replays. Other lines are skipped and counted, and the bag is read back
 after writing. To have the documents in the bag of the data while it is recorded, see
-[`--watch --publish`](#watch-publish).
+[`--watch --publish`](#--watch---publish-the-documents-as-a-topic).
 
 | Option | |
 |---|---|
