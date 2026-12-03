@@ -4,6 +4,11 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
+* ``ros2 transport list``, ``diff`` and ``whatif`` take ``--matrix AXIS`` and ``--matrix-all AXIS``
+  (#285), ``host``, ``node`` or ``process``: a matrix of the pairs instead of the table, see the
+  changelog of ``fastdds_transport_viz``. Of the two the axis given last counts, with every row
+  and column once ``--matrix-all`` was given, as in the binary. ``doctor``, ``check`` and
+  ``advise`` do not take them.
 * ``ros2 transport list``, ``diff`` and ``whatif`` take ``--sort KEY`` and ``--top N`` (#283) and
   pass them to the binary, which checks the key; ``doctor`` keeps its own ``--top``. See the
   changelog of ``fastdds_transport_viz``. ``ros2 transport check`` and ``advise`` take neither,

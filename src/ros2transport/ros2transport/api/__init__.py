@@ -8,6 +8,7 @@ ros2cli arguments and replaces the current process with the binary, so tables, c
 ``--watch`` terminal handling, JSON output, ``diff``, ``whatif`` and exit codes are exactly the
 binary's.
 """
+import argparse
 import os
 import shutil
 import sys
@@ -18,6 +19,40 @@ BINARY_NAME = 'transport_viz'
 SUPPORTED_RMW = ('rmw_fastrtps_cpp', 'rmw_fastrtps_dynamic_cpp')
 # Overrides the lookup (tests use it to substitute a fake binary).
 BINARY_ENV = 'TRANSPORT_VIZ_BINARY'
+
+
+class _MatrixAction(argparse.Action):
+    """Keep the axis of --matrix and --matrix-all, the last one given; --matrix-all sticks."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        before = getattr(namespace, self.dest, None)
+        every = option_string == '--matrix-all' or (before and before[0] == '--matrix-all')
+        setattr(namespace, self.dest, ('--matrix-all' if every else '--matrix', values))
+
+
+def _add_matrix_arguments(add, ignored):
+    add(
+        '--matrix', action=_MatrixAction, dest='matrix', choices=['host', 'node', 'process'],
+        metavar='AXIS',
+        help='host|node|process: instead of the table, a matrix of the pairs with a row per '
+             'host, node or process that writes and a column per one that reads; a cell counts '
+             "the pairs between the two by transport, 'SHM 120, NONE 2!', with a '!' where one "
+             'of them has an error or a warning and with --stats the packets lost. A process is '
+             'host(pid) with --stats, else its part of the GUID prefix. Nodes and processes: the '
+             "12 rows and columns with the most pairs, the others counted under '+N more', where "
+             'on a terminal the columns that do not fit go too (not with --wide). Not with '
+             '--sort, --top, --view, -v, --explain, --locators, --advise, --group; ignored with '
+             f'{ignored}')
+    add(
+        '--matrix-all', action=_MatrixAction, dest='matrix', choices=['host', 'node', 'process'],
+        metavar='AXIS',
+        help='--matrix, with every row and column')
+
+
+def _matrix_argv(args):
+    """Return --matrix or --matrix-all with its axis: they share a destination."""
+    value = getattr(args, 'matrix', None)
+    return list(value) if value else []
 
 
 def add_list_arguments(parser, exclude=()):
@@ -118,6 +153,7 @@ def add_list_arguments(parser, exclude=()):
         '--no-summary', action='store_const', const='--no-summary', dest='summary',
         help='no summary line, on a terminal either (of the two options the last one given '
              'counts)')
+    _add_matrix_arguments(add, '--json and --csv')
     add(
         '--json', action='store_true',
         help='emit JSON (schema_version 1) instead of a table')
@@ -205,7 +241,7 @@ def list_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv + _summary_argv(args)
+    return argv + _summary_argv(args) + _matrix_argv(args)
 
 
 def _summary_argv(args):
@@ -314,6 +350,7 @@ def add_diff_arguments(parser):
         '--no-summary', action='store_const', const='--no-summary', dest='summary',
         help='no summary line, on a terminal either (of the two options the last one given '
              'counts)')
+    _add_matrix_arguments(parser.add_argument, '--json')
     parser.add_argument(
         '--json', action='store_true',
         help='emit the after document plus a `changes` object (schema_version 1) instead of '
@@ -347,7 +384,7 @@ def diff_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv + _summary_argv(args)
+    return argv + _summary_argv(args) + _matrix_argv(args)
 
 
 # `whatif` takes one document and the options of `diff` that fit a prediction (#250)
@@ -445,6 +482,7 @@ def add_whatif_arguments(parser):
         '--no-summary', action='store_const', const='--no-summary', dest='summary',
         help='no summary line, on a terminal either (of the two options the last one given '
              'counts)')
+    _add_matrix_arguments(parser.add_argument, '--json')
     parser.add_argument(
         '--json', action='store_true',
         help='emit the predicted document plus a `changes` object (schema_version 1) instead '
@@ -476,15 +514,15 @@ def whatif_argv(args):
                 argv += [option, _format(value)]
         elif value:
             argv.append(option)
-    return argv + _summary_argv(args)
+    return argv + _summary_argv(args) + _matrix_argv(args)
 
 
 # `doctor` observes like `list`, or reads a saved document, and prints a report instead of the
 # table (#247, #256); its --top is of the codes of the report, not of the rows of a table
 _DOCTOR_REJECTED = ('--problems', '--transport', '--code', '--sort', '--no-fold', '-v',
                     '--verbose', '--explain', '--locators', '--advise', '--group', '--group-all',
-                    '--summary', '--no-summary', '--csv', '--view', '--wide', '--watch',
-                    '--interval')
+                    '--summary', '--no-summary', '--matrix', '--matrix-all', '--csv', '--view',
+                    '--wide', '--watch', '--interval')
 _DOCTOR_OPTIONS = tuple(
     o for o in _LIST_OPTIONS
     if o[0] not in (
