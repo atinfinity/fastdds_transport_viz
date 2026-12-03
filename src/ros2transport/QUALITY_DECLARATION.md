@@ -21,7 +21,7 @@ It is released together with `fastdds_transport_viz`, with the same version: the
 
 ### Public API Declaration [1.iii]
 
-The public API is the `ros2 transport` command line: the verbs `list`, `diff` and `codes`, their options and exit codes. The verb `bag`, its options and the topic and type it writes belong to it, and the verb `graph` and its options, not the text of the graph. Of `mcp` it is the option and the names and arguments of its tools, not their results.
+The public API is the `ros2 transport` command line: the verbs `list`, `diff` and `codes`, their options and exit codes. The verb `bag`, its options and the topic and type it writes belong to it, the verb `unbag` and its options, and the verb `graph` and its options, not the text of the graph. Of `mcp` it is the option and the names and arguments of its tools, not their results.
 Each option is passed to `transport_viz` and means what the [`fastdds_transport_viz` quality declaration](../fastdds_transport_viz/QUALITY_DECLARATION.md#public-api-declaration-1iii) declares for it, including the `--json` document and the `--csv` columns.
 
 The Python modules of the package are not part of the public API.
@@ -72,7 +72,7 @@ Level 3 has no testing requirement. The package has, run by `colcon test` in CI:
 
 - pytest tests of the argument parsing and of the command line passed to `transport_viz` for each verb;
 - pytest tests of the `mcp` server with a fake binary, and a live test of its tools;
-- pytest tests of `bag`, with the bags read back;
+- pytest tests of `bag`, with the bags read back, and of `unbag`, with the recording read back;
 - pytest tests of `graph`, with the DOT read by Graphviz where it is installed;
 - a live test that runs `ros2 transport list --json` against the `demo_nodes_cpp` talker and listener and expects SHM;
 - `flake8` and `pep257`.
@@ -95,11 +95,11 @@ Levels are those declared by each package's quality declaration on 2026-09-22; t
 
 | Dependency | Quality level | Used for |
 |---|---|---|
-| `rosbag2_py` | none declared (5) | `ros2 transport bag` |
-| `rclpy` | none declared (5) | `ros2 transport bag`: serialization |
-| `std_msgs` | [1](https://github.com/ros2/common_interfaces/blob/jazzy/std_msgs/QUALITY_DECLARATION.md) | `ros2 transport bag`: the message type |
+| `rosbag2_py` | none declared (5) | `ros2 transport bag` and `unbag` |
+| `rclpy` | none declared (5) | `ros2 transport bag` and `unbag`: serialization |
+| `std_msgs` | [1](https://github.com/ros2/common_interfaces/blob/jazzy/std_msgs/QUALITY_DECLARATION.md) | `ros2 transport bag` and `unbag`: the message type |
 
-They are imported only by `bag`, which says so where they are not installed.
+They are imported only by `bag` and `unbag`, which say so where they are not installed.
 
 ### Direct Runtime non-ROS Dependencies [5.iii]
 

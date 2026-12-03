@@ -510,6 +510,13 @@ ros2 transport bag rec.jsonl -o run1_transport
 `--time-offset` で指定してください。`ros2 bag record --use-sim-time` の bag では、シミュレーションが
 実時間で進む間だけ揃います。`ros2 bag info` で 2 つの bag の開始時刻が分かります。
 
+bag だけを受け取った人は、[`ros2 transport unbag`](cli.ja.md#unbag-a-bag-back-as-a-recording) で録画に
+戻して viewer で開けます。まとめた bag からでも戻せます:
+
+```
+ros2 transport unbag merged -o rec.jsonl
+```
+
 ## 大きな文書
 
 スケール検証の文書を Apple M3 上のヘッドレス Chrome で開き、
