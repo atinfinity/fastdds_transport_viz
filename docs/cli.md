@@ -501,8 +501,8 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
 - **The options of the command line are where the keys start**: `/` edits the `--topic` given,
   `w` turns a `--problems` given off, and `s` goes on from the `--sort` given. `--transport`,
   `--code`, `--node` and `--top` stay as they were given.
-- **The frame after Enter on `/` compares with nothing** (`changes: first frame`): the topics the regex
-  hides or shows again are not marked as gone or new.
+- **The frame after Enter on `/` compares with nothing** (`changes: first frame`): the topics
+  the regex hides or shows again are not marked as gone or new.
 - **`--matrix` takes `/` and `w`**, which choose the pairs it counts, and not `s`: the matrix has
   its own order.
 - **Without a terminal** (stdout or stdin not one, or `--json`, `--csv`) there are no keys.
