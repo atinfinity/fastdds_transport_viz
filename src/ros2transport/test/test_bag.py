@@ -564,12 +564,15 @@ def read_numbers(directory, namespace='/transport_viz'):
 def storages():
     from ament_index_python.packages import get_package_prefix
     from ament_index_python.packages import PackageNotFoundError
-    for storage in ('', 'sqlite3', 'mcap'):
+    # on Humble sqlite3 is in rosbag2_storage_default_plugins, and mcap is not installed with it
+    packages = {'': 'rosbag2_py', 'sqlite3': 'rosbag2_storage_default_plugins',
+                'mcap': 'rosbag2_storage_mcap'}
+    for storage, package in packages.items():
         marks = []
         try:
-            get_package_prefix(f'rosbag2_storage_{storage}' if storage else 'rosbag2_py')
+            get_package_prefix(package)
         except PackageNotFoundError:
-            marks = [pytest.mark.skip(f'rosbag2_storage_{storage} is not installed')]
+            marks = [pytest.mark.skip(f'{package} is not installed')]
         yield pytest.param(storage, marks=marks, id=storage or 'default')
 
 
