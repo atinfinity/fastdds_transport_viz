@@ -367,9 +367,11 @@ TEST(RenderJson, DecisionRulesAreWrittenWithTheVerdictsOfThisBinary)
   EXPECT_EQ(doc["decision_rules"], json::parse(in)) << doc["decision_rules"].dump(1);
   // a loaded document is written with the rules only when its verdicts are from the same ones
   EXPECT_TRUE(parse_json(doc.dump()).decision_rules_current);
-  for (const std::string change : {"absent", "version", "steps", "null"}) {
+  // "measured": a document of #257, before the table of the measurements (#309)
+  for (const std::string change : {"absent", "version", "steps", "null", "measured"}) {
     auto other = doc;
     if (change == "absent") {other.erase("decision_rules");}
+    if (change == "measured") {other["decision_rules"].erase("measured");}
     if (change == "version") {other["decision_rules"]["version"] = 2;}
     if (change == "steps") {other["decision_rules"]["steps"].erase(0);}
     if (change == "null") {other["decision_rules"] = nullptr;}

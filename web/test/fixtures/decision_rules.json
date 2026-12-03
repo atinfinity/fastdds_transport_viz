@@ -2,6 +2,264 @@
   "end_notes": [
     "intra-process"
   ],
+  "measured": {
+    "end_notes": [
+      "rtps-packets-lost",
+      "latency-clock-skew-suspected",
+      "measured-udpv4-traffic",
+      "measured-udpv6-traffic",
+      "measured-tcpv4-traffic",
+      "measured-tcpv6-traffic",
+      "measured-shm-traffic",
+      "measured-unknown-traffic"
+    ],
+    "start": "matched",
+    "steps": [
+      {
+        "facts": [
+          "type",
+          "qos",
+          "delivery"
+        ],
+        "id": "matched",
+        "notes": [
+          "type-name-mismatch-but-delivered",
+          "type-information-mismatch-but-delivered",
+          "qos-incompatible-but-delivered"
+        ],
+        "outcomes": [
+          {
+            "codes": [
+              "type-name-mismatch",
+              "type-information-mismatch",
+              "qos-incompatible"
+            ],
+            "end": "unchanged",
+            "id": "unmatched",
+            "label": "no, there is nothing to measure"
+          },
+          {
+            "codes": [],
+            "id": "matched",
+            "label": "no mismatch found",
+            "next": "ipc"
+          }
+        ],
+        "question": "Does Fast DDS match the endpoints?"
+      },
+      {
+        "facts": [
+          "ipc",
+          "delivery",
+          "traffic"
+        ],
+        "id": "ipc",
+        "notes": [
+          "shm-ipc-namespace-split-but-delivered",
+          "shm-ipc-namespace-split-but-non-shm-traffic"
+        ],
+        "outcomes": [
+          {
+            "codes": [
+              "shm-ipc-namespace-split"
+            ],
+            "end": "unchanged",
+            "id": "split",
+            "label": "yes, traffic is expected and only a delivery contradicts it"
+          },
+          {
+            "codes": [],
+            "id": "none",
+            "label": "no",
+            "next": "stats"
+          }
+        ],
+        "question": "Was a split of IPC namespaces predicted?"
+      },
+      {
+        "facts": [
+          "stats_writer"
+        ],
+        "id": "stats",
+        "notes": [],
+        "outcomes": [
+          {
+            "codes": [
+              "stats-not-enabled-on-writer"
+            ],
+            "end": "unchanged",
+            "id": "off",
+            "label": "no, nothing was measured"
+          },
+          {
+            "codes": [],
+            "id": "on",
+            "label": "yes",
+            "next": "process"
+          }
+        ],
+        "question": "Does the writer's participant publish statistics?"
+      },
+      {
+        "facts": [
+          "traffic",
+          "delivery"
+        ],
+        "id": "process",
+        "notes": [
+          "no-traffic-observed"
+        ],
+        "outcomes": [
+          {
+            "codes": [
+              "intra-process"
+            ],
+            "end": "unchanged",
+            "id": "inside",
+            "label": "yes, and no packet left it"
+          },
+          {
+            "codes": [],
+            "id": "outside",
+            "label": "no, or a packet left it",
+            "next": "datasharing"
+          }
+        ],
+        "question": "Do the samples stay inside one process?"
+      },
+      {
+        "facts": [
+          "data_sharing",
+          "delivery",
+          "traffic",
+          "data_count"
+        ],
+        "id": "datasharing",
+        "notes": [
+          "datasharing-not-used"
+        ],
+        "outcomes": [
+          {
+            "codes": [
+              "datasharing-confirmed-no-traffic"
+            ],
+            "end": "confirmed",
+            "id": "no-traffic",
+            "label": "delivered without a packet to the reader"
+          },
+          {
+            "codes": [
+              "datasharing-confirmed-no-data-submessages"
+            ],
+            "end": "confirmed",
+            "id": "no-data",
+            "label": "delivered, the writer sent no DATA through a transport"
+          },
+          {
+            "codes": [
+              "datasharing-data-submessages-sent"
+            ],
+            "end": "replaced",
+            "id": "data-sent",
+            "label": "the writer sent DATA through a transport"
+          },
+          {
+            "codes": [
+              "datasharing-ambiguous-mixed-readers"
+            ],
+            "end": "unchanged",
+            "id": "mixed-readers",
+            "label": "the writer has readers that are not data-sharing"
+          },
+          {
+            "codes": [
+              "datasharing-ambiguous-participant-traffic"
+            ],
+            "end": "unchanged",
+            "id": "participant-traffic",
+            "label": "packets to the reader, which DATA_COUNT cannot tell apart"
+          },
+          {
+            "codes": [
+              "datasharing-no-delivery-observed"
+            ],
+            "end": "unchanged",
+            "id": "no-delivery",
+            "label": "no delivery and no packet"
+          },
+          {
+            "codes": [],
+            "id": "not-predicted",
+            "label": "not predicted",
+            "next": "traffic"
+          }
+        ],
+        "question": "Is data-sharing predicted, and what do the counters say of it?"
+      },
+      {
+        "facts": [
+          "traffic",
+          "delivery",
+          "stats_writer"
+        ],
+        "id": "traffic",
+        "notes": [
+          "stats-writer-instance-limit-suspected",
+          "delivered-without-measured-traffic",
+          "no-traffic-observed"
+        ],
+        "outcomes": [
+          {
+            "codes": [
+              "measured-udpv4-traffic",
+              "measured-udpv6-traffic",
+              "measured-tcpv4-traffic",
+              "measured-tcpv6-traffic",
+              "measured-shm-traffic",
+              "measured-unknown-traffic"
+            ],
+            "id": "some",
+            "label": "yes",
+            "next": "kind"
+          },
+          {
+            "codes": [],
+            "end": "unchanged",
+            "id": "none",
+            "label": "no"
+          }
+        ],
+        "question": "Did RTPS_SENT count packets to the reader's locators?"
+      },
+      {
+        "facts": [
+          "traffic"
+        ],
+        "id": "kind",
+        "notes": [
+          "delivered-without-measured-traffic",
+          "measured-locator-mismatch"
+        ],
+        "outcomes": [
+          {
+            "codes": [],
+            "end": "confirmed",
+            "id": "yes",
+            "label": "yes"
+          },
+          {
+            "codes": [
+              "measured-transport-mismatch"
+            ],
+            "end": "unchanged",
+            "id": "no",
+            "label": "no"
+          }
+        ],
+        "question": "Is the predicted transport one of the kinds measured?"
+      }
+    ]
+  },
   "start": "type",
   "steps": [
     {

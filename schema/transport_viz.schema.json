@@ -204,6 +204,110 @@
           "items": {
             "$ref": "#/$defs/code"
           }
+        },
+        "measured": {
+          "type": "object",
+          "description": "The order in which the tool judges a pair by its statistics, as a table of the same shape (#309). An outcome ends in what the measurement did to the predicted transport: `confirmed` (kept, certain), `replaced` (another transport was measured) or `unchanged` (kept as predicted). Only the pairs of a document with `stats.enabled` were judged by it. Absent before #309.",
+          "required": [
+            "start",
+            "steps",
+            "end_notes"
+          ],
+          "properties": {
+            "start": {
+              "$ref": "#/$defs/code"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "question",
+                  "facts",
+                  "notes",
+                  "outcomes"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/code"
+                  },
+                  "question": {
+                    "type": "string"
+                  },
+                  "facts": {
+                    "type": "array",
+                    "description": "what of the two endpoints a viewer may show beside the step",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "notes": {
+                    "type": "array",
+                    "description": "codes about the step that do not decide it",
+                    "items": {
+                      "$ref": "#/$defs/code"
+                    }
+                  },
+                  "outcomes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "label",
+                        "codes"
+                      ],
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/code"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "codes": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/code"
+                          }
+                        },
+                        "next": {
+                          "$ref": "#/$defs/code"
+                        },
+                        "end": {
+                          "description": "what the measurement did to the prediction",
+                          "enum": [
+                            "confirmed",
+                            "replaced",
+                            "unchanged"
+                          ]
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "next"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "end"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "end_notes": {
+              "type": "array",
+              "description": "codes about the measurement, wherever it ends",
+              "items": {
+                "$ref": "#/$defs/code"
+              }
+            }
+          }
         }
       }
     },
