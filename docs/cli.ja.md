@@ -37,7 +37,7 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
 ros2 transport codes
 ros2 transport mcp [--allow-dir DIR]...
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
-                   [--storage-preset-profile NAME] [--time-offset SECONDS]
+                   [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
@@ -598,6 +598,15 @@ bag のトピックは 1 つで、`std_msgs/msg/String` の `/transport_viz/docu
 | `--storage ID` | `mcap` か `sqlite3`。既定は rosbag2 の既定で、Humble は `sqlite3`、Jazzy 以降は `mcap`。Humble の `mcap` には `ros-humble-rosbag2-storage-mcap` が必要 |
 | `--storage-preset-profile NAME` | ストレージのプリセット。`mcap` の `zstd_fast` なら圧縮する |
 | `--time-offset SECONDS` | すべての時刻に足す秒数。別の時計の bag に合わせる |
+| `--changes-only` | 直前に書いた文書とペアが異なる文書だけを書く |
+
+`--changes-only` ([#316](https://github.com/atinfinity/fastdds_transport_viz/issues/316)) は、長い実行でも
+bag を小さく保ちます。最初の文書は必ず書き、その後はペアが追加・削除・変化した文書だけを書きます。
+ペアの変化は `--watch` が `~` を付けるものと同じで、トランスポート、確度、計測したトランスポート、
+ロケータ、警告のいずれかが異なる場合です。ペアのカウンタやレート (`bytes`、`packets`、
+`delivered_per_s`、レイテンシ) は文書ごとに異なるので数えません。理由コード、ペアのないエンドポイント、
+文書のほかの部分も数えません。書かなかった文書の数は標準エラーに出ます。書いた文書は
+その時点のレートを含む完全な文書ですが、その間のレートは bag に残りません。
 
 `rosbag2_py` が必要です。`ros-base` と desktop にはあり、公開している Docker イメージにはありません
 (`apt install ros-$ROS_DISTRO-rosbag2-py ros-$ROS_DISTRO-rosbag2-storage-default-plugins`)。

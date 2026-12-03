@@ -454,7 +454,7 @@ run starts the longest first
   `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
   deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
 - `ros2transport/test/test_bag.py` (pytest): `ros2 transport bag`, its bags read back with rosbag2, the
-  lines and arguments it refuses, stdin and a signal; no DDS.
+  lines and arguments it refuses, stdin and a signal, and what `--changes-only` writes; no DDS.
 - `ros2transport/test/test_graph.py` (pytest): `ros2 transport graph`, the Mermaid and DOT it writes,
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.

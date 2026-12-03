@@ -7,6 +7,11 @@ One topic of ``std_msgs/msg/String`` whose ``data`` is a line of the recording, 
 ``observed_at_ns`` of its document, or its ``observed_at`` where it has none (before #319). Nothing
 is observed or published. rosbag2 is imported only when there is something to write: no other verb
 needs it.
+
+With ``changes_only`` a document is written only when its pairs differ from those of the document
+written before it (#316): a pair that came or went, or one whose ``PairState`` differs, which is
+what ``--watch`` marks with ``+``, ``-`` and ``~``. The counters and rates of a pair differ in
+every document and do not count.
 """
 import contextlib
 import datetime
@@ -25,8 +30,8 @@ class BagError(Exception):
     """A message for the user."""
 
 
-def document_stamp(line):
-    """Return the time of a line's document in ns, or None if the line is no document."""
+def parse_document(line):
+    """Return the document of a line and its time in ns, or None if the line is no document."""
     try:
         document = json.loads(line)
         if not isinstance(document, dict) or document.get('schema_version') != 1:
@@ -35,14 +40,54 @@ def document_stamp(line):
             return None
         ns = document.get('observed_at_ns')
         if type(ns) is int and 0 <= ns <= MAX_STAMP:   # not a bool
-            return ns
+            return document, ns
         # fromisoformat() takes the Z from Python 3.11 only
         at = datetime.datetime.fromisoformat(document['observed_at'].replace('Z', '+00:00'))
         if at.tzinfo is None:
             return None
-        return (at - EPOCH) // datetime.timedelta(microseconds=1) * 1000
+        return document, (at - EPOCH) // datetime.timedelta(microseconds=1) * 1000
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
         return None
+
+
+def document_stamp(line):
+    """Return the time of a line's document in ns, or None if the line is no document."""
+    parsed = parse_document(line)
+    return None if parsed is None else parsed[1]
+
+
+def _identity(locator):
+    # without the counters of a measured locator, which grow in every document
+    if not isinstance(locator, dict):
+        return None
+    return locator.get('kind'), locator.get('address'), locator.get('port')
+
+
+def pair_states(document):
+    """
+    Return the pairs of a document with the part of each whose change counts, or None.
+
+    The key and the state are the PairKey and the PairState of the tool (decision.cpp), which
+    ``--watch`` compares for its ``+``, ``-`` and ``~``: the transport, the confidence, the
+    measured transports, the locators and the warnings. None is for a document whose pairs are
+    not those of the schema: it is equal to no other document.
+    """
+    states = {}
+    try:
+        for topic in document['topics']:
+            for pair in topic.get('pairs') or ():
+                measured = pair.get('measured') or {}
+                key = json.dumps([topic.get('topic'), pair['writer_guid'], pair['reader_guid']])
+                if key in states:
+                    return None
+                states[key] = [
+                    pair.get('transport'), pair.get('confidence'), measured.get('transports'),
+                    _identity(pair.get('locator')),
+                    [_identity(locator) for locator in measured.get('locators') or ()],
+                    pair.get('warnings')]
+    except (KeyError, TypeError, AttributeError):
+        return None
+    return states
 
 
 class Stamps:
@@ -224,10 +269,12 @@ class Interrupt:
             yield line
 
 
-def convert(lines, writer, offset_ns=0):
+def convert(lines, writer, offset_ns=0, changes_only=False):
     """Write the documents of ``lines`` (bytes) and return what happened, as a dict."""
     stamps = Stamps(offset_ns)
-    done = {'written': 0, 'skipped': 0, 'out_of_range': 0, 'first': None, 'last': None}
+    done = {'written': 0, 'skipped': 0, 'out_of_range': 0, 'unchanged': 0,
+            'first': None, 'last': None}
+    states = None       # of the document written last
     for raw in lines:
         try:
             line = raw.decode('utf-8').strip()
@@ -236,14 +283,19 @@ def convert(lines, writer, offset_ns=0):
             continue
         if not line:
             continue
-        stamp = document_stamp(line)
-        if stamp is None:
+        parsed = parse_document(line)
+        if parsed is None:
             done['skipped'] += 1
             continue
-        at = stamps.place(stamp)
+        at = stamps.place(parsed[1])
         if at is None:
             done['out_of_range'] += 1
             continue
+        if changes_only:
+            before, states = states, pair_states(parsed[0])
+            if done['written'] and states is not None and states == before:
+                done['unchanged'] += 1
+                continue
         writer.write(line, at)
         done['written'] += 1
         done['first'] = at if done['first'] is None else done['first']
@@ -272,7 +324,7 @@ def _open_recording(recording, interrupt):
         yield stream
 
 
-def run(recording, directory, topic, storage, preset, offset_ns):
+def run(recording, directory, topic, storage, preset, offset_ns, changes_only=False):
     """Convert a recording, or stdin for '-', and return the exit status."""
     live = recording == '-'
     directory = directory.rstrip('/') or directory      # rosbag2 names the files after it
@@ -286,7 +338,7 @@ def run(recording, directory, topic, storage, preset, offset_ns):
     try:
         with _open_recording(recording, interrupt) as stream:
             writer = Writer(directory, topic, storage, preset)
-            done = convert(interrupt.lines(stream), writer, offset_ns)
+            done = convert(interrupt.lines(stream), writer, offset_ns, changes_only)
     except (BagError, OSError) as error:
         _say(error)
         return 1
@@ -304,6 +356,8 @@ def run(recording, directory, topic, storage, preset, offset_ns):
         _say(f"documents skipped (a time that a bag cannot have): {done['out_of_range']}")
     if done['backwards']:
         _say(f"documents older than the one before them: {done['backwards']}")
+    if done['unchanged']:
+        _say(f"documents not written (the pairs of the one before): {done['unchanged']}")
     if not done['written']:
         if interrupt.asked:
             _say('interrupted before there was a document')
