@@ -4,6 +4,13 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* With ``--stats``, two data-sharing readers of one writer get the same verdict whatever
+  the order of the pairs (#356). Where the writer's ``DATA_COUNT`` grew, the first pair judged
+  became ``SHM (certain)`` with ``datasharing-data-submessages-sent`` and
+  ``datasharing-not-used``, and the next one then took it for a reader without data-sharing and
+  stayed ``DATA_SHARING (likely)`` with ``datasharing-ambiguous-mixed-readers``. Whether every
+  reader of a writer uses data-sharing is now read from the predicted verdicts, so both pairs
+  are reported as not using data-sharing.
 * The card of a selected pair in the web viewer shows the measured path below the predicted one
   (#309): with statistics, the questions of the ``measured`` table on a dashed rail, ending in
   ``confirmed: X``, ``replaced by X`` or ``prediction kept: X``, then the codes that neither path

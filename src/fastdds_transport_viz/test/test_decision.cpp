@@ -1597,6 +1597,50 @@ TEST(ApplyStats, DataSharingNotUsedWhenDataSubmessagesWereSent)
   EXPECT_EQ(p.measured.data_submessages, 20u);
 }
 
+TEST(ApplyStats, TwoDataSharingReadersGetTheSameVerdictInEitherPairOrder)   // #356
+{
+  for (const bool reversed : {false, true}) {
+    SCOPED_TRACE(reversed ? "pairs reversed" : "pairs as summarized");
+    std::vector<Endpoint> eps;
+    eps.push_back(make(true, HOST_A, {shm(7415)}, DataSharingKind::On, {1}));
+    eps.push_back(make(false, HOST_A, {shm(7413)}, DataSharingKind::On, {1}));
+    eps.push_back(make(false, HOST_A, {shm(7417)}, DataSharingKind::On, {1}));
+    eps[0].participant_guid_prefix = "P1";
+    auto topics = summarize(eps);
+    ASSERT_EQ(topics[0].pairs.size(), 2u);
+    if (reversed) {std::reverse(topics[0].pairs.begin(), topics[0].pairs.end());}
+    for (const auto & p : topics[0].pairs) {
+      ASSERT_EQ(p.verdict.transport, Transport::DataSharing);
+    }
+    // delivery proven to both readers, SHM traffic to both, DATA_COUNT grew from 5 to 25
+    auto stats = stats_with(
+      eps[0],
+      {TrafficSample{"P1", shm(7413), 30, 30000.0}, TrafficSample{"P1", shm(7417), 30, 30000.0}},
+      true, &eps[1]);
+    stats.delivered[{eps[0].guid, eps[2].guid}] = 1;
+    stats.data_count[eps[0].guid] = DataCountSample{5, 25, 6};
+    stats.statistics_writers.insert({"P1", kStatsDataCountTopic});
+    apply_stats(topics, stats);
+    // every reader of the writer was predicted data-sharing, so the DATA sent is a fact of
+    // both pairs: judging the first one must not make the second one a mixed reader's
+    for (const auto & p : topics[0].pairs) {
+      SCOPED_TRACE(p.reader == &eps[1] ? "reader 7413" : "reader 7417");
+      EXPECT_EQ(p.verdict.transport, Transport::SHM);
+      EXPECT_EQ(p.verdict.confidence, Confidence::Certain);
+      EXPECT_TRUE(has(p.verdict.reasons, "datasharing-data-submessages-sent"));
+      EXPECT_TRUE(has(p.verdict.reasons, "measured-shm-traffic"));
+      EXPECT_FALSE(has(p.verdict.reasons, "datasharing-ambiguous-mixed-readers"));
+      EXPECT_TRUE(has(p.verdict.warnings, "datasharing-not-used"));
+    }
+    const auto & a = topics[0].pairs[0].verdict;
+    const auto & b = topics[0].pairs[1].verdict;
+    EXPECT_EQ(a.transport, b.transport);
+    EXPECT_EQ(a.confidence, b.confidence);
+    EXPECT_EQ(a.reasons, b.reasons);
+    EXPECT_EQ(a.warnings, b.warnings);
+  }
+}
+
 TEST(ApplyStats, DataSharingStaysLikelyWithMixedReaders)
 {
   std::vector<Endpoint> eps;
