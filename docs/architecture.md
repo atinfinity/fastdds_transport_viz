@@ -275,7 +275,8 @@ classDiagram
   the JSON carries it as `reason_code_severities` and per-pair `problem_codes`, which are all
   the viewer's Problems tab counts (#256). The order of the rules is a table there as well
   (`decision_rules()`, the JSON `decision_rules`), from which the viewer draws a pair's decision
-  path (#257). `StatsData` keeps the raw statistics (per-locator traffic samples with first
+  path (#257); its `measured` table is the order of `judge_measured()`, ending in `confirmed`,
+  `replaced` or `unchanged` (#309). `StatsData` keeps the raw statistics (per-locator traffic samples with first
   and last cumulative values, delivery proofs, DATA_COUNT per writer,
   host info per participant) and what never arrived (`samples_lost`, of which
   `samples_lost_latency` is the best-effort `HISTORY_LATENCY` part that raises no warning,
@@ -432,7 +433,9 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
   the web viewer read the table. A code that `decide()` emits also belongs to a step of
   `decision_rules()`, as the proof of an answer or as a note
   (`Decision.RulesAreThoseOfDecide`, whose cases need the new situation), and
-  `web/test/fixtures/decision_rules.json` and the samples carry the new table.
+  `web/test/fixtures/decision_rules.json` and the samples carry the new table. A code that
+  `judge_measured()` emits belongs to a step of its `measured` table in the same way
+  (`Decision.MeasuredRulesAreThoseOfJudge`).
 - **A new statistics topic**: add a `Reader` to `StatsObserver` (`create_reader` reuses
   a topic Fast DDS already created on the tool's participant: with `FASTDDS_STATISTICS` set
   in the tool's own environment, Fast DDS creates the statistics topics itself and a second

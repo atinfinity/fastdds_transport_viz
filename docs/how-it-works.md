@@ -16,7 +16,10 @@ each writer → reader pair and select its transport.
 The order of the rules is also in the `--json` document, as `decision_rules`: the questions and, of
 every answer, the codes that tell it. The web viewer draws the
 [decision path](web-viewer.md#decision-path) of a pair from it
-([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)).
+([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257)). Its `measured` table is
+the order in which the [statistics](statistics.md) judge a pair, ending in `confirmed`, `replaced`
+or `unchanged` for the predicted transport
+([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)).
 
 0. **Does Fast DDS take the two for one type?** It asks this in one of two ways
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213)):

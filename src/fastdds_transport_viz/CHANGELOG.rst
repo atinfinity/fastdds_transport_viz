@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The ``decision_rules`` of the ``--json`` document have a ``measured`` table (#309): the order in
+  which the statistics judge a pair, of the same shape, whose answers end in ``confirmed``,
+  ``replaced`` or ``unchanged`` for the predicted transport (``schema_version`` stays 1). A
+  document of an earlier version has none, so its rules are not this binary's: ``diff`` writes
+  it again without ``decision_rules``, as it does a document of before #257.
 * ``--sort <key>`` orders the rows of the table and ``--top <n>`` shows the first of them (#283),
   for the one-shot run, ``--watch``, ``diff`` and ``whatif``. The keys are ``name`` (the default,
   the order so far), ``transport`` (``NONE`` first, then UDP, TCP, ``SHM``, ``DATA_SHARING``, a

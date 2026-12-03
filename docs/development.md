@@ -285,6 +285,11 @@ run starts the longest first
   a grid of endpoints lead through the table to its transport with no code left over, and no
   answer of the table is one `decide()` never gives. `test_render_json` holds the table to
   `web/test/fixtures/decision_rules.json`, and `web/test/model.test.js` the samples to that file.
+  `Decision.MeasuredRulesAreThoseOfJudge` does the same for the `measured` table and
+  `judge_measured()` (#309): every verdict of the grid with every set of measured kinds and facts
+  ends where the judge leaves it (`confirmed`, `replaced` or `unchanged`), the two paths claim all
+  its codes, and every answer is taken; `Decision.MeasuredPathOfTheSharedCases` walks
+  `web/test/fixtures/decision_path/measured_cases.json`.
 - `test_decision` also covers `discovery_load()` (#253): what the counts leave out, and which
   destination locator is metatraffic, the tool's or neither, with ports shared by hosts.
   `test_stats.py`, `test_discovery_server.py` and `test_same_host_shm.py` (not measured is
@@ -314,7 +319,8 @@ run starts the longest first
   a pair which does not move keeps its verdict, that no pair is added to a filtered document, and that
   the rules give the stored transport again for every sample and fixture document, which is
   what makes a prediction from a document sound, and that every pair of a sample with
-  `decision_rules` has a path in them (#257).
+  `decision_rules` has a path in them (#257), and every pair of one with statistics a measured
+  path whose end fits its verdict (#309).
 - `test_cli_args` (pytest): `--help`, `--list-codes`, unknown options, missing values,
   invalid regexes and color modes exit with the documented codes and messages; `--color
   always` paints a non-terminal table; the `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` warning;
