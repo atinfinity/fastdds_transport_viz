@@ -246,9 +246,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
-  # some 90 runs of the binary, a dozen of them live: over the default 60 s on a busy host
-  # 82 s alone on Jazzy; more under --coverage with the other tests running, where 120 s
-  # cut it at 74 % (CI coverage job, 2026-12-03)
+  # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
+  # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
   ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300)
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
@@ -303,7 +302,8 @@ if(BUILD_TESTING)
   endif()
   # The longest tests first when several run at a time: a long one that starts late runs on
   # alone (#277). Every test of 15 s or more, in seconds on Lyrical, eight at a time: CI run
-  # 46654591289, the two watch_tty tests from a local run. Only their order matters.
+  # 46654591289, the two watch_tty tests from a local run, test_cli_args alone on Jazzy. Only
+  # their order matters.
   function(ftv_test_cost seconds)
     set_tests_properties(${ARGN} PROPERTIES COST ${seconds})
   endfunction()
