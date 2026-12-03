@@ -519,7 +519,7 @@ them as it shows the options: `[topic: ^/chatter$]`, `[--problems]`, `[--sort la
 
 | Key | What it does |
 |---|---|
-| `/` | type a regex of `--topic` on the line of the keys, with the one in use to edit: Enter applies it, Esc leaves the one in use, Backspace takes a character back; an empty regex shows every topic. Enter on a text that is no regex says so and keeps the line open. On a terminal too narrow for the line, the end of what is typed and the cursor stay in sight: the hint goes, an error stands in place of `topic regex`, and the start of the text is cut (`…`). Esc and a key typed at once are those two keys (so is Alt and a key, which a terminal sends as the same bytes) |
+| `/` | type a regex of `--topic` on the line of the keys, with the one in use to edit: Enter applies it, Esc leaves the one in use, Backspace takes a character back; an empty regex shows every topic. Enter on a text that is no regex says so and keeps the line open. On a terminal too narrow for the line, the end of what is typed and the cursor stay in sight: the hint goes, an error stands in place of `topic regex` where it fits, and the start of the text is cut (`…`). Esc and a key typed at once are those two keys (so is Alt and a key, which a terminal sends as the same bytes: Alt-q quits, also while typing) |
 | `w` | `--problems` on or off |
 | `s` | the next key of `--sort`: `transport`, `latency`, `hz`, `loss`, `bytes`, `severity`, then the order by name again. A measurement holds the order for three frames, see [Sorting the rows](#sorting-the-rows) |
 

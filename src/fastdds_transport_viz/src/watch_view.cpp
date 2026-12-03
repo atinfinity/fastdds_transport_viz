@@ -389,7 +389,10 @@ std::string prompt_line(const std::string & text, const std::string & error, siz
   if (cols == 0 || visible_width(whole) <= cols) {return whole;}
   // Too narrow (#366): the hint gives way, an error stands where the label was, and what is
   // typed is cut at its start, so that its end and the cursor stay in sight.
-  const std::string head = error.empty() ? label : " " + error + ": ";
+  // Where an error with the cursor after it does not fit, it gives way to the label: the
+  // cursor stays in sight down to the width of the label
+  const std::string said = " " + error + ": ";
+  const std::string head = error.empty() || visible_width(said) + 2 > cols ? label : said;
   const size_t used = visible_width(head) + 1;
   const size_t room = cols > used ? cols - used : 0;
   if (visible_width(text) <= room) {return head + text + "_";}

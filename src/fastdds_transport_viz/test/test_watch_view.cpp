@@ -411,13 +411,15 @@ TEST(EditLine, ANarrowPromptLineKeepsTheCursorAndTheError)   // #366
   EXPECT_EQ(prompt_line("(", error, 43), " topic regex: (_   not a regex, Esc cancels");
   EXPECT_EQ(prompt_line("(", error, 42), " not a regex, Esc cancels: (_");
   EXPECT_EQ(prompt_line("[a-z(", error, 32), " not a regex, Esc cancels: \u2026-z(_");
+  EXPECT_EQ(prompt_line("(", error, 29), " not a regex, Esc cancels: (_");
+  EXPECT_EQ(prompt_line("(", error, 28), " topic regex: (_");
   for (size_t cols = 1; cols < 70; ++cols) {
     for (const auto & e : {std::string(), error}) {
       const auto line = prompt_line("/parameter_events", e, cols);
       if (visible_width(prompt_line("/parameter_events", e)) > cols) {
         EXPECT_EQ(line.back(), '_') << line;
       }
-      if (cols >= (e.empty() ? 15u : 28u)) {EXPECT_LE(visible_width(line), cols) << line;}
+      if (cols >= 15u) {EXPECT_LE(visible_width(line), cols) << line;}
     }
   }
 }
