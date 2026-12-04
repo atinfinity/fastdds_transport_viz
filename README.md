@@ -41,8 +41,7 @@ TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 …
 ```
 
-A run on Jazzy without other nodes, shortened: `…` is what was left out. This simple view is newer
-than the image of the [quick start](#quick-start); `-v` shows the details,
+A run on Jazzy without other nodes, shortened: `…` is what was left out. `-v` shows the details,
 [`doctor`](docs/cli.md#doctor-a-report-by-code) a report by problem. Terms, one line each:
 [glossary](docs/glossary.md). [More output](docs/cli.md#what-it-prints).
 
@@ -65,9 +64,9 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ```
 
 Pass on with `-e` what the nodes set ([details](docs/getting-started.md#docker-prebuilt-image-ghcr)).
-The image is the newest release, 2.1.0: what the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst)
-lists under Forthcoming (`doctor`, `check`, `advise`, `whatif`, the kernel counters, the discovery load and more)
-needs a [native build](docs/getting-started.md#native-recommended) or the
+The image is the [newest release](https://github.com/atinfinity/fastdds_transport_viz/releases); what was merged after it,
+listed under Forthcoming in the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst), needs a
+[native build](docs/getting-started.md#native-recommended) or the
 [development image](docs/getting-started.md#docker-development-image).
 
 ## Features

@@ -961,10 +961,9 @@ by hand, later versions by release-please
    (a breaking change to the declared public API is a major release). To choose another one,
    merge a commit to `main` with a `Release-As: X.Y.Z` footer. List the breaking changes at
    the top of the `Forthcoming` sections.
-3. **Roadmap and versions in the docs.** Update the [Roadmap](#roadmap) below: the Done
-   entries, the Open list and its "As of" date. Also update the version of the image and what
-   it does not have yet in the Quick start and below the sample of both READMEs, and in the
-   GHCR section of both getting-started pages.
+3. **Roadmap.** Update the [Roadmap](#roadmap) below: the Done entries, the Open list and its
+   "As of" date. The READMEs and the getting-started pages name no version: they link the
+   newest release and point to Forthcoming for what came after it.
 4. Merge steps 1 to 3 in one ordinary pull request.
 5. **Check the release pull request.** Wait for the run of that merge. The release pull request
    should have the `date Forthcoming` commit on top, and its checks should have passed. In the
@@ -1020,7 +1019,7 @@ Releasing into the ROS build farm with `bloom-release` is not done yet
 
 ## Roadmap
 
-As of 2026-09-22. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
+As of 2026-12-05. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
 is the source of truth; update this list when closing an issue.
 
 Done:
@@ -1116,6 +1115,21 @@ Done:
   smoke-tested at every release tag —
   [#78](https://github.com/atinfinity/fastdds_transport_viz/issues/78)
 - Release 2.1.0: the first release published as a container image
+- `doctor`, `check`, `advise` and `whatif`: a report by code, a policy for CI, the
+  configuration of a remedy, the prediction of a setting —
+  [#247](https://github.com/atinfinity/fastdds_transport_viz/issues/247),
+  [#249](https://github.com/atinfinity/fastdds_transport_viz/issues/249),
+  [#248](https://github.com/atinfinity/fastdds_transport_viz/issues/248),
+  [#250](https://github.com/atinfinity/fastdds_transport_viz/issues/250)
+- Kernel counters of the host and the discovery load, with their codes —
+  [#252](https://github.com/atinfinity/fastdds_transport_viz/issues/252),
+  [#253](https://github.com/atinfinity/fastdds_transport_viz/issues/253)
+- The rqt panel `rqt_transport_viz` —
+  [#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)
+- Release 2.2.0: `doctor`, `check`, `advise`, `whatif`, the kernel counters and the
+  discovery load, the simple view, filters, sort, grouping and `--matrix`, the rqt panel,
+  `ros2 transport mcp` / `graph` / `bag`, and `ROS_STATIC_PEERS` /
+  `ROS_AUTOMATIC_DISCOVERY_RANGE` for the observer
 
 Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
@@ -1127,8 +1141,11 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 - `transport_viz` can crash at exit on Fast DDS 3.x before 3.6.3; avoided on Humble — [#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215)
 - Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
 - Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
+- Measure and document the observation overhead — [#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261)
+- CI: cut the pull request wall clock — [#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)
 
 `priority/3-low`:
 
 - DDS Security (SROS2) — [#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)
 - Report to eProsima: Easy Mode hides endpoints from a host without a node of their type — [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)
+- Verify `discovery-multicast-over-wifi` on real Wi-Fi, multi-interface and IPv6 hosts — [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)
