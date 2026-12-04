@@ -10,7 +10,7 @@ name: Release please
 # CHANGELOG.rst is not release-please's to write (skip-changelog): the entries are written by
 # hand under `Forthcoming`. The step that dates `Forthcoming` in the release pull request is
 # still to come (#326); until then that is done by hand, in a pull request merged before the
-# release pull request, whose branch release-please rewrites on every run.
+# release pull request, whose branch release-please rebuilds whenever that pull request changes.
 #
 # The workflow token has no permission at all. The writing is done with an installation token
 # of the release GitHub App, limited to this repository and to the three permissions

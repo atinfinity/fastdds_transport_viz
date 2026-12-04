@@ -895,10 +895,13 @@ The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.
 
 release-please ([Continuous integration](#continuous-integration),
 [#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)) now opens the release
-pull request, which covers steps 2, 3 and 6 (its version can be overridden with a `Release-As:`
-footer), and on its merge makes the tag and the GitHub release of steps 7 and 8. Steps 1, 4
-and 5 are still done by hand, in an ordinary pull request merged just before it:
-release-please rewrites the branch of its own pull request on every push to `main`. Step 9 is
+pull request, which covers steps 3 and 6 and the version of step 2 (it can be overridden with
+a `Release-As:` footer), and on its merge makes the tag and the GitHub release of steps 7 and 8.
+The tag is a lightweight one, and the notes of the release are the list of `feat` and `fix`
+commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Steps 1, 4
+and 5, and the breaking changes at the top of the section (step 2), are still done by hand, in
+an ordinary pull request merged just before it: release-please rebuilds the branch of its own
+pull request whenever the pull request changes, which drops edits made there. Step 9 is
 unchanged. The steps below remain the way to release by hand until this section is rewritten.
 
 1. Check that the CHANGELOGs are complete: go through `git log vX.Y.Z..main` (the last tag)
