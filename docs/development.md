@@ -225,7 +225,8 @@ gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt`
 `test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
 above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
-`ros2transport` package, `test_observers` uses 200-205. A new launch test is added with
+`ros2transport` package, `test_observers` uses 200-205. CI runs the tests of the Python packages
+beside the C++ package's, on domain 9, which no test of the C++ package uses. A new launch test is added with
 `ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
 nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with
 `add_launch_test`, with a domain no other test uses.

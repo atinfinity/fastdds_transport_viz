@@ -194,6 +194,8 @@ jobs:
           path: |
             build/**/test_results/**/*.xml
             log/latest_test/**/*.log
+            log/python/latest_test/**/*.log
+            log_python_tests.txt
           if-no-files-found: ignore
 
   build-and-test-rolling:
@@ -233,6 +235,8 @@ jobs:
           path: |
             build/**/test_results/**/*.xml
             log/latest_test/**/*.log
+            log/python/latest_test/**/*.log
+            log_python_tests.txt
           if-no-files-found: ignore
 
   integration:
