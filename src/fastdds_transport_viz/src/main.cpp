@@ -1127,6 +1127,14 @@ Snapshot collect(
     observer.live_participants(), endpoints);
   discovery.stopped_on = stopped_on;
   discovery.events = observer.event_count();
+  // #405: a participant whose endpoints never arrived leaves its pairs out of the view, so
+  // the observation is incomplete whatever the announcements say
+  discovery.participants_without_endpoints =
+    fastdds_transport_viz::participants_without_endpoints(
+    observer.live_participants(), endpoints,
+    fastdds_transport_viz::endpoint_hold_exempt(
+      observer.participant_data(), own_participants(domain)));
+  if (discovery.participants_without_endpoints > 0) {discovery.complete = false;}
   // how our own participants take part in discovery, from the environment Fast DDS reads
   // (rmw_fastrtps sets neither option itself) (#86)
   if (const char * ds = std::getenv("ROS_DISCOVERY_SERVER"); ds != nullptr && *ds != '\0') {
@@ -1659,11 +1667,15 @@ void warn_if_document_incomplete(
     return;
   }
   const auto missing = snap.discovery.announced_not_discovered;
+  const auto bare = snap.discovery.participants_without_endpoints;
   std::cerr << "warning: discovery was still in progress when "
             << (path == "-" ? std::string("the document on stdin") : path) << " was observed";
   if (missing > 0) {
     std::cerr << " (" << missing << " announced endpoint" << (missing == 1 ? " was" : "s were")
               << " not seen)";
+  } else if (bare > 0) {
+    std::cerr << " (" << bare << " participant" << (bare == 1 ? " had" : "s had")
+              << " no endpoint discovered)";
   }
   std::cerr << "; pairs may be missing from the " << verb << "\n";
 }

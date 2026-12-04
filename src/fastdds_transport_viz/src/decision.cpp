@@ -1868,11 +1868,21 @@ std::string incomplete_discovery_warning(
       return std::to_string(std::max(least, static_cast<int64_t>(std::ceil(current * 2.0))));
     };
   std::ostringstream out;
-  out << "warning: discovery was still in progress ("
-      << status.announced_not_discovered << " of " << status.announced_by_incomplete
-      << " endpoints announced by " << status.participants_incomplete
-      << (status.participants_incomplete == 1 ? " participant" : " participants")
-      << " were not seen); ";
+  out << "warning: discovery was still in progress (";
+  if (status.announced_not_discovered > 0) {
+    out << status.announced_not_discovered << " of " << status.announced_by_incomplete
+        << " endpoints announced by " << status.participants_incomplete
+        << (status.participants_incomplete == 1 ? " participant" : " participants")
+        << " were not seen";
+    if (status.participants_without_endpoints > 0) {out << "; ";}
+  }
+  // #405: a participant was discovered, but none of its endpoints
+  if (status.participants_without_endpoints > 0) {
+    out << status.participants_without_endpoints
+        << (status.participants_without_endpoints == 1 ? " participant" : " participants")
+        << " had no endpoint discovered";
+  }
+  out << "); ";
   // --stats stops on quiet too since #168 (once the counter writers are heard), so the same
   // advice holds; only the cap it may have hit is its own, longer one.
   if (stats) {

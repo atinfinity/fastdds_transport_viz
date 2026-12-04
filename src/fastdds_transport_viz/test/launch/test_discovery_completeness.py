@@ -44,6 +44,7 @@ class TestDiscoveryCompleteness(Base):
         d = doc['discovery']
         self.assertIs(d['complete'], True, (d, err))
         self.assertEqual(d['announced_not_discovered'], 0, d)
+        self.assertEqual(d['participants_without_endpoints'], 0, d)
         self.assertIn(d['stopped_on'], ('quiet', 'timeout'), d)
         self.assertGreater(d['events'], 0, d)
         self.assertGreater(d['endpoints'], 0, d)
@@ -56,11 +57,14 @@ class TestDiscoveryCompleteness(Base):
         d = doc['discovery']
         self.assertEqual(d['stopped_on'], 'timeout', d)
         if d['complete'] is False:
-            self.assertGreater(d['announced_not_discovered'], 0, d)
+            # endpoints announced and not seen, or a participant with none seen yet (#405)
+            self.assertGreater(
+                d['announced_not_discovered'] + d['participants_without_endpoints'], 0, d)
             self.assertIn(WARNING, err, err)
             self.assertIn('--timeout', err, err)
         else:
             self.assertEqual(d['announced_not_discovered'], 0, d)
+            self.assertEqual(d['participants_without_endpoints'], 0, d)
             self.assertNotIn(WARNING, err, err)
 
     def test_the_field_travels_through_a_saved_document(self):
@@ -68,4 +72,5 @@ class TestDiscoveryCompleteness(Base):
         self.assertEqual(
             set(doc['discovery']),
             {'complete', 'stopped_on', 'events', 'endpoints', 'announced_not_discovered',
-             'observer_protocol', 'discovery_servers', 'discovery_server_env', 'easy_mode'})
+             'participants_without_endpoints', 'observer_protocol', 'discovery_servers',
+             'discovery_server_env', 'easy_mode'})

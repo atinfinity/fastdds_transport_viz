@@ -254,6 +254,8 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
       {"events", snap.discovery.events},
       {"endpoints", snap.discovery.endpoints},
       {"announced_not_discovered", snap.discovery.announced_not_discovered},
+      // live participants none of whose endpoints was discovered (#405)
+      {"participants_without_endpoints", snap.discovery.participants_without_endpoints},
       // how the tool itself took part in discovery (#86): SIMPLE, CLIENT or SUPER_CLIENT,
       // and the servers ROS_DISCOVERY_SERVER / ROS2_EASY_MODE named
       {"observer_protocol", snap.discovery.observer_protocol},

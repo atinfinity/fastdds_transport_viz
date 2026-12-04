@@ -63,6 +63,8 @@ class TestEasyMode(Base):
         self.assertEqual(discovery['observer_protocol'], 'SUPER_CLIENT', discovery)
         self.assertEqual(discovery['easy_mode'], '127.0.0.1', discovery)
         self.assertEqual(discovery['discovery_servers'], [], discovery)
+        # #405: the server has no endpoints by design and is not counted
+        self.assertEqual(discovery['participants_without_endpoints'], 0, discovery)
         servers = [p for p in doc['participants'] if p['discovery_protocol'] == 'SERVER']
         self.assertEqual(len(servers), 1, doc['participants'])
         server = servers[0]

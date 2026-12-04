@@ -3681,6 +3681,40 @@ TEST(IncompleteDiscoveryWarning, TheAdviceIsAlwaysLongerThanWhatTheRunUsed)
   EXPECT_NE(with_stats.find("pass --quiet 3 or --timeout 60"), std::string::npos) << with_stats;
 }
 
+TEST(IncompleteDiscoveryWarning, NamesAParticipantWithoutEndpoints)
+{
+  // #405: nothing announced is missing, a participant had no endpoint at all
+  DiscoveryStatus d;
+  d.complete = false;
+  d.participants_without_endpoints = 1;
+  const auto line = incomplete_discovery_warning(d, 1.0, 10.0, false);
+  EXPECT_EQ(
+    line,
+    "warning: discovery was still in progress (1 participant had no endpoint discovered); "
+    "pass --quiet 3 or --timeout 20 for a complete view");
+  EXPECT_EQ(line.find("0 of 0"), std::string::npos) << line;
+  d.participants_without_endpoints = 2;
+  EXPECT_NE(
+    incomplete_discovery_warning(d, 1.0, 10.0, false).find(
+      "(2 participants had no endpoint discovered)"),
+    std::string::npos);
+}
+
+TEST(IncompleteDiscoveryWarning, NamesBothCauses)
+{
+  DiscoveryStatus d;
+  d.complete = false;
+  d.announced_not_discovered = 2;
+  d.announced_by_incomplete = 5;
+  d.participants_incomplete = 1;
+  d.participants_without_endpoints = 1;
+  EXPECT_EQ(
+    incomplete_discovery_warning(d, 1.0, 3.0, false),
+    "warning: discovery was still in progress (2 of 5 endpoints announced by 1 participant "
+    "were not seen; 1 participant had no endpoint discovered); pass --quiet 3 or "
+    "--timeout 10 for a complete view");
+}
+
 TEST(StatsSettled, WaitsForQuietTheMinimumEveryMatchedWriterAndStillMeasuredInstances)
 {
   // all four: quiet, past the minimum, every matched writer heard from, measured instances

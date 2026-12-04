@@ -173,6 +173,7 @@ Snapshot snapshot()
   s.discovery.events = 12;
   s.discovery.endpoints = 2;
   s.discovery.announced_not_discovered = 1;
+  s.discovery.participants_without_endpoints = 2;   // #405
   s.discovery.observer_protocol = "SUPER_CLIENT";
   s.discovery.discovery_servers = {Locator{LocatorKind::UDPv4, "127.0.0.1", 11811}};
   s.discovery.discovery_server_env = "127.0.0.1";
@@ -192,6 +193,7 @@ TEST(RenderJson, DocumentKeys)
   EXPECT_EQ(doc["discovery"]["events"], 12);
   EXPECT_EQ(doc["discovery"]["endpoints"], 2);
   EXPECT_EQ(doc["discovery"]["announced_not_discovered"], 1);
+  EXPECT_EQ(doc["discovery"]["participants_without_endpoints"], 2);   // #405
   // #86: how the tool took part in discovery
   EXPECT_EQ(doc["discovery"]["observer_protocol"], "SUPER_CLIENT");
   EXPECT_EQ(doc["discovery"]["discovery_server_env"], "127.0.0.1");
@@ -541,6 +543,16 @@ bool close(const json & a, const json & b, std::string path, std::string * where
 }
 }  // namespace
 
+// #405: a document written before the key existed reads as no such participant
+TEST(ParseJson, ParticipantsWithoutEndpointsDefaultsToZero)
+{
+  auto doc = json::parse(render_json(snapshot(), RenderOptions{}));
+  doc["discovery"].erase("participants_without_endpoints");
+  const auto parsed = parse_json(doc.dump());
+  EXPECT_EQ(parsed.discovery.participants_without_endpoints, 0u);
+  EXPECT_EQ(parsed.discovery.announced_not_discovered, 1u);
+}
+
 TEST(ParseJson, RoundTripsEverythingTheRenderersShow)
 {
   auto s = snapshot();
@@ -555,6 +567,7 @@ TEST(ParseJson, RoundTripsEverythingTheRenderersShow)
   EXPECT_EQ(parsed.discovery.events, 12u);
   EXPECT_EQ(parsed.discovery.endpoints, 2u);
   EXPECT_EQ(parsed.discovery.announced_not_discovered, 1u);
+  EXPECT_EQ(parsed.discovery.participants_without_endpoints, 2u);   // #405
   EXPECT_EQ(parsed.discovery.observer_protocol, "SUPER_CLIENT");   // #86
   EXPECT_EQ(parsed.discovery.discovery_server_env, "127.0.0.1");
   ASSERT_EQ(parsed.discovery.discovery_servers.size(), 1u);
