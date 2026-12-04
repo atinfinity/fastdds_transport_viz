@@ -3,8 +3,12 @@
 
 #include "fastdds_transport_viz/discovery_observer.hpp"
 
+#include <stdlib.h>
+
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -22,6 +26,7 @@
 #include "fastdds_transport_viz/ros_names.hpp"
 
 #if FTV_FASTDDS_3
+#include <fastdds/LibrarySettings.hpp>
 #include <fastdds/rtps/transport/UDPTransportDescriptor.hpp>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/UDPv6TransportDescriptor.hpp>
@@ -31,6 +36,9 @@
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
 #include <fastdds/rtps/transport/UDPv6TransportDescriptor.h>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
+#endif
+#if FTV_LOCAL_READER_MAY_DANGLE
+#include <fastrtps/xmlparser/XMLProfileManager.h>
 #endif
 
 namespace fastdds_transport_viz
@@ -258,6 +266,41 @@ bool default_profile_finds_by_unicast()
   auto * factory = dds::DomainParticipantFactory::get_instance();
   factory->load_profiles();
   return profile_finds_by_unicast(factory->get_default_participant_qos());
+}
+
+void disable_intraprocess_delivery()
+{
+#if FTV_FASTDDS_3
+  auto factory = dds::DomainParticipantFactory::get_instance();
+  // rmw_fastrtps on Fast DDS 3.x loads FASTRTPS_DEFAULT_PROFILES_FILE and then calls
+  // load_profiles(), which takes the default participant profile and runs once only; the one
+  // here comes first, so that file is loaded here, in the same order (Rolling's rmw ignores the
+  // variable after 9.6.2, ros2/rmw_fastrtps#986, and there the tool and the nodes differ: #329).
+  // The variable is then dropped: Fast DDS skips a file it already parsed only if that file had
+  // profiles, so a file with just a <library_settings> would be parsed again by the rmw and
+  // turn the delivery back on.
+  const char * legacy = std::getenv("FASTRTPS_DEFAULT_PROFILES_FILE");
+  if (legacy != nullptr && *legacy != '\0') {
+    std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is used for participant "
+      "configuration, but it is deprecated; use FASTDDS_DEFAULT_PROFILES_FILE instead\n";
+    factory->load_XML_profiles_file(legacy);
+    ::unsetenv("FASTRTPS_DEFAULT_PROFILES_FILE");
+  }
+  factory->load_profiles();
+  eprosima::fastdds::LibrarySettings settings;
+  factory->get_library_settings(settings);
+  settings.intraprocess_delivery = eprosima::fastdds::INTRAPROCESS_OFF;
+  if (!retcode_ok(factory->set_library_settings(settings))) {
+    std::cerr << "warning: could not turn off the intra-process delivery of Fast DDS; "
+      "transport_viz may hang at exit (#327)\n";
+  }
+#elif FTV_LOCAL_READER_MAY_DANGLE
+  dds::DomainParticipantFactory::get_instance()->load_profiles();
+  using eprosima::fastrtps::xmlparser::XMLProfileManager;
+  auto settings = XMLProfileManager::library_settings();
+  settings.intraprocess_delivery = eprosima::fastrtps::INTRAPROCESS_OFF;
+  XMLProfileManager::library_settings(settings);
+#endif
 }
 
 namespace
