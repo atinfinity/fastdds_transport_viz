@@ -348,10 +348,10 @@ constexpr double kDiscoveryGraceSeconds = 2.0;
 /// sends to the tool has announced itself once more.
 constexpr double kStaticPeersMinObservationSeconds = 3.5;
 
-/// The --timeout of a one-shot run without --stats when kStaticPeersMinObservationSeconds
-/// applies and --timeout was not given (#405): the usual 3 s would end every such run on
-/// timeout before the floor.
-constexpr double kStaticPeersDefaultTimeoutSeconds = 6.0;
+/// The --timeout of a run without --stats when none was given (#405). It is a cap: the quiet
+/// stop ends most runs before it. 3 s, the default before, cut discovery short over slow
+/// links, and was below kStaticPeersMinObservationSeconds.
+constexpr double kDefaultTimeoutSeconds = 6.0;
 
 /// The least a run observes before it may stop on --quiet (#405):
 /// kStaticPeersMinObservationSeconds for a one-shot run whose observer participant got static

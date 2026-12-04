@@ -3507,8 +3507,9 @@ TEST(MinObservationSeconds, StaticPeersHoldAOneShotRun)
 {
   EXPECT_DOUBLE_EQ(min_observation_seconds(true, false), kStaticPeersMinObservationSeconds);
   EXPECT_DOUBLE_EQ(kStaticPeersMinObservationSeconds, 3.5);
-  // the default --timeout it brings is above it
-  EXPECT_GT(kStaticPeersDefaultTimeoutSeconds, kStaticPeersMinObservationSeconds);
+  // the default --timeout is above it
+  EXPECT_DOUBLE_EQ(kDefaultTimeoutSeconds, 6.0);
+  EXPECT_GT(kDefaultTimeoutSeconds, kStaticPeersMinObservationSeconds);
 }
 
 TEST(MinObservationSeconds, NoFloorWithoutStaticPeersOrWithWatch)

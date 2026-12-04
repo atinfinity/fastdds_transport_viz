@@ -7,8 +7,8 @@ Under ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST with ROS_STATIC_PEERS, runs stoppe
 after about 1.2 s with a remote talker and without the local listener: a participant that
 misses its first exchange with the tool announces itself again only with its next periodic
 announcement, up to 3 s later. When static peers were applied to the observer participant,
-the quiet stop now waits for one announcement period and a margin, and the default --timeout
-becomes 6 s so that the floor can be reached. An explicit shorter --timeout still ends the run.
+the quiet stop now waits for one announcement period and a margin; the default --timeout of
+6 s is above that floor. An explicit shorter --timeout still ends the run.
 """
 import json
 import os
@@ -46,7 +46,7 @@ class TestQuietStaticPeersFloor(Base):
     def test_the_default_run_observes_for_the_floor(self):
         doc, stderr = run_json([], ENV)
         d = doc['discovery']
-        # at the old default --timeout of 3 s this would read `timeout`
+        # at the former default --timeout of 3 s this would read `timeout`
         self.assertEqual(d['stopped_on'], 'quiet', (d, stderr))
         self.assertGreaterEqual(doc['observation_seconds'], 3.5, doc['observation_seconds'])
         self.assertLess(doc['observation_seconds'], 6.0, doc['observation_seconds'])
@@ -59,8 +59,7 @@ class TestQuietStaticPeersFloor(Base):
         self.assertLess(doc['observation_seconds'], 3.5, doc['observation_seconds'])
 
     def test_no_floor_without_static_peers(self):
-        # the tool alone without the peers: the plain quiet stop, and the default --timeout
-        # of 3 s caps it below the floor either way
+        # the tool without the peers: the plain quiet stop, well before the floor
         doc, stderr = run_json([], {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'})
         self.assertLess(doc['observation_seconds'], 3.5, (doc['discovery'], stderr))
 
