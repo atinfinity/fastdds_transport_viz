@@ -239,7 +239,8 @@ leave the joining out.
 plain `docker run --rm --init` of the Lyrical image, on f49d958 with the script of this change
 ([#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261)). The board was otherwise
 idle (load average 0.26 before); the rest of it took up to 1.25 cores in one window. The resident
-memory of every process is 15-30 MB higher than on x86_64, for the same binaries built for arm64.
+memory is higher than with Lyrical on x86_64: 14-27 MB for the nodes, 26-33 MB for the tool and
+6 MB for the web server.
 
 | Cell | Variant | pub CPU % | sub CPU % | CPU us/message | p50 us | p99 us | delivered % (min) | pub RSS MB | sub RSS MB | tool CPU % | tool RSS MB | measured |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
