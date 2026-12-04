@@ -221,7 +221,8 @@ if(BUILD_TESTING)
   # document. Domains are handed out from 10 upward in the order below, skipping the ones a
   # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 200-205
   # test_observers) and staying at or below 101: higher domains put the RTPS ports in Linux's
-  # ephemeral range. Domain 0 is left to the pytest and CLI tests. A new launch test goes
+  # ephemeral range. Domain 0 is left to the pytest and CLI tests, and 9 to the tests of the Python
+  # packages, which CI runs beside these (.github/actions/colcon-build-test). A new launch test goes
   # through ftv_add_launch_test unless it sets ROS_DOMAIN_ID itself.
   set(FTV_NEXT_TEST_DOMAIN 10)
   function(ftv_add_launch_test file)
