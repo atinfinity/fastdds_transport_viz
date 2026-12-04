@@ -6,6 +6,8 @@ description: >-
   The caller checks the repository out and gives the container --shm-size=512m, which the
   parallel tests need (#265) and the build assumes (FTV_LARGE_DEV_SHM, #277); the test
   results and launch logs are left under build/ and log/ for its upload step.
+  The C++ build goes through ccache, with the cache of the distribution and architecture
+  that a run on main saved (#265).
 inputs:
   distro:
     description: ROS 2 distribution of the container (humble, jazzy, lyrical, rolling)
@@ -20,9 +22,57 @@ inputs:
       the tests of rqt_transport_viz that need Qt; otherwise they are left out (#258)
     required: false
     default: 'false'
+  test:
+    description: >-
+      'false' leaves the tests out: ci.yml's job that only fills the ccache on main (#265)
+    required: false
+    default: 'true'
+  ccache-save:
+    description: >-
+      'true' saves the ccache after the build. For a run on main, one job per distribution and
+      architecture: a pull request reads the caches of main, not those of another pull
+      request, and the jobs of one run would save under the same key (#265)
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
+    # ccache (#265): compiling is most of the 68-103 s of the build.
+    - name: Set up ccache
+      shell: bash
+      run: |
+        # Both are in the CI deps images (.github/ci-deps/Dockerfile) and installed where they
+        # are missing. zstd is for actions/cache: without it the cache is a gzip archive, and
+        # a job with zstd does not find the cache of a job without.
+        if ! command -v ccache >/dev/null || ! command -v zstd >/dev/null; then
+          { apt-get update -qq && apt-get install -y -qq ccache zstd; } || true
+        fi
+        # a failed install costs the cache, not the job: the build then runs without ccache
+        command -v ccache >/dev/null || { echo "::warning::no ccache: the build runs without it"; exit 0; }
+        # CMake takes the launchers from the environment when it first configures, so the
+        # build command stays as it is. 100M holds several builds (compressed, a few tens of
+        # MB each) and bounds what main saves per merge. The compiler by content: its
+        # timestamp may differ between the images of a distribution.
+        {
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+          echo CCACHE_MAXSIZE=100M
+          echo CCACHE_COMPILERCHECK=content
+          echo CMAKE_C_COMPILER_LAUNCHER=ccache
+          echo CMAKE_CXX_COMPILER_LAUNCHER=ccache
+        } >> "$GITHUB_ENV"
+
+    # The newest cache of the distribution and architecture; the commit in the key only makes
+    # every save a new cache, since a cache is never written twice. The RMW and the GUI flag
+    # are not in the key: they change the tests, not what is compiled. The path is relative:
+    # in a container job github.workspace is the runner's path, not the container's.
+    - name: Restore ccache
+      id: ccache
+      uses: actions/cache/restore@v6
+      with:
+        path: .ccache
+        key: ccache-${{ inputs.distro }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: ccache-${{ inputs.distro }}-${{ runner.arch }}-
+
     - name: Install dependencies (rosdep)
       shell: bash
       env:
@@ -47,10 +97,22 @@ runs:
       run: |
         source /opt/ros/${{ inputs.distro }}/setup.bash
         # the caller's container has a large /dev/shm: the tests that fill it need no lock (#277)
+        # the statistics of this build, not those the restored cache came with
+        ccache --zero-stats || true
         colcon build --symlink-install --event-handlers console_cohesion+ \
           --cmake-args -DFTV_LARGE_DEV_SHM=ON
+        ccache --show-stats || true
+
+    # before the tests: the cache is as good when they fail
+    - name: Save ccache
+      if: inputs.ccache-save == 'true' && steps.ccache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: .ccache
+        key: ${{ steps.ccache.outputs.cache-primary-key }}
 
     - name: Test
+      if: inputs.test == 'true'
       shell: bash
       env:
         RMW_IMPLEMENTATION: ${{ inputs.rmw }}

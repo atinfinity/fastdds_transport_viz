@@ -239,6 +239,46 @@ jobs:
             log_python_tests.txt
           if-no-files-found: ignore
 
+  ccache:
+    # Fills the ccache of build-and-test (#265), which does not run on main: a pull request
+    # reads the caches saved on main and those of its own branch only. The build of
+    # colcon-build-test for the merge commit, once per distribution and architecture, on the
+    # image of the row without GUI, and no tests. `CI result` does not need it: it checks
+    # nothing that the pull request's jobs have not, and a pull request without a cache only
+    # builds as slowly as before.
+    name: ccache for pull requests (ROS 2 ${{ matrix.distro }}, ${{ matrix.arch }})
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    container:
+      image: ${{ fromJSON(needs.changes.outputs.deps_images)[format('{0}-{1}', matrix.distro, matrix.arch)] || format('ros:{0}', matrix.distro) }}
+    env:
+      FTV_CI_DEPS_MAX_AGE_DAYS: '8'
+    strategy:
+      fail-fast: false
+      matrix:
+        # the distributions and architectures of build-and-test
+        include:
+          - {distro: humble, arch: x86_64}
+          - {distro: jazzy, arch: x86_64}
+          - {distro: jazzy, arch: arm64}
+          - {distro: lyrical, arch: x86_64}
+          - {distro: lyrical, arch: arm64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *install-git
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/colcon-build-test
+        with:
+          distro: ${{ matrix.distro }}
+          test: 'false'
+          ccache-save: 'true'
+
   integration:
     # Multi-container scenarios (scripts/integration_test.sh) on the runner VM, per
     # architecture: bridged containers => UDPv4, --stats across containers (also with tc netem
@@ -354,6 +394,34 @@ jobs:
           rosdep install --from-paths src --ignore-src --rosdistro jazzy -y \
             --skip-keys "$SKIP_KEYS"
 
+      # ccache as in colcon-build-test, see there (#265), with a cache of its own: the objects
+      # of a --coverage build are others. ccache keeps the .gcno file with the object and has
+      # the working directory and the object's path in the hash, which the .gcno and the
+      # .gcda's name depend on; the .gcda files are written by the tests of this run. The job
+      # runs on main too and saves there.
+      - name: Set up ccache
+        run: |
+          if ! command -v ccache >/dev/null || ! command -v zstd >/dev/null; then
+            { apt-get update -qq && apt-get install -y -qq ccache zstd; } || true
+          fi
+          # a failed install costs the cache, not the job: the build then runs without ccache
+          command -v ccache >/dev/null || { echo "::warning::no ccache: the build runs without it"; exit 0; }
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+            echo CCACHE_MAXSIZE=100M
+            echo CCACHE_COMPILERCHECK=content
+            echo CMAKE_C_COMPILER_LAUNCHER=ccache
+            echo CMAKE_CXX_COMPILER_LAUNCHER=ccache
+          } >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-coverage-jazzy-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: ccache-coverage-jazzy-${{ runner.arch }}-
+
       - name: Build with --coverage, test, gcovr
         env:
           CTEST_PARALLEL_LEVEL: 8   # as in build-and-test (#265)
@@ -361,6 +429,7 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           mkdir -p coverage
+          ccache --zero-stats || true
           bash scripts/coverage.sh --lcov coverage/lcov.info --html-details coverage/index.html \
             --txt coverage/summary.txt --print-summary
           { echo '```'; cat coverage/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -369,6 +438,14 @@ jobs:
           # against 91.1 % of lines on the first upload) and the badge is line coverage.
           sed -i -e "s|^SF:$GITHUB_WORKSPACE/|SF:|" -e '/^BRDA:/d' -e '/^BRF:/d' -e '/^BRH:/d' coverage/lcov.info
           grep -m1 '^SF:' coverage/lcov.info
+          ccache --show-stats || true
+
+      - name: Save ccache
+        if: github.event_name == 'push' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Upload HTML report
         if: always()
@@ -474,7 +551,8 @@ jobs:
   # name, so the per-distro / per-arch names cannot be required directly): `changes` has to
   # succeed, and every job it needs has to pass, or to be skipped where its `if` says so. A
   # failed `changes` skips them all, and so may a cancellation, which is no pass.
-  # build-and-test-rolling is not among them: it neither counts nor is waited for.
+  # build-and-test-rolling is not among them: it neither counts nor is waited for. Nor is
+  # `ccache`, which only fills a cache on main.
   ci-result:
     name: CI result
     needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image, commit-subjects]

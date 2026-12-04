@@ -630,7 +630,7 @@ which need git only) and those of the script that dates the CHANGELOGs for a rel
 The build-and-test jobs other than Rolling's, and the `coverage` job
 ([#400](https://github.com/atinfinity/fastdds_transport_viz/issues/400)), run on a CI deps image instead, where there is one:
 `ghcr.io/atinfinity/fastdds_transport_viz-ci-deps:<distro>-<arch>[-gui]`, which is
-`ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` and `gcovr` installed
+`ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/`, `gcovr`, `ccache` and `zstd` installed
 (`.github/ci-deps/Dockerfile`), so that the job neither upgrades nor installs. The GUI rows have
 rqt and the others not, since rqt makes the Qt tests run. `.github/workflows/ci-deps-image.yml`
 builds one per distribution, architecture and GUI flag of the pull-request matrix every Monday,
@@ -646,6 +646,30 @@ install:
   has, so that old and new packages do not mix
   ([#171](https://github.com/atinfinity/fastdds_transport_viz/issues/171),
   [#276](https://github.com/atinfinity/fastdds_transport_viz/issues/276)).
+
+The C++ builds of these jobs go through [ccache](https://ccache.dev/)
+([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)): compiling was most
+of the 68-103 s of a build. `colcon-build-test` and the `coverage` job set
+`CMAKE_C_COMPILER_LAUNCHER` and `CMAKE_CXX_COMPILER_LAUNCHER` in the environment, where CMake
+reads them when it first configures, so the build commands and `scripts/coverage.sh` are as
+they are by hand. The cache is `.ccache` in the workspace, at most 100 MB, kept with
+`actions/cache` under `ccache-<distro>-<X64|ARM64>-<commit>`, and `ccache-coverage-jazzy-X64-<commit>`
+for the `--coverage` build; a job restores the newest one of its prefix. The RMW and the GUI
+flag are not in the key, since they change the tests and not what is compiled. Only `main`
+saves: a pull request can read the caches of `main` but not those of another pull request,
+and saving from each would only fill the repository's 10 GB. Since build-and-test does not run
+on `main`, the `ccache for pull requests` jobs build there for the merge commit, once per
+distribution and architecture and without the tests, and save; `coverage` saves its own on
+`main`, and the weekly Rolling run the ones of Rolling. `CI result` does not need the `ccache`
+jobs. `ccache --show-stats` after each build prints the hits and misses of that build. A job
+without a cache (none saved yet, or evicted after seven days without a read) or after a
+change to a header that everything includes compiles as before. The compiler is compared by
+content and the system headers are part of what ccache hashes, so a rebuilt image gives misses,
+not stale objects. With `--coverage`, ccache keeps the `.gcno` file beside the object and
+hashes the working directory and the object's path; the `.gcda` files come from the tests of
+the run. `ccache` and `zstd` (for `actions/cache`: its archive format is part of what a cache
+matches) are installed in the job where the image lacks them; where that install fails,
+the build runs without ccache instead of failing.
 
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
 on the `run:` scripts) over every workflow when a change touches `.github/workflows/**` or
