@@ -40,7 +40,7 @@ RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([ど
 
 `list_pairs` と `doctor` の引数 `topic_regex`、`node_regex`、`all`、`stats`、`domain`、`timeout_s` は
 [`list` のオプション](cli.ja.md#オプション) にあたり、`diff` は最初の 3 つと `key` を取ります。観測が discovery を
-待つ時間はコマンドラインと同じで、既定で最大 3 秒 (static peer があると 6 秒、[cli.ja.md](cli.ja.md#オプション))、`stats` があると最大 30 秒です。
+待つ時間はコマンドラインと同じで、既定で最大 6 秒 ([cli.ja.md](cli.ja.md#オプション))、`stats` があると最大 30 秒です。
 
 - **ページ。** `limit` と `offset` で行を選びます。結果は約 20 kB まで (応答には、テキストと構造化された内容として 2 回入ります) なので、
   ページは `limit` より短くなることがあります (`truncated`)。`next_offset` が次のページの始まりで、最後は `null` です。名前は 256 文字で切ります。

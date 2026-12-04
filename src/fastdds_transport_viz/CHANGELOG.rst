@@ -22,10 +22,15 @@ Forthcoming
   the tool is missed announces itself again within the 3 s announcement period of Fast DDS, so
   the quiet stop now waits for that period and 0.5 s when static peers were applied to the
   observer participant (``ROS_STATIC_PEERS`` with the range ``LOCALHOST`` or ``SUBNET``, Jazzy
-  and later), and ``--timeout`` then defaults to 6 s instead of 3 without ``--stats``.
+  and later).
   ``observation_seconds`` shows the longer run; an explicit ``--timeout`` stays the cap, and
   ``--watch``, Humble, profile-only initial peers and Discovery Servers without
   ``ROS_STATIC_PEERS`` are unchanged.
+* ``--timeout`` defaults to 6 s instead of 3 without ``--stats`` (#405); with ``--stats`` it
+  stays 30 s. Over slow links a cap of 3 s cuts discovery short: in a check between two hosts
+  the tool missed the other host's talker in 11 of 20 runs, at about 1.3 s. The quiet
+  stop still ends most runs early, so the 6 s are only a cap: a run on a domain with no other
+  participant, or one whose discovery does not go quiet, now takes 6 s.
 
 2.2.0 (2026-12-04)
 ------------------

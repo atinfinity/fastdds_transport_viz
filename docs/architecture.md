@@ -174,8 +174,8 @@ sequenceDiagram
    whatever the announcements say. When static peers were applied to the observer
    participant (`static_peers_applied()`), a one-shot run does not stop on quiet before
    `kStaticPeersMinObservationSeconds` (3.5 s: one SPDP announcement period and a margin,
-   `min_observation_seconds()`), and its `--timeout` defaults to
-   `kStaticPeersDefaultTimeoutSeconds` (6 s) without `--stats`
+   `min_observation_seconds()`), which is below the default `--timeout` of a run
+   without `--stats` (`kDefaultTimeoutSeconds`, 6 s)
    ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)).
 4. **collect()** builds the `Snapshot`: node names from the resolver (or, for the
    endpoints it cannot name, from the own `ros_discovery_info` reader), host names and

@@ -393,17 +393,17 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 `list` の表示を変えるオプションです。`--domain` と時間の指定、ほかのコマンドの
 オプションは `ros2 transport <コマンド> --help` にあります。
 
-時間の指定について: 1 回きりの実行は discovery イベントが `--quiet` 秒 (既定 1) 無いと終わり、
+時間の指定について: discovery を待つのは最大で `--timeout` 秒 (既定 6、`--stats` では 30) で、これは上限であり、
+ほとんどの実行はその前に quiet で止まります。1 回きりの実行は discovery イベントが `--quiet` 秒 (既定 1) 無いと終わり、
 発見した participant に endpoint がまだ 1 つも発見されていない間は、さらに最大 2 秒待ちます。
 遅いリンクでは endpoint が participant より遅れて届くためです
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。終わるときにまだ
 endpoint の無い participant があれば、`discovery.complete` は `false` になり、stderr にそう出ます。
 観測用 participant に static peer を適用したとき (`ROS_STATIC_PEERS` と range `LOCALHOST` か `SUBNET`。
-Jazzy 以降) は、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まり、`--timeout` の既定は 3 秒ではなく
-6 秒になります (`--stats` ではこれまでどおり 30 秒)。ツールとの最初のやり取りを逃した participant も、3 秒以内に
+Jazzy 以降) は、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まります。ツールとの最初のやり取りを逃した participant も、3 秒以内に
 もう一度自分を通知するためです ([how-it-works.ja.md](how-it-works.ja.md#run-it-where-the-nodes-run))。
 `observation_seconds` で確認できます。3.5 秒より短い `--timeout` を指定すれば先にそちらで終わり、`--watch` は
-最初のフレームをすぐに描きます。`--quiet 0` でも既定は 6 秒です。
+最初のフレームをすぐに描きます。`--quiet 0` でも `--timeout` の既定は 6 秒です。
 
 | オプション | 効果 |
 |---|---|

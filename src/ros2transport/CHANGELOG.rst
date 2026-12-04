@@ -4,8 +4,10 @@ Changelog for package ros2transport
 
 Forthcoming
 -----------
-* The help of ``--timeout`` and the MCP argument ``timeout_s`` give the default of 6 s with
-  ``ROS_STATIC_PEERS``, and the MCP deadline of a run without ``timeout_s`` allows for it (#405).
+* The help of ``--timeout``, the MCP argument ``timeout_s`` and the MCP instructions give the
+  new default of 6 s (30 s with ``--stats``), and the MCP deadline of a run without
+  ``timeout_s`` allows for it (#405). Over slow links the former cap of 3 s cut discovery
+  short; the quiet stop still ends most runs early.
 
 2.2.0 (2026-12-04)
 ------------------
