@@ -1,7 +1,8 @@
 # The job container of ci.yml's build-and-test and coverage jobs (#276, #400): ros:<distro>
 # with its packages upgraded and the rosdep dependencies of src/ installed, so that a pull
-# request job neither upgrades nor installs. Built by .github/workflows/ci-deps-image.yml with src/ as the context (the
-# repository's .dockerignore would leave rqt_transport_viz out), one image per distribution,
+# request job neither upgrades nor installs. Built by .github/workflows/ci-deps-image.yml
+# with src/ as the context (the repository's .dockerignore would leave rqt_transport_viz
+# out), one image per distribution,
 # architecture and GUI flag. FTV_CI_DEPS_BUILT tells the job that it runs on such an image and
 # how old it is.
 ARG ROS_DISTRO=jazzy

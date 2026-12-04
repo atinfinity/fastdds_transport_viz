@@ -656,8 +656,8 @@ the repository root checks the same files.
 A `coverage` job runs `scripts/coverage.sh` on x86_64, in the CI deps image `jazzy-x86_64`
 with the fallbacks above or else in `ros:jazzy`, for pull requests
 that touch code and for the merge commit on `main`
-([#80](https://github.com/atinfinity/fastdds_transport_viz/issues/80)). On the image its
-`rosdep` step only checks, with the `rosdep` database of the image's build, that nothing is
+([#80](https://github.com/atinfinity/fastdds_transport_viz/issues/80)). On an image younger
+than the age limit, its `rosdep` step only checks, with the `rosdep` database of the image's build, that nothing is
 missing, and `scripts/coverage.sh` finds `gcovr` there; it installs it where it is missing.
 The job runs the C++ package
 built with `--coverage`, its tests, and `gcovr` writing the summary to the job summary, an

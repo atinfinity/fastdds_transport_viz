@@ -1,8 +1,9 @@
 name: CI deps image
 
-# The job containers of ci.yml's build-and-test and, for jazzy-x86_64, coverage (#276, #400), on GHCR as
-# ghcr.io/<owner>/<repo>-ci-deps:<distro>-<arch>[-gui]: ros:<distro> with the packages
-# upgraded and the rosdep dependencies of src/ and gcovr installed (.github/ci-deps/Dockerfile). One
+# The job containers of ci.yml's build-and-test and, for jazzy-x86_64, coverage (#276,
+# #400), on GHCR as ghcr.io/<owner>/<repo>-ci-deps:<distro>-<arch>[-gui]: ros:<distro> with
+# the packages upgraded and the rosdep dependencies of src/ and gcovr installed
+# (.github/ci-deps/Dockerfile). One
 # image per distribution, architecture and GUI flag of the pull-request matrix: Humble has no
 # arm64 row, and the GUI rows have rqt, which must not be in the others (their Qt tests are
 # left out, #258). Rolling stays on ros:rolling. Rebuilt weekly, and when a package.xml or the image's definition changes on
