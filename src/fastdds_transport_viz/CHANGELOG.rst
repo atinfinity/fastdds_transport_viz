@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.2.0 (2026-12-04)
+------------------
 * The observer participant gets ``ROS_AUTOMATIC_DISCOVERY_RANGE`` and ``ROS_STATIC_PEERS`` as
   the nodes do (#397, Jazzy and later). It was created from the default participant profile
   alone, without the discovery options that rmw_fastrtps applies on top of it, so it had no
