@@ -684,7 +684,8 @@ updates in the release pull request; with the tag of that version it marks where
 of the next release begin. The workflow token has no permissions: the job takes a token of
 the release GitHub App from the `release` environment (`RELEASE_APP_ID`,
 `RELEASE_APP_PRIVATE_KEY`; deployments from `main` only), so that the pull request gets its
-checks and the tag starts `release.yml`. Its two actions are pinned by commit SHA.
+checks and the tag starts `release.yml`. Its actions are pinned by commit SHA, `actions/checkout`
+in the second job included, which the other workflows take by tag.
 
 A second job, `date Forthcoming`, then dates the CHANGELOGs in the release pull request: it
 checks out the branch of that pull request, runs

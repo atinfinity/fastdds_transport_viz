@@ -117,39 +117,48 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
-      - uses: actions/checkout@v7
+      # checkout is pinned by commit SHA here, as the other two actions are: the job holds a
+      # token that can write to the repository. Neither clone keeps the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ steps.token.outputs.token }}
           path: main
           sparse-checkout: scripts/date_forthcoming.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      # the token is kept in the clone for the push
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ steps.token.outputs.token }}
           ref: ${{ needs.release-please.outputs.branch }}
           path: release
-      - name: Date Forthcoming, commit and push
+          persist-credentials: false
+      # without the token: a skipped file is a ::notice of the script; a refused one, or
+      # nothing to date in any file, is an ::error of it, and then it writes none
+      - name: Date Forthcoming
+        id: date
+        working-directory: release
+        run: |
+          version=$(jq -er '."."' .release-please-manifest.json)
+          date=$(date -u +%F)
+          python3 ../main/scripts/date_forthcoming.py "$version" "$date" src/*/CHANGELOG.rst
+          echo "subject=docs(changelog): date Forthcoming as $version ($date)" >> "$GITHUB_OUTPUT"
+      - name: Commit and push
         working-directory: release
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           APP_SLUG: ${{ steps.token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
           BRANCH: ${{ needs.release-please.outputs.branch }}
           NUMBER: ${{ needs.release-please.outputs.number }}
+          SUBJECT: ${{ steps.date.outputs.subject }}
         run: |
-          version=$(jq -er '."."' .release-please-manifest.json)
-          date=$(date -u +%F)
-          # a skipped file is a ::notice of the script; a refused one, or nothing to date in
-          # any file, is an ::error of it, and then it writes none
-          python3 ../main/scripts/date_forthcoming.py "$version" "$date" src/*/CHANGELOG.rst
           if git diff --quiet; then
-            echo "#$NUMBER ($BRANCH): dated as $version already, nothing to commit"
+            echo "#$NUMBER ($BRANCH): dated already, nothing to commit"
             exit 0
           fi
           # the App's bot, as the author of release-please's commit on the branch
           user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
-          git commit -m "docs(changelog): date Forthcoming as $version ($date)" -- src/*/CHANGELOG.rst
-          git push origin "HEAD:refs/heads/$BRANCH"
+          git commit -m "$SUBJECT" -- src/*/CHANGELOG.rst
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
