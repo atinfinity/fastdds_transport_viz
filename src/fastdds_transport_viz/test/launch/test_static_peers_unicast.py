@@ -45,22 +45,42 @@ LISTENERS = ('listener', 'listener_b', 'listener_c')
 
 
 def generate_test_description():
+    listeners = [node_action('demo_nodes_cpp', 'listener', name, ENV) for name in LISTENERS]
     return description([
         node_action('demo_nodes_cpp', 'talker', 'talker', ENV),
-        *(node_action('demo_nodes_cpp', 'listener', name, ENV) for name in LISTENERS),
-    ]), {}
+        *listeners,
+    ]), {'listeners': listeners}
+
+
+def user_unicast_port(participant_id):
+    """Return the default user unicast port of a participant id (RTPS well-known ports)."""
+    return 7400 + 250 * int(os.environ.get('ROS_DOMAIN_ID', '0')) + 11 + 2 * participant_id
 
 
 @skip_without_discovery_range
 class TestStaticPeersUnicast(Base):
 
-    def test_the_observer_finds_the_pairs(self):
+    def test_the_observer_finds_the_pairs(self, proc_output, listeners):
+        # the premise: every node has its participant before the tool takes its two. A
+        # listener that has heard the talker has one; a node that came up after the tool
+        # would be past the ids a peer stands for, and the two would never meet
+        for listener in listeners:
+            proc_output.assertWaitFor('I heard', process=listener, timeout=30)
         doc = None
         for _ in range(4):
             doc = transport_viz_json(env=ENV)
             chatter = next((t for t in doc['topics'] if t['topic'] == '/chatter'), None)
             if chatter and len(chatter['pairs']) == len(LISTENERS):
                 break
+        chatter = next((t for t in doc['topics'] if t['topic'] == '/chatter'), None)
+        if chatter:
+            # the nodes seen are to hold the ids 0 to 3; another process on these ports
+            # would move them, and the test would say nothing about the observer
+            ports = {loc['port'] for ep in chatter['writers'] + chatter['readers']
+                     for loc in ep['unicast_locators'] if loc['kind'] == 'UDPv4'}
+            wanted = {user_unicast_port(i) for i in range(1 + len(LISTENERS))}
+            if not ports <= wanted:
+                self.skipTest(f'the nodes are not on participant ids 0 to 3: {sorted(ports)}')
         for name in LISTENERS:
             pair_of(doc, '/chatter', reader_node='/' + name)
 

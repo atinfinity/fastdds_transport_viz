@@ -314,7 +314,9 @@ participant を受け入れなくなりますが、観測用 participant はプ�
 0〜3 を指します。マルチキャストで discovery できない環境では、ID がそれより大きい participant は自分から送った
 相手にしか見つけてもらえません。そのためノードの多いホストでは、最後に起動して participant を 2 つ持つツールが、
 peer 側の ID の大きいノードに届かず、相手からも届かないことがあります。その場合はプロファイルの initial peer に
-peer をポート付きで書くか、プロファイルで UDP トランスポートの `maxInitialPeersRange` を大きくします。ツールからノードが見えない
+peer をポート付きで書くか、プロファイルで UDP トランスポートの `maxInitialPeersRange` を大きくします。後者は
+`useBuiltinTransports` を false にして自前の UDPv4 トランスポートを宣言することになるので、SHM トランスポートも
+併せて宣言しないと SHM が使えなくなります。ツールからノードが見えない
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 
