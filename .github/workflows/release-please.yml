@@ -8,9 +8,21 @@ name: Release please
 # starts release.yml. Nothing is released before the merge.
 #
 # CHANGELOG.rst is not release-please's to write (skip-changelog): the entries are written by
-# hand under `Forthcoming`. The step that dates `Forthcoming` in the release pull request is
-# still to come (#326); until then that is done by hand, in a pull request merged before the
-# release pull request, whose branch release-please rebuilds whenever that pull request changes.
+# hand under `Forthcoming`. The second job dates them in the release pull request: a commit on
+# its branch that turns `Forthcoming` into `X.Y.Z (YYYY-MM-DD)` in the three CHANGELOG.rst
+# (scripts/date_forthcoming.py), with the version of the manifest on that branch and the day of
+# the run in UTC. With `always-update` in release-please-config.json, release-please rebuilds
+# the branch from main, without that commit, in every run, and the job then dates it again: the
+# branch always has what main has, a `Forthcoming` entry merged since included. Without that
+# setting it rebuilds the branch only when the body of the pull request changes, and a branch
+# left behind main would pass for dated. The cost is two pushes to the pull request, and two
+# CI runs of it, for each push to main. On a branch that was not rebuilt all the same, the job
+# does nothing where the sections are dated already, or changes the date only.
+# A CHANGELOG.rst without `Forthcoming` (an older version at its top), or with an empty one, is
+# that of a package without a change in this release: it is left as it is, with a notice. The
+# job fails, and leaves the branch as it is, when no file has an entry to date, or when a file
+# is not as expected (the version further down already, another top section): correct it in a
+# pull request to main, and the run of its merge dates the branch.
 #
 # The workflow token has no permission at all. The writing is done with an installation token
 # of the release GitHub App, limited to this repository and to the three permissions
@@ -35,6 +47,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      branch: ${{ steps.pr.outputs.branch }}
     steps:
       # `client-id` also takes the App ID (`app-id` is its deprecated name)
       - id: token
@@ -47,6 +62,103 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
       # No checkout: release-please reads and writes through the API.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.token.outputs.token }}
+      # The open release pull request, for the second job. The action's `pr` output (with
+      # `prs_created` and `prs`) is set only where this run created the pull request or rebuilt
+      # its branch, which `always-update` makes the rule; one that it left alone is not in it,
+      # so the pull request is looked up by its branch, whose name `pr` gives where it is set.
+      # No output without an open one, as right after a release.
+      - id: pr
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BASE: ${{ github.ref_name }}
+          UPDATED: ${{ steps.release.outputs.pr }}
+        run: |
+          branch="release-please--branches--$BASE"
+          if [ -n "$UPDATED" ]; then branch=$(jq -er .headBranchName <<<"$UPDATED"); fi
+          if ! [[ $branch =~ ^release-please--[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::'$branch' is not a branch of release-please"
+            exit 1
+          fi
+          number=$(gh api --method GET "repos/$REPO/pulls" -f state=open -f base="$BASE" \
+            -f head="$OWNER:$branch" --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            echo "no open release pull request from $branch"
+            exit 0
+          fi
+          echo "release pull request #$number from $branch"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+  # Dates `Forthcoming` in the release pull request (see the top of the file). The script is
+  # the one of this commit of main, not the one on the branch, which is older than main where
+  # release-please did not rebuild it. The token is minted again, with `contents`
+  # only, rather than handed over from the first job; its pushes start CI on the pull request,
+  # as release-please's do. The whole workflow is one concurrency group, so release-please does
+  # not rebuild the branch between the checkout and the push; a push that finds the branch
+  # moved all the same is refused (no force), and the next run dates it.
+  date-forthcoming:
+    name: date Forthcoming
+    needs: release-please
+    if: needs.release-please.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      # checkout is pinned by commit SHA here, as the other two actions are: the job holds a
+      # token that can write to the repository. Neither clone keeps the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          token: ${{ steps.token.outputs.token }}
+          path: main
+          sparse-checkout: scripts/date_forthcoming.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          token: ${{ steps.token.outputs.token }}
+          ref: ${{ needs.release-please.outputs.branch }}
+          path: release
+          persist-credentials: false
+      # without the token: a skipped file is a ::notice of the script; a refused one, or
+      # nothing to date in any file, is an ::error of it, and then it writes none
+      - name: Date Forthcoming
+        id: date
+        working-directory: release
+        run: |
+          version=$(jq -er '."."' .release-please-manifest.json)
+          date=$(date -u +%F)
+          python3 ../main/scripts/date_forthcoming.py "$version" "$date" src/*/CHANGELOG.rst
+          echo "subject=docs(changelog): date Forthcoming as $version ($date)" >> "$GITHUB_OUTPUT"
+      - name: Commit and push
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ needs.release-please.outputs.branch }}
+          NUMBER: ${{ needs.release-please.outputs.number }}
+          SUBJECT: ${{ steps.date.outputs.subject }}
+        run: |
+          if git diff --quiet; then
+            echo "#$NUMBER ($BRANCH): dated already, nothing to commit"
+            exit 0
+          fi
+          # the App's bot, as the author of release-please's commit on the branch
+          user_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git commit -m "$SUBJECT" -- src/*/CHANGELOG.rst
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
