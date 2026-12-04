@@ -924,56 +924,88 @@ the Fast DDS 2.14 / 3.x compatibility layer, the repository layout and extension
 
 ## Release procedure
 
-The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.1.0 were made this way.
+The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.1.0 were made
+by hand, later versions by release-please
+([`release-please.yml`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/.github/workflows/release-please.yml),
+[#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
 
-release-please ([Continuous integration](#continuous-integration),
-[#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)) now opens the release
-pull request, which covers steps 3 and 6 and the version of step 2 (it can be overridden with
-a `Release-As:` footer), and on its merge makes the tag and the GitHub release of steps 7 and 8.
-The tag is a lightweight one, and the notes of the release are the list of `feat` and `fix`
-commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Step 4 is
-done in the release pull request too, by the `date Forthcoming` job of the same workflow: a
-commit on its branch, after release-please's. A package without a change of its own needs no
-`Forthcoming` section: its `CHANGELOG.rst` is skipped, with a notice in the run, and gets no
-section for that version. The job fails only when no file has an entry, or when a file is not
-as expected. Merge the release pull request when it has that commit and its checks have
-passed, after a look at the notices of the run for a file that should not have been skipped;
-an entry that is missing goes in by a pull request to `main`, whose merge rebuilds and dates
-the branch again. Steps 1 and 5, and the breaking
-changes at the top of the section (step 2), are still done by hand, in an ordinary pull request
-merged just before it: release-please rebuilds the branch of its own pull request on every
-push to `main`, which drops edits made there (the dating is applied again by the same run). Step 9 is unchanged. The steps below remain the way to release by hand until this section
-is rewritten; for step 4,
-`python3 scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst` does the same.
+### What release-please does
 
-1. Check that the CHANGELOGs are complete: go through `git log vX.Y.Z..main` (the last tag)
-   and add a `Forthcoming` entry for every user-visible change that lacks one, in
-   the `CHANGELOG.rst` of `src/fastdds_transport_viz`, `src/ros2transport` and
-   `src/rqt_transport_viz`.
-2. Choose the version by the `semver` rules of the
+- On every push to `main` it rebuilds one release pull request, `chore(main): release X.Y.Z`,
+  labelled `autorelease: pending`. The version follows from the Conventional Commits since the
+  last release (`feat` a minor, `fix` a patch, `!` or `BREAKING CHANGE:` a major) and is
+  written into the three `package.xml`, the two `setup.py` and `.release-please-manifest.json`.
+- The job `date Forthcoming` of the same run adds a commit to that branch,
+  `docs(changelog): date Forthcoming as X.Y.Z (YYYY-MM-DD)`, with the day of the run in UTC.
+  A `CHANGELOG.rst` without a `Forthcoming` section, or with an empty one, belongs to a package
+  without a change of its own: it is skipped with a notice and gets no section for this
+  version. The job fails, and writes nothing, when no file has an entry or a file is not as
+  expected.
+- The branch is rebuilt from `main` on every push, so an edit made on it is lost. Everything
+  goes into `main` by an ordinary pull request, and the next run rebuilds and dates the branch.
+- Merging the release pull request is the release: the run of that merge creates the GitHub
+  release and with it the lightweight tag `vX.Y.Z` on the merge commit, and relabels the pull
+  request `autorelease: tagged`. The tag starts
+  [`release.yml`](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/release.yml)
+  ([#78](https://github.com/atinfinity/fastdds_transport_viz/issues/78)), which builds the
+  images.
+
+### Steps
+
+1. **CHANGELOGs.** Go through `git log vX.Y.Z..main` (the last tag) and add a `Forthcoming`
+   entry for every user-visible change that lacks one, in the `CHANGELOG.rst` of
+   `src/fastdds_transport_viz`, `src/ros2transport` and `src/rqt_transport_viz`.
+2. **Version.** Check the version in the title of the release pull request against the
+   `semver` rules of the
    [quality declaration](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md#api-stability-policy-1iv)
-   (a breaking change to the declared public API is a major release), and list the breaking
-   changes at the top of the new section.
-3. On a `release/X.Y.Z` branch, set the version in every `package.xml` and in
-   `src/ros2transport/setup.py` and `src/rqt_transport_viz/setup.py`.
-4. In the CHANGELOGs, turn `Forthcoming` into `X.Y.Z (YYYY-MM-DD)`.
-5. Update the [Roadmap](#roadmap) below: the Done entries, the Open list and its "As of" date,
-   and, in the Quick start and below the sample of both READMEs and in the GHCR section of both
-   getting-started pages, the version of the image and what it does not have yet.
-6. Open the pull request and merge it once CI is green.
-7. Tag the merge commit and push the tag:
-   `git tag -a vX.Y.Z -m "fastdds_transport_viz X.Y.Z" <merge commit>` and
-   `git push origin vX.Y.Z`.
-8. `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes> --latest`, with a short
-   summary followed by the CHANGELOG section as the notes.
-9. The tag starts [`release.yml`](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/release.yml)
-   (#78): check that it passed and that the
+   (a breaking change to the declared public API is a major release). To choose another one,
+   merge a commit to `main` with a `Release-As: X.Y.Z` footer. List the breaking changes at
+   the top of the `Forthcoming` sections.
+3. **Roadmap and versions in the docs.** Update the [Roadmap](#roadmap) below: the Done
+   entries, the Open list and its "As of" date. Also update the version of the image and what
+   it does not have yet in the Quick start and below the sample of both READMEs, and in the
+   GHCR section of both getting-started pages.
+4. Merge steps 1 to 3 in one ordinary pull request.
+5. **Check the release pull request.** Wait for the run of that merge. The release pull request
+   should have the `date Forthcoming` commit on top, and its checks should have passed. In the
+   run's notices, look for a `CHANGELOG.rst` that should not have been skipped.
+6. **Merge the release pull request.** Then check the run of the merge: the release `vX.Y.Z`
+   exists and is marked latest.
+7. **Release notes.** release-please's notes are the list of `feat` and `fix` commits. Replace
+   them with a short summary followed by the new CHANGELOG sections:
+   `gh release edit vX.Y.Z --notes-file <notes>`.
+8. **Images.** Check that `release.yml` passed and that the
    [package](https://github.com/atinfinity/fastdds_transport_viz/pkgs/container/fastdds_transport_viz)
-   has `X.Y.Z-<distro>` for every distribution, and `<distro>` / `latest` on the new
-   digests. A failed run publishes nothing; re-run it after the fix with
-   `gh workflow run release.yml -f tag=vX.Y.Z` (the same command rebuilds a release on
-   updated base images). The first run creates the package as private: make it public once
-   in its settings (Package settings → Change visibility).
+   has `X.Y.Z-<distro>` for every distribution, and `<distro>` / `latest` on the new digests. A
+   failed run publishes nothing. Re-run it after the fix with
+   `gh workflow run release.yml -f tag=vX.Y.Z`; the same command rebuilds a release on updated
+   base images. The first run creates the package as private: make it public once in its
+   settings (Package settings → Change visibility).
+
+### When release-please fails
+
+- **The release pull request is wrong, or the dating failed.** Correct `main` by a pull
+  request; the run of its merge rebuilds the branch and dates it again. A failed run can also
+  be re-run: `gh run rerun <run> --failed`.
+- **The release pull request was merged, but no release or tag was made.** Re-run the failed
+  run of the merge first. Failing that, make them by hand from the merge commit:
+  - `git tag -a vX.Y.Z -m "fastdds_transport_viz X.Y.Z" <merge commit>`, then
+    `git push origin vX.Y.Z`;
+  - `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes> --latest`;
+  - on the release pull request, replace the label `autorelease: pending` with
+    `autorelease: tagged`, or the next run tries to release it again.
+
+  A tag pushed with your own credentials starts `release.yml` (step 8).
+- **Without release-please.** Make the release pull request by hand on a `release/X.Y.Z`
+  branch:
+  - set the version in every `package.xml`, in `src/ros2transport/setup.py` and
+    `src/rqt_transport_viz/setup.py`, and in `.release-please-manifest.json`, so that the next
+    release is counted from this one;
+  - date the CHANGELOGs with
+    `python3 scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst`.
+
+  Merge it once CI is green. Close the release pull request of release-please, then tag and
+  release as above.
 
 Releasing into the ROS build farm with `bloom-release` is not done yet
 ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
