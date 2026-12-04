@@ -1086,6 +1086,9 @@ Snapshot collect(
   // The raw discovery snapshot is taken before the counters are drained (#200): the drain
   // judges its RTPS_SENT instances against the readers of this snapshot, so a frame - or a
   // one-shot whose wait never refreshed them - measures against the picture it prints.
+  // #405: the live participants are read before the endpoints, so a participant discovered
+  // in between is not counted as one without endpoints
+  const auto live = observer.live_participants();
   std::vector<Endpoint> endpoints = observer.snapshot();
   std::set<std::string> own_prefixes = own_participant_prefixes(domain);
   fastdds_transport_viz::StatsData stats_data;
@@ -1124,14 +1127,14 @@ Snapshot collect(
     names != nullptr ? names->table().announced_by_participant() :
     std::map<fastdds_transport_viz::ParticipantPrefix,
     std::vector<fastdds_transport_viz::EndpointGid>>{},
-    observer.live_participants(), endpoints);
+    live, endpoints);
   discovery.stopped_on = stopped_on;
   discovery.events = observer.event_count();
   // #405: a participant whose endpoints never arrived leaves its pairs out of the view, so
   // the observation is incomplete whatever the announcements say
   discovery.participants_without_endpoints =
     fastdds_transport_viz::participants_without_endpoints(
-    observer.live_participants(), endpoints,
+    live, endpoints,
     fastdds_transport_viz::endpoint_hold_exempt(
       observer.participant_data(), own_participants(domain)));
   if (discovery.participants_without_endpoints > 0) {discovery.complete = false;}

@@ -36,8 +36,9 @@ class TestQuietEndpointlessParticipant(Base):
         doc = json.loads(p.stdout)
         d = doc['discovery']
         self.assertEqual(d['stopped_on'], 'quiet', (d, p.stderr))
-        # --quiet 1 plus the 2 s grace from the last discovery event, well before --timeout
-        self.assertGreaterEqual(doc['observation_seconds'], 3.0, doc['observation_seconds'])
+        # --quiet 1 plus the 2 s grace, counted from the last discovery event, which can come
+        # before the clock of observation_seconds starts; a plain quiet stop is about 1 s
+        self.assertGreaterEqual(doc['observation_seconds'], 2.5, doc['observation_seconds'])
         self.assertLess(doc['observation_seconds'], 6.0, doc['observation_seconds'])
         self.assertEqual(d['participants_without_endpoints'], 1, d)
         self.assertIs(d['complete'], False, d)

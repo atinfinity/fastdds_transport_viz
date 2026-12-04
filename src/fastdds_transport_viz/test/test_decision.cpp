@@ -3691,7 +3691,8 @@ TEST(IncompleteDiscoveryWarning, NamesAParticipantWithoutEndpoints)
   EXPECT_EQ(
     line,
     "warning: discovery was still in progress (1 participant had no endpoint discovered); "
-    "pass --quiet 3 or --timeout 20 for a complete view");
+    "pass --quiet 3 or --timeout 20 for a complete view, unless a participant without "
+    "endpoints is unreachable or creates none");
   EXPECT_EQ(line.find("0 of 0"), std::string::npos) << line;
   d.participants_without_endpoints = 2;
   EXPECT_NE(
@@ -3712,7 +3713,8 @@ TEST(IncompleteDiscoveryWarning, NamesBothCauses)
     incomplete_discovery_warning(d, 1.0, 3.0, false),
     "warning: discovery was still in progress (2 of 5 endpoints announced by 1 participant "
     "were not seen; 1 participant had no endpoint discovered); pass --quiet 3 or "
-    "--timeout 10 for a complete view");
+    "--timeout 10 for a complete view, unless a participant without endpoints is "
+    "unreachable or creates none");
 }
 
 TEST(StatsSettled, WaitsForQuietTheMinimumEveryMatchedWriterAndStillMeasuredInstances)

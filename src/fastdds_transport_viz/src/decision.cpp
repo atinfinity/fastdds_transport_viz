@@ -1893,6 +1893,11 @@ std::string incomplete_discovery_warning(
     out << "pass --timeout " << longer(timeout, 10);
   }
   out << " for a complete view";
+  // #405: an unreachable participant, or one that creates no endpoint, stays without endpoints
+  // however long the run waits, so the advice above cannot be promised for it
+  if (status.participants_without_endpoints > 0) {
+    out << ", unless a participant without endpoints is unreachable or creates none";
+  }
   return out.str();
 }
 
