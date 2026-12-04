@@ -94,7 +94,8 @@ _OBSERVE = {
         'description': 'DDS domain id (default: $ROS_DOMAIN_ID or 0)'},
     'timeout_s': {
         'type': 'number', 'minimum': 0.5, 'maximum': 60,
-        'description': 'max time to wait for discovery (default: 3, 30 with stats)'},
+        'description': 'max time to wait for discovery (default: 3, 6 with '
+                       'ROS_STATIC_PEERS, 30 with stats)'},
 }
 
 
@@ -645,7 +646,8 @@ class Server:
 
     @staticmethod
     def _deadline(arguments):
-        default = 30 if arguments.get('stats') else 3
+        # 6 s: the default --timeout with static peers (#405)
+        default = 30 if arguments.get('stats') else 6
         return arguments.get('timeout_s', default) + OBSERVE_EXTRA_SECONDS
 
     def _run(self, argv, accepted, seconds, path=None):
