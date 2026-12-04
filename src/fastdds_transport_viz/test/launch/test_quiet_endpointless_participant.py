@@ -30,17 +30,25 @@ def generate_test_description():
 class TestQuietEndpointlessParticipant(Base):
 
     def test_the_quiet_stop_waits_and_the_view_is_incomplete(self):
-        p = run_tool(
-            ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json',
-             '--timeout', '10'], timeout=60)
-        doc = json.loads(p.stdout)
-        d = doc['discovery']
+        # The tool can miss its first exchange with bare_participant and stop on quiet after
+        # about 1 s without having discovered it, as #405 saw between two hosts; the next SPDP
+        # announcement would come 3 s later. Such a run says nothing about the hold, so run
+        # again, up to 3 times, until bare_participant is among the participants.
+        for _ in range(3):
+            p = run_tool(
+                ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json',
+                 '--timeout', '10'], timeout=60)
+            doc = json.loads(p.stdout)
+            d = doc['discovery']
+            if d['participants_without_endpoints'] > 0:
+                break
+        participants = [x.get('guid_prefix') for x in doc['participants']]
         self.assertEqual(d['stopped_on'], 'quiet', (d, p.stderr))
+        self.assertEqual(d['participants_without_endpoints'], 1, (d, participants))
         # --quiet 1 plus the 2 s grace, counted from the last discovery event, which can come
         # before the clock of observation_seconds starts; a plain quiet stop is about 1 s
-        self.assertGreaterEqual(doc['observation_seconds'], 2.5, doc['observation_seconds'])
-        self.assertLess(doc['observation_seconds'], 6.0, doc['observation_seconds'])
-        self.assertEqual(d['participants_without_endpoints'], 1, d)
+        self.assertGreaterEqual(doc['observation_seconds'], 2.5, (d, doc['observation_seconds']))
+        self.assertLess(doc['observation_seconds'], 6.0, (d, doc['observation_seconds']))
         self.assertIs(d['complete'], False, d)
         self.assertIn(WARNING, p.stderr, p.stderr)
         self.assertIn('1 participant had no endpoint discovered', p.stderr, p.stderr)
