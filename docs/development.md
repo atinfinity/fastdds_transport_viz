@@ -413,6 +413,8 @@ run starts the longest first
   UDPv4-only participants come from `udpv4_only.xml` instead of the environment variable.
 - `test_udpv6.py` (`FASTDDS_BUILTIN_TRANSPORTS=UDPv6`, skipped without an IPv6
   interface), `test_localhost_range.py` (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`),
+  `test_static_peers_unicast.py` (`ROS_STATIC_PEERS` with `unicast_discovery.xml`: the
+  observer participant has the peers, #397),
   `test_discovery_server.py` (`fastdds discovery` server, SUPER_CLIENT vs plain client, the
   server in `participants` with the nodes attributed to it, #86), `test_easy_mode.py`
   (`DiscoveryServerAuto` reported and attributed by host, #86),
