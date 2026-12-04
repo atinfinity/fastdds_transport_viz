@@ -2,8 +2,8 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.2.0 (2026-12-04)
+------------------
 * New package: an rqt plugin that shows the transport of each writer -> reader pair from
   ``transport_viz --watch --json`` (#258).
 * The columns ``Latency`` and ``Hz`` with ``Stats``: the mean latency and the delivered rate that

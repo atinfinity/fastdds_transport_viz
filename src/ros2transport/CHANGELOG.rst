@@ -2,8 +2,8 @@
 Changelog for package ros2transport
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.2.0 (2026-12-04)
+------------------
 * ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes
   every document on ``/transport_viz/document``, for ``ros2 bag record``.
 * ``ros2 transport unbag BAG -o RECORDING`` writes the documents of a bag back as the JSON Lines
