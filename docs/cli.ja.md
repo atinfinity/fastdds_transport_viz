@@ -8,38 +8,90 @@
 
 ## 書式
 
+**`list`**: ドメインを観測してペアを表示 ([オプション](#オプション))
+
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S] [--publish]]
+```
+
+**`diff`**: 2 つの文書の比較 ([`diff`](#diff-2-つの文書の比較))
+
+```
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
                     [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
                     [--explain] [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
+```
+
+**`whatif`**: 設定の予測 ([`whatif`](#whatif-設定の予測))
+
+```
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
                       [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
+```
+
+**`doctor`**: コードごとの報告 ([`doctor`](#doctor-コードごとの報告))
+
+```
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
+```
+
+**`check`**: 期待するトランスポートのポリシー ([`check`](#check-期待するトランスポートのポリシー))
+
+```
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
+```
+
+**`advise`**: 適用できる設定 ([`advise`](#advise-適用できる設定))
+
+```
 ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
                       [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
                       [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
                       [--stats] [--color auto|always|never]
+```
+
+**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#理由コード))
+
+```
 ros2 transport codes
+```
+
+**`mcp`**: アシスタント向けのサーバー ([MCP サーバー](mcp.ja.md))
+
+```
 ros2 transport mcp [--allow-dir DIR]...
+```
+
+**`bag`**: 録画を rosbag2 の bag にする ([`bag`](#bag-a-recording-as-a-rosbag2-bag))
+
+```
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
                    [--numeric]
+```
+
+**`unbag`**: bag を録画に戻す ([`unbag`](#unbag-a-bag-back-as-a-recording))
+
+```
 ros2 transport unbag BAG -o RECORDING|- [--topic NAME]
+```
+
+**`graph`**: 文書を Mermaid か DOT にする ([`graph`](#graph-a-document-as-mermaid-or-dot))
+
+```
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
