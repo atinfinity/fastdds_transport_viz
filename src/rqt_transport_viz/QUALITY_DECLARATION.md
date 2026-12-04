@@ -17,7 +17,7 @@ It is released together with `fastdds_transport_viz`, with the same version: the
 
 ### Version Stability [1.ii]
 
-`rqt_transport_viz` has the version of `fastdds_transport_viz`, which is stable, i.e. `>= 1.0.0`. The package is newer than the last release, so no released version has it yet: its first release is the next one of the repository. Until then its [`package.xml`](package.xml) already says `2.1.0`, the version of the existing tag `v2.1.0`, which has no `rqt_transport_viz` files.
+`rqt_transport_viz` has the version of `fastdds_transport_viz`, which is stable, i.e. `>= 1.0.0`. Its first release was 2.2.0.
 
 ### Public API Declaration [1.iii]
 

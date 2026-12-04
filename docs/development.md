@@ -1124,6 +1124,8 @@ Done:
 - Kernel counters of the host and the discovery load, with their codes —
   [#252](https://github.com/atinfinity/fastdds_transport_viz/issues/252),
   [#253](https://github.com/atinfinity/fastdds_transport_viz/issues/253)
+- The simple view of the CLI and the web viewer; filters, sort, grouping, the summary and
+  `--matrix` — [#299](https://github.com/atinfinity/fastdds_transport_viz/issues/299), [#283](https://github.com/atinfinity/fastdds_transport_viz/issues/283), [#284](https://github.com/atinfinity/fastdds_transport_viz/issues/284), [#285](https://github.com/atinfinity/fastdds_transport_viz/issues/285), [#286](https://github.com/atinfinity/fastdds_transport_viz/issues/286)
 - The rqt panel `rqt_transport_viz` —
   [#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)
 - Release 2.2.0: `doctor`, `check`, `advise`, `whatif`, the kernel counters and the
@@ -1141,7 +1143,7 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 - `transport_viz` can crash at exit on Fast DDS 3.x before 3.6.3; avoided on Humble — [#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215)
 - Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
 - Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
-- Measure and document the observation overhead — [#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261)
+- Observation overhead: the aarch64 (Jetson) row — [#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261)
 - CI: cut the pull request wall clock — [#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)
 
 `priority/3-low`:
