@@ -7,7 +7,6 @@ import contextlib
 import glob
 import io
 import os
-import shutil
 import sys
 import tempfile
 import unittest
@@ -121,6 +120,10 @@ class Content(unittest.TestCase):
 
 class Main(unittest.TestCase):
 
+    EMPTY = CHANGELOG.replace(
+        b'* A new thing (#1), with ``--an-option`` and caf\xc3\xa9.\n  A second line.\n', b'')
+    RELEASED = CHANGELOG[CHANGELOG.index(b'2.1.0'):]
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -144,55 +147,92 @@ class Main(unittest.TestCase):
             status = date_forthcoming.main(['date_forthcoming.py', *args])
         return status, out.getvalue(), err.getvalue()
 
-    def test_the_three_changelogs_of_the_repository(self):
-        """Copies of the real files: only the heading and its underline differ."""
-        sources = sorted(glob.glob(os.path.join(HERE, '..', 'src', '*', 'CHANGELOG.rst')))
-        self.assertEqual([os.path.basename(os.path.dirname(source)) for source in sources],
-                         ['fastdds_transport_viz', 'ros2transport', 'rqt_transport_viz'])
-        copies = []
-        for source in sources:
-            package = os.path.basename(os.path.dirname(source))
-            copies.append(shutil.copyfile(source, os.path.join(self.directory, package + '.rst')))
-        before = [self.read(source) for source in sources]
-        version = '99.0.0'   # one that no file has: the test holds after a release too
-        tops = [date_forthcoming.split_eol(content.splitlines(keepends=True)[
-            date_forthcoming.sections(content.splitlines(keepends=True))[0]])[0]
-            for content in before]
-        if any(top != b'Forthcoming' for top in tops):
-            # after a release some files have no `Forthcoming`, or none has: those are
-            # skipped, and with none to date it is an error; no file changes but in its heading
-            status, out, err = self.run_main(version, '2026-12-04', *copies)
-            dated = tops.count(b'Forthcoming')
-            self.assertEqual(status, 0 if dated else 1)
-            self.assertEqual(out.count(': dated as 99.0.0 (2026-12-04)'), dated)
-            self.assertIn('no `Forthcoming` section', out + err)
-            for top, copy, old in zip(tops, copies, before):
-                if top != b'Forthcoming':
-                    self.assertEqual(self.read(copy), old)
-            return
-        status, out, err = self.run_main(version, '2026-12-04', *copies)
+    def check_files(self, contents, version='99.0.0', date='2026-12-04'):
+        """main() on copies of the contents does what date_forthcoming() says of each.
+
+        Whatever the state of the files: a skipped one is left as it is, a dated one differs in
+        its heading and underline only, and with one refused, or all skipped, none is written.
+        Returns what was expected of each: 'dated', 'skipped' or 'refused'.
+        """
+        new_title = f'{version} ({date})'.encode()
+        expected = []
+        for content in contents:
+            try:
+                expected.append(date_forthcoming.date_forthcoming(content, version, date)[1])
+            except date_forthcoming.Skipped:
+                expected.append('skipped')
+            except date_forthcoming.Refused:
+                expected.append('refused')
+        copies = [self.write(f'{index}.rst', content) for index, content in enumerate(contents)]
+        status, out, err = self.run_main(version, date, *copies)
+        after = [self.read(copy) for copy in copies]
+        if 'refused' in expected or 'dated' not in expected:
+            self.assertEqual((status, out), (1, ''))
+            self.assertIn('none written', err)
+            self.assertEqual(after, list(contents))
+            return expected
         self.assertEqual((status, err), (0, ''))
-        self.assertEqual(out.count(': dated as 99.0.0 (2026-12-04)'), 3)
-        for source, copy, old in zip(sources, copies, before):
-            with self.subTest(source=source):
-                self.assertEqual(self.read(source), old)   # the real file is not touched
-                old_lines = old.split(b'\n')
-                new_lines = self.read(copy).split(b'\n')
+        for copy, old, new, done in zip(copies, contents, after, expected):
+            with self.subTest(copy=copy, done=done):
+                if done == 'skipped':
+                    self.assertIn(f'{copy}: skipped, left as it is: ', out)
+                    self.assertEqual(new, old)
+                    continue
+                self.assertEqual(done, 'dated')
+                self.assertIn(f'{copy}: dated as {version} ({date})\n', out)
+                old_lines, new_lines = old.split(b'\n'), new.split(b'\n')
                 self.assertEqual(len(new_lines), len(old_lines))
                 changed = [index for index, pair in enumerate(zip(old_lines, new_lines))
                            if pair[0] != pair[1]]
                 self.assertEqual(len(changed), 2)
                 first, second = changed
                 self.assertEqual(second, first + 1)
-                self.assertEqual((old_lines[first], old_lines[second]),
+                self.assertEqual((old_lines[first].rstrip(b'\r'), old_lines[second].rstrip(b'\r')),
                                  (b'Forthcoming', b'-----------'))
-                self.assertEqual((new_lines[first], new_lines[second]),
-                                 (b'99.0.0 (2026-12-04)', b'-------------------'))
-        dated = [self.read(copy) for copy in copies]
-        status, out, _ = self.run_main(version, '2026-12-04', *copies)
+                self.assertEqual((new_lines[first].rstrip(b'\r'), new_lines[second].rstrip(b'\r')),
+                                 (new_title, b'-' * len(new_title)))
+        # again: nothing changes
+        status, out, _ = self.run_main(version, date, *copies)
         self.assertEqual(status, 0)
-        self.assertEqual(out.count('unchanged'), 3)
-        self.assertEqual([self.read(copy) for copy in copies], dated)
+        self.assertEqual(out.count(': unchanged, '), expected.count('dated'))
+        self.assertEqual(out.count(': skipped, '), expected.count('skipped'))
+        self.assertEqual([self.read(copy) for copy in copies], after)
+        return expected
+
+    def test_the_three_changelogs_of_the_repository(self):
+        """Copies of the real files, in whatever state a pull request leaves them.
+
+        The version is one that no file has, so this holds after a release too, when the top
+        sections are versions, and with an empty `Forthcoming`.
+        """
+        sources = sorted(glob.glob(os.path.join(HERE, '..', 'src', '*', 'CHANGELOG.rst')))
+        self.assertEqual([os.path.basename(os.path.dirname(source)) for source in sources],
+                         ['fastdds_transport_viz', 'ros2transport', 'rqt_transport_viz'])
+        before = [self.read(source) for source in sources]
+        expected = self.check_files(before)
+        # the script has nothing to refuse in them: each is dated or skipped
+        self.assertNotIn('refused', expected)
+        self.assertEqual([self.read(source) for source in sources], before)   # not touched
+
+    def test_the_states_the_changelogs_go_through(self):
+        empty_on_top = b'Forthcoming\n-----------\n\n' + self.RELEASED
+        for name, contents, expected in (
+                ('before a release', (CHANGELOG, CHANGELOG, CHANGELOG), ['dated'] * 3),
+                ('one empty Forthcoming on top', (CHANGELOG, empty_on_top, CHANGELOG),
+                 ['dated', 'skipped', 'dated']),
+                ('one without a change', (self.RELEASED, CHANGELOG, self.EMPTY),
+                 ['skipped', 'dated', 'skipped']),
+                ('right after a release', (self.RELEASED,) * 3, ['skipped'] * 3),
+                ('every Forthcoming empty', (empty_on_top, self.EMPTY, empty_on_top),
+                 ['skipped'] * 3),
+                ('after a release, one empty Forthcoming', (self.RELEASED, empty_on_top),
+                 ['skipped'] * 2),
+                ('one broken', (CHANGELOG, b'^^^\nxyz\n^^^\n', empty_on_top),
+                 ['dated', 'refused', 'skipped']),
+                ('CRLF', (CHANGELOG.replace(b'\n', b'\r\n'), empty_on_top),
+                 ['dated', 'skipped'])):
+            with self.subTest(name=name):
+                self.assertEqual(self.check_files(contents, '2.2.0'), expected)
 
     def test_dated_then_unchanged_then_the_date_updated(self):
         path = self.write('a.rst', CHANGELOG)
@@ -211,10 +251,6 @@ class Main(unittest.TestCase):
         path = self.write('a.rst', DATED)
         os.chmod(path, 0o444)
         self.assertEqual(self.run_main('2.2.0', '2026-12-04', path)[0], 0)
-
-    EMPTY = CHANGELOG.replace(
-        b'* A new thing (#1), with ``--an-option`` and caf\xc3\xa9.\n  A second line.\n', b'')
-    RELEASED = CHANGELOG[CHANGELOG.index(b'2.1.0'):]
 
     def test_a_package_without_a_change_is_skipped(self):
         good = self.write('good.rst', CHANGELOG)
