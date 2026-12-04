@@ -332,8 +332,12 @@ same shell environment as the nodes you observe — same `FASTDDS_BUILTIN_TRANSP
 participant takes the default participant profile from it, like the nodes),
 `ROS_DISCOVERY_SERVER`, `ROS2_EASY_MODE`, `ROS_AUTOMATIC_DISCOVERY_RANGE`,
 `ROS_STATIC_PEERS`, and the same network and IPC namespace (for containers:
-`network_mode` / `ipc`). If the tool cannot see the nodes, `ros2 topic list` in that
-environment will not either. For hosts on a network without multicast see
+`network_mode` / `ipc`). On Jazzy and later the observer participant gets the range and the
+static peers the way `rmw_fastrtps` gives them to a node's participant, on top of the profile:
+the peers as initial peers with the range `SUBNET` (or unset) and `LOCALHOST`, and with
+`LOCALHOST` loopback-only unicast discovery. `OFF` is the exception: a node then has room for
+no participant but its own, and the observer participant is left as the profile says. If the
+tool cannot see the nodes, `ros2 topic list` in that environment will not either. For hosts on a network without multicast see
 [development.md](development.md#two-physical-hosts).
 
 Transport-specific notes (all covered by launch tests or the multi-container scenarios,

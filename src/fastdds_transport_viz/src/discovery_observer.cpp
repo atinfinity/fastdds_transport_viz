@@ -31,11 +31,13 @@
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/UDPv6TransportDescriptor.hpp>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
+#include <fastdds/utils/IPLocator.hpp>
 #else
 #include <fastdds/rtps/transport/UDPTransportDescriptor.h>
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
 #include <fastdds/rtps/transport/UDPv6TransportDescriptor.h>
 #include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
+#include <fastrtps/utils/IPLocator.h>
 #endif
 #if FTV_LOCAL_READER_MAY_DANGLE
 #include <fastrtps/xmlparser/XMLProfileManager.h>
@@ -447,16 +449,94 @@ Endpoint make_endpoint(const ProxyData & data, bool is_writer)
 
 }  // namespace
 
+#if FTV_HAS_DISCOVERY_OPTIONS
+void apply_discovery_options(
+  dds::DomainParticipantQos & qos, const rmw_discovery_options_t & options)
+{
+  namespace transport = eprosima::fastdds::rtps;
+  const auto range = options.automatic_discovery_range;
+  const bool localhost = range == RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST;
+  const bool subnet = range == RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET;
+  if (!localhost && !subnet) {
+    return;   // SYSTEM_DEFAULT reads no peers; OFF and an unset range: see the header
+  }
+  // resolved before `qos` is touched, so that a peer that does not resolve leaves it as it was
+  std::vector<rtps::Locator_t> peers;
+  for (size_t i = 0; i < options.static_peers_count; ++i) {
+    const char * address = options.static_peers[i].peer_address;
+    const auto resolved = rtps::IPLocator::resolveNameDNS(address);
+    if (resolved.first.empty()) {
+      throw std::runtime_error(std::string("unable to resolve peer ") + address);
+    }
+    rtps::Locator_t peer;
+    rtps::IPLocator::setIPv4(peer, *resolved.first.begin());
+    peers.push_back(peer);
+  }
+  auto & builtin = qos.wire_protocol().builtin;
+  if (localhost) {
+    builtin.metatrafficMulticastLocatorList.clear();
+    builtin.metatrafficUnicastLocatorList.push_back(rtps::Locator_t());
+    qos.transport().use_builtin_transports = false;
+    qos.transport().user_transports.push_back(
+      std::make_shared<transport::SharedMemTransportDescriptor>());
+    auto udp = std::make_shared<transport::UDPv4TransportDescriptor>();
+    udp->maxInitialPeersRange = 32;
+    qos.transport().user_transports.push_back(udp);
+  }
+  for (const auto & peer : peers) {
+    builtin.initialPeersList.push_back(peer);
+  }
+  if (localhost) {
+    rtps::Locator_t loopback;
+    rtps::IPLocator::setIPv4(loopback, "127.0.0.1");
+    builtin.initialPeersList.push_back(loopback);
+  } else if (builtin.initialPeersList.size() > 0) {
+    // with initial peers Fast DDS no longer announces to the multicast address by itself;
+    // the peers of the profile count, as in rmw_fastrtps
+    rtps::Locator_t multicast;
+    rtps::IPLocator::setIPv4(multicast, 239, 255, 0, 1);
+    builtin.initialPeersList.push_back(multicast);
+  }
+}
+
+namespace
+{
+
+dds::DomainParticipantQos with_discovery_options(
+  dds::DomainParticipantQos qos, const rmw_discovery_options_t & options)
+{
+  apply_discovery_options(qos, options);
+  return qos;
+}
+
+}  // namespace
+
+DiscoveryObserver::DiscoveryObserver(int domain_id, const rmw_discovery_options_t & options)
+: DiscoveryObserver(domain_id, with_discovery_options(
+      dds::DomainParticipantFactory::get_instance()->get_default_participant_qos(), options))
+{
+}
+#endif
+
+// The factory default honours the default participant profile of the profiles file
+// (FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, and
+// the FASTRTPS_ one, which disable_intraprocess_delivery() loads first as rmw_fastrtps does
+// before ros2/rmw_fastrtps#986, #329; PARTICIPANT_QOS_DEFAULT is the built-in constant).
+// rmw_fastrtps starts a node's participant from the same QoS and then applies the discovery
+// options of the context to it (ROS_AUTOMATIC_DISCOVERY_RANGE, ROS_STATIC_PEERS; Iron and
+// later). Only the constructor that takes those options does the same: with the profile
+// alone the observer has no static peer, and under unicast discovery it finds a participant
+// of another host only if that one's peers happen to reach the observer's port (#397).
 DiscoveryObserver::DiscoveryObserver(int domain_id)
+: DiscoveryObserver(
+    domain_id, dds::DomainParticipantFactory::get_instance()->get_default_participant_qos())
+{
+}
+
+DiscoveryObserver::DiscoveryObserver(int domain_id, dds::DomainParticipantQos qos)
 : last_event_(std::chrono::steady_clock::now())
 {
-  // The factory default honours the default participant profile of the profiles file
-  // (FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, and
-  // the FASTRTPS_ one, which main.cpp loads first as rmw_fastrtps does before
-  // ros2/rmw_fastrtps#986, #329; PARTICIPANT_QOS_DEFAULT is the built-in constant), so the
-  // observer participant discovers the same way the observed nodes do.
   auto * factory = dds::DomainParticipantFactory::get_instance();
-  dds::DomainParticipantQos qos = factory->get_default_participant_qos();
   qos.name("fastdds_transport_viz");
   participant_ = factory->create_participant(
     static_cast<dds::DomainId_t>(domain_id), qos, this, dds::StatusMask::none());

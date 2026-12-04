@@ -22,13 +22,52 @@
 #include "fastdds_transport_viz/model.hpp"
 #include "fastdds_transport_viz/ros_names.hpp"
 
+/// Whether rmw has discovery options (ROS_AUTOMATIC_DISCOVERY_RANGE, ROS_STATIC_PEERS): Iron
+/// and later. Humble has neither the variables nor the header.
+#if __has_include(<rmw/discovery_options.h>)
+#include <rmw/discovery_options.h>
+#define FTV_HAS_DISCOVERY_OPTIONS 1
+#else
+#define FTV_HAS_DISCOVERY_OPTIONS 0
+#endif
+
 namespace fastdds_transport_viz
 {
+
+#if FTV_HAS_DISCOVERY_OPTIONS
+/// Changes `qos` as rmw_fastrtps changes the QoS of a node's participant for `options`
+/// (rmw_fastrtps_shared_cpp participant.cpp, the same on Jazzy, Kilted and Lyrical), so that
+/// the tool's participant announces itself where the nodes do (#397):
+/// - LOCALHOST: no multicast metatraffic locator, one default unicast one (which keeps Fast
+///   DDS from adding the default multicast one), SHM and a UDPv4 transport with
+///   maxInitialPeersRange 32 in place of the builtin transports, and the static peers and then
+///   127.0.0.1 as initial peers;
+/// - SUBNET: the static peers as initial peers and, when the list then has any (the
+///   profile's count), 239.255.0.1 after them; nothing when it is empty;
+/// - SYSTEM_DEFAULT: nothing, the peers are not read;
+/// - OFF: nothing, unlike rmw_fastrtps, which leaves room for the node's own participant
+///   only and removes the multicast locator. A participant with that limit discovers no other,
+///   and the tool's would see nothing either; left as the profile says, it still sees the
+///   participants that were not started with OFF, as before #397. main.cpp warns about OFF;
+/// - a range rcl does not set (NOT_SET, an unknown number): nothing.
+/// A peer is resolved to its first IPv4 address and its port is left 0: Fast DDS then tries
+/// the ports of the first maxInitialPeersRange participant ids. Throws std::runtime_error for
+/// a peer that does not resolve (rmw_fastrtps creates no participant then), `qos` unchanged.
+void apply_discovery_options(
+  eprosima::fastdds::dds::DomainParticipantQos & qos, const rmw_discovery_options_t & options);
+#endif
 
 class DiscoveryObserver : public eprosima::fastdds::dds::DomainParticipantListener
 {
 public:
+  /// A participant with the default participant QoS of the factory, which is the default
+  /// participant profile of the profiles file.
   explicit DiscoveryObserver(int domain_id);
+#if FTV_HAS_DISCOVERY_OPTIONS
+  /// The same with apply_discovery_options(): what rmw_fastrtps gives a node whose context
+  /// has `options`.
+  DiscoveryObserver(int domain_id, const rmw_discovery_options_t & options);
+#endif
   ~DiscoveryObserver() override;
 
   DiscoveryObserver(const DiscoveryObserver &) = delete;
@@ -87,6 +126,7 @@ public:
 #endif
 
 private:
+  DiscoveryObserver(int domain_id, eprosima::fastdds::dds::DomainParticipantQos qos);
   void upsert(Endpoint && e);
   void erase(const std::string & guid);
   void touch();

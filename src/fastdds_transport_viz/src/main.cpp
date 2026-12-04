@@ -39,6 +39,9 @@
 #include <fastdds/dds/log/Log.hpp>
 #include <fastdds/dds/log/StdoutErrConsumer.hpp>
 
+#include "rcl/context.h"
+#include "rcl/error_handling.h"
+#include "rcl/init_options.h"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "rmw/error_handling.h"
@@ -110,6 +113,41 @@ using fastdds_transport_viz::WatchDecorations;
 
 namespace
 {
+
+#if FTV_HAS_DISCOVERY_OPTIONS
+/// The discovery options rmw_fastrtps created the participant of `node` with (#397): those of
+/// the init options that rcl_init() copied into the context and filled from
+/// ROS_AUTOMATIC_DISCOVERY_RANGE and ROS_STATIC_PEERS (and, on Iron and Jazzy, from
+/// ROS_LOCALHOST_ONLY=1), which rmw_init() then took. The copy rclcpp::Context keeps
+/// (get_init_options()) is the caller's and has no range. The const_cast is for a getter that
+/// takes a mutable pointer; nothing is written.
+rmw_discovery_options_t context_discovery_options(rclcpp::Node & node)
+{
+  const auto context = node.get_node_base_interface()->get_context()->get_rcl_context();
+  auto * init_options = const_cast<rcl_init_options_t *>(
+    rcl_context_get_init_options(context.get()));
+  const rmw_init_options_t * rmw_options =
+    init_options != nullptr ? rcl_init_options_get_rmw_init_options(init_options) : nullptr;
+  if (rmw_options == nullptr) {
+    rcl_reset_error();
+    return rmw_get_zero_initialized_discovery_options();   // NOT_SET: the profile alone
+  }
+  return rmw_options->discovery_options;   // the peers stay owned by the context
+}
+#endif
+
+/// The observer participant, with the discovery options of `node`'s context where rmw has
+/// them (Humble has none: the profile alone). Constructed in the caller's variable: the
+/// class is neither copied nor moved.
+fastdds_transport_viz::DiscoveryObserver make_observer(int domain, rclcpp::Node & node)
+{
+#if FTV_HAS_DISCOVERY_OPTIONS
+  return fastdds_transport_viz::DiscoveryObserver(domain, context_discovery_options(node));
+#else
+  (void)node;
+  return fastdds_transport_viz::DiscoveryObserver(domain);
+#endif
+}
 
 struct Options
 {
@@ -1875,7 +1913,7 @@ int observe(int argc, char ** argv, Options & o)
     auto node = std::make_shared<rclcpp::Node>(
       "_transport_viz_" + std::to_string(getpid()), node_opts);
     fastdds_transport_viz::RosGraphResolver resolver(node);
-    fastdds_transport_viz::DiscoveryObserver observer(domain);
+    fastdds_transport_viz::DiscoveryObserver observer = make_observer(domain, *node);
     // node names the rclcpp participant misses (a same-host node in another IPC namespace
     // sends its ros_discovery_info over SHM into its own /dev/shm)
     std::unique_ptr<fastdds_transport_viz::RosDiscoveryInfoObserver> names;

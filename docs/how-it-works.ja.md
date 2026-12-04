@@ -304,7 +304,11 @@ GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付�
 `FASTRTPS_DEFAULT_PROFILES_FILE` (観測用
 participant もノードと同様に既定の participant プロファイルをここから取ります)、
 `ROS_DISCOVERY_SERVER`、`ROS2_EASY_MODE`、`ROS_AUTOMATIC_DISCOVERY_RANGE`、`ROS_STATIC_PEERS` を揃え、ネットワークと
-IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。ツールからノードが見えない
+IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。Jazzy 以降では、観測用 participant にも
+range と static peer を、`rmw_fastrtps` がノードの participant に与えるのと同じ方法でプロファイルの上に適用します。
+range が `SUBNET` (または未設定) と `LOCALHOST` のときは peer を initial peer に加え、`LOCALHOST` のときは
+discovery をループバックのユニキャストだけにします。`OFF` は例外です。ノードは自分以外の participant を
+受け入れなくなりますが、観測用 participant はプロファイルのままにします。ツールからノードが見えない
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 

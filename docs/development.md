@@ -186,6 +186,10 @@ Things learned while trying this on a Wi-Fi LAN with a Mac as host B
   via `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on
   Kilted and later, and list this host's own IP in
   `ROS_STATIC_PEERS` as well so that the local nodes still find `transport_viz`.
+  `transport_viz` gives the peers to both of its participants (Jazzy and later). Before
+  [#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397) its observer
+  participant had none, and it saw a node of the other host only when that node's peers
+  happened to reach its port.
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` disables discovery completely (rmw_fastrtps caps
   the participant count at one); `LOCALHOST` makes nodes announce only `127.0.0.1`.
   Neither helps across hosts.

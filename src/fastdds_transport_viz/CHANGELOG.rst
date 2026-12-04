@@ -4,6 +4,20 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The observer participant gets ``ROS_AUTOMATIC_DISCOVERY_RANGE`` and ``ROS_STATIC_PEERS`` as
+  the nodes do (#397, Jazzy and later). It was created from the default participant profile
+  alone, without the discovery options that rmw_fastrtps applies on top of it, so it had no
+  static peer: under unicast discovery between two hosts the tool saw one of two nodes that
+  were exchanging data, and reported 0 pairs. The options are those of the tool's own rcl
+  context, and the QoS changes are those of rmw_fastrtps: the peers as initial peers with the
+  range ``SUBNET`` or ``LOCALHOST`` (and 239.255.0.1 after them with ``SUBNET``), and with
+  ``LOCALHOST`` no multicast metatraffic locator, SHM and UDPv4 with ``maxInitialPeersRange``
+  32, and 127.0.0.1 as a peer. ``OFF`` is not applied: it leaves room for one participant, and
+  the observer keeps the profile's discovery as before. Humble has no such options and is
+  unchanged. With ``ROS_STATIC_PEERS`` set, the observer no longer falls back to the initial
+  peers Fast DDS picks by default: like a node, it finds the participants of its own host only
+  through multicast or through this host's address among the peers
+  (``config/unicast_discovery.xml`` says to list it).
 * The profiles variable is named per distribution (#329): ``FASTRTPS_DEFAULT_PROFILES_FILE`` on
   Humble and Jazzy (Fast DDS 2.x), ``FASTDDS_DEFAULT_PROFILES_FILE`` on Kilted and later (Fast
   DDS 3.x). The next Rolling release of rmw_fastrtps no longer reads the first one on Fast DDS
