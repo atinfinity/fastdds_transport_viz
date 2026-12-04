@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       deps_image_max_age_days:
-        description: Age in days from which build-and-test upgrades a CI deps image (0 checks that path, #276)
+        description: Age in days from which build-and-test and coverage upgrade a CI deps image (0 checks that path, #276)
         # a string: a number 0 would be falsy in the expression below
         type: string
         default: '8'
@@ -302,6 +302,8 @@ jobs:
   coverage:
     # Line coverage of the C++ package (scripts/coverage.sh: a --coverage build, the package's
     # tests, gcovr) on Jazzy x86_64, for pull requests and the merge commit on main (#80).
+    # On the CI deps image jazzy-x86_64 where `changes` found it, as build-and-test and with
+    # its age rule, else on ros:jazzy (#276, #400).
     # The lcov file goes to Coveralls with the workflow token (no secret; the README badge
     # and the pull-request comment come from there), the HTML report is an artifact and the
     # gcovr summary lands in the job summary. Nothing gates on the percentage.
@@ -313,8 +315,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: ros:jazzy
+      image: ${{ fromJSON(needs.changes.outputs.deps_images)['jazzy-x86_64'] || 'ros:jazzy' }}
       options: --shm-size=512m   # as in build-and-test (#265)
+    env:
+      FTV_CI_DEPS_MAX_AGE_DAYS: ${{ inputs.deps_image_max_age_days || '8' }}
     defaults:
       run:
         shell: bash
@@ -328,10 +332,27 @@ jobs:
         run: scripts/check_integration_shards.sh
 
       - name: Install dependencies (rosdep)
+        env:
+          SKIP_KEYS: python_qt_binding rqt_gui rqt_gui_py   # C++ only (#258)
         run: |
+          # On the CI deps image the dependencies are there (#276, #400). `rosdep check` says so
+          # with the rosdep database of the image's build, which is root's: the job's HOME is
+          # another directory. Nothing to do then, not even `rosdep update`. If the check fails
+          # (a package.xml asks for more than the image has), upgrade first, as on ros:jazzy, so
+          # that old and new packages do not mix (#171).
+          if [ -n "${FTV_CI_DEPS_BUILT:-}" ] && [ -z "${FTV_APT_UPGRADED:-}" ]; then
+            if ROS_HOME=/root/.ros rosdep check --from-paths src --ignore-src --rosdistro jazzy \
+                --skip-keys "$SKIP_KEYS"; then
+              echo "CI deps image: no rosdep install"
+              exit 0
+            fi
+            echo "::notice::rosdep check failed on the CI deps image: apt upgrade before rosdep installs (#276)"
+            apt-get update
+            apt-get upgrade -y --no-install-recommends
+          fi
           rosdep update --rosdistro jazzy
           rosdep install --from-paths src --ignore-src --rosdistro jazzy -y \
-            --skip-keys "python_qt_binding rqt_gui rqt_gui_py"   # C++ only (#258)
+            --skip-keys "$SKIP_KEYS"
 
       - name: Build with --coverage, test, gcovr
         env:
