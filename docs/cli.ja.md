@@ -63,7 +63,7 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--stats] [--color auto|always|never]
 ```
 
-**`codes`**: 理由コードとその説明の一覧
+**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#理由コード))
 
 ```
 ros2 transport codes
