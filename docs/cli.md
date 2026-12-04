@@ -7,38 +7,90 @@ exit statuses. `--help` prints the options too. The first steps are in
 
 ## Synopsis
 
+**`list`**: observe a domain and show the pairs ([Options](#options))
+
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
                     [--wide] [--watch [--interval S] [--publish]]
+```
+
+**`diff`**: compare two documents ([`diff`](#diff-compare-two-documents))
+
+```
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
                     [--topic REGEX] [--node REGEX] [--problems] [--transport LIST]
                     [--code LIST] [--sort KEY] [--top N] [--all] [--no-fold] [-v]
                     [--explain] [--locators] [--advise] [--color auto|always|never]
                     [--view simple|detailed] [--wide]
+```
+
+**`whatif`**: predict a setting ([`whatif`](#whatif-predict-a-setting))
+
+```
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
                       [--set ...] [--changes-only] [--json] [--topic REGEX] [--node REGEX]
                       [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                       [--all] [--no-fold] [-v] [--explain] [--locators] [--advise]
                       [--color auto|always|never] [--view simple|detailed] [--wide]
+```
+
+**`doctor`**: a report by code ([`doctor`](#doctor-a-report-by-code))
+
+```
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
                       [--node REGEX] [--all] [--stats] [--json] [--color auto|always|never]
                       [--top N]
+```
+
+**`check`**: a policy of expected transports ([`check`](#check-a-policy-of-expected-transports))
+
+```
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
                      [--quiet S] [--topic REGEX] [--node REGEX] [--all] [--stats] [--json]
                      [--color auto|always|never]
+```
+
+**`advise`**: configuration to apply ([`advise`](#advise-configuration-to-apply))
+
+```
 ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
                       [--target humble|jazzy|kilted|lyrical|rolling] [--domain N]
                       [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX] [--all]
                       [--stats] [--color auto|always|never]
+```
+
+**`codes`**: the reason codes and their descriptions
+
+```
 ros2 transport codes
+```
+
+**`mcp`**: a server for assistants ([MCP server](mcp.md))
+
+```
 ros2 transport mcp [--allow-dir DIR]...
+```
+
+**`bag`**: a recording as a rosbag2 bag ([`bag`](#bag-a-recording-as-a-rosbag2-bag))
+
+```
 ros2 transport bag RECORDING|- -o BAG_DIR [--topic NAME] [--storage ID]
                    [--storage-preset-profile NAME] [--time-offset SECONDS] [--changes-only]
                    [--numeric]
+```
+
+**`unbag`**: a bag back as a recording ([`unbag`](#unbag-a-bag-back-as-a-recording))
+
+```
 ros2 transport unbag BAG -o RECORDING|- [--topic NAME]
+```
+
+**`graph`**: a document as Mermaid or DOT ([`graph`](#graph-a-document-as-mermaid-or-dot))
+
+```
 ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--node REGEX]
                      [--max-edges N]
 ```
