@@ -45,8 +45,10 @@ runs:
         # are missing. zstd is for actions/cache: without it the cache is a gzip archive, and
         # a job with zstd does not find the cache of a job without.
         if ! command -v ccache >/dev/null || ! command -v zstd >/dev/null; then
-          apt-get update -qq && apt-get install -y -qq ccache zstd
+          { apt-get update -qq && apt-get install -y -qq ccache zstd; } || true
         fi
+        # a failed install costs the cache, not the job: the build then runs without ccache
+        command -v ccache >/dev/null || { echo "::warning::no ccache: the build runs without it"; exit 0; }
         # CMake takes the launchers from the environment when it first configures, so the
         # build command stays as it is. 100M holds several builds (compressed, a few tens of
         # MB each) and bounds what main saves per merge. The compiler by content: its
@@ -96,10 +98,10 @@ runs:
         source /opt/ros/${{ inputs.distro }}/setup.bash
         # the caller's container has a large /dev/shm: the tests that fill it need no lock (#277)
         # the statistics of this build, not those the restored cache came with
-        ccache --zero-stats
+        ccache --zero-stats || true
         colcon build --symlink-install --event-handlers console_cohesion+ \
           --cmake-args -DFTV_LARGE_DEV_SHM=ON
-        ccache --show-stats
+        ccache --show-stats || true
 
     # before the tests: the cache is as good when they fail
     - name: Save ccache
