@@ -78,9 +78,14 @@ The subject of every commit follows [Conventional Commits](https://www.conventio
 
 Pull requests are merged with a merge commit, so each of their commits reaches `main`: the
 `commit subjects` job of `ci.yml` checks every commit the merge would bring to `main`, not the
-title of the pull request, and skips merge commits. A `fixup!`, `squash!` or `amend!` commit and
-git's `Revert "..."` subject do not pass: squash the former, and reword the latter
-(`fix: revert ...`). To check before pushing:
+title of the pull request, and skips merge commits. git's own subject of a revert,
+`Revert "<subject>"`, passes when the subject in the quotes does, so the revert of a merge commit
+(`Revert "Merge pull request ..."`) does not. release-please skips a `Revert "..."` subject: it
+makes no release of its own and does not take back the bump of the commit it reverts, so use a
+`fix: revert ...` subject where the revert should make a release. A `fixup!`, `squash!` or
+`amend!` commit does not pass: squash it. Nor does `Reapply "..."`, the subject git 2.43 and
+later gives a revert of a revert: reword it with the type of the commit it brings back
+(`feat: reapply ...`). To check before pushing:
 
 ```
 python3 scripts/check_commit_subjects.py origin/main..HEAD
