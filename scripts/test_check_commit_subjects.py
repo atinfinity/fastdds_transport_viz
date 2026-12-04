@@ -32,7 +32,8 @@ class CheckSubject(unittest.TestCase):
                 'fix: a colon later: in the description',
                 'Revert "feat: x"',
                 'Revert "fix(list,watch): the notes under --top (#366)"',
-                'Revert "Revert "feat: x""'):
+                'Revert "Revert "feat: x""',
+                'Revert "feat: say "hi""'):
             with self.subTest(subject=subject):
                 self.assertIsNone(check_commit_subjects.check_subject(subject))
 
@@ -53,7 +54,13 @@ class CheckSubject(unittest.TestCase):
                 ('Revert "whatif: x"', "the reverted subject: 'whatif' is not one of the types"),
                 ('Revert "Fix the build"', 'the reverted subject: does not start with'),
                 ('Revert "feat: x" again', 'does not start with'),
-                ('Reapply "feat: x"', "reword it, for example 'fix: reapply ...'"),
+                ('Reapply "feat: x"', "reword it with the type of that commit"),
+                ('Revert "Reapply "feat: x""',
+                 "the reverted subject: git's own subject of a reapplied commit"),
+                ('Revert "fixup! feat: x"', 'the reverted subject: a fixup of another commit'),
+                ('Revert "Merge pull request #1 from a/b"',
+                 'the reverted subject: does not start with'),
+                ('Revert ""', 'the reverted subject: does not start with'),
                 ('Revert the last one', 'does not start with'),
                 ('', 'does not start with'),
                 ('fix!(scope): the mark before the scope', 'does not start with'),
@@ -190,6 +197,23 @@ class Range(unittest.TestCase):
         self.assertIn(' Revert "Add a column"\n', out)
         self.assertIn('the reverted subject: does not start with', out)
         self.assertIn('2 commits of main..topic, 2 not conventional', out)
+
+    def test_a_revert_of_a_revert_made_by_git(self):
+        with open('file', 'w') as file:
+            file.write('x\n')
+        self.git('add', 'file')
+        self.git('commit', '-q', '-m', 'feat(list): a column')
+        self.git('revert', '--no-edit', 'HEAD')
+        self.git('revert', '--no-edit', 'HEAD')
+        subject = self.git('log', '-1', '--format=%s').strip()
+        status, out, _ = self.run_main('main..topic')
+        if subject.startswith('Reapply '):      # git 2.43 and later
+            self.assertEqual(status, 1)
+            self.assertIn("reword it with the type of that commit", out)
+            self.assertIn('3 commits of main..topic, 1 not conventional', out)
+        else:
+            self.assertEqual(subject, 'Revert "Revert "feat(list): a column""')
+            self.assertEqual(status, 0)
 
     def test_output_of_git_that_is_not_utf8(self):
         # git itself turns a subject into the log's encoding, UTF-8 unless the repository says so.

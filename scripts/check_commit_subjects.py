@@ -11,7 +11,10 @@ commits excepted. A subject is
 
 with one of the types below; `!` marks a breaking change (a `BREAKING CHANGE:` footer in the
 body does too, which is not looked at here). git's own subject of a revert, `Revert "<subject>"`,
-fits when the subject in the quotes does. Every subject that does not fit is printed with
+fits when the subject in the quotes does; release-please skips it, so it makes no release and does
+not take back the bump of the commit it reverts. A revert of a revert is `Reapply "<subject>"`
+from git 2.43 on, which does not fit: it is reworded with the type of the commit it brings back.
+Every subject that does not fit is printed with
 the reason. Exit status: 0 if all fit, 1 if one does not, 2 for a usage or git error.
 """
 import re
@@ -35,7 +38,8 @@ def check_subject(subject):
         reason = check_subject(revert['subject'])
         return f'the reverted subject: {reason}' if reason else None
     if REAPPLY.match(subject):
-        return "git's own subject of a reapplied commit: reword it, for example 'fix: reapply ...'"
+        return ("git's own subject of a reapplied commit: reword it with the type of that commit,"
+                " for example 'feat: reapply ...'")
     head = HEAD.match(subject)
     if not head:
         return "does not start with '<type>: ' or '<type>(<scope>): '"
