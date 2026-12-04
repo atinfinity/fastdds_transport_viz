@@ -304,7 +304,19 @@ GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付�
 `FASTRTPS_DEFAULT_PROFILES_FILE` (観測用
 participant もノードと同様に既定の participant プロファイルをここから取ります)、
 `ROS_DISCOVERY_SERVER`、`ROS2_EASY_MODE`、`ROS_AUTOMATIC_DISCOVERY_RANGE`、`ROS_STATIC_PEERS` を揃え、ネットワークと
-IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。ツールからノードが見えない
+IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。Jazzy 以降では、観測用 participant にも
+range と static peer を、`rmw_fastrtps` がノードの participant に与えるのと同じ方法でプロファイルの上に適用します。
+range が `SUBNET` (または未設定) と `LOCALHOST` のときは peer を initial peer に加え、`LOCALHOST` のときは
+discovery をユニキャストだけにし、宛先はループバックと static peer です。`OFF` は例外です。ノードは自分以外の
+participant を受け入れなくなりますが、観測用 participant はプロファイルのままにします。`SUBNET` で static peer を
+指定した場合、`maxInitialPeersRange` はノードと同じく Fast DDS の既定値 4 のままです (`rmw_fastrtps` が 32 に
+するのは `LOCALHOST` のときだけです)。`ROS_STATIC_PEERS` の peer にはポートがなく、そのアドレスの participant ID
+0〜3 を指します。マルチキャストで discovery できない環境では、ID がそれより大きい participant は自分から送った
+相手にしか見つけてもらえません。そのためノードの多いホストでは、最後に起動して participant を 2 つ持つツールが、
+peer 側の ID の大きいノードに届かず、相手からも届かないことがあります。その場合はプロファイルの initial peer に
+peer をポート付きで書くか、プロファイルで UDP トランスポートの `maxInitialPeersRange` を大きくします。後者は
+`useBuiltinTransports` を false にして自前の UDPv4 トランスポートを宣言することになるので、SHM トランスポートも
+併せて宣言しないと SHM が使えなくなります。ツールからノードが見えない
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 

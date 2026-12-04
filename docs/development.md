@@ -186,6 +186,10 @@ Things learned while trying this on a Wi-Fi LAN with a Mac as host B
   via `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on
   Kilted and later, and list this host's own IP in
   `ROS_STATIC_PEERS` as well so that the local nodes still find `transport_viz`.
+  `transport_viz` gives the peers to both of its participants (Jazzy and later). Before
+  [#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397) its observer
+  participant had none, and it saw a node of the other host only when that node's peers
+  happened to reach its port.
 - `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` disables discovery completely (rmw_fastrtps caps
   the participant count at one); `LOCALHOST` makes nodes announce only `127.0.0.1`.
   Neither helps across hosts.
@@ -409,6 +413,8 @@ run starts the longest first
   UDPv4-only participants come from `udpv4_only.xml` instead of the environment variable.
 - `test_udpv6.py` (`FASTDDS_BUILTIN_TRANSPORTS=UDPv6`, skipped without an IPv6
   interface), `test_localhost_range.py` (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`),
+  `test_static_peers_unicast.py` (`ROS_STATIC_PEERS` with `unicast_discovery.xml`: the
+  observer participant has the peers, #397),
   `test_discovery_server.py` (`fastdds discovery` server, SUPER_CLIENT vs plain client, the
   server in `participants` with the nodes attributed to it, #86), `test_easy_mode.py`
   (`DiscoveryServerAuto` reported and attributed by host, #86),

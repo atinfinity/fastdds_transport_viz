@@ -31,9 +31,13 @@
 
 #if FTV_FASTDDS_3
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.hpp>
+#include <fastdds/utils/IPLocator.hpp>
 #include "typesPubSubTypes.hpp"   // vendored statistics types (Fast DDS 3.x)
 #else
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.h>
+#include <fastdds/rtps/transport/shared_mem/SharedMemTransportDescriptor.h>
+#include <fastrtps/utils/IPLocator.h>
 #include "typesPubSubTypes.h"     // vendored statistics types (Fast DDS 2.14)
 #endif
 
@@ -241,6 +245,185 @@ TEST(DiscoveryObserver, ValidDomainStartsEmpty)
   EXPECT_EQ(id[3], obs.participant()->guid().guidPrefix.value[3]);
   EXPECT_LE(obs.last_event(), std::chrono::steady_clock::now());
 }
+
+#if FTV_HAS_DISCOVERY_OPTIONS
+namespace
+{
+
+/// Discovery options as rcl hands them to the rmw: a range and the peers of ROS_STATIC_PEERS.
+/// The peers live in the object, so it is not copied.
+struct DiscoveryOptions
+{
+  DiscoveryOptions(rmw_automatic_discovery_range_t range, const std::vector<std::string> & names)
+  : peers(names.size())
+  {
+    for (size_t i = 0; i < names.size(); ++i) {
+      std::snprintf(peers[i].peer_address, sizeof(peers[i].peer_address), "%s", names[i].c_str());
+    }
+    options.automatic_discovery_range = range;
+    options.static_peers = peers.empty() ? nullptr : peers.data();
+    options.static_peers_count = peers.size();
+  }
+  DiscoveryOptions(const DiscoveryOptions &) = delete;
+  DiscoveryOptions & operator=(const DiscoveryOptions &) = delete;
+
+  std::vector<rmw_peer_address_t> peers;
+  rmw_discovery_options_t options{};
+};
+
+/// A QoS with something in every field apply_discovery_options() may touch, as a profile
+/// could set it: one multicast metatraffic locator and one initial peer.
+fdds::DomainParticipantQos profile_qos()
+{
+  fdds::DomainParticipantQos qos;
+  ftv_rtps::Locator_t multicast;
+  ftv_rtps::IPLocator::setIPv4(multicast, 239, 255, 0, 1);
+  multicast.port = 7400;
+  qos.wire_protocol().builtin.metatrafficMulticastLocatorList.push_back(multicast);
+  ftv_rtps::Locator_t peer;
+  ftv_rtps::IPLocator::setIPv4(peer, "198.51.100.9");
+  peer.port = 7412;
+  qos.wire_protocol().builtin.initialPeersList.push_back(peer);
+  return qos;
+}
+
+/// "address:port" of every initial peer, in order.
+std::vector<std::string> initial_peers(const fdds::DomainParticipantQos & qos)
+{
+  std::vector<std::string> out;
+  for (const auto & l : qos.wire_protocol().builtin.initialPeersList) {
+    EXPECT_EQ(l.kind, LOCATOR_KIND_UDPv4);
+    out.push_back(ftv_rtps::IPLocator::toIPv4string(l) + ":" + std::to_string(l.port));
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(DiscoveryOptions, RangesThatLeaveTheProfileAlone)
+{
+  using Peers = std::vector<std::string>;
+  const fdds::DomainParticipantQos profile = profile_qos();
+  // SYSTEM_DEFAULT is "nothing to do" in rmw_fastrtps, and its peers are not read; OFF is
+  // left alone on purpose (room for one participant would hide every other from the tool);
+  // NOT_SET and an unknown number are not what rcl hands over
+  const std::vector<std::pair<int, Peers>> cases = {
+    {RMW_AUTOMATIC_DISCOVERY_RANGE_SYSTEM_DEFAULT, {"192.0.2.7"}},
+    {RMW_AUTOMATIC_DISCOVERY_RANGE_OFF, {"192.0.2.7"}},
+    {RMW_AUTOMATIC_DISCOVERY_RANGE_NOT_SET, {"192.0.2.7"}},
+    {99, {"192.0.2.7"}},
+  };
+  for (const auto & c : cases) {
+    SCOPED_TRACE("range " + std::to_string(c.first));
+    const DiscoveryOptions o(static_cast<rmw_automatic_discovery_range_t>(c.first), c.second);
+    fdds::DomainParticipantQos qos = profile;
+    apply_discovery_options(qos, o.options);
+    EXPECT_TRUE(qos == profile);
+    EXPECT_NE(qos.allocation().participants.maximum, 1u);
+  }
+  // SUBNET without static peers, the default environment: nothing on a QoS without initial
+  // peers
+  const DiscoveryOptions subnet(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {});
+  fdds::DomainParticipantQos plain;
+  apply_discovery_options(plain, subnet.options);
+  EXPECT_TRUE(plain == fdds::DomainParticipantQos());
+}
+
+TEST(DiscoveryOptions, LocalhostIsUnicastOnLoopbackWithItsOwnTransports)
+{
+  namespace transport = eprosima::fastdds::rtps;
+  for (const bool with_peers : {false, true}) {
+    SCOPED_TRACE(with_peers ? "with peers" : "without peers");
+    const DiscoveryOptions o(
+      RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST,
+      with_peers ? std::vector<std::string>{"192.0.2.7", "192.0.2.8"} :
+      std::vector<std::string>{});
+    fdds::DomainParticipantQos qos = profile_qos();
+    apply_discovery_options(qos, o.options);
+    const auto & builtin = qos.wire_protocol().builtin;
+    EXPECT_TRUE(builtin.metatrafficMulticastLocatorList.empty());
+    // one default locator: it keeps Fast DDS from adding the default multicast one
+    ASSERT_EQ(builtin.metatrafficUnicastLocatorList.size(), 1u);
+    EXPECT_TRUE(*builtin.metatrafficUnicastLocatorList.begin() == ftv_rtps::Locator_t());
+    EXPECT_FALSE(qos.transport().use_builtin_transports);
+    const auto & user = qos.transport().user_transports;
+    ASSERT_EQ(user.size(), 2u);
+    EXPECT_NE(std::dynamic_pointer_cast<transport::SharedMemTransportDescriptor>(user[0]), nullptr);
+    const auto udp = std::dynamic_pointer_cast<transport::UDPv4TransportDescriptor>(user[1]);
+    ASSERT_NE(udp, nullptr);
+    EXPECT_EQ(udp->maxInitialPeersRange, 32u);
+    // after the profile's peer: the static peers, port 0 (every participant id is tried),
+    // then loopback
+    std::vector<std::string> expected{"198.51.100.9:7412", "127.0.0.1:0"};
+    if (with_peers) {
+      expected = {"198.51.100.9:7412", "192.0.2.7:0", "192.0.2.8:0", "127.0.0.1:0"};
+    }
+    EXPECT_EQ(initial_peers(qos), expected);
+    EXPECT_NE(qos.allocation().participants.maximum, 1u);
+  }
+}
+
+TEST(DiscoveryOptions, SubnetAddsThePeersAndTheMulticastAddress)
+{
+  const DiscoveryOptions o(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {"192.0.2.7", "localhost"});
+  fdds::DomainParticipantQos qos = profile_qos();
+  apply_discovery_options(qos, o.options);
+  // a name is resolved to its first IPv4 address; 239.255.0.1 last, since Fast DDS stops
+  // announcing to it by itself once there are initial peers
+  const std::vector<std::string> peers{
+    "198.51.100.9:7412", "192.0.2.7:0", "127.0.0.1:0", "239.255.0.1:0"};
+  EXPECT_EQ(initial_peers(qos), peers);
+  // nothing else: the multicast locator and the builtin transports stay
+  fdds::DomainParticipantQos expected = profile_qos();
+  expected.wire_protocol().builtin.initialPeersList =
+    qos.wire_protocol().builtin.initialPeersList;
+  EXPECT_TRUE(qos == expected);
+
+  // peers alone, on a QoS without any: the same two additions
+  const DiscoveryOptions one(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {"192.0.2.7"});
+  fdds::DomainParticipantQos plain;
+  apply_discovery_options(plain, one.options);
+  EXPECT_EQ(initial_peers(plain), (std::vector<std::string>{"192.0.2.7:0", "239.255.0.1:0"}));
+
+  // no static peer, but the profile names one: rmw_fastrtps looks at the whole list, so
+  // the multicast address is added here too
+  const DiscoveryOptions none(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {});
+  fdds::DomainParticipantQos profile = profile_qos();
+  apply_discovery_options(profile, none.options);
+  EXPECT_EQ(
+    initial_peers(profile), (std::vector<std::string>{"198.51.100.9:7412", "239.255.0.1:0"}));
+}
+
+TEST(DiscoveryOptions, APeerThatDoesNotResolveThrowsAndChangesNothing)
+{
+  // not a host name (a space): the resolver refuses it without asking a name server
+  for (const auto range :
+    {RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST, RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET})
+  {
+    const DiscoveryOptions o(range, {"192.0.2.7", "no host"});
+    const fdds::DomainParticipantQos profile = profile_qos();
+    fdds::DomainParticipantQos qos = profile;
+    try {
+      apply_discovery_options(qos, o.options);
+      ADD_FAILURE() << "no exception";
+    } catch (const std::runtime_error & e) {
+      EXPECT_STREQ(e.what(), "unable to resolve peer no host");
+    }
+    EXPECT_TRUE(qos == profile);
+  }
+}
+
+TEST(DiscoveryObserver, TakesTheDiscoveryOptions)
+{
+  const DiscoveryOptions o(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {"192.0.2.7"});
+  DiscoveryObserver obs(200, o.options);
+  ASSERT_NE(obs.participant(), nullptr);
+  const auto peers = initial_peers(obs.participant()->get_qos());
+  EXPECT_NE(std::find(peers.begin(), peers.end(), "192.0.2.7:0"), peers.end());
+  EXPECT_NE(std::find(peers.begin(), peers.end(), "239.255.0.1:0"), peers.end());
+  EXPECT_TRUE(initial_peers(DiscoveryObserver(201).participant()->get_qos()).empty());
+}
+#endif
 
 TEST(StatsObserver, ReusesAnExistingTopicAndRejectsANonTopicDescription)
 {

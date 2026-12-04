@@ -332,8 +332,21 @@ same shell environment as the nodes you observe — same `FASTDDS_BUILTIN_TRANSP
 participant takes the default participant profile from it, like the nodes),
 `ROS_DISCOVERY_SERVER`, `ROS2_EASY_MODE`, `ROS_AUTOMATIC_DISCOVERY_RANGE`,
 `ROS_STATIC_PEERS`, and the same network and IPC namespace (for containers:
-`network_mode` / `ipc`). If the tool cannot see the nodes, `ros2 topic list` in that
-environment will not either. For hosts on a network without multicast see
+`network_mode` / `ipc`). On Jazzy and later the observer participant gets the range and the
+static peers the way `rmw_fastrtps` gives them to a node's participant, on top of the profile:
+the peers as initial peers with the range `SUBNET` (or unset) and `LOCALHOST`, and with
+`LOCALHOST` unicast-only discovery, to loopback and to the static peers. `OFF` is the
+exception: a node then has room for no participant but its own, and the observer participant is
+left as the profile says. With `SUBNET` and static peers `maxInitialPeersRange` stays at the
+Fast DDS default of 4, as for a node (`rmw_fastrtps` raises it to 32 with `LOCALHOST` only): a
+peer of `ROS_STATIC_PEERS` has no port and stands for the participant ids 0 to 3 of its address.
+Where multicast does not carry discovery, a participant with a higher id is found only by those
+it sends to itself, so on a host with many nodes the tool, which starts last and holds two
+participants, may not reach the nodes of a peer that have a higher id as well, nor be reached by
+them. Then name the peer with its port among the initial peers of the profile, or raise
+`maxInitialPeersRange` of the UDP transport there: that is a UDPv4 transport of your own with
+`useBuiltinTransports` false, so declare an SHM transport beside it or SHM is gone. If the
+tool cannot see the nodes, `ros2 topic list` in that environment will not either. For hosts on a network without multicast see
 [development.md](development.md#two-physical-hosts).
 
 Transport-specific notes (all covered by launch tests or the multi-container scenarios,
