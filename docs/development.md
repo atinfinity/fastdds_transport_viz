@@ -670,6 +670,21 @@ while it stays open, and closes it once a run passes again. A `simulate_failure`
 keeps the actions pinned in the workflows current, as one grouped pull request a week
 (Monday), verified by the ordinary matrix.
 
+`.github/workflows/release-please.yml` runs
+[release-please](https://github.com/googleapis/release-please) on every push to `main`
+([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)). It keeps one release
+pull request open with the next version, taken from the `feat`, `fix` and breaking commits
+since the last release (the other types make no release), in the three `package.xml` and the
+two `setup.py`; merging it makes the GitHub release and the tag `vX.Y.Z`, which starts
+`release.yml`. `release-please-config.json` holds the settings: one component at the root,
+the files that carry the version, and `skip-changelog`, since the `CHANGELOG.rst` are written
+by hand. `.release-please-manifest.json` holds the last released version, which release-please
+updates in the release pull request; with the tag of that version it marks where the commits
+of the next release begin. The workflow token has no permissions: the job takes a token of
+the release GitHub App from the `release` environment (`RELEASE_APP_ID`,
+`RELEASE_APP_PRIVATE_KEY`; deployments from `main` only), so that the pull request gets its
+checks and the tag starts `release.yml`. Its two actions are pinned by commit SHA.
+
 ## Scale verification
 
 How the tool holds up on a large system
@@ -877,6 +892,17 @@ the Fast DDS 2.14 / 3.x compatibility layer, the repository layout and extension
 ## Release procedure
 
 The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.1.0 were made this way.
+
+release-please ([Continuous integration](#continuous-integration),
+[#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)) now opens the release
+pull request, which covers steps 3 and 6 and the version of step 2 (it can be overridden with
+a `Release-As:` footer), and on its merge makes the tag and the GitHub release of steps 7 and 8.
+The tag is a lightweight one, and the notes of the release are the list of `feat` and `fix`
+commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Steps 1, 4
+and 5, and the breaking changes at the top of the section (step 2), are still done by hand, in
+an ordinary pull request merged just before it: release-please rebuilds the branch of its own
+pull request whenever the pull request changes, which drops edits made there. Step 9 is
+unchanged. The steps below remain the way to release by hand until this section is rewritten.
 
 1. Check that the CHANGELOGs are complete: go through `git log vX.Y.Z..main` (the last tag)
    and add a `Forthcoming` entry for every user-visible change that lacks one, in

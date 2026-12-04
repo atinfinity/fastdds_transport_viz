@@ -1,0 +1,52 @@
+name: Release please
+
+# release-please (#326) keeps one release pull request open against main: the next version,
+# from the Conventional Commits since the last release, written into the three package.xml
+# and the two setup.py (release-please-config.json; the last release is in
+# .release-please-manifest.json). Merging that pull request is the release: the next run
+# creates the GitHub release and with it the tag vX.Y.Z on the merge commit, and the tag
+# starts release.yml. Nothing is released before the merge.
+#
+# CHANGELOG.rst is not release-please's to write (skip-changelog): the entries are written by
+# hand under `Forthcoming`. The step that dates `Forthcoming` in the release pull request is
+# still to come (#326); until then that is done by hand, in a pull request merged before the
+# release pull request, whose branch release-please rebuilds whenever that pull request changes.
+#
+# The workflow token has no permission at all. The writing is done with an installation token
+# of the release GitHub App, limited to this repository and to the three permissions
+# release-please needs, so that the pull request gets its checks and the tag starts
+# release.yml: what GITHUB_TOKEN creates starts no workflow run. The App's secrets are in the
+# `release` environment, which deploys from main only.
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# one at a time, and never cancelled halfway through a release
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      # `client-id` also takes the App ID (`app-id` is its deprecated name)
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      # No checkout: release-please reads and writes through the API.
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.token.outputs.token }}
