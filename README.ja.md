@@ -42,8 +42,7 @@ TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 …
 ```
 
-ほかのノードがない Jazzy での実行結果を短縮したもので、`…` は省略した部分です。この simple 表示は
-[クイックスタート](#クイックスタート) のイメージより新しい機能です。詳細は `-v`、問題ごとの報告は
+ほかのノードがない Jazzy での実行結果を短縮したもので、`…` は省略した部分です。詳細は `-v`、問題ごとの報告は
 [`doctor`](docs/cli.ja.md#doctor-コードごとの報告) で見られます。用語は
 [用語集](docs/glossary.ja.md) に 1 行ずつ。[ほかの出力](docs/cli.ja.md#出力)。
 
@@ -66,8 +65,8 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ```
 
 ノードに設定している環境変数は `-e` で渡します ([詳細](docs/getting-started.ja.md#docker-prebuilt-image-ghcr))。
-イメージは最新リリースの 2.1.0 です。[CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming にあるもの
-(`doctor`、`check`、`advise`、`whatif`、カーネルカウンタ、discovery の負荷など) には、
+イメージは[最新リリース](https://github.com/atinfinity/fastdds_transport_viz/releases)です。その後に入った変更
+([CHANGELOG](src/fastdds_transport_viz/CHANGELOG.rst) の Forthcoming にあるもの) には、
 [ネイティブ環境でのビルド](docs/getting-started.ja.md#ネイティブ環境-推奨) か
 [開発用イメージ](docs/getting-started.ja.md#docker-開発用イメージ) が必要です。
 
