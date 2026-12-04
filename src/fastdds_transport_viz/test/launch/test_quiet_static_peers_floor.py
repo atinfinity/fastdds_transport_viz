@@ -59,9 +59,18 @@ class TestQuietStaticPeersFloor(Base):
         self.assertLess(doc['observation_seconds'], 3.5, doc['observation_seconds'])
 
     def test_no_floor_without_static_peers(self):
-        # the tool without the peers: the plain quiet stop, well before the floor
-        doc, stderr = run_json([], {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'})
-        self.assertLess(doc['observation_seconds'], 3.5, (doc['discovery'], stderr))
+        # The tool without the peers: a cap below the floor, so a floor would end every run on
+        # timeout, and the plain quiet stop ends one before it. Discovery alone can take about
+        # 3 s on a loaded runner (Lyrical, arm64), which leaves no quiet second before the cap:
+        # up to 3 runs, since a floor ends all of them on timeout.
+        for _ in range(3):
+            doc, stderr = run_json(
+                ['--timeout', '3.4'], {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'})
+            d = doc['discovery']
+            if d['stopped_on'] == 'quiet':
+                break
+        self.assertEqual(d['stopped_on'], 'quiet', (d, doc['observation_seconds'], stderr))
+        self.assertLess(doc['observation_seconds'], 3.5, (d, doc['observation_seconds']))
 
 
 @launch_testing.post_shutdown_test()
