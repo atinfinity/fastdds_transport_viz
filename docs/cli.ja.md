@@ -403,7 +403,7 @@ Jazzy 以降) は、1 回きりの実行は少なくとも 3.5 秒観測して�
 6 秒になります (`--stats` ではこれまでどおり 30 秒)。ツールとの最初のやり取りを逃した participant も、3 秒以内に
 もう一度自分を通知するためです ([how-it-works.ja.md](how-it-works.ja.md#run-it-where-the-nodes-run))。
 `observation_seconds` で確認できます。3.5 秒より短い `--timeout` を指定すれば先にそちらで終わり、`--watch` は
-最初のフレームをすぐに描きます。
+最初のフレームをすぐに描きます。`--quiet 0` でも既定は 6 秒です。
 
 | オプション | 効果 |
 |---|---|

@@ -361,7 +361,7 @@ exchange with the tool was missed sends its next announcement to its initial pee
 3 s: 3 s and a margin of 0.5 s. A profile that lengthens the announcement period lengthens
 that wait too. The floor applies only where the peers were applied (Jazzy and later, the range
 `LOCALHOST` or `SUBNET`): not on Humble, not with initial peers from a profile alone, and not
-with a Discovery Server.
+with a Discovery Server unless `ROS_STATIC_PEERS` is set as well.
 
 Transport-specific notes (all covered by launch tests or the multi-container scenarios,
 see [verification-log.md](verification-log.md#verification-results)):

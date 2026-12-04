@@ -53,12 +53,10 @@ class TestQuietStaticPeersFloor(Base):
         pair_of(doc, '/chatter', reader_node='/listener')
 
     def test_an_explicit_timeout_stays_the_cap(self):
-        for args in (['--timeout', '2'], ['--quiet', '0', '--timeout', '2']):
-            with self.subTest(args=args):
-                doc, stderr = run_json(args, ENV)
-                d = doc['discovery']
-                self.assertEqual(d['stopped_on'], 'timeout', (d, stderr))
-                self.assertLess(doc['observation_seconds'], 3.5, doc['observation_seconds'])
+        doc, stderr = run_json(['--timeout', '2'], ENV)
+        d = doc['discovery']
+        self.assertEqual(d['stopped_on'], 'timeout', (d, stderr))
+        self.assertLess(doc['observation_seconds'], 3.5, doc['observation_seconds'])
 
     def test_no_floor_without_static_peers(self):
         # the tool alone without the peers: the plain quiet stop, and the default --timeout

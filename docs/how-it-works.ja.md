@@ -329,7 +329,7 @@ participant は新しい participant にすぐ応答するので、通常はす�
 やり取りを逃した participant も 3 秒以内に次の通知を initial peer に送ります。3 秒に余裕の 0.5 秒を足した値です。
 プロファイルで通知の周期を延ばすと、この待ち時間も延びます。この下限は peer を適用したとき (Jazzy 以降で
 range が `LOCALHOST` か `SUBNET`) だけで、Humble、プロファイルだけの initial peer、Discovery Server には
-かかりません。
+(`ROS_STATIC_PEERS` も設定していない限り) かかりません。
 
 transport ごとの注意点 (いずれも launch テストかマルチコンテナのシナリオで確認済み。
 [verification-log.md](verification-log.md#verification-results) を参照):

@@ -41,8 +41,8 @@ build from this repository): `docker run -i --rm --net host --ipc host <image> r
 
 `list_pairs` and `doctor` take `topic_regex`, `node_regex`, `all`, `stats`, `domain` and
 `timeout_s`, which are the options of [`list`](cli.md#options); `diff` takes the first three
-and `key`. An observation waits for discovery as the command line does: 3 s at most by default, 30 s
-with `stats`.
+and `key`. An observation waits for discovery as the command line does: 3 s at most by default, 6 s
+with static peers ([cli.md](cli.md#options)), 30 s with `stats`.
 
 - **Pages.** `limit` and `offset` choose the rows; a result has at most about 20 kB (the answer
   carries it twice, as text and as structured content), so a page can be shorter than `limit`

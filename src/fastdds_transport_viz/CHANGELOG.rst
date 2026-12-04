@@ -24,7 +24,8 @@ Forthcoming
   observer participant (``ROS_STATIC_PEERS`` with the range ``LOCALHOST`` or ``SUBNET``, Jazzy
   and later), and ``--timeout`` then defaults to 6 s instead of 3 without ``--stats``.
   ``observation_seconds`` shows the longer run; an explicit ``--timeout`` stays the cap, and
-  ``--watch``, Humble, profile-only initial peers and Discovery Servers are unchanged.
+  ``--watch``, Humble, profile-only initial peers and Discovery Servers without
+  ``ROS_STATIC_PEERS`` are unchanged.
 
 2.2.0 (2026-12-04)
 ------------------
