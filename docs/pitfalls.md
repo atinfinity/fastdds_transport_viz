@@ -634,7 +634,7 @@ warning  discovery-participants-high  environment
 
 With 39 processes there is no such line and `doctor` exits with 0. 40 is the smallest size
 at which, in the [scale verification](development.md#scale-verification), discovery ran into
-the 3 s the tool waits by default on every distribution measured; at 20 it did on Lyrical and not on Jazzy,
+the 3 s the tool waited by default then (6 s now) on every distribution measured; at 20 it did on Lyrical and not on Jazzy,
 the two measured there ([where the number comes from](how-it-works.md#discovery-load)): a sign that
 the first two rows below are worth it, not a proof that something is wrong.
 

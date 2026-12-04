@@ -183,11 +183,11 @@ def test_explain_ros_args_and_default_timeout():
     # everything after --ros-args is left to rclcpp
     r = run('--timeout', '0.5', '--quiet', '0', '--ros-args', '--log-level', 'warn')
     assert r.returncode == 0, r
-    # no --timeout: the default of 3 s applies
+    # no --timeout: the default of 6 s applies
     t0 = time.monotonic()
     r = run('--quiet', '0')
     assert r.returncode == 0, r
-    assert 2.5 <= time.monotonic() - t0 <= 15
+    assert 5.5 <= time.monotonic() - t0 <= 20
 
 
 def test_unloadable_rmw_exits_1_before_discovery():

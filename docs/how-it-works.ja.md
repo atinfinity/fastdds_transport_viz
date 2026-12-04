@@ -320,8 +320,8 @@ peer をポート付きで書くか、プロファイルで UDP トランスポ�
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 
-観測用 participant に static peer を適用したとき、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まり、
-`--timeout` の既定は 6 秒になります ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。
+観測用 participant に static peer を適用したとき、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まります。
+`--timeout` の既定の 6 秒はこれより長くしてあります ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。
 participant は新しい participant にすぐ応答するので、通常はすべてが 1 秒足らずで発見されます。しかし
 `LOCALHOST` と別ホストの static peer を使った実行で、リモートのノードは見えてもローカルのノードが見えないまま、
 約 1.2 秒で quiet で止まることがありました。Fast DDS は participant を最初の 0.5 秒で 6 回通知し、その後は
@@ -826,10 +826,12 @@ discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 e
 "Scale results") から決めました。検証用の合成システムは、8 CPU のホスト 1 台の上の、ノード 1 つのプロセス
 10、20、40 個と、トピック 100、500、1000 個です。起動したばかりの participant は、仕事を始める前にほかのすべてを
 発見しなければならず、ツールもそういう participant です。40 プロセスでは、Humble、Jazzy、Kilted、Lyrical の
-どれでも、既定の 3 秒以内に発見が終わりませんでした (3.0 から 3.1 秒、つまりタイムアウト。Kilted では 40 のうち
+どれでも、当時の `--timeout` の既定だった 3 秒以内に発見が終わりませんでした (3.0 から 3.1 秒、つまりタイムアウト。Kilted では 40 のうち
 37 の participant しか見えませんでした)。20 プロセスでは、Jazzy では終わり (1.4 から 2.5 秒)、Lyrical では
 1 回を除いて終わりませんでした (3.0 秒)。つまり 40 は、測ったすべてのディストリビューションでタイムアウトに達した最小の規模であり、
-どれか 1 つで達した最小の規模ではありません。このコードから
+どれか 1 つで達した最小の規模ではありません。既定は現在 6 秒で
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))、この規模を 6 秒では測り直していません。
+40 が表すのは発見に 3 秒より長くかかる規模であり、ツールの実行がタイムアウトする規模ではありません。このコードから
 言えないこと:
 
 - **兆候であって証明ではありません**。このコードのために何かを測ってはおらず、participant が 40 のシステムが

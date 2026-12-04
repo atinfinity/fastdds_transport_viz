@@ -57,8 +57,7 @@ INSTRUCTIONS = (
     'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; '
     'explain_code says what a reason code means. list_pairs returns the path of the saved '
     'document: pass it back as `document` to read more pages without observing again, and two '
-    'of them to diff. An observation takes seconds: 3 by default, 6 with static peers, up to 30 '
-    'with stats.')
+    'of them to diff. An observation takes seconds: up to 6 by default, up to 30 with stats.')
 
 
 class ProtocolError(Exception):
@@ -95,8 +94,7 @@ _OBSERVE = {
         'description': 'DDS domain id (default: $ROS_DOMAIN_ID or 0)'},
     'timeout_s': {
         'type': 'number', 'minimum': 0.5, 'maximum': 60,
-        'description': 'max time to wait for discovery (default: 3, 6 with '
-                       'ROS_STATIC_PEERS, 30 with stats)'},
+        'description': 'max time to wait for discovery (default: 6, 30 with stats)'},
 }
 
 
@@ -647,7 +645,7 @@ class Server:
 
     @staticmethod
     def _deadline(arguments):
-        # 6 s: the default --timeout with static peers (#405)
+        # the default --timeout of the binary (#405)
         default = 30 if arguments.get('stats') else 6
         return arguments.get('timeout_s', default) + OBSERVE_EXTRA_SECONDS
 

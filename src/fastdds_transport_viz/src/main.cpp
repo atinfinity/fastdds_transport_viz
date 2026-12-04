@@ -235,8 +235,8 @@ void usage()
     "\n"
     "Options:\n"
     "  --domain <id>      DDS domain id (default: $ROS_DOMAIN_ID or 0)\n"
-    "  --timeout <sec>    max time to wait for discovery (default: 3, 6 with\n"
-    "                     ROS_STATIC_PEERS, 30 with --stats)\n"
+    "  --timeout <sec>    max time to wait for discovery (default: 6, 30 with\n"
+    "                     --stats)\n"
     "  --quiet <sec>      stop early after this many seconds without discovery events\n"
     "                     (default: 1; with --stats also once every participant with\n"
     "                     statistics has been heard from and the traffic entries measured\n"
@@ -1852,8 +1852,7 @@ void log_to_stderr()
 
 /// #405: the least this run observes before it may stop on --quiet, min_observation_seconds()
 /// for the observer participant of `node`'s context (Humble has no static peers), and the
-/// --timeout when none was given: 3 s, 30 with --stats, and kStaticPeersDefaultTimeoutSeconds
-/// where the floor applies, which 3 s would end on timeout every time.
+/// --timeout when none was given: kDefaultTimeoutSeconds, 30 with --stats.
 double observation_floor(rclcpp::Node & node, Options & o)
 {
 #if FTV_HAS_DISCOVERY_OPTIONS
@@ -1865,8 +1864,7 @@ double observation_floor(rclcpp::Node & node, Options & o)
 #endif
   const double least = fastdds_transport_viz::min_observation_seconds(static_peers, o.watch);
   if (o.timeout < 0) {
-    o.timeout = o.stats ? 30.0 :
-      least > 0 ? fastdds_transport_viz::kStaticPeersDefaultTimeoutSeconds : 3.0;
+    o.timeout = o.stats ? 30.0 : fastdds_transport_viz::kDefaultTimeoutSeconds;
   }
   return least;
 }

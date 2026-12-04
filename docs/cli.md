@@ -421,18 +421,20 @@ they are.
 The options of `list` that change what it shows. `--domain`, the time limits and the options of
 the other commands are in `ros2 transport <command> --help`.
 
-Of the time limits: a one-shot run ends after `--quiet` seconds without discovery events
-(default 1), and waits up to 2 s more while a discovered participant has no endpoint
+Of the time limits: a run waits for discovery for `--timeout` seconds at most (default 6, 30
+with `--stats`), a cap that the quiet stop ends most runs before: a one-shot run ends after
+`--quiet` seconds without discovery events (default 1), and waits up to 2 s more while a
+discovered participant has no endpoint
 discovered yet, which over a slow link comes later than the participant
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). If one still has
 none when the run ends, `discovery.complete` is `false` and stderr says so. When the
 observer participant got static peers (`ROS_STATIC_PEERS` with the range `LOCALHOST` or
 `SUBNET`, Jazzy and later), a one-shot run observes for at least 3.5 s before it stops on
-quiet, and its `--timeout` defaults to 6 s instead of 3 (30 with `--stats` as before): a
+quiet: a
 participant whose first exchange with the tool was missed announces itself again within 3 s
 ([how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)). `observation_seconds` shows
 it; a `--timeout` below 3.5 s still ends the run first, and `--watch` draws its first frame
-at once. The default of 6 s holds with `--quiet 0` too.
+at once. The default `--timeout` of 6 s holds with `--quiet 0` too.
 
 | Option | Effect |
 |---|---|

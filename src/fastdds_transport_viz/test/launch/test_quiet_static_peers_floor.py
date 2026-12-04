@@ -7,8 +7,8 @@ Under ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST with ROS_STATIC_PEERS, runs stoppe
 after about 1.2 s with a remote talker and without the local listener: a participant that
 misses its first exchange with the tool announces itself again only with its next periodic
 announcement, up to 3 s later. When static peers were applied to the observer participant,
-the quiet stop now waits for one announcement period and a margin, and the default --timeout
-becomes 6 s so that the floor can be reached. An explicit shorter --timeout still ends the run.
+the quiet stop now waits for one announcement period and a margin; the default --timeout of
+6 s is above that floor. An explicit shorter --timeout still ends the run.
 """
 import json
 import os
@@ -46,7 +46,7 @@ class TestQuietStaticPeersFloor(Base):
     def test_the_default_run_observes_for_the_floor(self):
         doc, stderr = run_json([], ENV)
         d = doc['discovery']
-        # at the old default --timeout of 3 s this would read `timeout`
+        # at the former default --timeout of 3 s this would read `timeout`
         self.assertEqual(d['stopped_on'], 'quiet', (d, stderr))
         self.assertGreaterEqual(doc['observation_seconds'], 3.5, doc['observation_seconds'])
         self.assertLess(doc['observation_seconds'], 6.0, doc['observation_seconds'])
@@ -59,10 +59,18 @@ class TestQuietStaticPeersFloor(Base):
         self.assertLess(doc['observation_seconds'], 3.5, doc['observation_seconds'])
 
     def test_no_floor_without_static_peers(self):
-        # the tool alone without the peers: the plain quiet stop, and the default --timeout
-        # of 3 s caps it below the floor either way
-        doc, stderr = run_json([], {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'})
-        self.assertLess(doc['observation_seconds'], 3.5, (doc['discovery'], stderr))
+        # The tool without the peers: a cap below the floor, so a floor would end every run on
+        # timeout, and the plain quiet stop ends one before it. Discovery alone can take about
+        # 3 s on a loaded runner (Lyrical, arm64), which leaves no quiet second before the cap:
+        # up to 3 runs, since a floor ends all of them on timeout.
+        for _ in range(3):
+            doc, stderr = run_json(
+                ['--timeout', '3.4'], {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST'})
+            d = doc['discovery']
+            if d['stopped_on'] == 'quiet':
+                break
+        self.assertEqual(d['stopped_on'], 'quiet', (d, doc['observation_seconds'], stderr))
+        self.assertLess(doc['observation_seconds'], 3.5, (d, doc['observation_seconds']))
 
 
 @launch_testing.post_shutdown_test()

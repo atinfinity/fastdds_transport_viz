@@ -350,7 +350,7 @@ tool cannot see the nodes, `ros2 topic list` in that environment will not either
 [development.md](development.md#two-physical-hosts).
 
 With static peers on the observer participant a one-shot run observes for at least 3.5 s
-before it stops on quiet, and its default `--timeout` is 6 s
+before it stops on quiet, which the default `--timeout` of 6 s leaves room for
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). A participant
 answers a new one at once, which is how a run normally discovers everything within a fraction
 of a second; but in runs with `LOCALHOST` and a static peer on another host, a run sometimes
@@ -907,11 +907,15 @@ The 40 are from the [scale verification](development.md#scale-verification)
 the [verification log](verification-log.md)). Its synthetic systems have 10, 20 and 40
 processes of one node each, with 100, 500 and 1000 topics, on one host with 8 CPUs. A
 participant that has just started has to discover all the others before it can do its work,
-and the tool is such a participant: with 40 processes it finished within its default 3 s on
+and the tool is such a participant: with 40 processes it finished within 3 s, its default
+`--timeout` at the time, on
 none of Humble, Jazzy, Kilted and Lyrical (3.0 to 3.1 s, the timeout; on Kilted it saw 37 of
 the 40 participants). With 20 it finished on Jazzy (1.4 to 2.5 s) and, in all runs but one, not on Lyrical (3.0 s).
 So 40 is the smallest size at which it ran into the timeout on every distribution measured,
-not the smallest at which it did on one.
+not the smallest at which it did on one. The default is 6 s now
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)), and the sizes were
+not measured again with it: the 40 stand for discovery that takes more than 3 s, not for a run
+of the tool that times out.
 What this does not say:
 
 - it is **a sign, not a proof**: nothing is measured for it, and a system of 40 participants
