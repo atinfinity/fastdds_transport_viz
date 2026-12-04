@@ -152,7 +152,7 @@ fastdds_transport_viz::DiscoveryObserver make_observer(int domain, rclcpp::Node 
 struct Options
 {
   int domain{-1};             // -1 => ROS_DOMAIN_ID / 0
-  double timeout{-1.0};       // seconds to wait for discovery (-1: 3, or 30 with --stats)
+  double timeout{-1.0};       // seconds to wait for discovery (-1: observation_floor())
   bool stats{false};
   double quiet{1.0};          // stop early after this many silent seconds
   bool json{false};
@@ -235,7 +235,8 @@ void usage()
     "\n"
     "Options:\n"
     "  --domain <id>      DDS domain id (default: $ROS_DOMAIN_ID or 0)\n"
-    "  --timeout <sec>    max time to wait for discovery (default: 3, 30 with --stats)\n"
+    "  --timeout <sec>    max time to wait for discovery (default: 3, 6 with\n"
+    "                     ROS_STATIC_PEERS, 30 with --stats)\n"
     "  --quiet <sec>      stop early after this many seconds without discovery events\n"
     "                     (default: 1; with --stats also once every participant with\n"
     "                     statistics has been heard from and the traffic entries measured\n"
@@ -1849,6 +1850,27 @@ void log_to_stderr()
   Log::RegisterConsumer(std::move(consumer));
 }
 
+/// #405: the least this run observes before it may stop on --quiet, min_observation_seconds()
+/// for the observer participant of `node`'s context (Humble has no static peers), and the
+/// --timeout when none was given: 3 s, 30 with --stats, and kStaticPeersDefaultTimeoutSeconds
+/// where the floor applies, which 3 s would end on timeout every time.
+double observation_floor(rclcpp::Node & node, Options & o)
+{
+#if FTV_HAS_DISCOVERY_OPTIONS
+  const bool static_peers =
+    fastdds_transport_viz::static_peers_applied(context_discovery_options(node));
+#else
+  (void)node;
+  const bool static_peers = false;
+#endif
+  const double least = fastdds_transport_viz::min_observation_seconds(static_peers, o.watch);
+  if (o.timeout < 0) {
+    o.timeout = o.stats ? 30.0 :
+      least > 0 ? fastdds_transport_viz::kStaticPeersDefaultTimeoutSeconds : 3.0;
+  }
+  return least;
+}
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -1886,9 +1908,6 @@ int observe(int argc, char ** argv, Options & o)
     }
   }
 
-  if (o.timeout < 0) {
-    o.timeout = o.stats ? 30.0 : 3.0;
-  }
   // The tool is meant to run in the observed nodes' environment, which may carry
   // FASTDDS_STATISTICS. Fast DDS would then add statistics DataWriters to our own two
   // participants as well; on the discovery participant, which also hosts the statistics
@@ -1954,6 +1973,7 @@ int observe(int argc, char ** argv, Options & o)
       "_transport_viz_" + std::to_string(getpid()), node_opts);
     fastdds_transport_viz::RosGraphResolver resolver(node);
     fastdds_transport_viz::DiscoveryObserver observer = make_observer(domain, *node);
+    const double min_observation = observation_floor(*node, o);   // and --timeout (#405)
     // node names the rclcpp participant misses (a same-host node in another IPC namespace
     // sends its ros_discovery_info over SHM into its own /dev/shm)
     std::unique_ptr<fastdds_transport_viz::RosDiscoveryInfoObserver> names;
@@ -2044,7 +2064,10 @@ int observe(int argc, char ** argv, Options & o)
       // one-shot run the tool's own participants do not count: their events alone ended runs
       // with `topics: []` while the nodes were up (#296). --watch keeps the plain rule: its
       // next frame shows what the first one missed, and an empty domain still gets a frame.
-      const bool quiet_now = o.quiet > 0 && elapsed >= o.quiet && since_last >= o.quiet &&
+      // #405: with static peers not before min_observation, by when a participant whose first
+      // exchange with the tool was missed has announced itself again.
+      const bool quiet_now = o.quiet > 0 && elapsed >= std::max(o.quiet, min_observation) &&
+        since_last >= o.quiet &&
         observer.event_count() > 0 &&
         (o.watch ||
         fastdds_transport_viz::others_discovered(observer.live_participants(), tool_participants));
