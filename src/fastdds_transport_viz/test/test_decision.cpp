@@ -3425,6 +3425,66 @@ TEST(AnnouncementsPending, OnlyAWriterOnTheTopicCounts)
   EXPECT_FALSE(announcements_pending(announced, {prefix(1), prefix(2)}, eps, {}));
 }
 
+// participants_without_endpoints() (#405): over a slow link a participant is discovered more
+// than --quiet before its first endpoint, and a run that stopped then missed its pairs.
+
+TEST(ParticipantsWithoutEndpoints, ALiveParticipantWithNoEndpointCounts)
+{
+  EXPECT_EQ(participants_without_endpoints({prefix(1)}, {}, {}), 1u);
+}
+
+TEST(ParticipantsWithoutEndpoints, OneWithAnEndpointDoesNot)
+{
+  EXPECT_EQ(participants_without_endpoints({prefix(1)}, {discovered(gid(1, 1))}, {}), 0u);
+}
+
+TEST(ParticipantsWithoutEndpoints, AnExemptParticipantDoesNot)
+{
+  EXPECT_EQ(participants_without_endpoints({prefix(1)}, {}, {prefix(1)}), 0u);
+}
+
+TEST(ParticipantsWithoutEndpoints, ADepartedParticipantDoesNot)
+{
+  // its endpoints are gone with it, and it is no longer live: nothing to wait for
+  EXPECT_EQ(participants_without_endpoints({prefix(2)}, {discovered(gid(2, 1))}, {}), 0u);
+  EXPECT_EQ(participants_without_endpoints({}, {}, {}), 0u);
+}
+
+TEST(ParticipantsWithoutEndpoints, TheCountIsPerParticipant)
+{
+  const std::vector<Endpoint> eps{
+    discovered(gid(1, 1)), discovered(gid(1, 2)), discovered(gid(3, 1))};
+  const std::set<ParticipantPrefix> live{prefix(1), prefix(2), prefix(3), prefix(4)};
+  EXPECT_EQ(participants_without_endpoints(live, eps, {}), 2u);
+  EXPECT_EQ(participants_without_endpoints(live, eps, {prefix(4)}), 1u);
+}
+
+TEST(EndpointHoldExempt, TheToolsOwnServersAndOtherObservers)
+{
+  auto data = [](const std::string & protocol, const std::string & name) {
+      ParticipantData d;
+      d.discovery_protocol = protocol;
+      d.name = name;
+      return d;
+    };
+  const std::map<std::string, ParticipantData> participants{
+    {"01.00.00.00.00.00.00.00.00.00.00.02", data("SERVER", "")},
+    {"01.00.00.00.00.00.00.00.00.00.00.03", data("BACKUP", "")},
+    {"01.00.00.00.00.00.00.00.00.00.00.04", data("SIMPLE", "fastdds_transport_viz")},
+    {"01.00.00.00.00.00.00.00.00.00.00.05", data("SIMPLE", "")},         // a node
+    {"01.00.00.00.00.00.00.00.00.00.00.06", data("CLIENT", "talker")},   // a client
+    {"01.00.00.00.00.00.00.00.00.00.00.07", data("", "")},               // another vendor
+    {"not a prefix", data("SERVER", "")},
+  };
+  EXPECT_EQ(
+    endpoint_hold_exempt(participants, {prefix(1)}),
+    (std::set<ParticipantPrefix>{prefix(1), prefix(2), prefix(3), prefix(4)}));
+  // upper-case hex is the same prefix
+  EXPECT_EQ(
+    endpoint_hold_exempt({{"01.00.00.00.00.00.00.00.00.00.00.0A", data("SERVER", "")}}, {}),
+    (std::set<ParticipantPrefix>{prefix(10)}));
+}
+
 // others_discovered() (#296): the tool's own participants alone never let a run stop on quiet.
 
 TEST(OthersDiscovered, TheToolsOwnParticipantsAloneAreNotEnough)
@@ -3619,6 +3679,42 @@ TEST(IncompleteDiscoveryWarning, TheAdviceIsAlwaysLongerThanWhatTheRunUsed)
   // --stats stops on quiet too since #168, with its own, longer cap
   const auto with_stats = incomplete_discovery_warning(d, 1.0, 30.0, true);
   EXPECT_NE(with_stats.find("pass --quiet 3 or --timeout 60"), std::string::npos) << with_stats;
+}
+
+TEST(IncompleteDiscoveryWarning, NamesAParticipantWithoutEndpoints)
+{
+  // #405: nothing announced is missing, a participant had no endpoint at all
+  DiscoveryStatus d;
+  d.complete = false;
+  d.participants_without_endpoints = 1;
+  const auto line = incomplete_discovery_warning(d, 1.0, 10.0, false);
+  EXPECT_EQ(
+    line,
+    "warning: discovery was still in progress (1 participant had no endpoint discovered); "
+    "pass --quiet 3 or --timeout 20 for a complete view, unless a participant without "
+    "endpoints is unreachable or creates none");
+  EXPECT_EQ(line.find("0 of 0"), std::string::npos) << line;
+  d.participants_without_endpoints = 2;
+  EXPECT_NE(
+    incomplete_discovery_warning(d, 1.0, 10.0, false).find(
+      "(2 participants had no endpoint discovered)"),
+    std::string::npos);
+}
+
+TEST(IncompleteDiscoveryWarning, NamesBothCauses)
+{
+  DiscoveryStatus d;
+  d.complete = false;
+  d.announced_not_discovered = 2;
+  d.announced_by_incomplete = 5;
+  d.participants_incomplete = 1;
+  d.participants_without_endpoints = 1;
+  EXPECT_EQ(
+    incomplete_discovery_warning(d, 1.0, 3.0, false),
+    "warning: discovery was still in progress (2 of 5 endpoints announced by 1 participant "
+    "were not seen; 1 participant had no endpoint discovered); pass --quiet 3 or "
+    "--timeout 10 for a complete view, unless a participant without endpoints is "
+    "unreachable or creates none");
 }
 
 TEST(StatsSettled, WaitsForQuietTheMinimumEveryMatchedWriterAndStillMeasuredInstances)

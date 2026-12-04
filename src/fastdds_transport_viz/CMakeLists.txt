@@ -112,10 +112,13 @@ foreach(node bounded_pub bounded_sub unbounded_pub unbounded_sub large_array_pub
   add_executable(${node} src/test_nodes/${node}.cpp)
   target_link_libraries(${node} PRIVATE rclcpp::rclcpp ${std_msgs_TARGETS})
 endforeach()
+# a DomainParticipant without endpoints (#405): Fast DDS only, no rclcpp
+add_executable(bare_participant src/test_nodes/bare_participant.cpp)
+target_link_libraries(bare_participant PRIVATE ${FTV_FASTDDS_TARGET})
 
 install(TARGETS
   transport_viz bounded_pub bounded_sub unbounded_pub unbounded_sub large_array_pub large_array_sub
-  scale_load rate_load
+  scale_load rate_load bare_participant
   DESTINATION lib/${PROJECT_NAME})
 install(TARGETS ${PROJECT_NAME}_core ${PROJECT_NAME}_lib ${PROJECT_NAME}_stats_types
   ARCHIVE DESTINATION lib
@@ -290,6 +293,7 @@ if(BUILD_TESTING)
   ftv_add_launch_test(test/launch/test_publish.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_quiet_own_participants.py TIMEOUT 60)
   ftv_add_launch_test(test/launch/test_static_peers_unicast.py TIMEOUT 90)
+  ftv_add_launch_test(test/launch/test_quiet_endpointless_participant.py TIMEOUT 60)
   # All domains share /dev/shm, 64 MB in a container by default (512 MB in CI); when it is
   # full, Fast DDS goes on without its SHM transport. Peaks on Lyrical: Easy Mode 46-56 MB,
   # the three below 38 MB each, any other launch test 7 MB at most (#265).

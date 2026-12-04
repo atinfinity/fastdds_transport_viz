@@ -161,6 +161,17 @@ sequenceDiagram
    stop while a live participant other than the tool's own has a `ros_discovery_info` writer
    but no sample read yet (`announcements_pending()`), for at most 2 s past `--quiet`
    ([#331](https://github.com/atinfinity/fastdds_transport_viz/issues/331)).
+   Over a slow link a participant can also be discovered more than `--quiet` before its
+   first endpoint, so the same hold covers a live participant with no endpoint discovered
+   (`participants_without_endpoints()`,
+   [#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). Participants
+   that legitimately have none are exempt (`endpoint_hold_exempt()`): the tool's own,
+   Discovery Servers (`SERVER`, `BACKUP`) and another instance's observer (named
+   `fastdds_transport_viz`). Both holds count from the last discovery event
+   (`kDiscoveryGraceSeconds`), so a run stops at most 2 s past `--quiet` after it, and
+   `--watch` keeps the plain rule. If the run still ends with such a participant,
+   `collect()` counts it in `participants_without_endpoints` and sets `complete` to false,
+   whatever the announcements say.
 4. **collect()** builds the `Snapshot`: node names from the resolver (or, for the
    endpoints it cannot name, from the own `ros_discovery_info` reader), host names and
    process ids from `PHYSICAL_DATA`, the tool's own endpoints removed, `--all` /
@@ -212,7 +223,7 @@ classDiagram
         vector~TopicSummary~ topics
         StatsData stats
         ShmInfo shm
-        DiscoveryStatus discovery (complete, stopped_on, events, endpoints)
+        DiscoveryStatus discovery (complete, stopped_on, events, endpoints, participants_without_endpoints)
         DiscoveryLoad discovery_load
         Changes changes (added, removed, changed, key, before)
     }
@@ -397,7 +408,7 @@ src/fastdds_transport_viz/
   src/                             implementation + main.cpp (also the `transport_viz diff`
                                    subcommand: parse_json.cpp, diff_snapshots() in decision.cpp)
   src/test_nodes/                  verification nodes (bounded_pub/sub, unbounded_pub/sub, large_array_pub/sub,
-                                   scale_load, rate_load)
+                                   scale_load, rate_load, bare_participant)
   config/                          statistics.xml.in, datasharing_auto.xml, datasharing_auto_stats.xml.in,
                                    multicast_user_stats.xml.in (multicast user endpoints + the
                                    statistics writers, for the #130 rig),

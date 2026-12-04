@@ -393,6 +393,12 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 `list` の表示を変えるオプションです。`--domain` と時間の指定、ほかのコマンドの
 オプションは `ros2 transport <コマンド> --help` にあります。
 
+時間の指定について: 1 回きりの実行は discovery イベントが `--quiet` 秒 (既定 1) 無いと終わり、
+発見した participant に endpoint がまだ 1 つも発見されていない間は、さらに最大 2 秒待ちます。
+遅いリンクでは endpoint が participant より遅れて届くためです
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。終わるときにまだ
+endpoint の無い participant があれば、`discovery.complete` は `false` になり、stderr にそう出ます。
+
 | オプション | 効果 |
 |---|---|
 | `-v` | 各トピックの下に writer → reader のペアを展開し (セルの見出しはヘッダの 2 行目: `WRITER -> READER`、`TRANSPORT`、`LATENCY`、`HZ`、`LOSS`、`--stats` のとき `MEASURED`、`REASON`)、ノードのサービスを畳まない (`--all` を参照) |

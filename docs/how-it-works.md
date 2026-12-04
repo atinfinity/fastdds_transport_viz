@@ -1453,7 +1453,13 @@ an RMW that cannot be loaded when the binary starts exits 1 from rcl before the 
 `topic` is null for `no-match` and `min-pairs`, the four pair fields for those and for a
 forbidden unmatched reason of a topic without pairs. `expected` and `actual` are the texts
 of the line above. `discovery_complete` is `discovery.complete` of the snapshot, null for a
-document without it.
+document without it. `discovery.complete` is false when an endpoint a node announced in
+`ros_discovery_info` was not discovered (`discovery.announced_not_discovered`), and also when a
+live participant had no endpoint discovered at all (`discovery.participants_without_endpoints`,
+[#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)): over a slow link a
+participant arrives before its endpoints, and the run's quiet stop waits up to 2 s for them.
+The tool's own participants, Discovery Servers and another instance's observer have no
+endpoints by design and are not counted. `discovery.stopped_on` is `quiet` for such a run too.
 
 **In a launch test.** The check is a process with an exit status, so a package asserts its
 own transports by starting its nodes and the check in a launch test and testing that status:

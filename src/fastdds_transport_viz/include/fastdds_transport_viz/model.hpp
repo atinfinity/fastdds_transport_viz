@@ -798,14 +798,18 @@ struct Changes
 /// (#133). Nothing here is a property of the observed system, only of the observation.
 struct DiscoveryStatus
 {
-  /// true when every announced endpoint was discovered, false when some were missed, unset
-  /// when no live participant announced anything (no `ros_discovery_info` sample, or the
-  /// reader could not be created): then nothing can be said either way.
+  /// true when every announced endpoint was discovered, false when some were missed or a
+  /// live participant had no endpoint discovered (#405), unset otherwise when no live
+  /// participant announced anything (no `ros_discovery_info` sample, or the reader could not
+  /// be created): then nothing can be said either way.
   std::optional<bool> complete;
   std::string stopped_on;        // "quiet" (a silent --quiet window) or "timeout"
   size_t events{0};              // discovery callbacks the observation saw
   size_t endpoints{0};           // remote endpoints discovered, before any view filter
   size_t announced_not_discovered{0};   // announced by a live participant, never discovered
+  // live participants with no endpoint discovered, those that may have none aside (#405);
+  // above 0 makes `complete` false
+  size_t participants_without_endpoints{0};
   // ... spread over how many participants, which together announced how many endpoints
   // (for the message; not in the JSON)
   size_t participants_incomplete{0};

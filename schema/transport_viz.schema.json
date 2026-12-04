@@ -1368,7 +1368,7 @@
             "boolean",
             "null"
           ],
-          "description": "true when every endpoint the live participants announce in ros_discovery_info was discovered, false when some were missed (the run stopped too early), null when no live participant announced anything and nothing can be said either way"
+          "description": "true when every endpoint the live participants announce in ros_discovery_info was discovered, false when some were missed or a live participant had no endpoint discovered (the run stopped too early), null otherwise when no live participant announced anything and nothing can be said either way"
         },
         "stopped_on": {
           "enum": [
@@ -1392,6 +1392,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "endpoints announced by a live participant that discovery never delivered; 0 when complete is true"
+        },
+        "participants_without_endpoints": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "live participants none of whose endpoints was discovered, the tool's own, Discovery Servers and another instance's observer aside; complete is false when above 0. Absent from documents written before it was added (read as 0)"
         },
         "observer_protocol": {
           "enum": [

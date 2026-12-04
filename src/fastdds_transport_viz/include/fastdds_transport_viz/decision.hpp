@@ -304,6 +304,25 @@ bool announcements_pending(
   const std::vector<Endpoint> & discovered,
   const std::set<std::string> & own_prefixes);
 
+/// The live participants that may legitimately have no endpoint, so that none of them holds a
+/// quiet stop open nor makes an observation incomplete (#405): the tool's own (`own`), every
+/// Discovery Server (`discovery_protocol` SERVER or BACKUP), and the observer of another
+/// instance of this tool (named `fastdds_transport_viz`). `participants` comes from
+/// DiscoveryObserver::participant_data(), keyed by the dotted prefix string. Pure function.
+std::set<ParticipantPrefix> endpoint_hold_exempt(
+  const std::map<std::string, ParticipantData> & participants,
+  const std::set<ParticipantPrefix> & own);
+
+/// How many live participants, those in `exempt` aside, have no endpoint in `discovered`
+/// (#405). A participant is announced before its endpoints, and over a slow link they can
+/// come more than --quiet later: a one-shot run waits for them up to kDiscoveryGraceSeconds
+/// past --quiet, and an observation that still ends with one is incomplete. The participant
+/// of an endpoint is the first 12 bytes of Endpoint::guid_bytes. Pure function.
+size_t participants_without_endpoints(
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::vector<Endpoint> & discovered,
+  const std::set<ParticipantPrefix> & exempt);
+
 /// May a one-shot run stop on --quiet (#74, #296)? Only once a participant other than the
 /// tool's own (`own`, every participant of this process) is live: the tool discovers its own
 /// rclcpp participant within milliseconds, and counting those events let a run stop on quiet
@@ -313,10 +332,13 @@ bool others_discovered(
   const std::set<ParticipantPrefix> & live_participants,
   const std::set<ParticipantPrefix> & own);
 
-/// How long a one-shot run waits past --quiet for an announcement still to be read (#331).
-/// Bounded: a sample can never come (a context with no node yet, another distribution's
-/// layout, a non-ROS writer on that topic), and it would burn --timeout on every run.
-constexpr double kAnnouncementGraceSeconds = 2.0;
+/// How long a one-shot run waits past --quiet for an announcement still to be read (#331)
+/// or for the first endpoint of a participant without any (#405). Bounded: a sample can
+/// never come (a context with no node yet, another distribution's layout, a non-ROS writer on
+/// that topic), nor an endpoint (a non-ROS participant that creates none), and either would
+/// burn --timeout on every run. Both holds count from the last discovery event, so they do
+/// not add up.
+constexpr double kDiscoveryGraceSeconds = 2.0;
 
 /// The servers a ROS_DISCOVERY_SERVER value names (#86), with Fast DDS's rules: entries
 /// separated by `;` (an empty one is a placeholder), `ip`, `ip:port`, `[ipv6]:port`,

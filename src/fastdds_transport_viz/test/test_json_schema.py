@@ -149,6 +149,21 @@ def test_the_host_profile_is_optional_and_nullable():
     assert list(validator.iter_errors({**doc, 'host': {**host, 'profile': 4}}))
 
 
+def test_participants_without_endpoints_is_optional():
+    """discovery.participants_without_endpoints (#405): absent before it existed, a count."""
+    validator = VALIDATOR(load(SCHEMA))
+    doc = load(OVERFLOW)
+    discovery = {k: v for k, v in doc['discovery'].items()
+                 if k != 'participants_without_endpoints'}
+    validator.validate({**doc, 'discovery': discovery})
+    for value in (0, 2):
+        validator.validate(
+            {**doc, 'discovery': {**discovery, 'participants_without_endpoints': value}})
+    for bad in (-1, '1', None):
+        broken = {**doc, 'discovery': {**discovery, 'participants_without_endpoints': bad}}
+        assert list(validator.iter_errors(broken)), bad
+
+
 def test_the_whitelist_of_the_profile_is_optional_and_nullable():
     """host.profile.whitelist_* (#252): absent in earlier documents, null, or entries."""
     schema = load(SCHEMA)

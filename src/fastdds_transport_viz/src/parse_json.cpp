@@ -781,6 +781,8 @@ Snapshot snapshot(const json & doc)
     snap.discovery.events = d.value("events", 0ULL);
     snap.discovery.endpoints = d.value("endpoints", 0ULL);
     snap.discovery.announced_not_discovered = d.value("announced_not_discovered", 0ULL);
+    snap.discovery.participants_without_endpoints =
+      d.value("participants_without_endpoints", 0ULL);   // #405; older documents lack it
     snap.discovery.observer_protocol = d.value("observer_protocol", "SIMPLE");
     if (auto it = d.find("discovery_servers"); it != d.end() && it->is_array()) {
       snap.discovery.discovery_servers = locators(*it, "discovery.discovery_servers");
