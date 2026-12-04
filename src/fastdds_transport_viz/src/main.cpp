@@ -242,7 +242,8 @@ void usage()
     "                     towards a discovered reader stop growing for max(--quiet, 3) s,\n"
     "                     never before 5 s;\n"
     "                     --watch --stats draws its first frame once discovery is quiet\n"
-    "                     and 5 s have passed)\n"
+    "                     and 5 s have passed; a one-shot run waits up to 2 s more while\n"
+    "                     a discovered participant has no endpoint)\n"
     "  --topic <regex>    only show topics whose (ROS) name matches the regex\n"
     "  --node <regex>     only show pairs where the writer or the reader belongs to a\n"
     "                     node whose full name matches the regex (that node's unpaired\n"
@@ -1026,6 +1027,30 @@ std::set<fastdds_transport_viz::ParticipantPrefix> own_participants(int domain)
     own.insert(prefix);
   }
   return own;
+}
+
+// Whether a one-shot quiet stop waits (#331, #405): an endpoint announced in a node's
+// ros_discovery_info sample is not discovered yet (names is null when that topic could not be
+// read), or a live participant other than the exempt ones has no endpoint discovered yet.
+bool discovery_unsettled(
+  const fastdds_transport_viz::DiscoveryObserver & observer,
+  const fastdds_transport_viz::RosDiscoveryInfoObserver * names, int domain,
+  std::set<std::string> & own_prefixes,
+  const std::set<fastdds_transport_viz::ParticipantPrefix> & tool_participants)
+{
+  const auto live = observer.live_participants();
+  const auto discovered = observer.snapshot();
+  if (names) {
+    if (own_prefixes.empty()) {own_prefixes = own_participant_prefixes(domain);}
+    if (fastdds_transport_viz::announcements_pending(
+        names->table().announced_by_participant(), live, discovered, own_prefixes))
+    {
+      return true;
+    }
+  }
+  return fastdds_transport_viz::participants_without_endpoints(
+    live, discovered, fastdds_transport_viz::endpoint_hold_exempt(
+      observer.participant_data(), tool_participants)) > 0;
 }
 
 // Hand the observer the destinations every discovered reader receives on, and answer how many
@@ -1981,8 +2006,9 @@ int observe(int argc, char ** argv, Options & o)
     // waiting for one would burn --timeout on every run.
     size_t measurable_pairs = 0;
     std::set<std::string> own_prefixes;
-    // #331: whether an announcement is still to be read, rechecked when discovery or a
-    // ros_discovery_info sample changed something (the key of #135)
+    // #331, #405: whether an announcement is still to be read or a participant has no
+    // endpoint yet, rechecked when discovery or a ros_discovery_info sample changed something
+    // (the key of #135)
     uint64_t announcements_key = UINT64_MAX;
     bool announcements_unread = false;
     // #296: every participant of this process exists by now (the rclcpp node's, the observer's)
@@ -2008,24 +2034,24 @@ int observe(int argc, char ** argv, Options & o)
         (o.watch ||
         fastdds_transport_viz::others_discovered(observer.live_participants(), tool_participants));
       // #331: discovery can go quiet before the nodes' ros_discovery_info samples are read
-      // (under load), and completeness could not be judged; a one-shot run waits for them up
-      // to kAnnouncementGraceSeconds past --quiet. --watch keeps the plain rule (#177): its
-      // next frame reads them.
-      bool announcements_hold = false;
-      if (quiet_now && names && !o.watch &&
-        since_last < o.quiet + fastdds_transport_viz::kAnnouncementGraceSeconds)
+      // (under load), and completeness could not be judged; #405: over a slow link a
+      // participant can be discovered more than --quiet before its first endpoint. A one-shot
+      // run waits for either up to kDiscoveryGraceSeconds past --quiet, counted from the last
+      // discovery event, so the two holds do not add up. --watch keeps the plain rule (#177):
+      // its next frame shows them.
+      bool discovery_hold = false;
+      if (quiet_now && !o.watch &&
+        since_last < o.quiet + fastdds_transport_viz::kDiscoveryGraceSeconds)
       {
-        const uint64_t key = observer.event_count() + names->samples_taken();
+        const uint64_t key = observer.event_count() + (names ? names->samples_taken() : 0);
         if (key != announcements_key) {
           announcements_key = key;
-          if (own_prefixes.empty()) {own_prefixes = own_participant_prefixes(domain);}
-          announcements_unread = fastdds_transport_viz::announcements_pending(
-            names->table().announced_by_participant(), observer.live_participants(),
-            observer.snapshot(), own_prefixes);
+          announcements_unread =
+            discovery_unsettled(observer, names.get(), domain, own_prefixes, tool_participants);
         }
-        announcements_hold = announcements_unread;
+        discovery_hold = announcements_unread;
       }
-      const bool one_shot_quiet = quiet_now && !announcements_hold;
+      const bool one_shot_quiet = quiet_now && !discovery_hold;
       if (!o.stats && one_shot_quiet) {
         stopped_on = "quiet";
         break;

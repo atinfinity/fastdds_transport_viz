@@ -74,7 +74,8 @@ def add_list_arguments(parser, exclude=()):
              '(default: 1; with --stats also once every participant with statistics has '
              'been heard from and the traffic entries measured towards a discovered reader '
              'stop growing for max(--quiet, 3) s, never before 5 s; --watch --stats draws '
-             'its first frame once discovery is quiet and 5 s have passed)')
+             'its first frame once discovery is quiet and 5 s have passed; a one-shot run '
+             'waits up to 2 s more while a discovered participant has no endpoint)')
     add(
         '--topic', metavar='REGEX',
         help='only show topics whose (ROS) name matches the regex')

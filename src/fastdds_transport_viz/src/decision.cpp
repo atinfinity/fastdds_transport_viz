@@ -1787,6 +1787,70 @@ bool announcements_pending(
   return false;
 }
 
+namespace
+{
+/// "01.0f.ab...": the 12 bytes of a prefix as prefix_to_string() spells them; nullopt for
+/// anything else.
+std::optional<ParticipantPrefix> parse_dotted_prefix(const std::string & text)
+{
+  ParticipantPrefix out{};
+  if (text.size() != out.size() * 3 - 1) {return std::nullopt;}
+  for (size_t i = 0; i < out.size(); ++i) {
+    if (i > 0 && text[i * 3 - 1] != '.') {return std::nullopt;}
+    unsigned value = 0;
+    for (size_t j = 0; j < 2; ++j) {
+      const char c = text[i * 3 + j];
+      value <<= 4;
+      if (c >= '0' && c <= '9') {
+        value |= static_cast<unsigned>(c - '0');
+      } else if (c >= 'a' && c <= 'f') {
+        value |= static_cast<unsigned>(c - 'a' + 10);
+      } else if (c >= 'A' && c <= 'F') {
+        value |= static_cast<unsigned>(c - 'A' + 10);
+      } else {
+        return std::nullopt;
+      }
+    }
+    out[i] = static_cast<uint8_t>(value);
+  }
+  return out;
+}
+}  // namespace
+
+std::set<ParticipantPrefix> endpoint_hold_exempt(
+  const std::map<std::string, ParticipantData> & participants,
+  const std::set<ParticipantPrefix> & own)
+{
+  std::set<ParticipantPrefix> out = own;
+  for (const auto & [key, data] : participants) {
+    if (data.discovery_protocol != "SERVER" && data.discovery_protocol != "BACKUP" &&
+      data.name != "fastdds_transport_viz")
+    {
+      continue;
+    }
+    if (const auto prefix = parse_dotted_prefix(key)) {out.insert(*prefix);}
+  }
+  return out;
+}
+
+size_t participants_without_endpoints(
+  const std::set<ParticipantPrefix> & live_participants,
+  const std::vector<Endpoint> & discovered,
+  const std::set<ParticipantPrefix> & exempt)
+{
+  std::set<ParticipantPrefix> with_endpoints;
+  for (const auto & e : discovered) {
+    ParticipantPrefix participant{};
+    std::copy_n(e.guid_bytes.begin(), participant.size(), participant.begin());
+    with_endpoints.insert(participant);
+  }
+  size_t count = 0;
+  for (const auto & p : live_participants) {
+    if (exempt.count(p) == 0 && with_endpoints.count(p) == 0) {++count;}
+  }
+  return count;
+}
+
 bool others_discovered(
   const std::set<ParticipantPrefix> & live_participants,
   const std::set<ParticipantPrefix> & own)
