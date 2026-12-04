@@ -10,7 +10,8 @@ commits excepted. A subject is
     <type>[(<scope>)][!]: <description>
 
 with one of the types below; `!` marks a breaking change (a `BREAKING CHANGE:` footer in the
-body does too, which is not looked at here). Every subject that does not fit is printed with
+body does too, which is not looked at here). git's own subject of a revert, `Revert "<subject>"`,
+fits when the subject in the quotes does. Every subject that does not fit is printed with
 the reason. Exit status: 0 if all fit, 1 if one does not, 2 for a usage or git error.
 """
 import re
@@ -21,15 +22,20 @@ TYPES = ('feat', 'fix', 'docs', 'test', 'ci', 'build', 'refactor', 'perf', 'styl
 
 HEAD = re.compile(r'^(?P<type>[^\s():!]+)(?P<scope>\([^()]*\))?(?P<bang>!)?:(?P<rest>.*)$')
 AUTOSQUASH = re.compile(r'^(fixup|squash|amend)! ')
-REVERT = re.compile(r'^(Revert|Reapply) "')
+REVERT = re.compile(r'^Revert "(?P<subject>.*)"$')
+REAPPLY = re.compile(r'^Reapply "')
 
 
 def check_subject(subject):
     """Why the subject does not fit, or None if it does."""
     if AUTOSQUASH.match(subject):
         return 'a fixup of another commit: squash it into that one (git rebase --autosquash)'
-    if REVERT.match(subject):
-        return "git's own subject of a revert: reword it, for example 'fix: revert ...'"
+    revert = REVERT.match(subject)
+    if revert:
+        reason = check_subject(revert['subject'])
+        return f'the reverted subject: {reason}' if reason else None
+    if REAPPLY.match(subject):
+        return "git's own subject of a reapplied commit: reword it, for example 'fix: reapply ...'"
     head = HEAD.match(subject)
     if not head:
         return "does not start with '<type>: ' or '<type>(<scope>): '"
