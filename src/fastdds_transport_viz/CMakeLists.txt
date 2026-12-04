@@ -294,6 +294,7 @@ if(BUILD_TESTING)
   ftv_add_launch_test(test/launch/test_quiet_own_participants.py TIMEOUT 60)
   ftv_add_launch_test(test/launch/test_static_peers_unicast.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_quiet_endpointless_participant.py TIMEOUT 60)
+  ftv_add_launch_test(test/launch/test_quiet_static_peers_floor.py TIMEOUT 90)
   # All domains share /dev/shm, 64 MB in a container by default (512 MB in CI); when it is
   # full, Fast DDS goes on without its SHM transport. Peaks on Lyrical: Easy Mode 46-56 MB,
   # the three below 38 MB each, any other launch test 7 MB at most (#265).

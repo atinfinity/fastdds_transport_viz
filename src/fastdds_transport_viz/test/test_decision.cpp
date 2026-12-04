@@ -3500,6 +3500,24 @@ TEST(OthersDiscovered, AnotherLiveParticipantIs)
   EXPECT_TRUE(others_discovered({prefix(3)}, {}));
 }
 
+// min_observation_seconds() (#405): a one-shot run with static peers observes for one
+// announcement period and a margin before it may stop on quiet.
+
+TEST(MinObservationSeconds, StaticPeersHoldAOneShotRun)
+{
+  EXPECT_DOUBLE_EQ(min_observation_seconds(true, false), kStaticPeersMinObservationSeconds);
+  EXPECT_DOUBLE_EQ(kStaticPeersMinObservationSeconds, 3.5);
+  // the default --timeout it brings is above it
+  EXPECT_GT(kStaticPeersDefaultTimeoutSeconds, kStaticPeersMinObservationSeconds);
+}
+
+TEST(MinObservationSeconds, NoFloorWithoutStaticPeersOrWithWatch)
+{
+  EXPECT_DOUBLE_EQ(min_observation_seconds(false, false), 0.0);
+  EXPECT_DOUBLE_EQ(min_observation_seconds(true, true), 0.0);
+  EXPECT_DOUBLE_EQ(min_observation_seconds(false, true), 0.0);
+}
+
 // ROS_DISCOVERY_SERVER parsed with Fast DDS's rules (#86)
 TEST(DiscoveryServerEnv, DefaultsThePortAndReadsADomainIdBelow420)
 {

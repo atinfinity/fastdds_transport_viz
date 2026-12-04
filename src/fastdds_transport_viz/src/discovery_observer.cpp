@@ -499,6 +499,14 @@ void apply_discovery_options(
   }
 }
 
+bool static_peers_applied(const rmw_discovery_options_t & options)
+{
+  const auto range = options.automatic_discovery_range;
+  return options.static_peers_count > 0 &&
+         (range == RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST ||
+         range == RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET);
+}
+
 namespace
 {
 

@@ -67,7 +67,8 @@ def add_list_arguments(parser, exclude=()):
         help='DDS domain id (default: $ROS_DOMAIN_ID or 0)')
     add(
         '--timeout', type=float, metavar='SEC',
-        help='max time to wait for discovery (default: 3, 30 with --stats)')
+        help='max time to wait for discovery (default: 3, 6 with ROS_STATIC_PEERS, 30 with '
+             '--stats)')
     add(
         '--quiet', type=float, metavar='SEC',
         help='stop early after this many seconds without discovery events '

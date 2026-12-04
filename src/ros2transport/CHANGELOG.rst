@@ -2,6 +2,11 @@
 Changelog for package ros2transport
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The help of ``--timeout`` and the MCP argument ``timeout_s`` give the default of 6 s with
+  ``ROS_STATIC_PEERS``, and the MCP deadline of a run without ``timeout_s`` allows for it (#405).
+
 2.2.0 (2026-12-04)
 ------------------
 * ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes
