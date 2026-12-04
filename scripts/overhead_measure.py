@@ -137,6 +137,26 @@ def read(path):
         return f.read()
 
 
+def children(pid):
+    """The child pids of pid. /proc/<pid>/task/<pid>/children needs CONFIG_PROC_CHILDREN, which
+    some kernels lack (an L4T kernel of a Jetson, #261); then the ppid field of /proc/*/stat."""
+    try:
+        return [int(c) for c in read(f'/proc/{pid}/task/{pid}/children').split()]
+    except FileNotFoundError:
+        found = []
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit():
+                continue
+            try:
+                stat = read(f'/proc/{entry}/stat')
+            except OSError:
+                continue
+            # the comm field is in parentheses and may hold spaces: ppid is the second after it
+            if int(stat[stat.rindex(')') + 2:].split()[1]) == pid:
+                found.append(int(entry))
+        return found
+
+
 def has_schedstat():
     try:
         return schedstat_cpu_s([read('/proc/self/schedstat')]) > 0   # 0 0 0 without sched_info
@@ -350,12 +370,12 @@ class Bench:
                     got['bytes'] += len(line)
         threading.Thread(target=client, daemon=True).start()
         time.sleep(2)
-        children = read(f'/proc/{server.pid}/task/{server.pid}/children').split()
-        if len(children) != 1:
-            raise RuntimeError(f'transport_viz_web has {len(children)} children')
+        kids = children(server.pid)
+        if len(kids) != 1:
+            raise RuntimeError(f'transport_viz_web has {len(kids)} children')
 
         class Child:
-            pid = int(children[0])
+            pid = kids[0]
 
             @staticmethod
             def alive():
