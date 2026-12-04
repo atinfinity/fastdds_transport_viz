@@ -627,9 +627,10 @@ which need git only) and those of the script that dates the CHANGELOGs for a rel
 (`python3 scripts/test_date_forthcoming.py`, below), and `CI result` counts it
 ([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
 
-The build-and-test jobs other than Rolling's run on a CI deps image instead, where there is one:
+The build-and-test jobs other than Rolling's, and the `coverage` job
+([#400](https://github.com/atinfinity/fastdds_transport_viz/issues/400)), run on a CI deps image instead, where there is one:
 `ghcr.io/atinfinity/fastdds_transport_viz-ci-deps:<distro>-<arch>[-gui]`, which is
-`ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` installed
+`ros:<distro>` with its packages upgraded and the `rosdep` dependencies of `src/` and `gcovr` installed
 (`.github/ci-deps/Dockerfile`), so that the job neither upgrades nor installs. The GUI rows have
 rqt and the others not, since rqt makes the Qt tests run. `.github/workflows/ci-deps-image.yml`
 builds one per distribution, architecture and GUI flag of the pull-request matrix every Monday,
@@ -652,9 +653,13 @@ on the `run:` scripts) over every workflow when a change touches `.github/workfl
 the job (`ACTIONLINT_VERSION`) and Dependabot does not bump it. Locally, `actionlint` from
 the repository root checks the same files.
 
-A `coverage` job runs `scripts/coverage.sh` in `ros:jazzy` on x86_64 for pull requests
+A `coverage` job runs `scripts/coverage.sh` on x86_64, in the CI deps image `jazzy-x86_64`
+with the fallbacks above or else in `ros:jazzy`, for pull requests
 that touch code and for the merge commit on `main`
-([#80](https://github.com/atinfinity/fastdds_transport_viz/issues/80)): the C++ package
+([#80](https://github.com/atinfinity/fastdds_transport_viz/issues/80)). On the image its
+`rosdep` step only checks, with the `rosdep` database of the image's build, that nothing is
+missing, and `scripts/coverage.sh` finds `gcovr` there; it installs it where it is missing.
+The job runs the C++ package
 built with `--coverage`, its tests, and `gcovr` writing the summary to the job summary, an
 HTML report to the `coverage-html-jazzy-x86_64` artifact and an lcov file (lines only:
 Coveralls would fold gcovr's branch records into its percentage) that
