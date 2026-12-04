@@ -14,10 +14,11 @@ ARG BUILT
 COPY . /tmp/ftv-src
 # Upgrade first, as the jobs did: the image lags the apt repo (#171). git for the checkout,
 # iproute2 for Easy Mode's `ss`, gcovr for the coverage job (#400; scripts/coverage.sh installs
-# it where it is missing).
+# it where it is missing), ccache for the builds and zstd for their actions/cache (#265; the
+# jobs install them where they are missing).
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends git iproute2 gcovr \
+    && apt-get install -y --no-install-recommends git iproute2 gcovr ccache zstd \
     && rosdep update --rosdistro "$ROS_DISTRO" \
     && skip="python_qt_binding rqt_gui rqt_gui_py" && if [ "$GUI" = true ]; then skip=" "; fi \
     && rosdep install --from-paths /tmp/ftv-src --ignore-src --rosdistro "$ROS_DISTRO" -y \
