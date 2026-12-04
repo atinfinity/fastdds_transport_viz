@@ -11,9 +11,13 @@ name: Release please
 # hand under `Forthcoming`. The second job dates them in the release pull request: a commit on
 # its branch that turns `Forthcoming` into `X.Y.Z (YYYY-MM-DD)` in the three CHANGELOG.rst
 # (scripts/date_forthcoming.py), with the version of the manifest on that branch and the day of
-# the run in UTC. release-please rebuilds the branch from main, without that commit, whenever
-# the body of the pull request changes, and leaves it alone otherwise; the job runs after it
-# either way, and does nothing where the sections are dated already, or changes the date only.
+# the run in UTC. With `always-update` in release-please-config.json, release-please rebuilds
+# the branch from main, without that commit, in every run, and the job then dates it again: the
+# branch always has what main has, a `Forthcoming` entry merged since included. Without that
+# setting it rebuilds the branch only when the body of the pull request changes, and a branch
+# left behind main would pass for dated. The cost is two pushes to the pull request, and two
+# CI runs of it, for each push to main. On a branch that was not rebuilt all the same, the job
+# does nothing where the sections are dated already, or changes the date only.
 # A CHANGELOG.rst without `Forthcoming` (an older version at its top), or with an empty one, is
 # that of a package without a change in this release: it is left as it is, with a notice. The
 # job fails, and leaves the branch as it is, when no file has an entry to date, or when a file
@@ -64,9 +68,9 @@ jobs:
           token: ${{ steps.token.outputs.token }}
       # The open release pull request, for the second job. The action's `pr` output (with
       # `prs_created` and `prs`) is set only where this run created the pull request or rebuilt
-      # its branch: an existing one whose body is unchanged is left out, so it is looked up by
-      # its branch, whose name `pr` gives where it is set. No output without an open one, as
-      # right after a release.
+      # its branch, which `always-update` makes the rule; one that it left alone is not in it,
+      # so the pull request is looked up by its branch, whose name `pr` gives where it is set.
+      # No output without an open one, as right after a release.
       - id: pr
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -92,8 +96,8 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
   # Dates `Forthcoming` in the release pull request (see the top of the file). The script is
-  # the one of this commit of main, not the one on the branch: a branch that release-please
-  # did not rebuild may be older than the script. The token is minted again, with `contents`
+  # the one of this commit of main, not the one on the branch, which is older than main where
+  # release-please did not rebuild it. The token is minted again, with `contents`
   # only, rather than handed over from the first job; its pushes start CI on the pull request,
   # as release-please's do. The whole workflow is one concurrency group, so release-please does
   # not rebuild the branch between the checkout and the push; a push that finds the branch
