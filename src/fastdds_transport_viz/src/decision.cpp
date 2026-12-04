@@ -1860,6 +1860,11 @@ bool others_discovered(
     [&own](const ParticipantPrefix & p) {return own.count(p) == 0;});
 }
 
+double min_observation_seconds(bool static_peers_applied, bool watch)
+{
+  return static_peers_applied && !watch ? kStaticPeersMinObservationSeconds : 0.0;
+}
+
 std::string incomplete_discovery_warning(
   const DiscoveryStatus & status, double quiet, double timeout, bool stats)
 {

@@ -340,6 +340,25 @@ bool others_discovered(
 /// not add up.
 constexpr double kDiscoveryGraceSeconds = 2.0;
 
+/// The least a one-shot run observes when static peers were applied to the observer
+/// participant (#405): one SPDP announcement period of Fast DDS (3 s) and 0.5 s for timer
+/// jitter and delivery. A participant normally answers the tool's first announcement at once;
+/// when that first exchange is missed, its next periodic announcement to its initial peers
+/// comes at most 3 s later. The quiet stop waits for this, so that every participant that
+/// sends to the tool has announced itself once more.
+constexpr double kStaticPeersMinObservationSeconds = 3.5;
+
+/// The --timeout of a one-shot run without --stats when kStaticPeersMinObservationSeconds
+/// applies and --timeout was not given (#405): the usual 3 s would end every such run on
+/// timeout before the floor.
+constexpr double kStaticPeersDefaultTimeoutSeconds = 6.0;
+
+/// The least a run observes before it may stop on --quiet (#405):
+/// kStaticPeersMinObservationSeconds for a one-shot run whose observer participant got static
+/// peers (apply_discovery_options() applied any), 0 otherwise. --watch draws its first frame
+/// at once, and its next frames show what it missed. Pure function.
+double min_observation_seconds(bool static_peers_applied, bool watch);
+
 /// The servers a ROS_DISCOVERY_SERVER value names (#86), with Fast DDS's rules: entries
 /// separated by `;` (an empty one is a placeholder), `ip`, `ip:port`, `[ipv6]:port`,
 /// `UDPv4:[host]:port`, `TCPv4:[host]:port`, `host:port`; the port defaults to 11811 and a
