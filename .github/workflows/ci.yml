@@ -430,7 +430,8 @@ jobs:
   # branch: what the merge would bring. `pull_request.base.sha` is main when the pull request
   # was opened, so after a rebase or a merge of main its range had main's newer commits too.
   # No `needs: changes`: a docs-only pull request has commits too. A manual run has no range
-  # and runs the tests of the script only.
+  # and runs the tests of the script only. The tests of scripts/date_forthcoming.py run here
+  # too: they need no ROS either.
   commit-subjects:
     name: commit subjects
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
@@ -443,6 +444,8 @@ jobs:
         with:
           fetch-depth: 0   # the commits of the pull request, not only its merge commit
       - run: python3 scripts/test_check_commit_subjects.py
+      # the script of release-please.yml that dates `Forthcoming`: its tests need python3 only
+      - run: python3 scripts/test_date_forthcoming.py
       - if: github.event_name == 'pull_request'
         run: python3 scripts/check_commit_subjects.py 'HEAD^1..HEAD^2'
 

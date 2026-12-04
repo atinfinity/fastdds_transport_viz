@@ -617,7 +617,8 @@ fit with the reason. The range is `HEAD^1..HEAD^2` of the merge commit GitHub ma
 request, that is what the merge would bring to `main` now; the base the pull request was opened
 on is not used, since `main` may have moved since. It runs for every pull request, documentation-only ones included, on the
 runner without a container, after the script's own tests (`python3 scripts/test_check_commit_subjects.py`,
-which need git only), and `CI result` counts it
+which need git only) and those of the script that dates the CHANGELOGs for a release
+(`python3 scripts/test_date_forthcoming.py`, below), and `CI result` counts it
 ([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
 
 The build-and-test jobs other than Rolling's run on a CI deps image instead, where there is one:
@@ -684,6 +685,23 @@ of the next release begin. The workflow token has no permissions: the job takes 
 the release GitHub App from the `release` environment (`RELEASE_APP_ID`,
 `RELEASE_APP_PRIVATE_KEY`; deployments from `main` only), so that the pull request gets its
 checks and the tag starts `release.yml`. Its two actions are pinned by commit SHA.
+
+A second job, `date Forthcoming`, then dates the CHANGELOGs in the release pull request: it
+checks out the branch of that pull request, runs
+`scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst` with the version of the
+manifest on the branch and the day of the run in UTC, and pushes the result as one commit of
+the App's bot, `docs(changelog): date Forthcoming as X.Y.Z (YYYY-MM-DD)`. The script turns the
+heading `Forthcoming` of each file into `X.Y.Z (YYYY-MM-DD)` and changes nothing else; on a file
+that is dated already it does nothing, or changes the date. release-please rebuilds the branch
+from `main`, without that commit, whenever the body of the pull request changes (a new `feat`
+or `fix`, for one), and leaves the branch alone otherwise; the job runs after it in both
+cases, with the script of `main`, and finds the pull request by its branch, since the action
+reports it only when it has created or rebuilt it. A `CHANGELOG.rst` whose top section is not
+`Forthcoming`, or has no entries, fails the job with an error that names the file, and no file
+is dated: add the section in a pull request to `main`, and the run of its merge dates all
+three. The date is the day of the last run, so it is the day of the last push to `main`, not
+of the merge of the release pull request. The script has its own tests, on temporary copies
+(`python3 scripts/test_date_forthcoming.py`), which the `commit subjects` job runs.
 
 ## Scale verification
 
@@ -898,11 +916,18 @@ release-please ([Continuous integration](#continuous-integration),
 pull request, which covers steps 3 and 6 and the version of step 2 (it can be overridden with
 a `Release-As:` footer), and on its merge makes the tag and the GitHub release of steps 7 and 8.
 The tag is a lightweight one, and the notes of the release are the list of `feat` and `fix`
-commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Steps 1, 4
-and 5, and the breaking changes at the top of the section (step 2), are still done by hand, in
-an ordinary pull request merged just before it: release-please rebuilds the branch of its own
-pull request whenever the pull request changes, which drops edits made there. Step 9 is
-unchanged. The steps below remain the way to release by hand until this section is rewritten.
+commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Step 4 is
+done in the release pull request too, by the `date Forthcoming` job of the same workflow: a
+commit on its branch, after release-please's. Every `CHANGELOG.rst` needs a `Forthcoming`
+section with an entry for it, also that of a package without a change of its own (say so in
+one entry); otherwise the job fails, names the file and dates none. Merge the release pull
+request when it has that commit and its checks have passed. Steps 1 and 5, and the breaking
+changes at the top of the section (step 2), are still done by hand, in an ordinary pull request
+merged just before it: release-please rebuilds the branch of its own pull request whenever the
+pull request changes, which drops edits made there (the dating is applied again by the same
+run). Step 9 is unchanged. The steps below remain the way to release by hand until this section
+is rewritten; for step 4,
+`python3 scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst` does the same.
 
 1. Check that the CHANGELOGs are complete: go through `git log vX.Y.Z..main` (the last tag)
    and add a `Forthcoming` entry for every user-visible change that lacks one, in
