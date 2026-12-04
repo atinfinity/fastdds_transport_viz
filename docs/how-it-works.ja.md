@@ -1332,7 +1332,14 @@ rule 4 (node ^/controller_server$): no-match expected at least one pair, got no 
 `no-match` と `min-pairs` では `topic` が null です。それらと、ペアの無いトピックの禁止された
 unmatched の理由では、ペアの 4 つのフィールドが null です。`expected` と `actual` は上の行の
 テキストです。`discovery_complete` はスナップショットの `discovery.complete` で、それの無い文書
-では null です。
+では null です。`discovery.complete` が false になるのは、ノードが `ros_discovery_info` で
+announce した endpoint が発見されなかったとき (`discovery.announced_not_discovered`) と、
+生きている participant の endpoint が 1 つも発見されなかったとき
+(`discovery.participants_without_endpoints`、
+[#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)) です。遅いリンクでは
+participant が endpoint より先に届くので、実行の quiet での停止はそれを最大 2 秒待ちます。
+ツール自身の participant、Discovery Server、別のインスタンスの observer は endpoint を持たない
+ものなので数えません。このような実行でも `discovery.stopped_on` は `quiet` です。
 
 **launch テストで。** check は終了コードを持つプロセスなので、パッケージは launch テストで
 ノードと check を起動し、その終了コードを確かめることで自身のトランスポートを確かめられます:

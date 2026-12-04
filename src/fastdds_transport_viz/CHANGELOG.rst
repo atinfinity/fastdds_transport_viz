@@ -2,6 +2,19 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* A one-shot run no longer stops on quiet while a discovered participant has no endpoint
+  discovered (#405). Over Wi-Fi a run stopped after 1.15 s with the remote participant known
+  but none of its endpoints, showed no pair and still reported discovery complete. The run
+  now waits up to 2 s past ``--quiet`` for that participant's endpoints, counted from the last
+  discovery event like the wait for a ``ros_discovery_info`` sample (#331), so the two do not
+  add up; ``--watch`` is unchanged. If the participant still has none when the run ends, the
+  new JSON key ``discovery.participants_without_endpoints`` counts it, ``discovery.complete``
+  is false and stderr says so. The tool's own participants, Discovery Servers and another
+  instance's observer are not counted. ``schema_version`` stays 1: the key is additive, and a
+  document without it reads as 0.
+
 2.2.0 (2026-12-04)
 ------------------
 * The observer participant gets ``ROS_AUTOMATIC_DISCOVERY_RANGE`` and ``ROS_STATIC_PEERS`` as

@@ -421,6 +421,12 @@ they are.
 The options of `list` that change what it shows. `--domain`, the time limits and the options of
 the other commands are in `ros2 transport <command> --help`.
 
+Of the time limits: a one-shot run ends after `--quiet` seconds without discovery events
+(default 1), and waits up to 2 s more while a discovered participant has no endpoint
+discovered yet, which over a slow link comes later than the participant
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). If one still has
+none when the run ends, `discovery.complete` is `false` and stderr says so.
+
 | Option | Effect |
 |---|---|
 | `-v` | expand writer → reader pairs under each topic, their cells under a second header line (`WRITER -> READER`, `TRANSPORT`, `LATENCY`, `HZ`, `LOSS`, `MEASURED` with `--stats`, `REASON`), and do not fold the services of a node (see `--all`) |
