@@ -16,6 +16,15 @@ Forthcoming
   so a frame can show discovery incomplete until their endpoints arrive. The tool's own
   participants, Discovery Servers and another instance's observer are not counted.
   ``schema_version`` stays 1: the key is additive, and a document without it reads as 0.
+* With static peers a one-shot run observes for at least 3.5 s before it stops on quiet
+  (#405). Under ``LOCALHOST`` with a static peer on another host, runs stopped after about
+  1.2 s with the remote node and without a local one. A participant whose first exchange with
+  the tool is missed announces itself again within the 3 s announcement period of Fast DDS, so
+  the quiet stop now waits for that period and 0.5 s when static peers were applied to the
+  observer participant (``ROS_STATIC_PEERS`` with the range ``LOCALHOST`` or ``SUBNET``, Jazzy
+  and later), and ``--timeout`` then defaults to 6 s instead of 3 without ``--stats``.
+  ``observation_seconds`` shows the longer run; an explicit ``--timeout`` stays the cap, and
+  ``--watch``, Humble, profile-only initial peers and Discovery Servers are unchanged.
 
 2.2.0 (2026-12-04)
 ------------------

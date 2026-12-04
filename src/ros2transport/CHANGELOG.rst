@@ -2,6 +2,10 @@
 Changelog for package ros2transport
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The help of ``--timeout`` gives its default of 6 s with ``ROS_STATIC_PEERS`` (#405).
+
 2.2.0 (2026-12-04)
 ------------------
 * ``ros2 transport list --watch --publish`` (#318): the option of the binary that also publishes

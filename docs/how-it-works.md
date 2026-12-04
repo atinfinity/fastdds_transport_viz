@@ -349,6 +349,20 @@ them. Then name the peer with its port among the initial peers of the profile, o
 tool cannot see the nodes, `ros2 topic list` in that environment will not either. For hosts on a network without multicast see
 [development.md](development.md#two-physical-hosts).
 
+With static peers on the observer participant a one-shot run observes for at least 3.5 s
+before it stops on quiet, and its default `--timeout` is 6 s
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). A participant
+answers a new one at once, which is how a run normally discovers everything within a fraction
+of a second; but in runs with `LOCALHOST` and a static peer on another host, a run sometimes
+stopped on quiet after about 1.2 s with the remote node and without a local one. Fast DDS
+announces a participant 6 times in its first half second and then every 3 s (the same
+defaults on 2.6, 2.14 and 3.6, which `rmw_fastrtps` keeps), so a participant whose first
+exchange with the tool was missed sends its next announcement to its initial peers within
+3 s: 3 s and a margin of 0.5 s. A profile that lengthens the announcement period lengthens
+that wait too. The floor applies only where the peers were applied (Jazzy and later, the range
+`LOCALHOST` or `SUBNET`): not on Humble, not with initial peers from a profile alone, and not
+with a Discovery Server.
+
 Transport-specific notes (all covered by launch tests or the multi-container scenarios,
 see [verification-log.md](verification-log.md#verification-results)):
 
