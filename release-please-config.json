@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "skip-changelog": true,
+  "changelog-sections": [
+    {"type": "feat", "section": "Features"},
+    {"type": "fix", "section": "Bug Fixes"},
+    {"type": "perf", "section": "Performance Improvements", "hidden": true},
+    {"type": "docs", "section": "Documentation", "hidden": true},
+    {"type": "test", "section": "Tests", "hidden": true},
+    {"type": "ci", "section": "Continuous Integration", "hidden": true},
+    {"type": "build", "section": "Build System", "hidden": true},
+    {"type": "refactor", "section": "Code Refactoring", "hidden": true},
+    {"type": "style", "section": "Styles", "hidden": true},
+    {"type": "chore", "section": "Miscellaneous Chores", "hidden": true}
+  ],
+  "packages": {
+    ".": {
+      "extra-files": [
+        {"type": "xml", "path": "src/fastdds_transport_viz/package.xml", "xpath": "/package/version"},
+        {"type": "xml", "path": "src/ros2transport/package.xml", "xpath": "/package/version"},
+        {"type": "xml", "path": "src/rqt_transport_viz/package.xml", "xpath": "/package/version"},
+        {"type": "generic", "path": "src/ros2transport/setup.py"},
+        {"type": "generic", "path": "src/rqt_transport_viz/setup.py"}
+      ]
+    }
+  }
+}
