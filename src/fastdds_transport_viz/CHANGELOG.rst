@@ -27,10 +27,10 @@ Forthcoming
   ``--watch``, Humble, profile-only initial peers and Discovery Servers without
   ``ROS_STATIC_PEERS`` are unchanged.
 * ``--timeout`` defaults to 6 s instead of 3 without ``--stats`` (#405); with ``--stats`` it
-  stays 30 s. Over slow links a cap of 3 s cuts discovery short: in a check between two hosts
-  the tool missed the other host's talker in 11 of 20 runs, at about 1.3 s. The quiet
-  stop still ends most runs early, so the 6 s are only a cap: a run on a domain with no other
-  participant, or one whose discovery does not go quiet, now takes 6 s.
+  stays 30 s. A cap of 3 s sat below the 3.5 s floor above and left a run whose discovery is
+  still going, as over a slow link, no time past it. The quiet stop still ends most runs
+  early, so the 6 s are only a cap: a run on a domain with no other participant, or one whose
+  discovery does not go quiet, now takes 6 s.
 
 2.2.0 (2026-12-04)
 ------------------
