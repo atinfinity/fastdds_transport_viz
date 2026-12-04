@@ -1012,7 +1012,7 @@ by hand, later versions by release-please
   with `gh workflow disable release-please.yml`. Otherwise the run of the merge finds the
   manifest at X.Y.Z with no release of it yet: it counts the commits from the start of the
   history, opens a release pull request with a wrong version, and its `date Forthcoming` job
-  fails. Merge once CI is green, tag and release as above, then turn the workflow on again with
+  fails. Merge once CI is green, tag and release as above (no label to change), then turn the workflow on again with
   `gh workflow enable release-please.yml`. The next push to `main` counts from the new release.
 
 Releasing into the ROS build farm with `bloom-release` is not done yet
