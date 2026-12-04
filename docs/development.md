@@ -668,7 +668,8 @@ content and the system headers are part of what ccache hashes, so a rebuilt imag
 not stale objects. With `--coverage`, ccache keeps the `.gcno` file beside the object and
 hashes the working directory and the object's path; the `.gcda` files come from the tests of
 the run. `ccache` and `zstd` (for `actions/cache`: its archive format is part of what a cache
-matches) are installed in the job where the image lacks them.
+matches) are installed in the job where the image lacks them; where that install fails,
+the build runs without ccache instead of failing.
 
 An `actionlint` job runs [actionlint](https://github.com/rhysd/actionlint) (with shellcheck
 on the `run:` scripts) over every workflow when a change touches `.github/workflows/**` or
