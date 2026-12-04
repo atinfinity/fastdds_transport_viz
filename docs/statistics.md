@@ -516,7 +516,8 @@ How to read them:
 
 - This is **not a benchmark**: the host was in use and its CPU frequency follows the load (`schedutil`), which is probably why a message at 100 Hz takes more CPU and time than one at 1000 Hz. Compare the columns of a row, not the rows, and the distros only roughly (two images, measured one after the other).
 - A node pays per message it sends or receives, but the CPU per message depends on the rate (at 100 B over SHM on Jazzy statistics with the tool add 497 µs at 100 Hz and 247 µs at 1000 Hz), so it gives only the order of magnitude at another rate; a node with many topics and readers was not measured here.
-- Not measured: aarch64, the maximum throughput, the latency between hosts (it would contain the clock offset), data-sharing and same-process pairs, best-effort, services, other topic lists and `--interval` values, Discovery Server, and the browser (the viewer's frame times are in [Scale results](verification-log.md#scale-results)). Humble's Fast DDS has no statistics.
+- **On aarch64** (a Jetson Orin NX, Lyrical, otherwise idle) the shape is the same: statistics cost 14-36 % more CPU per message while nobody reads them and 2.0 to 2.3 times the CPU of statistics off with `--watch --stats`; the tool takes 2.9-11.7 % of a core (3.9 % with `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` at 1000 Hz) and 70-74 MB, `--watch` without `--stats` 0.6 % and 66 MB. Its tables are in [verification-log.md](verification-log.md#overhead-results).
+- Not measured: the maximum throughput, the latency between hosts (it would contain the clock offset), data-sharing and same-process pairs, best-effort, services, other topic lists and `--interval` values, Discovery Server, and the browser (the viewer's frame times are in [Scale results](verification-log.md#scale-results)). Humble's Fast DDS has no statistics.
 
 To measure your own host, see [development.md](development.md#overhead-measurement).
 

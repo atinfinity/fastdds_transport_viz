@@ -487,7 +487,8 @@ subscription のコールバックまで、ツールの CPU は 1 コアに対�
 
 - これは **ベンチマークではありません**。ホストは他の用途にも使っており、CPU の周波数は負荷に追従します (`schedutil`)。100 Hz のメッセージのほうが 1000 Hz より CPU も時間もかかっているのは、おそらくそのためです。比べるのは行どうしではなく 1 行の中の列です。ディストリどうしは (別のイメージを続けて測ったものなので) 大まかな比較にとどめてください。
 - ノードのコストは送受信するメッセージごとにかかりますが、1 メッセージの CPU はレートによって変わる (Jazzy の SHM 100 B で statistics とツールが加えるのは、100 Hz で 497 µs、1000 Hz で 247 µs) ので、他のレートでは桁の目安にとどまります。トピックと reader の多いノードはここでは測っていません。
-- 測っていないもの: aarch64、最大スループット、ホスト間の遅延 (クロックのずれが入ります)、data-sharing と同一プロセスのペア、best-effort、サービス、他のトピックの一覧と `--interval` の値、Discovery Server、ブラウザ (ビューアのフレーム時間は [Scale results](verification-log.md#scale-results))。Humble の Fast DDS には statistics がありません。
+- **aarch64** (Jetson Orin NX、Lyrical、他の負荷なし) でも傾向は同じです。statistics は誰も読まない間で 1 メッセージあたり 14〜36 % 多く CPU を使い、`--watch --stats` がいると statistics 無効の 2.0〜2.3 倍になります。ツールは 1 コアの 2.9〜11.7 % (1000 Hz で `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` だけなら 3.9 %) と 70〜74 MB、`--stats` なしの `--watch` は 0.6 % と 66 MB です。表は [verification-log.md](verification-log.md#overhead-results) にあります。
+- 測っていないもの: 最大スループット、ホスト間の遅延 (クロックのずれが入ります)、data-sharing と同一プロセスのペア、best-effort、サービス、他のトピックの一覧と `--interval` の値、Discovery Server、ブラウザ (ビューアのフレーム時間は [Scale results](verification-log.md#scale-results))。Humble の Fast DDS には statistics がありません。
 
 自分のホストで測る方法は [development.md](development.md#overhead-measurement) にあります。
 
