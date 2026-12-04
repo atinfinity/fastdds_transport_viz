@@ -968,10 +968,14 @@ by hand, later versions by release-please
 4. Merge steps 1 to 3 in one ordinary pull request.
 5. **Check the release pull request.** Wait for the run of that merge. The release pull request
    should have the `date Forthcoming` commit on top, and its checks should have passed. In the
-   run's notices, look for a `CHANGELOG.rst` that should not have been skipped.
+   run's notices, look for a `CHANGELOG.rst` that should not have been skipped. The date is the
+   day of the last run, that is of the last push to `main`, not of the merge of the release
+   pull request: to release on a later day, re-run the last run of the workflow on `main`
+   first (`gh run rerun <run>`).
 6. **Merge the release pull request.** Then check the run of the merge: the release `vX.Y.Z`
    exists and is marked latest.
-7. **Release notes.** release-please's notes are the list of `feat` and `fix` commits. Replace
+7. **Release notes.** release-please's notes are the body of the release pull request: the
+   `feat` and `fix` commits, and a section of breaking changes when there are any. Replace
    them with a short summary followed by the new CHANGELOG sections:
    `gh release edit vX.Y.Z --notes-file <notes>`.
 8. **Images.** Check that `release.yml` passed and that the
@@ -989,8 +993,8 @@ by hand, later versions by release-please
   be re-run: `gh run rerun <run> --failed`.
 - **The release pull request was merged, but no release or tag was made.** Re-run the failed
   run of the merge first. Failing that, make them by hand from the merge commit:
-  - `git tag -a vX.Y.Z -m "fastdds_transport_viz X.Y.Z" <merge commit>`, then
-    `git push origin vX.Y.Z`;
+  - `git tag vX.Y.Z <merge commit>`, then `git push origin vX.Y.Z` (a lightweight tag, as
+    release-please makes);
   - `gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes> --latest`;
   - on the release pull request, replace the label `autorelease: pending` with
     `autorelease: tagged`, or the next run tries to release it again.
@@ -998,14 +1002,18 @@ by hand, later versions by release-please
   A tag pushed with your own credentials starts `release.yml` (step 8).
 - **Without release-please.** Make the release pull request by hand on a `release/X.Y.Z`
   branch:
-  - set the version in every `package.xml`, in `src/ros2transport/setup.py` and
+  - set the version in the three `src/*/package.xml`, in `src/ros2transport/setup.py` and
     `src/rqt_transport_viz/setup.py`, and in `.release-please-manifest.json`, so that the next
     release is counted from this one;
   - date the CHANGELOGs with
     `python3 scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst`.
 
-  Merge it once CI is green. Close the release pull request of release-please, then tag and
-  release as above.
+  Before the merge, close the release pull request of release-please and turn the workflow off
+  with `gh workflow disable release-please.yml`. Otherwise the run of the merge finds the
+  manifest at X.Y.Z with no release of it yet: it counts the commits from the start of the
+  history, opens a release pull request with a wrong version, and its `date Forthcoming` job
+  fails. Merge once CI is green, tag and release as above, then turn the workflow on again with
+  `gh workflow enable release-please.yml`. The next push to `main` counts from the new release.
 
 Releasing into the ROS build farm with `bloom-release` is not done yet
 ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
