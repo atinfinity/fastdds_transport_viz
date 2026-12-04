@@ -42,7 +42,7 @@ class TestQuietEndpointlessParticipant(Base):
             d = doc['discovery']
             if d['participants_without_endpoints'] > 0:
                 break
-        participants = [x.get('guid_prefix') for x in doc['participants']]
+        participants = [x.get('guid_prefix') for x in doc.get('participants', [])]
         self.assertEqual(d['stopped_on'], 'quiet', (d, p.stderr))
         self.assertEqual(d['participants_without_endpoints'], 1, (d, participants))
         # --quiet 1 plus the 2 s grace, counted from the last discovery event, which can come
