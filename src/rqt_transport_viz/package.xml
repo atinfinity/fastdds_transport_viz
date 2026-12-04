@@ -2,9 +2,9 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>rqt_transport_viz</name>
-  <version>2.1.0</version>
+  <version>2.2.0</version>
   <description>
-    rqt plugin: which Fast DDS transport each ROS 2 writer -> reader pair uses, updated while
+    rqt plugin: which Fast DDS transport each ROS 2 writer -&gt; reader pair uses, updated while
     the nodes run. Shows what the transport_viz binary of fastdds_transport_viz prints.
   </description>
   <maintainer email="dandelion1124@gmail.com">atinfinity</maintainer>
