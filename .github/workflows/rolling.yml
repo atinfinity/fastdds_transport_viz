@@ -60,6 +60,8 @@ jobs:
           distro: rolling
           rmw: ${{ matrix.rmw }}
           gui: ${{ matrix.arch == 'x86_64' }}
+          # the ccache of ci.yml's Rolling job too (x86_64); only main's caches are read (#265)
+          ccache-save: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Upload test results
         if: always()
