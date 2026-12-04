@@ -9,12 +9,15 @@ Running it again does nothing, and with another DATE it changes the date only: a
 that is already `VERSION (<a date>)` is taken for the dated one. The release-please workflow
 runs it in the release pull request, whose branch release-please rebuilds from main.
 
-A file is refused, with the reason, when its top section is neither of the two (`Forthcoming` is
-missing), when that section has no entries, or when VERSION has a section further down. If one
-file is refused none is written. With GITHUB_ACTIONS=true each reason is also printed as an
-`::error` annotation. Exit status: 0 if every file is dated, 1 if one is refused or cannot be
-read or written, 2 for a usage error, a VERSION that is not X.Y.Z or a DATE that is not a
-YYYY-MM-DD day.
+A package without a change in this release is skipped: a file whose top section is an older
+version (`Forthcoming` is missing), or whose `Forthcoming` has no entries, is left as it is and
+named in a notice. A file is refused, with the reason, when VERSION has a section further down,
+when its top section is anything else (a newer version, another heading, none at all, a dated
+section without entries), or when it cannot be read. If one file is refused, or if every file
+is skipped (a release without an entry anywhere), none is written. With GITHUB_ACTIONS=true the
+reasons are also printed as `::notice` and `::error` annotations. Exit status: 0 if at least
+one file is dated and none refused, 1 otherwise, 2 for a usage error, a VERSION that is not
+X.Y.Z or a DATE that is not a YYYY-MM-DD day.
 """
 import datetime
 import os
@@ -24,12 +27,17 @@ import sys
 FORTHCOMING = b'Forthcoming'
 VERSION = re.compile(r'^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z')
 DATE = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z')
+RELEASED = re.compile(rb'^([0-9]+)\.([0-9]+)\.([0-9]+) \([^()]*\)\Z')
 UNDERLINE = re.compile(rb'^-+$')
 EOL = re.compile(rb'(\r\n|\n|\r)$')
 
 
 class Refused(Exception):
-    """Why a file is not dated."""
+    """Why a file is not dated, and no other file either."""
+
+
+class Skipped(Exception):
+    """Why a file is left as it is: its package has nothing in this release."""
 
 
 def split_eol(line):
@@ -53,7 +61,8 @@ def sections(lines):
 def date_forthcoming(content, version, date):
     """The content with its top section dated as `version (date)`, and what was done.
 
-    What was done is 'dated', 'date updated' or 'unchanged'. Raises Refused with the reason.
+    What was done is 'dated', 'date updated' or 'unchanged'. Raises Skipped or Refused with
+    the reason.
     """
     lines = content.splitlines(keepends=True)
     heads = sections(lines)
@@ -66,12 +75,18 @@ def date_forthcoming(content, version, date):
         if numbered.match(split_eol(lines[index])[0]):
             raise Refused(f'{version} has a section already, under the top one '
                           f'(line {index + 1})')
+    shown = title.decode('utf-8', 'replace')
     if title != FORTHCOMING and not numbered.match(title):
-        raise Refused(f"no `Forthcoming` section: the top section is "
-                      f"'{title.decode('utf-8', 'replace')}'")
+        released = RELEASED.match(title)
+        if released and tuple(map(int, released.groups())) < tuple(map(int, version.split('.'))):
+            raise Skipped(f"no `Forthcoming` section: the top section is '{shown}'")
+        raise Refused(f"the top section is '{shown}', neither `Forthcoming` nor a version "
+                      f"before {version}")
     end = heads[1] if len(heads) > 1 else len(lines)
     if not any(line.strip() for line in lines[top + 2:end]):
-        raise Refused(f"the `{title.decode('utf-8', 'replace')}` section has no entries")
+        if title == FORTHCOMING:
+            raise Skipped('the `Forthcoming` section has no entries')
+        raise Refused(f'the `{shown}` section has no entries')
     new_title = f'{version} ({date})'.encode()
     done = 'dated' if title == FORTHCOMING else 'date updated'
     if title == new_title:
@@ -102,23 +117,41 @@ def main(argv):
     if not valid_date(date):
         print(f"date_forthcoming: the date '{date}' is not a YYYY-MM-DD day", file=sys.stderr)
         return 2
+    actions = os.environ.get('GITHUB_ACTIONS') == 'true'
     results = []
+    skipped = []
     refused = 0
     for path in paths:
         try:
             with open(path, 'rb') as file:
                 content = file.read()
             results.append((path, content) + date_forthcoming(content, version, date))
+        except Skipped as skip:
+            skipped.append((path, str(skip)))
         except (OSError, Refused) as error:
             refused += 1
             reason = error.strerror if isinstance(error, OSError) else str(error)
             print(f'date_forthcoming: {path}: {reason}', file=sys.stderr)
-            if os.environ.get('GITHUB_ACTIONS') == 'true':
+            if actions:
                 print(f'::error file={path},title=CHANGELOG not dated::{path}: {reason}')
     if refused:
         print(f'date_forthcoming: {refused} of {len(paths)} files refused, none written; see '
               '"Release procedure" in docs/development.md', file=sys.stderr)
         return 1
+    if not results:
+        reason = (f'no file has anything to date as {version}: none has a `Forthcoming` section '
+                  'with entries')
+        print(f'date_forthcoming: {reason}; none written', file=sys.stderr)
+        for path, why in skipped:
+            print(f'date_forthcoming: {path}: {why}', file=sys.stderr)
+        if actions:
+            print(f'::error title=CHANGELOG not dated::{reason}')
+        return 1
+    for path, why in skipped:
+        print(f'{path}: skipped, left as it is: {why}')
+        if actions:
+            print(f'::notice file={path},title=CHANGELOG skipped::{path}: not dated as '
+                  f'{version}, left as it is: {why}')
     for path, content, new_content, done in results:
         if new_content != content:
             try:

@@ -14,8 +14,11 @@ name: Release please
 # the run in UTC. release-please rebuilds the branch from main, without that commit, whenever
 # the body of the pull request changes, and leaves it alone otherwise; the job runs after it
 # either way, and does nothing where the sections are dated already, or changes the date only.
-# A CHANGELOG.rst without `Forthcoming`, or with an empty one, fails the job and leaves the
-# branch as it is: add the section in a pull request to main, and the run of its merge dates it.
+# A CHANGELOG.rst without `Forthcoming` (an older version at its top), or with an empty one, is
+# that of a package without a change in this release: it is left as it is, with a notice. The
+# job fails, and leaves the branch as it is, when no file has an entry to date, or when a file
+# is not as expected (the version further down already, another top section): correct it in a
+# pull request to main, and the run of its merge dates the branch.
 #
 # The workflow token has no permission at all. The writing is done with an installation token
 # of the release GitHub App, limited to this repository and to the three permissions
@@ -133,7 +136,8 @@ jobs:
         run: |
           version=$(jq -er '."."' .release-please-manifest.json)
           date=$(date -u +%F)
-          # a refused file is an ::error of the script, which then writes none
+          # a skipped file is a ::notice of the script; a refused one, or nothing to date in
+          # any file, is an ::error of it, and then it writes none
           python3 ../main/scripts/date_forthcoming.py "$version" "$date" src/*/CHANGELOG.rst
           if git diff --quiet; then
             echo "#$NUMBER ($BRANCH): dated as $version already, nothing to commit"

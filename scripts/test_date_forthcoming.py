@@ -38,10 +38,13 @@ class Content(unittest.TestCase):
     def date(self, content, version='2.2.0', date='2026-12-04'):
         return date_forthcoming.date_forthcoming(content, version, date)
 
-    def refused(self, content, part, version='2.2.0'):
-        with self.assertRaises(date_forthcoming.Refused) as raised:
+    def refused(self, content, part, version='2.2.0', kind=date_forthcoming.Refused):
+        with self.assertRaises(kind) as raised:
             self.date(content, version)
         self.assertIn(part, str(raised.exception))
+
+    def skipped(self, content, part, version='2.2.0'):
+        self.refused(content, part, version, kind=date_forthcoming.Skipped)
 
     def test_the_heading_and_its_underline(self):
         self.assertEqual(self.date(CHANGELOG), (DATED, 'dated'))
@@ -73,7 +76,9 @@ class Content(unittest.TestCase):
     def test_no_forthcoming(self):
         released = CHANGELOG.replace(b'Forthcoming\n-----------\n* A new thing (#1), with '
                                      b'``--an-option`` and caf\xc3\xa9.\n  A second line.\n\n', b'')
-        self.refused(released, "no `Forthcoming` section: the top section is '2.1.0 (2026-01-02)'")
+        self.skipped(released, "no `Forthcoming` section: the top section is '2.1.0 (2026-01-02)'")
+        self.skipped(released, "the top section is '2.1.0 (2026-01-02)'", version='2.10.0')
+        self.skipped(released, "the top section is '2.1.0 (2026-01-02)'", version='10.0.0')
         self.refused(b'^^^\nxyz\n^^^\n', 'the file has no section at all')
         self.refused(b'', 'the file has no section at all')
 
@@ -81,15 +86,22 @@ class Content(unittest.TestCase):
         content = CHANGELOG.replace(b'Forthcoming\n-----------\n',
                                     b'3.0.0 (2026-11-11)\n------------------\n* x\n\n'
                                     b'Forthcoming\n-----------\n')
-        self.refused(content, "the top section is '3.0.0 (2026-11-11)'")
+        self.refused(content, "the top section is '3.0.0 (2026-11-11)', neither `Forthcoming` "
+                              "nor a version before 2.2.0")
+
+    def test_a_top_section_that_is_no_older_version_is_refused(self):
+        for title in (b'2.3.0 (2026-11-11)', b'Unreleased', b'2.1.0', b'v2.1.0 (2026-01-02)'):
+            with self.subTest(title=title):
+                self.refused(title + b'\n' + b'-' * len(title) + b'\n* x\n',
+                             f"the top section is '{title.decode()}', neither")
 
     def test_forthcoming_without_entries(self):
         for body in (b'', b'\n', b'\n\n   \n'):
             with self.subTest(body=body):
-                self.refused(b'Forthcoming\n-----------\n' + body
+                self.skipped(b'Forthcoming\n-----------\n' + body
                              + b'2.1.0 (2026-01-02)\n------------------\n* An old thing.\n',
                              'the `Forthcoming` section has no entries')
-        self.refused(b'Forthcoming\n-----------\n', 'the `Forthcoming` section has no entries')
+        self.skipped(b'Forthcoming\n-----------\n', 'the `Forthcoming` section has no entries')
         self.refused(b'2.2.0 (2026-12-04)\n------------------\n\n',
                      'the `2.2.0 (2026-12-04)` section has no entries')
 
@@ -98,8 +110,9 @@ class Content(unittest.TestCase):
                      version='2.1.0')
 
     def test_another_version_at_the_top_is_not_taken_for_this_one(self):
-        self.refused(DATED, "the top section is '2.2.0 (2026-12-04)'", version='2.2.1')
-        self.refused(DATED, "the top section is '2.2.0 (2026-12-04)'", version='12.2.0')
+        self.skipped(DATED, "the top section is '2.2.0 (2026-12-04)'", version='2.2.1')
+        self.skipped(DATED, "the top section is '2.2.0 (2026-12-04)'", version='12.2.0')
+        self.refused(DATED, "the top section is '2.2.0 (2026-12-04)', neither", version='2.1.1')
 
     def test_dashes_in_an_entry_are_no_heading(self):
         content = CHANGELOG.replace(b'  A second line.\n', b'  A second line.\n  ------\n\n-\n')
@@ -146,11 +159,16 @@ class Main(unittest.TestCase):
             date_forthcoming.sections(content.splitlines(keepends=True))[0]])[0]
             for content in before]
         if any(top != b'Forthcoming' for top in tops):
-            # right after a release, until the next entry is written: nothing to date
-            status, _, err = self.run_main(version, '2026-12-04', *copies)
-            self.assertEqual(status, 1)
-            self.assertIn('no `Forthcoming` section', err)
-            self.assertEqual([self.read(copy) for copy in copies], before)
+            # after a release some files have no `Forthcoming`, or none has: those are
+            # skipped, and with none to date it is an error; no file changes but in its heading
+            status, out, err = self.run_main(version, '2026-12-04', *copies)
+            dated = tops.count(b'Forthcoming')
+            self.assertEqual(status, 0 if dated else 1)
+            self.assertEqual(out.count(': dated as 99.0.0 (2026-12-04)'), dated)
+            self.assertIn('no `Forthcoming` section', out + err)
+            for top, copy, old in zip(tops, copies, before):
+                if top != b'Forthcoming':
+                    self.assertEqual(self.read(copy), old)
             return
         status, out, err = self.run_main(version, '2026-12-04', *copies)
         self.assertEqual((status, err), (0, ''))
@@ -194,35 +212,89 @@ class Main(unittest.TestCase):
         os.chmod(path, 0o444)
         self.assertEqual(self.run_main('2.2.0', '2026-12-04', path)[0], 0)
 
+    EMPTY = CHANGELOG.replace(
+        b'* A new thing (#1), with ``--an-option`` and caf\xc3\xa9.\n  A second line.\n', b'')
+    RELEASED = CHANGELOG[CHANGELOG.index(b'2.1.0'):]
+
+    def test_a_package_without_a_change_is_skipped(self):
+        good = self.write('good.rst', CHANGELOG)
+        empty = self.write('empty.rst', self.EMPTY)
+        released = self.write('released.rst', self.RELEASED)
+        status, out, err = self.run_main('2.2.0', '2026-12-04', empty, good, released)
+        self.assertEqual((status, err), (0, ''))
+        self.assertEqual(out, f'{empty}: skipped, left as it is: the `Forthcoming` section has '
+                              'no entries\n'
+                              f'{released}: skipped, left as it is: no `Forthcoming` section: '
+                              "the top section is '2.1.0 (2026-01-02)'\n"
+                              f'{good}: dated as 2.2.0 (2026-12-04)\n')
+        self.assertEqual(self.read(good), DATED)
+        self.assertEqual(self.read(empty), self.EMPTY)
+        self.assertEqual(self.read(released), self.RELEASED)
+        # again, and with another date: the skipped ones stay skipped
+        status, out, _ = self.run_main('2.2.0', '2026-12-05', empty, good, released)
+        self.assertEqual(status, 0)
+        self.assertEqual(out.count('skipped'), 2)
+        self.assertIn(f'{good}: date updated as 2.2.0 (2026-12-05)', out)
+        self.assertEqual(self.read(empty), self.EMPTY)
+        self.assertEqual(self.read(released), self.RELEASED)
+
+    def test_a_notice_annotation_in_github_actions(self):
+        good = self.write('good.rst', CHANGELOG)
+        released = self.write('released.rst', self.RELEASED)
+        status, out, _ = self.run_main('2.2.0', '2026-12-04', good, released, actions=True)
+        self.assertEqual(status, 0)
+        self.assertIn(f'::notice file={released},title=CHANGELOG skipped::{released}: not dated '
+                      'as 2.2.0, left as it is: no `Forthcoming` section: the top section is '
+                      "'2.1.0 (2026-01-02)'\n", out)
+        self.assertNotIn('::error', out)
+
+    def test_nothing_to_date_in_any_file_is_an_error(self):
+        empty = self.write('empty.rst', self.EMPTY)
+        released = self.write('released.rst', self.RELEASED)
+        for paths in ((empty,), (released,), (empty, released)):
+            with self.subTest(paths=paths):
+                status, out, err = self.run_main('2.2.0', '2026-12-04', *paths)
+                self.assertEqual((status, out), (1, ''))
+                self.assertIn('no file has anything to date as 2.2.0', err)
+                for path in paths:
+                    self.assertIn(f'date_forthcoming: {path}: ', err)
+        status, out, _ = self.run_main('2.2.0', '2026-12-04', empty, released, actions=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, '::error title=CHANGELOG not dated::no file has anything to date '
+                              'as 2.2.0: none has a `Forthcoming` section with entries\n')
+        self.assertEqual(self.read(empty), self.EMPTY)
+        self.assertEqual(self.read(released), self.RELEASED)
+
     def test_all_or_nothing(self):
         good = self.write('good.rst', CHANGELOG)
-        empty = self.write('empty.rst', CHANGELOG.replace(
-            b'* A new thing (#1), with ``--an-option`` and caf\xc3\xa9.\n  A second line.\n', b''))
-        missing = self.write('missing.rst', CHANGELOG[CHANGELOG.index(b'2.1.0'):])
+        skipped = self.write('skipped.rst', self.RELEASED)
+        newer = self.write('newer.rst', CHANGELOG.replace(
+            b'Forthcoming\n-----------', b'3.0.0 (2026-11-11)\n------------------'))
+        twice = self.write('twice.rst', CHANGELOG.replace(b'2.1.0 (2026-01-02)',
+                                                          b'2.2.0 (2026-01-02)'))
+        broken = self.write('broken.rst', b'^^^\nxyz\n^^^\n')
         absent = os.path.join(self.directory, 'absent.rst')
-        for bad in (empty, missing, absent):
-            for paths in ((good, bad), (bad, good)):
+        for bad in (newer, twice, broken, absent):
+            for paths in ((good, skipped, bad), (bad, skipped, good)):
                 with self.subTest(paths=paths):
                     status, out, err = self.run_main('2.2.0', '2026-12-04', *paths)
                     self.assertEqual((status, out), (1, ''))
                     self.assertIn(f'date_forthcoming: {bad}: ', err)
-                    self.assertIn('1 of 2 files refused, none written', err)
+                    self.assertIn('1 of 3 files refused, none written', err)
                     self.assertEqual(self.read(good), CHANGELOG)
-        status, _, err = self.run_main('2.2.0', '2026-12-04', good, empty, missing)
+        status, _, err = self.run_main('2.2.0', '2026-12-04', good, newer, twice)
         self.assertEqual(status, 1)
-        self.assertIn(f'{empty}: the `Forthcoming` section has no entries', err)
-        self.assertIn(f"{missing}: no `Forthcoming` section: the top section is "
-                      "'2.1.0 (2026-01-02)'", err)
+        self.assertIn(f"{newer}: the top section is '3.0.0 (2026-11-11)', neither", err)
+        self.assertIn(f'{twice}: 2.2.0 has a section already, under the top one (line 10)', err)
         self.assertIn('2 of 3 files refused', err)
         self.assertEqual(self.read(good), CHANGELOG)
 
     def test_an_error_annotation_in_github_actions(self):
-        missing = self.write('missing.rst', CHANGELOG[CHANGELOG.index(b'2.1.0'):])
-        status, out, _ = self.run_main('2.2.0', '2026-12-04', missing, actions=True)
+        broken = self.write('broken.rst', b'^^^\nxyz\n^^^\n')
+        status, out, _ = self.run_main('2.2.0', '2026-12-04', broken, actions=True)
         self.assertEqual(status, 1)
-        self.assertEqual(out, f"::error file={missing},title=CHANGELOG not dated::{missing}: "
-                              "no `Forthcoming` section: the top section is "
-                              "'2.1.0 (2026-01-02)'\n")
+        self.assertEqual(out, f'::error file={broken},title=CHANGELOG not dated::{broken}: '
+                              'no `Forthcoming` section: the file has no section at all\n')
 
     def test_a_bad_version_or_date_writes_nothing(self):
         path = self.write('a.rst', CHANGELOG)

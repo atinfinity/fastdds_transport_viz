@@ -696,10 +696,13 @@ that is dated already it does nothing, or changes the date. release-please rebui
 from `main`, without that commit, whenever the body of the pull request changes (a new `feat`
 or `fix`, for one), and leaves the branch alone otherwise; the job runs after it in both
 cases, with the script of `main`, and finds the pull request by its branch, since the action
-reports it only when it has created or rebuilt it. A `CHANGELOG.rst` whose top section is not
-`Forthcoming`, or has no entries, fails the job with an error that names the file, and no file
-is dated: add the section in a pull request to `main`, and the run of its merge dates all
-three. The date is the day of the last run, so it is the day of the last push to `main`, not
+reports it only when it has created or rebuilt it. A `CHANGELOG.rst` whose top section is an
+older version (no `Forthcoming`), or whose `Forthcoming` has no entries, belongs to a package
+without a change in this release: the file is left as it is, and a notice of the run names it.
+The job fails with an error, and dates no file, when none of the files has an entry to date,
+or when one is not as expected (the version has a section further down already, the top
+section is a newer version or another heading, the file cannot be read): correct it in a pull
+request to `main`, and the run of its merge dates the branch. The date is the day of the last run, so it is the day of the last push to `main`, not
 of the merge of the release pull request. The script has its own tests, on temporary copies
 (`python3 scripts/test_date_forthcoming.py`), which the `commit subjects` job runs.
 
@@ -918,10 +921,11 @@ a `Release-As:` footer), and on its merge makes the tag and the GitHub release o
 The tag is a lightweight one, and the notes of the release are the list of `feat` and `fix`
 commits: replace them with the summary and the CHANGELOG section of step 8 by hand. Step 4 is
 done in the release pull request too, by the `date Forthcoming` job of the same workflow: a
-commit on its branch, after release-please's. Every `CHANGELOG.rst` needs a `Forthcoming`
-section with an entry for it, also that of a package without a change of its own (say so in
-one entry); otherwise the job fails, names the file and dates none. Merge the release pull
-request when it has that commit and its checks have passed. Steps 1 and 5, and the breaking
+commit on its branch, after release-please's. A package without a change of its own needs no
+`Forthcoming` section: its `CHANGELOG.rst` is skipped, with a notice in the run, and gets no
+section for that version. The job fails only when no file has an entry, or when a file is not
+as expected. Merge the release pull request when it has that commit and its checks have
+passed, after a look at the notices of the run for a file that should not have been skipped. Steps 1 and 5, and the breaking
 changes at the top of the section (step 2), are still done by hand, in an ordinary pull request
 merged just before it: release-please rebuilds the branch of its own pull request whenever the
 pull request changes, which drops edits made there (the dating is applied again by the same
