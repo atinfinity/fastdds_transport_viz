@@ -1022,15 +1022,21 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   behind it; IPv6; and the initial peers of a participant, which are not announced. A
   participant with an interface whitelist that leaves the wireless interface out is bound
   elsewhere and does not have the code, and neither has one with
-  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, which opens no socket on the multicast port.
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` alone, which opens no socket on the multicast port.
+  The listening socket is not tied to a participant: next to a default participant a
+  `LOCALHOST` one meets the conditions as well, and with only `LOCALHOST` nodes a plain UDP
+  socket of another process on the multicast port gave the code, a false report
+  ([measured](pitfalls.md#when-discovery-is-the-load)). A participant that uses UDPv6 only
+  is not seen, as only `/proc/net/udp` is read.
   **The shipped `config/unicast_discovery.xml` is a blind spot**: its participants do not
   listen on that port either, so the code goes away, while with the default range they still
   send their announcements to the group
   ([measured](pitfalls.md#when-discovery-is-the-load)).
 - **A sign, not a proof, and not a measurement.** Nothing is measured on the wireless link,
   and a Wi-Fi network on which multicast discovery works well keeps the code. On a host
-  with a wired and a wireless interface, a participant with the default settings uses both
-  and has the code.
+  with another interface up besides the Wi-Fi one, a participant with the default settings
+  announces the addresses of both and has the code (measured with the Docker bridge as the
+  other interface; a wired interface that is up has not been tried).
 - **Every system with the default settings has it on a host whose Wi-Fi is up,** when the tool runs in that host's network. That is
   what the conditions come to: the default sockets are bound to every address, and the
   default participant listens on the multicast port. The code then says where discovery
@@ -1045,10 +1051,11 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   single host: nothing was sent to a second one, and nothing was measured on the link.
   Later runs on a Wi-Fi-only host and between two hosts on one Wi-Fi network are
   [summarised with the remedies](pitfalls.md#when-discovery-is-the-load).
-  Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
-  with several interfaces, IPv6, whose socket listens on the multicast port, a host with
-  mixed settings, the same host id in another network namespace, and the blind spot of
-  `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`
+  Whose socket listens, a host with mixed settings, several interfaces and IPv6 were checked
+  on 2026-12-05 ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)). Still open in
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
+  and wireless interfaces are both up, IPv6 discovery that works between hosts, the same host
+  id in another network namespace, and the blind spot of `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
   the host listens on the port the rule reads.
 

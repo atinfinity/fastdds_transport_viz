@@ -924,13 +924,17 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **見えないもの。** 別ホストの participant (そのインターフェースはここでは分かりません)。ネットワーク名前空間が
   別のコンテナ (その先が何であれインターフェースは仮想です)。IPv6。participant の initial peers (アナウンス
   されません)。無線インターフェースを含まないホワイトリストを使う participant は別のアドレスにバインドされるので
-  付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant も、マルチキャストポートにソケットを
-  開かないので付きません。**同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
+  付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant だけのときも、マルチキャストポートにソケットを
+  開かないので付きません。待ち受けているソケットは participant に結び付いていません。既定の participant の隣では
+  `LOCALHOST` の participant も条件を満たし、`LOCALHOST` のノードだけのときに別のプロセスのただの UDP ソケットを
+  マルチキャストポートに置くとコードが付きました。誤った報告です ([測定](pitfalls.ja.md#when-discovery-is-the-load))。
+  読むのは `/proc/net/udp` だけなので、UDPv6 だけを使う participant は見えません。**同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
   待ち受けないのでコードは消えますが、range が既定のままならアナウンスはグループ宛てに送られ続けます
   ([測定](pitfalls.ja.md#when-discovery-is-the-load))
 - **兆候であって証明ではなく、測定でもありません。** 無線リンクでは何も測っていません。マルチキャストの discovery が
-  問題なく動く Wi-Fi でもコードは付いたままです。有線と無線の両方があるホストでは、既定の設定の participant は
-  両方を使うので、コードが付きます
+  問題なく動く Wi-Fi でもコードは付いたままです。Wi-Fi のほかにもインターフェースが立ち上がっているホストでは、
+  既定の設定の participant は両方のアドレスを知らせ、コードが付きます (もう 1 つのインターフェースを Docker の
+  ブリッジとして測りました。立ち上がっている有線のインターフェースではまだ試していません)
 - **Wi-Fi が立ち上がっているホストでは、既定の設定のシステムすべてにこのコードが付きます** (ツールをそのホストのネットワークで動かすとき)。 条件をまとめると
   そうなります。既定のソケットはすべてのアドレスにバインドされ、既定の participant はマルチキャストポートで
   待ち受けるからです。このときコードが示すのは discovery がどこへ出ていくかであって、何かがおかしいということでは
@@ -941,9 +945,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   使い、既定の設定のデモの talker と listener を動かしたものです (検証ログの 2026-12-04 の行)。ホストは 1 台だけで、
   別のホストへは何も送っておらず、リンクでは何も測っていません。その後の Wi-Fi だけの
   ホストでの実行と、同じ Wi-Fi ネットワークの 2 台のホストでの実行は、
-  [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。まだ確認していないことは
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。インターフェースが
-  複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、別の
+  [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。待ち受けているソケットの持ち主、
+  設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
+  まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
+  有線と無線のインターフェースが両方立ち上がっているホスト、ホスト間で動く IPv6 の discovery、別の
   ネットワーク名前空間にある同じ host id、`config/unicast_discovery.xml` の見落としです。`portBase` や
   `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません
 

@@ -759,17 +759,38 @@ unless a count is given, and nothing was measured on the wireless link):
 - **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
   defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
   it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
-  another.
+  another; the runs of 2026-12-05 below show that it does.
 - **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
   Wi-Fi). The rule looks at port 7400 + 250 x domain. A participant whose profile changes
   `portBase` or `domainIDGain` listens on another port and does not get the code when nothing
   else on the host listens on 7400 + 250 x domain.
+- **Whose socket listens, and a mixed host** (Jazzy, Fast DDS 2.14.6, 3 runs per case).
+  Every participant, `LOCALHOST` and `unicast_discovery.xml` ones included, binds its
+  unicast discovery port to `0.0.0.0`; only a default participant has a socket on the
+  multicast port. So next to a default participant a `LOCALHOST` participant meets the
+  conditions too; the code is one line for the host and was said in every such run. With
+  only `LOCALHOST` nodes, or only `unicast_discovery.xml` nodes with their peer, and a plain
+  UDP socket of another process on the multicast port, **the code was said in 6 of 6 runs
+  although no participant listened there**: a false report. A tool with the default settings
+  did not see a `LOCALHOST` listener next to a default talker (3 of 3), and
+  `unicast_discovery.xml` without `ROS_STATIC_PEERS` found no other participant on the same
+  host at all.
+- **Several interfaces** (the defaults on Jazzy and Lyrical, the whitelists on Jazzy only, the dev host with its Wi-Fi interface and the
+  Docker bridge up; its wired interface was down during these runs). With the defaults a
+  participant announced the addresses of both interfaces and the code was said (6 of 6). With an
+  interface whitelist that keeps only the bridge the code went away (3 of 3), as the
+  participant was no longer on Wi-Fi at all and did not find the other host's nodes; with one that keeps
+  only the Wi-Fi interface it stayed (3 of 3). A whitelisted participant binds the multicast
+  port to its address and to `239.255.0.1`; the second socket is the listener the rule sees.
+- **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
+  did not find each other (3 of 3), and the code was not said: the rule reads only
+  `/proc/net/udp`, so a participant that uses IPv6 only is never reported.
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
-with several interfaces, IPv6, whose socket listens on the multicast port, the mixed host,
-a participant with the same host id in another network namespace, and who sends to the
-group with `unicast_discovery.xml` (the blind spot of the next paragraph, which needs a
-capture). Every
+whose wired and wireless interfaces are both up, with a whitelist of the wired one; IPv6
+discovery that works between hosts; a participant with the same host id in another network
+namespace; and who sends to the group with `unicast_discovery.xml` (the blind spot of the
+next paragraph, which needs a capture). Every
 system with the default settings has this code on a host whose Wi-Fi is up when the tool runs in that host's network, and it changes
 nothing when discovery works.
 
