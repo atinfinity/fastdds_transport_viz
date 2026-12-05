@@ -8,9 +8,10 @@ Forthcoming
   Foxglove app, read ``/latest.json`` and the ``/events`` stream (#313), for the coming live
   source of the Foxglove extension. The option is repeatable and matched exactly against the
   request's ``Origin``, which a match gets back in ``Access-Control-Allow-Origin``; the two
-  paths then answer with ``Vary: Origin`` and ``OPTIONS`` on them answers a preflight. ``*``
-  and values that are no origin are refused at startup, and without the option the server
-  sends no CORS header. The server has no authentication: list only origins you trust.
+  paths then answer with ``Vary: Origin`` and ``OPTIONS`` on them answers a preflight. A value
+  is written as a browser sends it (lower case, no default port, punycode, a compressed IPv6
+  address); ``*``, ``null`` and values that are no origin are refused at startup, and without
+  the option the server sends no CORS header. The server has no authentication: list only origins you trust.
 * A pair in one IPC namespace is no longer reported as ``NONE`` / ``certain`` with
   ``shm-ipc-namespace-split`` and ``shm-reader-port-not-visible`` when its samples arrive
   (#416). Fast DDS opens the lock file of every SHM port it writes to for a moment, to test

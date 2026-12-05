@@ -421,6 +421,10 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
 - The origin is `SCHEME://HOST[:PORT]`, as the browser shows it in the `Origin` header: no
   path, no trailing slash. Give the option once per origin; the match is exact, and `*`
   is refused at startup, as is a value that is no origin.
+- The value is written the way the browser sends it before it is compared: scheme and host
+  in lower case, the default port (80, 443) dropped, a host name with non-ASCII letters in
+  punycode (`xn--`) and an IPv6 address compressed. `*` and `null` are refused, and so is an
+  IPv4 address that is not four decimal numbers (`127.1`).
 - A request whose `Origin` is listed gets it back in `Access-Control-Allow-Origin`. The two
   paths answer with `Vary: Origin` whatever the origin, so a cache keeps the answers apart,
   and `OPTIONS` on them answers the preflight of an `EventSource` that reconnects. No

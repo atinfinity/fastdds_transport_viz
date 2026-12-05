@@ -385,6 +385,9 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
 - オリジンは `SCHEME://HOST[:PORT]` で、ブラウザが `Origin` ヘッダーに書く形です: パスも末尾の
   スラッシュも付けません。オリジンごとにオプションを 1 回指定します。一致は完全一致で、`*` も
   オリジンでない値も起動時に拒否されます。
+- 値は比較の前に、ブラウザが送る形に書き直されます: スキームとホストは小文字、既定のポート (80、443) は
+  省き、ASCII 以外の文字を含むホスト名は punycode (`xn--`)、IPv6 アドレスは圧縮形です。`*` と `null` は
+  拒否され、10 進数 4 つでない IPv4 アドレス (`127.1`) も拒否されます。
 - `Origin` が一覧にあるリクエストには、それが `Access-Control-Allow-Origin` で返ります。この 2 つの
   パスはオリジンによらず `Vary: Origin` を付けて答えるので、キャッシュが応答を取り違えません。また
   再接続する `EventSource` のプリフライトに、この 2 つのパスへの `OPTIONS` が答えます。credentials の
