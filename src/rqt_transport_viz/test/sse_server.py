@@ -24,9 +24,15 @@ def event(handler, name, data, number=None):
 
 
 class Server:
-    """Call ``answer(handler, n)`` for the n-th request, from 0; ``wait()`` in it holds it."""
+    """
+    Call ``answer(handler, n)`` for a request; ``wait()`` in it holds it.
 
-    def __init__(self, answer):
+    n is ``number()``, or else that of the request, from 0. Qt itself sends a request again
+    when a connection is closed before it read the answer, so the n of the requests is not
+    the n of the connections of a client (#439).
+    """
+
+    def __init__(self, answer, number=None):
         self.requests = []
         self._end = threading.Event()
         outer = self
@@ -39,7 +45,7 @@ class Server:
             def do_GET(self):  # noqa: N802
                 outer.requests.append(self.path)
                 try:
-                    answer(self, len(outer.requests) - 1)
+                    answer(self, number() if number else len(outer.requests) - 1)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
