@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.7.0 (2026-12-05)
+------------------
 * Every one-shot run observes for at least 3.5 s before it stops on quiet, whatever the
   discovery range, static peers or distribution, Humble included (#433). Before, the floor held
   only with initial peers, and with the default settings 2 in 100 single-host runs on Jazzy
