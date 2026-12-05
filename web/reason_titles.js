@@ -9,6 +9,16 @@
   'use strict';
 
   const TITLES = {
+    'buffer-companion': 'A native-buffer companion topic',
+    'buffer-companion-folded': 'Companion topic folded into its parent',
+    'buffer-companion-unmatched': 'Companion topic has no parent pair',
+    'local-locators-hidden': 'Local locators are hidden',
+    'measured-unknown-traffic': 'Traffic seen on an unknown transport',
+    'remote-udpv6-only': 'The remote end offers UDPv6 only',
+    'same-host-locators-hidden': 'Same-host locators are hidden',
+    'type-names-differ-same-type': 'Type names differ, same type',
+    'type-unbounded': 'Unbounded type: no data-sharing',
+    'whatif-setting': 'Set by the what-if setting',
     'both-shm-locators': 'Both offer shared memory',
     'common-tcpv4-locator': 'A TCPv4 locator in common',
     'common-tcpv6-locator': 'A TCPv6 locator in common',

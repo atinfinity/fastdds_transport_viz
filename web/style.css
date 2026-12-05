@@ -232,7 +232,8 @@ body[data-detail=simple]:not([data-more]) .fold:not(.kept):not(:focus-within) { 
 
 /* app bar (#436): title, tabs, stats, status, segment, actions, all on one row */
 header { gap: 6px 12px; }
-header .meta { flex: 1 1 0; min-width: 0; }
+header .meta { flex: 1 1 360px; min-width: 0; }
+header .live { flex: none; white-space: nowrap; }
 header .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); }
 header .tabs .tab { border-color: transparent; background: transparent; }
 header .tabs .tab.active { background: var(--panel); color: var(--fg); border-color: var(--line); font-weight: 600; }

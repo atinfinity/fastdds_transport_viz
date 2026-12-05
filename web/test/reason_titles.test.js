@@ -40,6 +40,20 @@ test('every code of the samples and fixtures has a title', () => {
   assert.deepEqual(missing, []);
 });
 
+test('every code of the C++ description tables has a title', () => {
+  // the shipped samples miss codes that only some hosts raise (type-unbounded, ...)
+  const dir = path.join(__dirname, '..', '..', 'src', 'fastdds_transport_viz', 'src');
+  if (!fs.existsSync(dir)) return;
+  const codes = new Set();
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.cpp'))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/^ {4}\{"([a-z0-9-]+)", \{\s*$/gm)) codes.add(m[1]);
+  }
+  assert.ok(codes.size > 50);
+  codes.delete('qos'); // a decision-path node, not a reason code
+  assert.deepEqual([...codes].filter((c) => !(c in TITLES)), []);
+});
+
 test('titles are short, capitalised, without a final period', () => {
   for (const [code, t] of Object.entries(TITLES)) {
     assert.ok(t.length <= 45, `${code}: ${t.length}`);
