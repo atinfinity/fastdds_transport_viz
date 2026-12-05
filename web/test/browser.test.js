@@ -471,8 +471,8 @@ test('table: a pair row opens its card', opts, () => browser.withPage(url('?src=
 // ------------------------------------------------------------------ decision path (#257)
 
 /** Open the table and click the row of the first pair that `want` keeps; its pair. */
-const selectPair = async (page, doc, want) => {
-  const vp = scene(doc, filter()).pairs.find(v => want(v.pair));
+const selectPair = async (page, doc, want, f = filter()) => {
+  const vp = scene(doc, f).pairs.find(v => want(v.pair));
   let before = await page.render();
   await page.evaluate('(document.querySelector(".tab[data-view=table]").click(), true)');
   await page.waitForRender(before, 'the table');
@@ -1463,4 +1463,119 @@ test('simple: the arrow keys of the switch do not step a recording, and leave th
   assert.equal(await key({}), false);
   assert.equal(await page.evaluate('document.body.dataset.detail'), 'detailed');
   assert.equal(await page.evaluate('new URLSearchParams(location.search).get("frame")'), '2');
+}));
+
+// ------------------------------------------------------------------ details pane (#436)
+
+const PANEL_W = 'parseInt(getComputedStyle(document.querySelector("main")).getPropertyValue("--panel-w"))';
+
+test('pane: the close button clears the selection (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const sc = scene(sample, filter());
+  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/talker→/listener|'));
+  const before = await page.render();
+  await clickEdge(page, edge.id);
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('#panel button.close'), 1);
+  const before2 = await page.render();
+  await page.click('#panel button.close');
+  await page.waitForRender(before2, 'the cleared selection');
+  assert.equal(await page.count('#panel .panel-empty'), 1);
+  assert.equal(await page.count('#panel button.close'), 0);
+  assert.equal(await page.count('#graph g.edge.selected'), 0);
+}));
+
+test('pane: the divider resizes by drag and by keys, and the width survives a reload (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 700, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate('localStorage.removeItem("transport_viz.panel")');
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 440);
+  const key = k => page.evaluate(`(() => { const b = document.getElementById("panel-resize"); b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); return ${PANEL_W}; })()`);
+  assert.equal(await key('ArrowLeft'), 460);
+  assert.equal(await key('ArrowRight'), 440);
+  assert.equal(await key('Home'), 320);
+  assert.equal(await key('ArrowRight'), 320, 'clamped at the minimum');
+  assert.equal(await key('End'), 780, '60% of 1300');
+  assert.equal(await page.evaluate('document.getElementById("panel-resize").getAttribute("aria-valuenow")'), '780');
+  // drag: the pane's width is the distance from the pointer to the right edge
+  const r = await page.evaluate('(() => { const b = document.getElementById("panel-resize").getBoundingClientRect(); const m = document.querySelector("main").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, right: m.right }; })()');
+  const mouse = (type, x) => page.send('Input.dispatchMouseEvent', { type, x, y: r.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mouseMoved', r.x);
+  await mouse('mousePressed', r.x);
+  await mouse('mouseMoved', r.right - 500);
+  await mouse('mouseReleased', r.right - 500);
+  assert.equal(await page.evaluate(PANEL_W), 500);
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 500, 'kept after the reload');
+  await page.evaluate('localStorage.removeItem("transport_viz.panel")');
+}));
+
+test('pane: a localStorage that refuses is no error (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await page.evaluate(`Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new DOMException('denied', 'SecurityError'); }`);
+  await page.goto(url('?src=sample/sample.json'));
+  // goto drops the patch with the document; patch before the page's own scripts through a new-document script
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new DOMException('denied', 'SecurityError'); };` });
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 440);
+  assert.equal(await page.evaluate(`(() => { const b = document.getElementById("panel-resize"); b.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })); return ${PANEL_W}; })()`), 460);
+  assert.equal(await page.count('#graph g.edge'), (await page.evaluate(EDGE_IDS)).length);
+}));
+
+// ------------------------------------------------------------------ the viewer redesign (#436)
+
+test('chips: the counts add up to the pairs, a switch filters and leaves the URL alone (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const counts = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
+  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.reduce((n, t) => n + t.pairs.length, 0));
+  const search = await page.evaluate('location.search');
+  const before = await page.render();
+  await setTransport(page, 'SHM', false);
+  await page.waitForRender(before, 'the transport filter');
+  assert.equal(await page.evaluate('document.getElementById("filter-transports").classList.contains("kept")'), true);
+  assert.equal(await page.evaluate('location.search'), search);
+}));
+
+test('menu: the items behind the dots work (#436)', opts, () => browser.withPage(url(''), async (page) => {
+  assert.equal(await page.evaluate('document.getElementById("menu").open'), false);
+  assert.equal(await page.evaluate('(document.querySelector("#menu summary").click(), document.getElementById("menu").open)'), true);
+  assert.equal(await page.evaluate('getComputedStyle(document.getElementById("load-sample")).display !== "none"'), true);
+  const before = await page.render();
+  await page.click('#load-sample');
+  await page.waitForRender(before, 'the sample');
+  assert.ok(await page.count('#graph g.edge') > 0);
+  assert.equal(await page.evaluate('document.getElementById("tl-save").hidden'), true, 'no live stream, nothing to save');
+}));
+
+test('panel: a warning pair opens its warning row, an ok pair has no How to fix and a tip tag (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, sample, p => p.warnings.length > 0, filter({ hideInternal: false }));
+  assert.ok(await page.count('#panel details.reason.warn') > 0);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#panel details.reason")].every(d => d.open === d.classList.contains("warn"))'), true);
+  assert.equal(await page.count('#panel .fixcard'), 1);
+  await selectPair(page, sample, p => p.warnings.length === 0 && p.transport === 'SHM');
+  assert.equal(await page.count('#panel .fixcard'), 0);
+  assert.ok(await page.count('#panel details.reason summary .tag') > 0, 'a tip tag');
+}));
+
+test('graph: a selection dims the rest, clearing it brings it back (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const edge = S.sceneEdges(scene(sample, filter())).find(e => e.id.startsWith('/talker→/listener|'));
+  assert.equal(await page.count('.root.dim'), 0);
+  const before = await page.render();
+  await clickEdge(page, edge.id);
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('.root.dim'), 1);
+  const before2 = await page.render();
+  await page.click('#graph');
+  await page.waitForRender(before2, 'the cleared selection');
+  assert.equal(await page.count('.root.dim'), 0);
+}));
+
+test('theme: the dark colour scheme changes --bg (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const bg = () => page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()');
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  const light = await bg();
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  const dark = await bg();
+  assert.notEqual(dark, light);
+  assert.equal(dark, '#0d1117');
 }));
