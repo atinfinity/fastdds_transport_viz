@@ -982,7 +982,7 @@ bool reports_rate(const StatsData & stats, const Endpoint & reader)
 /// First the pairs that stand on their own, then the groups in the order of their first pair;
 /// a group of one is its pair. `max` pairs of a group are listed (0: all of them). The ghosts
 /// of --watch stay last.
-PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
+PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell, bool plain = false)
 {
   PairBlock out;
   for (const bool problem : {true, false}) {   // then the pairs that only have a mark
@@ -1016,12 +1016,12 @@ PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
     }
     const std::string & label = head.cells[label_cell];
     head.cells[label_cell] = label.substr(0, label.find_first_not_of(' ')) +
-      (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs, " +
-      head.hosts;
+      (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs" +
+      (head.hosts.empty() ? "" : ", " + head.hosts);
     // TRANSPORT stays; LATENCY is the range of the means of the pairs and the highest of their
     // maxima, with how many of the pairs that is where not all of them are measured; their
     // other cells are their own
-    head.cells[label_cell + 2] = measured == 0 ? "-" :
+    head.cells[label_cell + 2] = measured == 0 ? "-" : plain ? latency_range(low, high) :
       latency_range(low, high) + " (max " + human_seconds(worst) +
       (measured < g.size() ?
       ", " + std::to_string(measured) + " of " + std::to_string(g.size()) : "") + ")";
@@ -1486,6 +1486,58 @@ std::string sentence_with_code(const std::string & code)
   return sentence.empty() ? printable(code) : sentence + " (" + printable(code) + ")";
 }
 
+/// The warnings of the machine, the statistics, shared memory, host and discovery blocks: the
+/// `!` lines go to `end`, the info ones to `notes` (shared by the simple view and a terminal's
+/// detailed table).
+void machine_lines(
+  const Snapshot & snap, SimpleLines & simple, std::vector<std::string> & end,
+  std::vector<std::string> & machine_notes)
+{
+  const auto machine = [&](const char * block, const std::string & code) {
+      if (severity(code) == Severity::Info) {
+        std::string note = block + (": " + sentence_with_code(code));
+        if (code == "udp-fragmentation-heavy") {
+          const auto fragments = fragmentation_text(snap.host);
+          if (!fragments.empty()) {note += ": " + printable(fragments);}
+        }
+        machine_notes.push_back(std::move(note));
+        return;
+      }
+      std::string text = block + (": " + sentence_with_code(code));
+      if (code == "udp-receive-buffer-overflow") {
+        for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
+          text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
+        }
+      } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
+        text += ": profile requests " + profile_excess_text(snap.host);
+      } else if (code == "interface-whitelist-unknown") {
+        const auto unknown = whitelist_unknown_text(snap.host);
+        if (!unknown.empty()) {text += ": " + printable(unknown);}
+      }
+      simple.problem(end, "", text, code);
+    };
+  if (snap.stats.enabled) {
+    for (const auto & w : snap.stats.warnings) {
+      machine("statistics", w);
+    }
+  }
+  if (snap.shm.available) {
+    for (const auto & w : snap.shm.warnings) {
+      machine("shared memory", w);
+    }
+  }
+  if (snap.host.present) {
+    for (const auto & w : snap.host.warnings) {
+      machine("host", w);
+    }
+  }
+  if (snap.discovery_load) {
+    for (const auto & w : snap.discovery_load->warnings) {
+      machine("discovery", w);
+    }
+  }
+}
+
 /// Cuts the cells of column `column` so that the rows fit `width`, down to 12 columns.
 void fit_column(std::vector<std::vector<std::string>> & rows, size_t column, size_t width)
 {
@@ -1676,49 +1728,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
 
   std::vector<std::string> end;
   std::vector<std::string> machine_notes;
-  const auto machine = [&](const char * block, const std::string & code) {
-      if (severity(code) == Severity::Info) {
-        std::string note = block + (": " + sentence_with_code(code));
-        if (code == "udp-fragmentation-heavy") {
-          const auto fragments = fragmentation_text(snap.host);
-          if (!fragments.empty()) {note += ": " + printable(fragments);}
-        }
-        machine_notes.push_back(std::move(note));
-        return;
-      }
-      std::string text = block + (": " + sentence_with_code(code));
-      if (code == "udp-receive-buffer-overflow") {
-        for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
-          text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
-        }
-      } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
-        text += ": profile requests " + profile_excess_text(snap.host);
-      } else if (code == "interface-whitelist-unknown") {
-        const auto unknown = whitelist_unknown_text(snap.host);
-        if (!unknown.empty()) {text += ": " + printable(unknown);}
-      }
-      simple.problem(end, "", text, code);
-    };
-  if (snap.stats.enabled) {
-    for (const auto & w : snap.stats.warnings) {
-      machine("statistics", w);
-    }
-  }
-  if (snap.shm.available) {
-    for (const auto & w : snap.shm.warnings) {
-      machine("shared memory", w);
-    }
-  }
-  if (snap.host.present) {
-    for (const auto & w : snap.host.warnings) {
-      machine("host", w);
-    }
-  }
-  if (snap.discovery_load) {
-    for (const auto & w : snap.discovery_load->warnings) {
-      machine("discovery", w);
-    }
-  }
+  machine_lines(snap, simple, end, machine_notes);
   for (const auto & [code, pairs] : notes) {
     simple.note(
       end, std::to_string(pairs) + (pairs == 1 ? " pair: " : " pairs: ") +
@@ -1902,6 +1912,36 @@ std::string matrix_cell_text(const MatrixCell & cell, bool stats, bool color)
   return text;
 }
 
+namespace
+{
+/// `line` for the foot: where it is wider than a terminal (one-shot) it is broken at its
+/// ` | ` into lines of their own, the later ones indented by `hang`, so nothing is lost
+/// (--watch cuts to max_width instead).
+std::vector<std::string> folded(
+  const std::string & line, const std::string & hang, const RenderOptions & opt)
+{
+  std::vector<std::string> lines;
+  if (opt.max_width == 0 && opt.fit_width > 0 && visible_width(line) > opt.fit_width) {
+    size_t start = 0;
+    for (;; ) {
+      const size_t bar_at = line.find(" | ", start);
+      const size_t length = bar_at == std::string::npos ? bar_at : bar_at - start;
+      const std::string part = line.substr(start, length);
+      if (!lines.empty() && visible_width(lines.back() + " | " + part) <= opt.fit_width) {
+        lines.back() += " | " + part;
+      } else {
+        lines.push_back((lines.empty() ? "" : hang) + part);
+      }
+      if (bar_at == std::string::npos) {break;}
+      start = bar_at + 3;
+    }
+  } else {
+    lines.push_back(truncate_visible(line, opt.max_width));
+  }
+  return lines;
+}
+}  // namespace
+
 std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt)
 {
   const bool color = opt.color;
@@ -1930,29 +1970,340 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
   }
   line += " | " + plural(summary.hosts, "host", "hosts") + ", " +
     plural(summary.nodes, "node", "nodes");
-  std::vector<std::string> lines;
-  if (opt.max_width == 0 && opt.fit_width > 0 && visible_width(line) > opt.fit_width) {
-    // a one-shot table on a narrow terminal: the parts on lines of their own where the line
-    // would wrap, so nothing is lost (--watch cuts to max_width instead)
-    size_t start = 0;
-    for (;; ) {
-      const size_t bar_at = line.find(" | ", start);
-      const size_t length = bar_at == std::string::npos ? bar_at : bar_at - start;
-      const std::string part = line.substr(start, length);
-      if (!lines.empty() && visible_width(lines.back() + " | " + part) <= opt.fit_width) {
-        lines.back() += " | " + part;
-      } else {
-        lines.push_back(part);
-      }
-      if (bar_at == std::string::npos) {break;}
-      start = bar_at + 3;
-    }
-  } else {
-    lines.push_back(truncate_visible(line, opt.max_width));
-  }
+  std::vector<std::string> lines = folded(line, "", opt);
   if (color && !bar.empty()) {lines.push_back(truncate_visible(bar, opt.max_width));}
   return lines;
 }
+
+namespace
+{
+
+void render_stats_foot(std::ostream & os, const Snapshot & snap, bool color, bool reduced)
+{
+  if (snap.stats.enabled && !reduced) {
+    os << "\nstatistics: " << snap.stats.samples << " samples from "
+       << snap.stats.participants_with_stats.size() << " participant(s)";
+    // What never reached the tool (#134). Cumulative, so under --watch it only grows: a frame
+    // that loses nothing does not bring back the measurements the earlier ones missed.
+    const auto lost = statistics_counter_samples_lost(snap.stats) + snap.stats.samples_rejected;
+    if (lost > 0) {os << ", " << lost << " sample(s) lost";}
+    // Named apart: best-effort by design, and it coarsens LATENCY rather than losing a pair.
+    if (snap.stats.samples_lost_latency > 0) {
+      os << ", " << snap.stats.samples_lost_latency << " latency sample(s) lost";
+    }
+    if (snap.stats.participants_with_stats.empty()) {
+      os << " - start the observed nodes with FASTDDS_STATISTICS=\""
+         << "RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;"
+         << "DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;"
+         << "HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC\"";
+    }
+    os << "\n";
+    for (const auto & w : snap.stats.warnings) {
+      os << "  " << paint_code({w, true, severity(w)}, color);
+      if (w == "stats-samples-lost") {
+        // A document written before #147 warns without naming the pairs.
+        if (snap.stats.pairs_delivered_unmeasured > 0) {
+          os << ": "
+             << snap.stats.pairs_delivered_unmeasured - snap.stats.pairs_delivered_absent
+             << " of "
+             << snap.stats.pairs_delivered
+             << " pairs with proven deliveries show no measured packet";
+        } else {
+          os << ": a pair can show no measurement although it carries traffic";
+        }
+      }
+      if (w == "rtps-sent-absent") {
+        os << ": " << snap.stats.pairs_delivered_absent << " of " << snap.stats.pairs_delivered
+           << " pairs with proven deliveries show no measured packet and no lost sample "
+           << "explains it";
+      }
+      os << "\n";
+    }
+  }
+}
+
+void render_servers_foot(
+  std::ostream & os, const Snapshot & snap, const RenderOptions & opt, bool color, bool reduced)
+{
+  // Discovery Servers (#86), verbose only: how the tool took part and every SERVER seen with
+  // the participants attributed to it. A document from before the fields has no server and
+  // observes as SIMPLE, so the line is silent for it.
+  if (opt.verbose && !reduced) {
+    std::vector<const Participant *> servers;
+    std::map<std::string, size_t> served;
+    for (const auto & p : snap.participants) {
+      if (p.discovery_protocol == "SERVER" || p.discovery_protocol == "BACKUP") {
+        servers.push_back(&p);
+      }
+      if (p.discovery_server) {++served[*p.discovery_server];}
+    }
+    if (!servers.empty() || snap.discovery.observer_protocol != "SIMPLE") {
+      os << "\n" << paint("discovery: ", BOLD, color)
+         << printable(snap.discovery.observer_protocol);
+      if (!snap.discovery.easy_mode.empty()) {
+        os << " (Easy Mode, ROS2_EASY_MODE=" << printable(snap.discovery.easy_mode) << ")";
+      } else if (!snap.discovery.discovery_servers.empty()) {
+        os << " of ";
+        for (size_t i = 0; i < snap.discovery.discovery_servers.size(); ++i) {
+          os << (i ? ", " : "") << locator_text(snap.discovery.discovery_servers[i]);
+        }
+      }
+      if (servers.empty()) {
+        os << "; no server discovered";
+      } else {
+        os << "; servers: ";
+        for (size_t i = 0; i < servers.size(); ++i) {
+          const auto & p = *servers[i];
+          os << (i ? ", " : "") << (p.name.empty() ? "Discovery Server" : printable(p.name))
+             << " (" << printable(p.guid_prefix);
+          for (const auto & l : p.metatraffic_locators) {
+            os << ", " << locator_text(l);
+          }
+          os << ") serving " << served[p.guid_prefix] << " participant(s)";
+        }
+      }
+      os << "\n";
+    }
+  }
+}
+
+void render_shm_foot(std::ostream & os, const Snapshot & snap, bool color, bool reduced)
+{
+  if (snap.shm.available && !reduced) {
+    const auto & shm = snap.shm;
+    os << "\n" << paint("shared memory: ", BOLD, color) << printable(shm.path) << " "
+       << human_bytes(static_cast<double>(shm.used_bytes), "B") << " used of "
+       << human_bytes(static_cast<double>(shm.total_bytes), "B") << " ("
+       << human_bytes(static_cast<double>(shm.free_bytes), "B") << " free)"
+       << " | Fast DDS " << human_bytes(static_cast<double>(shm.fastdds_bytes), "B") << " in "
+       << shm.segments << " segment(s)";
+    if (shm.stale_segments) {os << " (" << shm.stale_segments << " stale)";}
+    os << ", " << shm.ports << " port(s)";
+    if (shm.stale_ports) {os << " (" << shm.stale_ports << " stale)";}
+    os << ", " << shm.datasharing_histories << " data-sharing histor" <<
+      (shm.datasharing_histories == 1 ? "y" : "ies");
+    if (shm.datasharing_unmatched) {os << " (" << shm.datasharing_unmatched << " unmatched)";}
+    if (shm.datasharing_notifications) {
+      os << ", " << shm.datasharing_notifications << " data-sharing notification(s)";
+    }
+    os << "\n";
+    for (const auto & w : shm.warnings) {
+      os << "  " << paint_code({w, true, severity(w)}, color);
+      if (w == "shm-stale-files") {
+        os << ": " << (shm.stale_segments + shm.stale_ports)
+           << " file(s) without a living owner, run 'fastdds shm clean'";
+      } else if (w == "shm-not-visible") {
+        os << ":";
+        if (!shm.missing_ports.empty()) {
+          os << " " << shm.missing_ports.size() << " of " << shm.checked_ports.size()
+             << " SHM port(s) of the nodes not open here (other IPC namespace)";
+        }
+        if (shm.other_host_participants) {
+          os << (shm.missing_ports.empty() ? " " : ", ") << shm.other_host_participants
+             << " participant(s) on another host id";
+        }
+      } else if (w == "shm-nearly-full") {
+        os << ": Fast DDS cannot create segments when " << printable(shm.path) << " is full";
+        const auto & profile = snap.host.profile;
+        if (profile && profile->shm_segment_bytes.value_or(0) > shm.free_bytes) {
+          os << "; less is free than one SHM segment of the profile ("
+             << human_bytes(static_cast<double>(*profile->shm_segment_bytes), "B") << ")";
+        }
+      }
+      os << "\n";
+    }
+  }
+}
+
+// Only the problems of the machine and the first part of the discovery line (#445); --wide
+// and --explain have the rest, the pointer says so.
+void render_reduced_tail(
+  TableParts & parts, const Snapshot & snap, const RenderOptions & opt, bool color)
+{
+  SimpleLines simple(opt);
+  std::vector<std::string> problems, notes;
+  machine_lines(snap, simple, problems, notes);
+  std::vector<std::string> tail;
+  tail.insert(tail.end(), problems.begin(), problems.end());
+  if (snap.discovery_load) {
+    std::ostringstream line;
+    render_discovery_load(line, *snap.discovery_load, snap.stats.enabled, color);
+    std::string first = line.str().substr(0, line.str().find('\n'));
+    first = first.substr(0, first.find(" | "));
+    if (!tail.empty()) {tail.push_back("");}
+    const auto lines = folded(first, "    ", opt);
+    tail.insert(tail.end(), lines.begin(), lines.end());
+  }
+  if (opt.hint && !snap.topics.empty()) {
+    const std::string more =
+      "more: --wide (every reason code, host ids, pids, max latency, measured packets, "
+      "counters) | --explain (the codes of each pair and what they mean)";
+    if (!tail.empty()) {tail.push_back("");}
+    for (const auto & l : folded(more, "    ", opt)) {
+      tail.push_back(paint(l, DIM, color));
+    }
+  }
+  if (!tail.empty()) {
+    parts.foot.push_back("");
+    parts.foot.insert(parts.foot.end(), tail.begin(), tail.end());
+  }
+}
+}  // namespace
+
+namespace
+{
+
+// Lambdas inside: cut_cell cuts a cell to `cap` (0: not cut) for the widths TOPIC, TYPE and the
+// labels; left_widths gives the four cells of the left block of a row; reduce puts rows and pair
+// lines in their reduced columns (the left cell is padded to the same width in every row) and
+// returns the longest line, which is compared with fit_width.
+size_t narrow_to_fit(
+  std::vector<std::vector<std::string>> & rows, std::vector<PairBlock> & blocks,
+  std::vector<size_t> & widths, const Snapshot & snap, const RenderOptions & opt, bool color)
+{
+  const WatchDecorations * watch = opt.watch;
+  size_t row_cut = opt.max_width;
+  const size_t off = watch ? 1 : 0;
+  const bool stats = snap.stats.enabled;
+  const auto rows0 = rows;
+  const auto blocks0 = blocks;
+  const auto pad_to = [](const std::string & text, size_t width) {
+      return text + std::string(width - std::min(width, visible_width(text)), ' ');
+    };
+  const auto cut_cell = [](std::string & cell, size_t cap) {
+      if (cap == 0 || visible_width(cell) <= cap) {return;}
+      const bool painted = cell.find('\033') != std::string::npos;
+      cell = truncate_visible(cell, cap);
+      if (!painted) {cell.resize(cell.rfind('\033'));}
+    };
+  const auto compose = [&](int stage, size_t cap_topic, size_t cap_type, size_t cap_label) {
+      rows = rows0;
+      blocks = blocks0;
+      for (size_t i = 1; i < rows.size(); ++i) {
+        auto & type = rows[i][off + 1];
+        if (stage >= 1) {
+          for (const char * kind : {"/msg/", "/srv/", "/action/"}) {
+            for (size_t at = type.find(kind); at != std::string::npos; at = type.find(kind, at)) {
+              type.replace(at, std::string(kind).size(), "/");
+            }
+          }
+        }
+        cut_cell(rows[i][off], cap_topic);
+        cut_cell(type, cap_type);
+      }
+      for (auto & block : blocks) {
+        for (auto & line : block) {
+          cut_cell(line.cells[off], cap_label);
+        }
+      }
+    };
+  const auto left_widths = [&]() {
+      std::vector<size_t> w(4, 0);
+      for (const auto & r : rows) {
+        for (size_t k = 0; k < 4; ++k) {
+          w[k] = std::max(w[k], visible_width(r[off + k]));
+        }
+      }
+      return w;
+    };
+  const auto label_width = [&]() {
+      size_t w = 0;
+      for (const auto & block : blocks) {
+        for (const auto & line : block) {
+          w = std::max(w, visible_width(line.cells[off]));
+        }
+      }
+      return w;
+    };
+  const auto reduce = [&]() {
+      const auto lw = left_widths();
+      const size_t left_block = lw[0] + lw[1] + lw[2] + lw[3] + 6;
+      const size_t left = std::max(left_block, label_width());
+      for (auto & r : rows) {
+        std::vector<std::string> out;
+        if (watch) {out.push_back(r[0]);}
+        const std::string head = pad_to(r[off], lw[0]) + "  " + pad_to(r[off + 1], lw[1]);
+        const std::string tail = pad_to(r[off + 2], lw[2]) + "  " + r[off + 3];
+        out.push_back(head + "  " + tail);
+        out.push_back(r[off + 4]);
+        if (stats) {out.insert(out.end(), {r[off + 5], r[off + 6], r[off + 7]});}
+        out.push_back(r[off + 8]);
+        r = out;
+      }
+      for (auto & block : blocks) {
+        for (auto & line : block) {
+          if (line.reason) {
+            line.cells.back() = codes_cell(line.codes, kept_codes(line.codes), color);
+          }
+          if (!stats) {
+            auto & c = line.cells;
+            const auto first = c.begin() + std::min(c.size(), off + 2);
+            const auto last = c.begin() + std::min(c.size(), off + 5);
+            c.erase(first, last);
+          }
+        }
+      }
+      std::vector<std::vector<std::string>> all = rows;
+      for (const auto & block : blocks) {
+        for (const auto & line : block) {
+          all.push_back(line.cells);
+        }
+      }
+      widths = column_widths(all);
+      widths[off] = std::max(widths[off], left);
+      size_t longest = 0;
+      for (const auto & r : all) {
+        std::vector<std::string> one;
+        emit_row(one, r, widths, 0);
+        std::string text = one.front();
+        while (!text.empty() && text.back() == ' ') {text.pop_back();}
+        longest = std::max(longest, visible_width(text));
+      }
+      return longest;
+    };
+  size_t longest = 0;
+  int stage = 0;
+  size_t cap_topic = 0, cap_type = 0, cap_label = 0;
+  for (; stage <= 3; ++stage) {
+    if (stage == 2) {
+      compose(1, 0, 0, 0);
+      const auto lw = left_widths();
+      size_t wt = lw[0], wy = lw[1], wl = label_width();
+      const size_t rest = lw[2] + lw[3] + 6;
+      const size_t excess = longest - opt.fit_width;
+      const size_t now = std::max(wt + wy + rest, wl);
+      const size_t target = now > excess ? now - excess : 0;
+      const size_t kMin = 12;
+      while (std::max(wt + wy + rest, wl) > target) {
+        if (wt + wy + rest >= wl) {
+          if (wt > kMin && (wt >= wy || wy <= kMin)) {
+            --wt;
+          } else if (wy > kMin) {
+            --wy;
+          } else {
+            break;
+          }
+        } else if (wl > kMin) {
+          --wl;
+        } else {
+          break;
+        }
+      }
+      cap_topic = wt < lw[0] ? wt : 0;
+      cap_type = wy < lw[1] ? wy : 0;
+      cap_label = wl < label_width() ? wl : 0;
+    }
+    compose(stage == 0 ? 0 : 1, cap_topic, cap_type, cap_label);
+    longest = reduce();
+    if (longest <= opt.fit_width) {break;}
+  }
+  if (stage > 3) {
+    row_cut = opt.max_width == 0 ? opt.fit_width : std::min(opt.max_width, opt.fit_width);
+  }
+  return row_cut;
+}
+
+}  // namespace
 
 TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
 {
@@ -1967,7 +2318,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   TableParts parts;
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
-  const std::string indent = watch ? "     " : "    ";
+  // On a terminal the table shows the state of the transport and its problems (#445); --wide
+  // (no fit_width) and --explain keep the whole table.
+  const bool reduced = opt.fit_width > 0 && !opt.explain;
+  const std::string indent = reduced ? (watch ? "   " : "  ") : (watch ? "     " : "    ");
   // A pair label starts after the mark column (1 wide + 2 separator) in --watch mode, or
   // at the plain indent otherwise; the locator line sits four columns further in.
   const std::string locator_indent =
@@ -2022,6 +2376,14 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   // ghosts whose topic disappeared entirely get a topic row of their own
   const auto orphans = orphan_ghosts(snap, watch);
   for (const auto * g : orphans) {
+    if (reduced) {
+      rows.push_back(
+        {
+          mark_cell('-', color), paint(printable(g->key.topic), DIM, color),
+          paint(printable(g->type), DIM, color), "-", "-", paint(g->transport_label, DIM, color),
+          "", "", "", paint("(removed)", DIM, color)});
+      continue;
+    }
     rows.push_back(
       {
         mark_cell('-', color), paint(printable(g->key.topic), DIM, color),
@@ -2038,7 +2400,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           mark_cell('-', color),
           paint(indent.substr(1) + g.writer_label + " -> " + g.reader_label, DIM, color),
           paint(g.transport_label, DIM, color), "-", "", "-"};   // latency, rate, loss
-        if (snap.stats.enabled) {row.push_back("");}
+        if (snap.stats.enabled && !reduced) {row.push_back("");}
         row.push_back(paint("(removed)", DIM, color));
         out.push_back(row);
       }
@@ -2046,13 +2408,56 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     };
 
   // Widths are computed over the topic rows only so the header stays aligned.
-  const auto widths = column_widths(rows);
+  auto widths = column_widths(rows);
   for (size_t i = 0; i < row_codes.size(); ++i) {
-    rows[i + 1].back() = opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
+    rows[i + 1].back() = reduced ? codes_cell(row_codes[i], kept_codes(row_codes[i]), color) :
+      opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
       fitted_cell(row_codes[i], room_for_last(widths, opt.fit_width), color);
   }
-  // no header over no row, as in the simple view
-  if (rows.size() > 1) {emit_row(parts.head, rows[0], widths, opt.max_width);}
+
+  // Reduced: the host and the pid of a label only where they tell two endpoints apart,
+  // for the whole table.
+  bool show_host = false, show_pid = false;
+  if (reduced && opt.verbose) {
+    std::set<std::string> hosts;
+    std::vector<std::pair<std::string, std::string>> owners;   // "name host", participant
+    const auto see = [&](const Endpoint & e) {
+        const std::string h = host_label(snap, e, opt);
+        hosts.insert(h);
+        owners.push_back(
+          {(e.node_name.empty() ? e.guid : e.node_name) + "\n" + h, e.participant_guid_prefix});
+      };
+    for (const auto & r : drows) {
+      if (r.topic != nullptr) {
+        for (const auto & p : r.topic->pairs) {
+          see(*p.writer); see(*p.reader);
+        }
+      } else {
+        for (const auto * dir : {&r.to_server, &r.to_client}) {
+          for (const auto & m : *dir) {
+            see(*m.second->writer); see(*m.second->reader);
+          }
+        }
+      }
+    }
+    show_host = hosts.size() > 1;
+    std::map<std::string, std::set<std::string>> by_label;
+    for (const auto & o : owners) {
+      const auto key = show_host ? o.first : o.first.substr(0, o.first.find('\n'));
+      by_label[key].insert(o.second);
+    }
+    for (const auto & b : by_label) {
+      show_pid = show_pid || b.second.size() > 1;
+    }
+  }
+  const auto label_of = [&](const Endpoint & e) {
+      if (!reduced) {return endpoint_label(snap, e, opt);}
+      std::string label = printable(
+        e.node_name.empty() ? ("guid:" + e.guid.substr(0, 11) + "..") : e.node_name);
+      if (show_host) {label += "@" + printable(host_label(snap, e, opt));}
+      if (show_pid && !e.process.empty()) {label += "(" + printable(e.process) + ")";}
+      return label;
+    };
 
   // The pair rows of -v, per row of the table. They are built before the first one is
   // printed: their cells stand under one heading (#284), so all of them share its widths.
@@ -2074,13 +2479,23 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         line.member = printable(member_label(t));
         row.push_back(
           indent.substr(watch ? 1 : 0) + (line.member.empty() ? "" : line.member + " ") +
-          endpoint_label(snap, *p.writer, opt) + " -> " +
-          endpoint_label(snap, *p.reader, opt));
+          label_of(*p.writer) + " -> " + label_of(*p.reader));
         row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
+        if (reduced && snap.stats.enabled && !p.measured.transports.empty() &&
+          std::find(
+            p.verdict.warnings.begin(), p.verdict.warnings.end(),
+            "measured-transport-mismatch") != p.verdict.warnings.end())
+        {
+          std::vector<std::string> seen;
+          for (auto t : p.measured.transports) {
+            seen.push_back(to_string(t));
+          }
+          row.back() += " " + paint("(measured " + join(seen, "+") + ")", YELLOW, color);
+        }
         row.push_back(
           latency_label(
             snap.stats.enabled && p.measured.latency_available,
-            p.measured.latency.mean(), p.measured.latency.max, true));
+            p.measured.latency.mean(), p.measured.latency.max, !reduced));
         row.push_back(
           rate_label(
             snap.stats.enabled && p.measured.rate_available, p.measured.delivered_per_s,
@@ -2090,7 +2505,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             snap.stats.enabled && p.measured.reliability.available,
             p.measured.reliability.lost_available, p.measured.reliability.lost_packets,
             p.measured.reliability.resent));
-        if (snap.stats.enabled) {
+        if (snap.stats.enabled && !reduced) {
           row.push_back("measured=" + measured_label(p));
         }
         row.push_back("");   // REASON, below
@@ -2116,7 +2531,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             measured_problem;
           line.own = line.problem || mark != ' ';
           line.latency_max = m.latency.max;
-          line.hosts = printable(host_label(snap, *p.writer, opt)) + " -> " +
+          line.hosts = reduced && !show_host ? std::string() :
+            printable(host_label(snap, *p.writer, opt)) + " -> " +
             printable(host_label(snap, *p.reader, opt));
           line.latency_available = snap.stats.enabled && p.measured.latency_available;
           line.latency = p.measured.latency.mean();
@@ -2164,9 +2580,31 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           line.own = true;
         }
       }
-      block = grouped(block, opt.group_max, watch ? 1 : 0);
+      block = grouped(block, opt.group_max, watch ? 1 : 0, reduced);
     }
   }
+  // Reduced: the pair rows stand in the columns of the topic rows. Their label takes the place
+  // of TOPIC to SUBS, and one heading serves both. The table is narrowed in steps, the same
+  // for every row so that the columns stay aligned: S0 as it is, S1 "/msg/" -> "/" in TYPE,
+  // S2 TOPIC, TYPE and the labels cut to 12 columns at the least, S3 the rows that still
+  // do not fit are cut at the right.
+  size_t row_cut = opt.max_width;
+  std::vector<size_t> pair_widths;
+  if (reduced) {
+    row_cut = narrow_to_fit(rows, blocks, widths, snap, opt, color);
+    pair_widths = widths;
+  }
+  // no header over no row, as in the simple view
+  if (rows.size() > 1) {
+    emit_row(parts.head, rows[0], widths, reduced ? 0 : row_cut);
+    if (reduced) {
+      while (!parts.head.back().empty() && parts.head.back().back() == ' ') {
+        parts.head.back().pop_back();
+      }
+      parts.head.back() = truncate_visible(parts.head.back(), row_cut);
+    }
+  }
+
   // "    WRITER -> READER  TRANSPORT  LATENCY  HZ  LOSS  MEASURED  REASON", indented as the
   // rows under it. A table without a pair row has no such line.
   std::vector<std::string> pair_header;
@@ -2175,26 +2613,34 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   pair_header.insert(pair_header.end(), {"TRANSPORT", "LATENCY", "HZ", "LOSS"});
   if (snap.stats.enabled) {pair_header.push_back("MEASURED");}
   pair_header.push_back("REASON");
-  std::vector<size_t> pair_widths(pair_header.size(), 0);
+  if (!reduced) {pair_widths.assign(pair_header.size(), 0);}
   bool any_pair = false;
   const auto widen = [&pair_widths](const std::vector<std::string> & row) {
       for (size_t i = 0; i < row.size() && i < pair_widths.size(); ++i) {
         pair_widths[i] = std::max(pair_widths[i], visible_width(row[i]));
       }
     };
-  widen(pair_header);
+  if (!reduced) {widen(pair_header);}
   for (const auto & block : blocks) {
     for (const auto & line : block) {
-      widen(line.cells);
+      if (!reduced) {widen(line.cells);}
       any_pair = true;
     }
   }
-  if (any_pair) {emit_row(parts.head, pair_header, pair_widths, opt.max_width);}
+  if (any_pair && !reduced) {emit_row(parts.head, pair_header, pair_widths, opt.max_width);}
 
   const auto emit_body_row = [&](
     const std::vector<std::string> & row, const std::vector<size_t> & row_widths) {
       if (watch && row[0] != mark_cell(' ', color)) {parts.marked.push_back(parts.body.size());}
-      emit_row(parts.body, row, row_widths, opt.max_width);
+      if (!reduced) {
+        emit_row(parts.body, row, row_widths, opt.max_width);
+        return;
+      }
+      // no blanks at the end of a row; one that is still too wide is cut (the last step)
+      std::vector<std::string> one;
+      emit_row(one, row, row_widths, 0);
+      while (!one.front().empty() && one.front().back() == ' ') {one.front().pop_back();}
+      parts.body.push_back(truncate_visible(one.front(), row_cut));
     };
   size_t idx = 1;
   KindHeadings headings(drows, opt);
@@ -2209,9 +2655,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         std::vector<std::string> code_lines;
         if (line.reason) {
           const auto & codes = line.codes;
-          const bool fits = opt.fit_width == 0 || visible_width(codes_cell(codes, false)) <=
-            room_for_last(pair_widths, opt.fit_width);
-          const size_t shown = fits ? codes.size() : kept_codes(codes);
+          const bool fits = reduced || opt.fit_width == 0 ||
+            visible_width(codes_cell(codes, false)) <= room_for_last(pair_widths, opt.fit_width);
+          const size_t shown = fits && !reduced ? codes.size() : kept_codes(codes);
           line.cells.back() = codes_cell(codes, shown, color);
           if (!fits) {
             code_lines = codes_lines(codes, locator_indent, opt.fit_width);
@@ -2263,143 +2709,23 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   } else if (snap.topics.empty()) {
     os << "(no endpoints discovered in domain " << snap.domain << ")\n";
   }
-  if (snap.stats.enabled) {
-    os << "\nstatistics: " << snap.stats.samples << " samples from "
-       << snap.stats.participants_with_stats.size() << " participant(s)";
-    // What never reached the tool (#134). Cumulative, so under --watch it only grows: a frame
-    // that loses nothing does not bring back the measurements the earlier ones missed.
-    const auto lost = statistics_counter_samples_lost(snap.stats) + snap.stats.samples_rejected;
-    if (lost > 0) {os << ", " << lost << " sample(s) lost";}
-    // Named apart: best-effort by design, and it coarsens LATENCY rather than losing a pair.
-    if (snap.stats.samples_lost_latency > 0) {
-      os << ", " << snap.stats.samples_lost_latency << " latency sample(s) lost";
-    }
-    if (snap.stats.participants_with_stats.empty()) {
-      os << " - start the observed nodes with FASTDDS_STATISTICS=\""
-         << "RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;"
-         << "DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;"
-         << "HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC\"";
-    }
-    os << "\n";
-    for (const auto & w : snap.stats.warnings) {
-      os << "  " << paint_code({w, true, severity(w)}, color);
-      if (w == "stats-samples-lost") {
-        // A document written before #147 warns without naming the pairs.
-        if (snap.stats.pairs_delivered_unmeasured > 0) {
-          os << ": "
-             << snap.stats.pairs_delivered_unmeasured - snap.stats.pairs_delivered_absent
-             << " of "
-             << snap.stats.pairs_delivered
-             << " pairs with proven deliveries show no measured packet";
-        } else {
-          os << ": a pair can show no measurement although it carries traffic";
-        }
-      }
-      if (w == "rtps-sent-absent") {
-        os << ": " << snap.stats.pairs_delivered_absent << " of " << snap.stats.pairs_delivered
-           << " pairs with proven deliveries show no measured packet and no lost sample "
-           << "explains it";
-      }
-      os << "\n";
-    }
-  }
+  render_stats_foot(os, snap, color, reduced);
+  render_servers_foot(os, snap, opt, color, reduced);
+  render_shm_foot(os, snap, color, reduced);
 
-  // Discovery Servers (#86), verbose only: how the tool took part and every SERVER seen with
-  // the participants attributed to it. A document from before the fields has no server and
-  // observes as SIMPLE, so the line is silent for it.
-  if (opt.verbose) {
-    std::vector<const Participant *> servers;
-    std::map<std::string, size_t> served;
-    for (const auto & p : snap.participants) {
-      if (p.discovery_protocol == "SERVER" || p.discovery_protocol == "BACKUP") {
-        servers.push_back(&p);
-      }
-      if (p.discovery_server) {++served[*p.discovery_server];}
-    }
-    if (!servers.empty() || snap.discovery.observer_protocol != "SIMPLE") {
-      os << "\n" << paint("discovery: ", BOLD, color)
-         << printable(snap.discovery.observer_protocol);
-      if (!snap.discovery.easy_mode.empty()) {
-        os << " (Easy Mode, ROS2_EASY_MODE=" << printable(snap.discovery.easy_mode) << ")";
-      } else if (!snap.discovery.discovery_servers.empty()) {
-        os << " of ";
-        for (size_t i = 0; i < snap.discovery.discovery_servers.size(); ++i) {
-          os << (i ? ", " : "") << locator_text(snap.discovery.discovery_servers[i]);
-        }
-      }
-      if (servers.empty()) {
-        os << "; no server discovered";
-      } else {
-        os << "; servers: ";
-        for (size_t i = 0; i < servers.size(); ++i) {
-          const auto & p = *servers[i];
-          os << (i ? ", " : "") << (p.name.empty() ? "Discovery Server" : printable(p.name))
-             << " (" << printable(p.guid_prefix);
-          for (const auto & l : p.metatraffic_locators) {
-            os << ", " << locator_text(l);
-          }
-          os << ") serving " << served[p.guid_prefix] << " participant(s)";
-        }
-      }
-      os << "\n";
-    }
-  }
-
-  if (snap.shm.available) {
-    const auto & shm = snap.shm;
-    os << "\n" << paint("shared memory: ", BOLD, color) << printable(shm.path) << " "
-       << human_bytes(static_cast<double>(shm.used_bytes), "B") << " used of "
-       << human_bytes(static_cast<double>(shm.total_bytes), "B") << " ("
-       << human_bytes(static_cast<double>(shm.free_bytes), "B") << " free)"
-       << " | Fast DDS " << human_bytes(static_cast<double>(shm.fastdds_bytes), "B") << " in "
-       << shm.segments << " segment(s)";
-    if (shm.stale_segments) {os << " (" << shm.stale_segments << " stale)";}
-    os << ", " << shm.ports << " port(s)";
-    if (shm.stale_ports) {os << " (" << shm.stale_ports << " stale)";}
-    os << ", " << shm.datasharing_histories << " data-sharing histor" <<
-      (shm.datasharing_histories == 1 ? "y" : "ies");
-    if (shm.datasharing_unmatched) {os << " (" << shm.datasharing_unmatched << " unmatched)";}
-    if (shm.datasharing_notifications) {
-      os << ", " << shm.datasharing_notifications << " data-sharing notification(s)";
-    }
-    os << "\n";
-    for (const auto & w : shm.warnings) {
-      os << "  " << paint_code({w, true, severity(w)}, color);
-      if (w == "shm-stale-files") {
-        os << ": " << (shm.stale_segments + shm.stale_ports)
-           << " file(s) without a living owner, run 'fastdds shm clean'";
-      } else if (w == "shm-not-visible") {
-        os << ":";
-        if (!shm.missing_ports.empty()) {
-          os << " " << shm.missing_ports.size() << " of " << shm.checked_ports.size()
-             << " SHM port(s) of the nodes not open here (other IPC namespace)";
-        }
-        if (shm.other_host_participants) {
-          os << (shm.missing_ports.empty() ? " " : ", ") << shm.other_host_participants
-             << " participant(s) on another host id";
-        }
-      } else if (w == "shm-nearly-full") {
-        os << ": Fast DDS cannot create segments when " << printable(shm.path) << " is full";
-        const auto & profile = snap.host.profile;
-        if (profile && profile->shm_segment_bytes.value_or(0) > shm.free_bytes) {
-          os << "; less is free than one SHM segment of the profile ("
-             << human_bytes(static_cast<double>(*profile->shm_segment_bytes), "B") << ")";
-        }
-      }
-      os << "\n";
-    }
-  }
-
-  if (snap.host.present) {
+  if (snap.host.present && !reduced) {
     if (!snap.shm.available) {os << "\n";}
     render_host(os, snap.host, color);
   }
-  if (snap.discovery_load) {
+  if (snap.discovery_load && !reduced) {
     if (!snap.shm.available && !snap.host.present) {os << "\n";}
     render_discovery_load(os, *snap.discovery_load, snap.stats.enabled, color);
   }
 
   parts.foot = cut_lines(os.str(), opt.max_width);
+  if (reduced) {
+    render_reduced_tail(parts, snap, opt, color);
+  }
   keep_in_foot(parts, hidden_rows, opt);
 
   if (opt.explain) {

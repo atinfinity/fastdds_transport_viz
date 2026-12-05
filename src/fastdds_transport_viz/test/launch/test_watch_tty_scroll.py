@@ -129,14 +129,25 @@ class TestWatchTtyScroll(TtyBase):
         self.assertIsNone(self.position(lines))            # everything fits
         self.leave(t)
 
-    def test_codes_fit_the_window(self):                   # #281
+    def test_codes_fit_the_window(self):                   # #281, #445
         def has_codes(lines):
             return any(line.lstrip().startswith('codes: ') for line in lines)
 
         def pair(lines):
-            return next(line for line in lines if '/talker@' in line and '/listener@' in line)
+            return next(line for line in lines if '/talker' in line and '-> /listener' in line)
 
-        t = self.paused(60, 100, ['-v'], row=('/talker@', '-> /listener@'))
+        # a terminal: the transport and the problems only, no codes at all, a more: line
+        t = self.paused(60, 100, ['-v'], row=('/talker', '-> /listener'))
+        lines = t.screen()
+        self.assertFalse(has_codes(lines), lines)
+        self.assertNotIn('same-host-guid', '\n'.join(lines))
+        t.resize(60, 80)
+        lines = t.until(lambda s: self.KEYS in s[-1] and max(len(x) for x in s) <= 80)
+        self.assertFalse(has_codes(lines), lines)
+        self.leave(t)
+
+        # --explain: the codes below a pair when they do not fit, in the row when they do
+        t = self.paused(60, 100, ['-v', '--explain'], row=('/talker@', '-> /listener@'))
         lines = t.screen()
         self.assertTrue(has_codes(lines), lines)
         self.assertNotIn('same-host-guid', pair(lines))

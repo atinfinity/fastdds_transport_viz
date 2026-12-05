@@ -153,10 +153,43 @@ The detailed view, the rest of this page, has every topic with its type, rates a
 `TRANSPORT_VIZ_VIEW=detailed` makes it the default (`--view` wins over the variable). In `--watch`
 the key `d` switches between the two. `diff` and `whatif` have both views. `--json`, `--csv`,
 `doctor`, `check` and `advise` have none, and for them nothing depends on this; a script that reads
-the text of the table should say which view it reads.
+the text of the table should say which view it reads. In the detailed view, a terminal gets the
+short form shown below and a pipe or a file the full one, so such a script should also give `--wide`.
+
+On a terminal the detailed view shows the state of the transport and the problems, one line to a
+row: the transport, the latency, the rate and the loss of each topic and, with `-v`, of each pair, and
+a reason code only where it is a problem.
 
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+2 topics, 3 pairs: UDPv4 1, SHM 1, DATA_SHARING 1 | 0 errors, 1 warning | 1 host, 5 nodes
+UDPv4 █████████████  SHM █████████████  DATA_SHARING █████████████
+
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   143 µs         0
+  /bounded_pub -> /bounded_sub             DATA_SHARING      143 µs   10.0  0
+/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  299 µs         0     reader-no-shm-locator
+  /talker -> /listener                     SHM               299 µs   1.0   0
+  /talker -> /listener_udp                 UDPv4             266 µs   1.0   0     reader-no-shm-locator
+
+discovery: 7 participants (SIMPLE) in 6 processes on 2 hosts, 42 pairs, 150 endpoints
+
+more: --wide (every reason code, host ids, pids, max latency, measured packets, counters) | --explain (the codes of each pair and what they mean)
+```
+
+That is a terminal of 155 columns. The same capture with its colors (`--color auto`, the default,
+has them when stdout is a terminal):
+
+![colored table](images/example-table.svg)
+
+`--wide` prints everything: the pair rows in full, with the host id and process id of every node, the
+maximum latency, the measured packets and the reason codes, a second header line, and below the
+table the counters of the machine and the full `discovery:` line. A pipe or a file gets the same
+without the option. `--explain` keeps the table of the terminal and adds the reason codes of every
+row and what they mean.
+
+```
+$ ros2 transport list -v --stats --wide --topic '^/(chatter|bounded)$'
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
     WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
 /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
@@ -179,12 +212,6 @@ The second header line names the cells of the pair rows, and the pair rows of ev
 aligned under it: a pair without a rate has a blank under `HZ`. A table without a pair row has
 no such line.
 
-That is a terminal of 155 columns: the row of the pair with a warning is longer (170 columns),
-as a warning always stays on its row. The same capture with its colors (`--color auto`, the default,
-has them when stdout is a terminal):
-
-![colored table](images/example-table.svg)
-
 The same nodes, in another run, opened in the [web viewer](web-viewer.md) (table view):
 
 ![table view](images/web-viewer-table.jpg)
@@ -203,7 +230,7 @@ under one line, which says what they share once. Here on a saved document, in a 
 (`whatif`), which has no measurements and three blanks more in front for the marks:
 
 ```
-$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+$ ros2 transport whatif sample.json --set datasharing=off --group --wide --topic parameter_events
        WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
    /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
        /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
@@ -354,14 +381,27 @@ the rest, which is why the tool chose the transport. The severities are those of
 contradicts is none. With colors, errors are red and warnings yellow, with a
 `!` or without, and `NONE` is red when the pair has an error.
 
-On a terminal the column is shortened to its width. Errors, warnings and the codes with a `!`
-always stay; the others are left out of the row of a topic or service, which then says how
-many (`,+2 codes`), and move from the row of a pair (`-v`) to a `codes:` line below it. A row
-is longer than the terminal only where what stays does not fit; with `--watch` it is then cut
-at the edge. The column header, the `locators:` and `fix` lines below a pair and the lines below
-the table (`shared memory:` and so on) are not shortened. `--wide` prints the rows in full;
-without a terminal (a pipe, a file; for `--watch`, stdin too) they always are. `--json` and
+On a terminal the column has only the problems: the errors, the warnings and the codes with a `!`,
+in full. An empty `REASON` means no problem. The other codes, which say why the tool chose the
+transport, are left out; `--explain` brings them back (`,+2 codes` on a row and a `codes:` line
+below a pair, then a legend), and so do `--wide`, a pipe and a file. The `locators:` and `fix`
+lines below a pair and the problem lines below the table are not shortened. `--json` and
 `--csv` carry every code and are not ordered this way.
+
+On a terminal the rest of the detailed table is shorter, too:
+
+- The host id (`@host`) is there only when the endpoints shown are on two hosts or more, and the
+  process id (`(pid)`) only when two nodes would otherwise have the same label.
+- There is no `MEASURED` column. A pair whose measured transport is not the predicted one has
+  ` (measured X)` after its `TRANSPORT`, in the color of a warning.
+- `LATENCY` is the mean; the maximum is in `--wide` and `--json`.
+- Below the table there are the `!` lines of the machine (`! shared memory: …`, `! host: …`,
+  `! statistics: …`), when there is a problem, the first part of the `discovery:` line, and a dim
+  `more:` line that names `--wide` and `--explain`.
+- A row that is wider than the terminal is made to fit in three steps, for the whole table: `/msg/`
+  of the types becomes `/`; then the topics, types and pair labels are cut with `…`; then the last
+  column is cut. Errors and warnings stay whole as long as the last step does not come.
+  With `--watch`, the steps follow the width of the terminal from frame to frame.
 
 ### Names with control characters
 
@@ -440,7 +480,7 @@ at once. The default `--timeout` of 6 s holds with `--quiet 0` too.
 
 | Option | Effect |
 |---|---|
-| `-v` | expand writer → reader pairs under each topic, their cells under a second header line (`WRITER -> READER`, `TRANSPORT`, `LATENCY`, `HZ`, `LOSS`, `MEASURED` with `--stats`, `REASON`), and do not fold the services of a node (see `--all`) |
+| `-v` | expand writer → reader pairs under each topic, their cells under the columns of the topic rows (with `--wide` or a pipe, under a second header line: `WRITER -> READER`, `TRANSPORT`, `LATENCY`, `HZ`, `LOSS`, `MEASURED` with `--stats`, `REASON`), and do not fold the services of a node (see `--all`) |
 | `--explain` | append a legend for the reason codes used |
 | `--locators` | add a line under each pair with the locator the tool selected and the locators that actually carried packets (implies `-v`; ignored with `--json`, which always carries them) |
 | `--advise` | add a `fix <code>: …` line under each pair for its reason codes that have a remedy, and the remedy under each code of the legend (implies `-v` and `--explain`; ignored with `--json`, which always carries them as `reason_code_remedies`) |
@@ -466,7 +506,7 @@ at once. The default `--timeout` of 6 s holds with `--quiet 0` too.
 | `--publish` | with `--watch`: also publish every frame as the document of `--watch --json`, on `/transport_viz/document`, for `ros2 bag record`; see [`--watch --publish`](#--watch---publish-the-documents-as-a-topic) |
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
-| `--wide` | print the rows of the table in full on a terminal, see [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
+| `--wide` | print the detailed table on a terminal in full, as a pipe gets it, see [Simple and detailed](#simple-and-detailed) and [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
 
 ## Filtering the pairs
 

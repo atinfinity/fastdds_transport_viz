@@ -4,6 +4,17 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* On a terminal, the detailed view of the table (``-v``, ``--view detailed``) shows the state of
+  the transport and the problems, one line to a row (#445): a one-line header, the pair rows
+  under the columns of the topic rows, and in ``REASON`` only the errors, the warnings and the
+  codes with a ``!``. The host id and the process id are there only where they tell nodes apart,
+  the ``MEASURED`` column is gone (a pair whose measured transport differs has
+  ``(measured X)`` after its ``TRANSPORT``), ``LATENCY`` is the mean, and below the table there
+  are the ``!`` lines of the machine, the first part of the ``discovery:`` line and a ``more:``
+  line. A row that is too wide is fitted in three steps (``/msg/`` to ``/``, names cut with
+  ``…``, the last column cut). ``--wide`` and a pipe or a file print what they did before, byte for
+  byte, and ``--explain`` brings back the codes of every row, the ``codes:`` lines and the legend;
+  ``--json``, ``--csv`` and the simple view are unchanged.
 * The Table tab of the web viewer keeps every row on one line at 1280 px with the details pane
   open, in the Simple and the Detailed view (#443). Cells no longer wrap: Type, Writer, Reader
   and Measured stop at 12em and end in an ellipsis, with the full text on hover; the last column
