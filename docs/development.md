@@ -229,7 +229,11 @@ gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt`
 `test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
 above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
-`ros2transport` package, `test_observers` uses 200-205. CI runs the tests of the Python packages
+`ros2transport` package, `test_observers` uses 200-205. `test_cli_args.py` runs as four CTest
+tests, `test_cli_args_0` to `test_cli_args_3`, so that it is not the longest: `test/conftest.py`
+gives shard K every fourth test of the file from the Kth on (`FTV_PYTEST_SHARD=K/4`), so a new
+test needs no entry anywhere. The shards are on domains 1 to 4, one each: on a shared domain
+the tool of one shard keeps discovery of another from going quiet. CI runs the tests of the Python packages
 beside the C++ package's, on domain 9, which no test of the C++ package uses. A new launch test is added with
 `ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
 nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with

@@ -224,9 +224,10 @@ if(BUILD_TESTING)
   # document. Domains are handed out from 10 upward in the order below, skipping the ones a
   # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 200-205
   # test_observers) and staying at or below 101: higher domains put the RTPS ports in Linux's
-  # ephemeral range. Domain 0 is left to the pytest and CLI tests, and 9 to the tests of the Python
-  # packages, which CI runs beside these (.github/actions/colcon-build-test). A new launch test goes
-  # through ftv_add_launch_test unless it sets ROS_DOMAIN_ID itself.
+  # ephemeral range. Domain 0 is left to the pytest tests, 1-4 to the shards of test_cli_args,
+  # and 9 to the tests of the Python packages, which CI runs beside these
+  # (.github/actions/colcon-build-test). A new launch test goes through ftv_add_launch_test
+  # unless it sets ROS_DOMAIN_ID itself.
   set(FTV_NEXT_TEST_DOMAIN 10)
   function(ftv_add_launch_test file)
     set(domain ${FTV_NEXT_TEST_DOMAIN})
@@ -250,9 +251,20 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
-  # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
-  # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
-  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300)
+  # 110 tests that run the binary, a dozen of them live: 85 s in one piece on Jazzy, which
+  # made it the longest test, so it runs as four CTest tests side by side (#265). Shard K has
+  # every fourth test of the file from the Kth on (test/conftest.py), so a new test is in a
+  # shard without being named here. Each shard has a domain of its own, 1 to 4: on a shared
+  # one the participants that come and go keep discovery from going quiet, and the first
+  # frame of --watch --csv did not come in time. 120 s cut the one piece at 74 % with
+  # --coverage and other tests running (the coverage job of #381), hence the same margin for
+  # a quarter.
+  set(FTV_CLI_ARGS_SHARDS 4)
+  foreach(domain RANGE 1 ${FTV_CLI_ARGS_SHARDS})
+    math(EXPR shard "${domain} - 1")
+    ament_add_pytest_test(test_cli_args_${shard} test/test_cli_args.py TIMEOUT 120
+      ENV FTV_PYTEST_SHARD=${shard}/${FTV_CLI_ARGS_SHARDS} ROS_DOMAIN_ID=${domain})
+  endforeach()
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
@@ -310,18 +322,19 @@ if(BUILD_TESTING)
   endif()
   # The longest tests first when several run at a time: a long one that starts late runs on
   # alone (#277). Every test of 15 s or more, in seconds on Lyrical, eight at a time: CI run
-  # 46654591289, the two watch_tty tests from a local run, test_cli_args alone on Jazzy. Only
-  # their order matters.
+  # 46654591289, the two watch_tty tests and the test_cli_args shards from a local run (the
+  # shards on Jazzy). Only their order matters.
   function(ftv_test_cost seconds)
     set_tests_properties(${ARGN} PROPERTIES COST ${seconds})
   endfunction()
-  ftv_test_cost(85 test_cli_args)
   ftv_test_cost(77 test_launch_test_stats.py)
   ftv_test_cost(70 test_launch_test_watch_tty_scroll.py)
   ftv_test_cost(51 test_launch_test_watch.py)
   ftv_test_cost(46 test_launch_test_watch_tty.py)
   ftv_test_cost(42 test_launch_test_advise.py test_launch_test_service_action.py)
   ftv_test_cost(40 test_launch_test_same_host_shm.py)
+  # the longest of the four: which tests a shard has changes with every test added
+  ftv_test_cost(33 test_cli_args_0 test_cli_args_1 test_cli_args_2 test_cli_args_3)
   ftv_test_cost(29 test_launch_test_diff.py)
   ftv_test_cost(24 test_launch_test_host_overflow.py test_launch_test_large_shm.py)
   ftv_test_cost(20 test_launch_test_whatif.py)
