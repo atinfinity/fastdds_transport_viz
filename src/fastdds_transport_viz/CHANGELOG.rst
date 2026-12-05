@@ -6,7 +6,7 @@ Forthcoming
 -----------
 * The verdict card of the web viewer says why a pair got its verdict in one sentence (#441), under
   the badge and the verdict, in place of the description line. The sentence is written from the
-  transport, the reasons and the problems of the pair (a new ``verdictWhy`` in ``verdicts.js``);
+  transport, the reasons and the problems of the pair (``whyOf`` in ``web/verdict_why.js``);
   a warning's How to fix stays right under the card. The JSON document is unchanged.
 * The graph of the web viewer frames only a process with several nodes (#442), in the style of
   #436: a thin frame in the rail colour with a faint fill, and its pid label once above it, with
