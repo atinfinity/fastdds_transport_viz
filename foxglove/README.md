@@ -16,6 +16,13 @@ counters are already in their parent's pairs. The topic is a panel setting, chos
 String topics of the data source, for a document topic renamed with `--ros-args -r`. A message
 that is not a document shows why.
 
+With the **Source** setting at **Live (transport_viz_web)** the panel reads the `/events`
+stream of `transport_viz_web` instead (`src/live.ts`), at the **Server URL**
+(`http://localhost:8765` by default), and ignores Foxglove's timeline. The server needs
+`--allow-origin` with the origin of the Foxglove app, and an https page reaches an http server
+on `localhost` only:
+[Live from transport_viz_web](../docs/foxglove.md#live-from-transport_viz_web).
+
 Build it with Node.js 22.18 or later, in this directory:
 
 ```bash
@@ -26,4 +33,6 @@ npm test            # the panel's tests need dist/extension.js and Chrome, or th
 ```
 
 The panel's tests run the built `dist/extension.js` in headless Chrome with a fake panel
-context, through `web/test/cdp.js` (set `$CHROME` if Chrome is not on the `PATH`).
+context and a fake `EventSource`, through `web/test/cdp.js` (set `$CHROME` if Chrome is not on
+the `PATH`). The tests of the adapter and of the live source (`test/live.test.ts`, with a fake
+`EventSource` and fake timers) need neither.

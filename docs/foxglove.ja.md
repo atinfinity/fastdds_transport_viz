@@ -5,7 +5,8 @@
 Foxglove 拡張は [Foxglove](https://foxglove.dev) にパネル **Transport Viz** を 1 つ追加します。fastdds_transport_viz の
 writer -> reader のペア、それぞれの transport と警告を、Foxglove の他のパネルと並べ、そのタイムライン上に表示します
 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。ツールが `/transport_viz/document` に
-publish する文書を、foxglove_bridge 経由のライブまたは bag から読みます。文書の読み方は web viewer と同じなので、
+publish する文書を、foxglove_bridge 経由のライブまたは bag から、あるいは
+[`transport_viz_web` から直接](#live-from-transport_viz_web) 読みます。文書の読み方は web viewer と同じなので、
 内容は [web viewer](web-viewer.ja.md) の表と同じです。グラフ、履歴、問題の一覧には web viewer があり、rqt と並べるには
 [rqt パネル](rqt.ja.md) があります。
 
@@ -24,7 +25,8 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 | Verdict | ペアの判定。レベル (ok、likely、warning、error) で色分け |
 | Warnings | 警告の理由コード。ツールチップに、文章つきの指摘 |
 
-表の上のバーには、トピック、ペアの数 (隠した内部トピックのペアの数)、文書を観測した時刻を表示します。文書でない
+表の上のバーには、トピック (ライブソースではサーバーとそのストリームの状態)、ペアの数 (隠した内部トピックのペアの数)、
+文書を観測した時刻を表示します。文書でない
 メッセージには表の代わりにその理由を、まだメッセージのないトピックにはそのことを表示します。
 
 ## 文書を publish する {#publish-the-documents}
@@ -53,6 +55,46 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
   ros2 transport bag rec.jsonl -o run1_transport --changes-only --storage mcap
   ```
 
+## transport_viz_web からライブで {#live-from-transport_viz_web}
+
+パネルは [`transport_viz_web`](web-viewer.ja.md#ライブモード) の `/events` ストリームから、トピックも
+foxglove_bridge も使わずに文書を直接読むこともできます。**Source** を **Live (transport_viz_web)** に、
+**Server URL** をサーバーにします。既定はサーバー自身の既定と同じ `http://localhost:8765` です。ストリームは
+パネルの接続時に最新の文書を、その後は新しい文書を毎回、文書全体で送るので、表は最も新しい文書を表示します。
+Foxglove のタイムライン、再生、シークでは動きません。
+
+サーバーは Foxglove アプリにストリームを読ませる必要があります。`--allow-origin` にアプリのオリジンを付けて
+起動します ([別オリジンのページ](web-viewer.ja.md#pages-of-another-origin)):
+
+```
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev
+```
+
+- **どのオリジンか。** web アプリ `https://app.foxglove.dev` はそのオリジンを送ります。デスクトップアプリの
+  オリジンは Foxglove が文書化していないので、パネルが示します。ストリームを読めないとき、状態の末尾が
+  `Is transport_viz_web running, with --allow-origin ORIGIN?` になり、`ORIGIN` はパネルが動いているページの
+  オリジンです。その値を指定してください。状態にオリジンが出ないときは、アプリのオリジンが不透明 (`null`) で、
+  どのサーバーも許可できません (`--allow-origin` は `null` を拒否します)。そのときはトピックを使ってください。
+  `transport_viz_web` は `--verbose` でもリクエストの `Origin` をログに出さないので、読むのはパネルです。
+- **https と http。** `https://app.foxglove.dev` のページは、別ホストの `http://` サーバーを読めません。
+  サーバーが何を許可しても、ブラウザが混在コンテンツとしてブロックします。`localhost` と `127.0.0.1` の
+  サーバーはブラウザの例外なので、web アプリは同じコンピュータのサーバー、またはそこへ転送したサーバー
+  (`ssh -L 8765:localhost:8765 HOST` で、URL は `http://localhost:8765`) を読めます。別ホストのサーバーには、
+  デスクトップアプリを使うか、foxglove_bridge 経由のトピックを使ってください。
+- **URL** は `http://` か `https://` だけで、ユーザー名、クエリ、フラグメントは付けられません。パスは残ります
+  (`http://HOST/viz` は `http://HOST/viz/events` を読みます)。それ以外の値は拒否され、パネルは接続せずに
+  その理由を表示します。
+
+ストリームの状態はバーに出ます:
+
+| 状態 | |
+|---|---|
+| `connecting to URL` | パネルがストリームを開き、サーバーを待っています |
+| `live` | ストリームが開いています。表はその最新の文書です |
+| `connection lost, reconnecting` | 接続が切れました。サーバーの指定どおり、ブラウザが 1 秒後に開き直します |
+| `cannot read URL; retrying in 5 s` | ブラウザが諦めました。サーバーがないときや、サーバーがオリジンを許可していないときです。パネルが 5 秒ごとにストリームを開き直します |
+| `the stream ended: …` | `transport_viz` が終了し、サーバーが止まりました。接続し直すにはソースか URL を変えてください |
+
 ## インストール {#install}
 
 2.3.0 の次のものからは、各 [リリース](https://github.com/atinfinity/fastdds_transport_viz/releases) に拡張が
@@ -71,20 +113,22 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 
 パネルの設定は Foxglove の設定サイドバーにあり、レイアウトに保存されます:
 
+- **Source**: 既定の **Topic** は、データソースのトピックを Foxglove のタイムライン上で読みます。
+  **Live (transport_viz_web)** はサーバーの `/events` ストリームを読みます
+  ([transport_viz_web からライブで](#live-from-transport_viz_web))。
+- **Server URL**: ライブソースのときだけ。`transport_viz_web` のサーバーで、既定は `http://localhost:8765`。
 - **Topic**: 文書のトピック。既定は `/transport_viz/document`。データソースの `String` のトピックから選べるので、
   リマップした文書のトピック (`--ros-args -r /transport_viz/document:=/other`) や、`ros2 transport bag --topic`
-  で書いたトピックにも使えます。
+  で書いたトピックにも使えます。ライブソースでは使いません。
 - **Hide internal topics**: 既定で有効。`/parameter_events`、`/rosout`、まとめられたバッファの付随トピック
   (そのカウンタは親トピックのペアに含まれています) のペアを、web viewer と同じように隠します。同じ切り替えが表の
   上のバーにもあります。
 
 ## 制限 {#limits}
 
-- **文書だけで、`transport_viz_web` のライブストリームは読みません。** パネルが読むのはトピックで、
-  `transport_viz_web` の `/events` ストリームには接続しません。パネルにそのソースを加えることは予定しています
-  ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。そのソースには、
-  アプリがストリームを読めるように、Foxglove アプリのオリジンを付けた `transport_viz_web --allow-origin`
-  が必要になります ([別オリジンのページ](web-viewer.ja.md#pages-of-another-origin))。
+- **ライブソースはタイムライン上にありません。** ストリームの最新の文書だけを表示します。再生もシークもできず、
+  データと一緒に記録もされません。それらが必要なら文書をトピックに publish してください。web アプリからは
+  このコンピュータのサーバーにしか届きません ([https と http](#live-from-transport_viz_web))。
 - **表だけです。** グラフ、Problems タブ、履歴はありません。それらは web viewer にあります。
 - **文書全体です。** 1 メッセージが文書全体で、数千ペアでは数 MB になります ([制限事項](limitations.ja.md))。
   長い実行では `ros2 transport bag --changes-only` の bag を使ってください。

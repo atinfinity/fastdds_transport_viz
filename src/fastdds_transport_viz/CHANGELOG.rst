@@ -2,6 +2,15 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The panel of the Foxglove extension has a live source (#313): with **Source** at **Live
+  (transport_viz_web)** it reads the ``/events`` stream of ``transport_viz_web`` at the
+  **Server URL** (``http://localhost:8765`` by default) instead of a topic, and ignores
+  Foxglove's timeline. Its bar shows the state of the stream (connecting, live, reconnecting,
+  or retrying every 5 s with the ``--allow-origin`` value the server needs); a URL other than
+  http or https is refused. The topic source stays the default and is unchanged.
+
 2.4.0 (2026-12-05)
 ------------------
 * ``transport_viz_web --allow-origin ORIGIN`` lets a page of another origin, such as the
