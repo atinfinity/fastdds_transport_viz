@@ -405,7 +405,10 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
   ついて SHM locator しかツールに広告しません。相手に SHM locator が無い (UDP のみの participant)
   場合、共通の locator 種別が見えないので、ツールは `UDPv4?` と理由 `same-host-locators-hidden`
   を出します。双方とも組み込みの UDPv4 transport を持っており、Fast DDS は実際に UDPv4 に
-  フォールバックします。
+  フォールバックします。相手が別ホストにいる場合も、ツールのホストにあるエンドポイントには
+  同じフィルタがかかり、その側は SHM locator しか見えません。相手が UDP locator を広告していれば、
+  ツールは `NONE` と `no-common-transport` ではなく、`UDPv4?` (相手が UDPv6 だけを広告するときは
+  `UDPv6?` と `remote-udpv6-only`) と理由 `different-host`、`local-locators-hidden` を出します。
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron 以降) はありません。
   `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.12.2+、2.13+) があるのは新しい Humble の
   バイナリだけです。XML プロファイルならどのバイナリでも transport を設定できます
@@ -474,7 +477,7 @@ ros2 transport list --json | jq '.topics[].writers[] | {node, unicast_locators}'
   いる場所から到達できないアドレスを広告することがあります。
 - SHM locator の `address` は空です。`port` は Fast DDS の共有メモリポート (`/dev/shm` の
   `fastrtps_port<N>`) であり、ネットワークポートではありません。
-- Fast DDS 2.10 より前では、同一ホストの相手について SHM locator しかツールに届きません。
+- Fast DDS 2.10 より前では、ツールのホストにあるエンドポイントについて SHM locator しかツールに届きません。
   [Fast DDS 2.6](#fast-dds-26-ros-2-humble) を参照してください。
 
 `--stats` 付きなら、実際にパケットを運んだ locator も報告されます。`stats.traffic[]` に
