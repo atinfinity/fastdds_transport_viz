@@ -206,7 +206,8 @@ void restore_decision_inputs(Snapshot & snap)
   bool hidden = false;
   for (const auto & t : snap.topics) {
     for (const auto & p : t.pairs) {
-      hidden = hidden || contains(p.verdict.reasons, "same-host-locators-hidden");
+      hidden = hidden || contains(p.verdict.reasons, "same-host-locators-hidden") ||
+        contains(p.verdict.reasons, "local-locators-hidden");
     }
   }
   for (auto & e : snap.endpoints) {

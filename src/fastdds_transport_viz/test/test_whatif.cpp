@@ -350,6 +350,13 @@ TEST(WhatIf, RestoresTheInputsThatAreNotOnTheEndpoints) {
   for (const auto & e : s.endpoints) {
     EXPECT_TRUE(e.same_host_locators_filtered);
   }
+  // ... and so does a pair across hosts whose end here shows nothing but SHM (#430)
+  auto across = snapshot();
+  across.topics[0].pairs[0].verdict.reasons.push_back("local-locators-hidden");
+  restore_decision_inputs(across);
+  for (const auto & e : across.endpoints) {
+    EXPECT_TRUE(e.same_host_locators_filtered);
+  }
 }
 
 TEST(WhatIf, DoubtsANoneThatAHiddenLocatorMayExplain) {
