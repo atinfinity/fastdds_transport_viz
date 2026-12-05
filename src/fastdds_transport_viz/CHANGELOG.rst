@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.3.0 (2026-12-05)
+------------------
 * A one-shot run no longer stops on quiet while a discovered participant has no endpoint
   discovered (#405). Over Wi-Fi a run stopped after 1.15 s with the remote participant known
   but none of its endpoints, showed no pair and still reported discovery complete. The run
