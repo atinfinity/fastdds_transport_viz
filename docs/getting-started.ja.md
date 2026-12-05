@@ -152,9 +152,8 @@ ros2 transport list -v --explain --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-    WRITER -> READER                  TRANSPORT  LATENCY  HZ  LOSS  REASON
-/chatter  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
-    /talker@local -> /listener@local  SHM        -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+/chatter  std_msgs/msg/String  1     1     SHM x1     -        -   -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+  /talker -> /listener                   SHM        -        -   -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 shared memory: /dev/shm 2.62 MB used of 67.1 MB (64.5 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
 host: this network namespace over 3.5 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 2 of 2 participant(s) checked
@@ -168,7 +167,7 @@ Reason codes:
 
 - トピックごとに 1 行、(`-v` で) writer → reader のペアごとに 1 行。予測された transport と、
   その根拠の理由コード (`--explain` で説明を表示、`ros2 transport codes` で全コードを一覧)。
-  端末の幅に収まらないときは、問題ではないコードがペアの下の `codes:` の行に移ります ([cli.ja.md](cli.ja.md#the-reason-column))。
+  `--explain` がなければ、端末には問題のコードだけが出ます ([cli.ja.md](cli.ja.md#the-reason-column))。
 - `shared memory:` の行は、ツールが動いている環境の `/dev/shm` の状態です
   ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ))。
 - `host:` の行は、観測中にこのマシンのカーネルが数えたものです
@@ -221,10 +220,9 @@ ros2 run demo_nodes_cpp listener &
 ros2 transport list -v --stats
 ```
 
-ペアの行に `measured=SHM 47pkt 3.20 kB` が付き、`LATENCY` 列にそのペアの write-to-notification
-遅延 (平均と最大)、`HZ` 列に reader に届いた 1 秒あたりのサンプル数 (statistics の一部が失われて
-下限になったときは `≥` 付き)、`LOSS` 列に欠落と再送が出て、ホストは名前と
-プロセス id で表示されます。プロファイルファイルは statistics writer の
+ペアの行の `LATENCY` 列にそのペアの write-to-notification
+遅延 (平均。`--wide` は最大と実測のパケット `measured=SHM 47pkt 3.20 kB` も出します)、`HZ` 列に reader に届いた 1 秒あたりのサンプル数 (statistics の一部が失われて
+下限になったときは `≥` 付き)、`LOSS` 列に欠落と再送が出ます。ホスト ID とプロセス id は、ノードの見分けに要るときだけ付きます。プロファイルファイルは statistics writer の
 リソース制限を外すためのものです。トピックの説明と回避する落とし穴は
 [statistics.ja.md](statistics.ja.md) を参照してください。
 

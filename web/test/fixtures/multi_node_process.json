@@ -1,0 +1,1512 @@
+{
+ "decision_rules": {
+  "end_notes": [
+   "intra-process"
+  ],
+  "measured": {
+   "end_notes": [
+    "rtps-packets-lost",
+    "latency-clock-skew-suspected",
+    "measured-udpv4-traffic",
+    "measured-udpv6-traffic",
+    "measured-tcpv4-traffic",
+    "measured-tcpv6-traffic",
+    "measured-shm-traffic",
+    "measured-unknown-traffic"
+   ],
+   "start": "matched",
+   "steps": [
+    {
+     "facts": [
+      "type",
+      "qos",
+      "delivery"
+     ],
+     "id": "matched",
+     "notes": [
+      "type-name-mismatch-but-delivered",
+      "type-information-mismatch-but-delivered",
+      "qos-incompatible-but-delivered"
+     ],
+     "outcomes": [
+      {
+       "codes": [
+        "type-name-mismatch",
+        "type-information-mismatch",
+        "qos-incompatible"
+       ],
+       "end": "unchanged",
+       "id": "unmatched",
+       "label": "no, there is nothing to measure"
+      },
+      {
+       "codes": [],
+       "id": "matched",
+       "label": "no mismatch found",
+       "next": "ipc"
+      }
+     ],
+     "question": "Does Fast DDS match the endpoints?"
+    },
+    {
+     "facts": [
+      "ipc",
+      "delivery",
+      "traffic"
+     ],
+     "id": "ipc",
+     "notes": [
+      "shm-ipc-namespace-split-but-delivered",
+      "shm-ipc-namespace-split-but-non-shm-traffic"
+     ],
+     "outcomes": [
+      {
+       "codes": [
+        "shm-ipc-namespace-split"
+       ],
+       "end": "unchanged",
+       "id": "split",
+       "label": "yes, traffic is expected and only a delivery contradicts it"
+      },
+      {
+       "codes": [],
+       "id": "none",
+       "label": "no",
+       "next": "stats"
+      }
+     ],
+     "question": "Was a split of IPC namespaces predicted?"
+    },
+    {
+     "facts": [
+      "stats_writer"
+     ],
+     "id": "stats",
+     "notes": [],
+     "outcomes": [
+      {
+       "codes": [
+        "stats-not-enabled-on-writer"
+       ],
+       "end": "unchanged",
+       "id": "off",
+       "label": "no, nothing was measured"
+      },
+      {
+       "codes": [],
+       "id": "on",
+       "label": "yes",
+       "next": "process"
+      }
+     ],
+     "question": "Does the writer's participant publish statistics?"
+    },
+    {
+     "facts": [
+      "traffic",
+      "delivery"
+     ],
+     "id": "process",
+     "notes": [
+      "no-traffic-observed"
+     ],
+     "outcomes": [
+      {
+       "codes": [
+        "intra-process"
+       ],
+       "end": "unchanged",
+       "id": "inside",
+       "label": "yes, and no packet left it"
+      },
+      {
+       "codes": [],
+       "id": "outside",
+       "label": "no, or a packet left it",
+       "next": "datasharing"
+      }
+     ],
+     "question": "Do the samples stay inside one process?"
+    },
+    {
+     "facts": [
+      "data_sharing",
+      "delivery",
+      "traffic",
+      "data_count"
+     ],
+     "id": "datasharing",
+     "notes": [
+      "datasharing-not-used"
+     ],
+     "outcomes": [
+      {
+       "codes": [
+        "datasharing-confirmed-no-traffic"
+       ],
+       "end": "confirmed",
+       "id": "no-traffic",
+       "label": "delivered without a packet to the reader"
+      },
+      {
+       "codes": [
+        "datasharing-confirmed-no-data-submessages"
+       ],
+       "end": "confirmed",
+       "id": "no-data",
+       "label": "delivered, the writer sent no DATA through a transport"
+      },
+      {
+       "codes": [
+        "datasharing-data-submessages-sent"
+       ],
+       "end": "replaced",
+       "id": "data-sent",
+       "label": "the writer sent DATA through a transport"
+      },
+      {
+       "codes": [
+        "datasharing-ambiguous-mixed-readers"
+       ],
+       "end": "unchanged",
+       "id": "mixed-readers",
+       "label": "the writer has readers that are not data-sharing"
+      },
+      {
+       "codes": [
+        "datasharing-ambiguous-participant-traffic"
+       ],
+       "end": "unchanged",
+       "id": "participant-traffic",
+       "label": "packets to the reader, which DATA_COUNT cannot tell apart"
+      },
+      {
+       "codes": [
+        "datasharing-no-delivery-observed"
+       ],
+       "end": "unchanged",
+       "id": "no-delivery",
+       "label": "no delivery and no packet"
+      },
+      {
+       "codes": [],
+       "id": "not-predicted",
+       "label": "not predicted",
+       "next": "traffic"
+      }
+     ],
+     "question": "Is data-sharing predicted, and what do the counters say of it?"
+    },
+    {
+     "facts": [
+      "traffic",
+      "delivery",
+      "stats_writer"
+     ],
+     "id": "traffic",
+     "notes": [
+      "stats-writer-instance-limit-suspected",
+      "delivered-without-measured-traffic",
+      "no-traffic-observed"
+     ],
+     "outcomes": [
+      {
+       "codes": [
+        "measured-udpv4-traffic",
+        "measured-udpv6-traffic",
+        "measured-tcpv4-traffic",
+        "measured-tcpv6-traffic",
+        "measured-shm-traffic",
+        "measured-unknown-traffic"
+       ],
+       "id": "some",
+       "label": "yes",
+       "next": "kind"
+      },
+      {
+       "codes": [],
+       "end": "unchanged",
+       "id": "none",
+       "label": "no"
+      }
+     ],
+     "question": "Did RTPS_SENT count packets to the reader's locators?"
+    },
+    {
+     "facts": [
+      "traffic"
+     ],
+     "id": "kind",
+     "notes": [
+      "delivered-without-measured-traffic",
+      "measured-locator-mismatch"
+     ],
+     "outcomes": [
+      {
+       "codes": [],
+       "end": "confirmed",
+       "id": "yes",
+       "label": "yes"
+      },
+      {
+       "codes": [
+        "measured-transport-mismatch"
+       ],
+       "end": "unchanged",
+       "id": "no",
+       "label": "no"
+      }
+     ],
+     "question": "Is the predicted transport one of the kinds measured?"
+    }
+   ]
+  },
+  "start": "type",
+  "steps": [
+   {
+    "facts": [
+     "type"
+    ],
+    "id": "type",
+    "notes": [
+     "type-names-differ-same-type",
+     "type-hash-mismatch"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "type-name-mismatch",
+       "type-information-mismatch"
+      ],
+      "end": "NONE",
+      "id": "different",
+      "label": "no, never matched"
+     },
+     {
+      "codes": [],
+      "id": "same",
+      "label": "no mismatch found",
+      "next": "qos"
+     }
+    ],
+    "question": "Do the endpoints have the same type?"
+   },
+   {
+    "facts": [
+     "qos"
+    ],
+    "id": "qos",
+    "notes": [
+     "qos-incompatible-reliability",
+     "qos-incompatible-durability",
+     "qos-incompatible-deadline",
+     "qos-incompatible-liveliness",
+     "qos-incompatible-ownership",
+     "qos-incompatible-partition"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "qos-incompatible"
+      ],
+      "end": "NONE",
+      "id": "incompatible",
+      "label": "no, never matched"
+     },
+     {
+      "codes": [],
+      "id": "compatible",
+      "label": "no incompatible policy found",
+      "next": "host"
+     }
+    ],
+    "question": "Does the writer offer the QoS the reader requests?"
+   },
+   {
+    "facts": [
+     "host_id"
+    ],
+    "id": "host",
+    "notes": [
+     "host-id-match-but-ip-differs",
+     "shm-locators-ignored-across-hosts"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "same-host-guid"
+      ],
+      "id": "same",
+      "label": "yes",
+      "next": "datasharing"
+     },
+     {
+      "codes": [
+       "different-host"
+      ],
+      "id": "different",
+      "label": "no, shared memory is not an option",
+      "next": "network"
+     }
+    ],
+    "question": "Same host?"
+   },
+   {
+    "facts": [
+     "data_sharing"
+    ],
+    "id": "datasharing",
+    "notes": [
+     "type-unbounded",
+     "datasharing-domain-ids-match",
+     "datasharing-domain-ids-unknown"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "datasharing-disabled-writer",
+       "datasharing-disabled-reader"
+      ],
+      "id": "off",
+      "label": "no, off at an endpoint",
+      "next": "shm"
+     },
+     {
+      "codes": [
+       "datasharing-qos-unknown"
+      ],
+      "id": "unknown",
+      "label": "not known",
+      "next": "shm"
+     },
+     {
+      "codes": [
+       "datasharing-domain-ids-mismatch"
+      ],
+      "id": "disjoint",
+      "label": "yes, but without a common domain id",
+      "next": "shm"
+     },
+     {
+      "codes": [
+       "datasharing-qos-enabled-both"
+      ],
+      "id": "on",
+      "label": "yes",
+      "next": "datasharing-ipc"
+     }
+    ],
+    "question": "Is data-sharing on at both endpoints?"
+   },
+   {
+    "facts": [
+     "ipc"
+    ],
+    "id": "datasharing-ipc",
+    "notes": [
+     "both-shm-locators",
+     "shm-port-collision",
+     "shm-reader-port-not-visible",
+     "shm-writer-port-not-visible",
+     "datasharing-reader-segment-not-visible",
+     "datasharing-writer-segment-not-visible",
+     "datasharing-unverified-by-traffic"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "shm-ipc-namespace-split"
+      ],
+      "end": "NONE",
+      "id": "split",
+      "label": "yes, the samples are lost"
+     },
+     {
+      "codes": [],
+      "end": "DATA_SHARING",
+      "id": "not-seen",
+      "label": "no split seen"
+     }
+    ],
+    "question": "Are the endpoints in different IPC namespaces?"
+   },
+   {
+    "facts": [
+     "shm_locators"
+    ],
+    "id": "shm",
+    "notes": [],
+    "outcomes": [
+     {
+      "codes": [
+       "both-shm-locators"
+      ],
+      "id": "both",
+      "label": "yes",
+      "next": "shm-ipc"
+     },
+     {
+      "codes": [
+       "writer-no-shm-locator",
+       "reader-no-shm-locator"
+      ],
+      "id": "not-both",
+      "label": "no",
+      "next": "network"
+     }
+    ],
+    "question": "Do both participants announce a SHM locator?"
+   },
+   {
+    "facts": [
+     "ipc"
+    ],
+    "id": "shm-ipc",
+    "notes": [
+     "shm-port-collision",
+     "shm-reader-port-not-visible",
+     "shm-writer-port-not-visible"
+    ],
+    "outcomes": [
+     {
+      "codes": [
+       "shm-ipc-namespace-split"
+      ],
+      "end": "NONE",
+      "id": "split",
+      "label": "yes, the samples are lost"
+     },
+     {
+      "codes": [],
+      "end": "SHM",
+      "id": "not-seen",
+      "label": "no split seen"
+     }
+    ],
+    "question": "Are the participants in different IPC namespaces?"
+   },
+   {
+    "facts": [
+     "network_locators"
+    ],
+    "id": "network",
+    "notes": [],
+    "outcomes": [
+     {
+      "codes": [
+       "common-udpv4-locator"
+      ],
+      "end": "UDPv4",
+      "id": "udpv4",
+      "label": "a UDPv4 one"
+     },
+     {
+      "codes": [
+       "common-udpv6-locator"
+      ],
+      "end": "UDPv6",
+      "id": "udpv6",
+      "label": "a UDPv6 one"
+     },
+     {
+      "codes": [
+       "common-tcpv4-locator"
+      ],
+      "end": "TCPv4",
+      "id": "tcpv4",
+      "label": "a TCPv4 one"
+     },
+     {
+      "codes": [
+       "common-tcpv6-locator"
+      ],
+      "end": "TCPv6",
+      "id": "tcpv6",
+      "label": "a TCPv6 one"
+     },
+     {
+      "codes": [
+       "same-host-locators-hidden"
+      ],
+      "end": "UDPv4",
+      "id": "hidden",
+      "label": "not shown to the tool, UDPv4 is what remains"
+     },
+     {
+      "codes": [
+       "local-locators-hidden"
+      ],
+      "id": "local-hidden",
+      "label": "not shown to the tool for the end on this host",
+      "next": "local-hidden"
+     },
+     {
+      "codes": [
+       "no-common-transport"
+      ],
+      "end": "NONE",
+      "id": "none",
+      "label": "none"
+     }
+    ],
+    "question": "Which network locator of the reader can the writer speak?"
+   },
+   {
+    "facts": [
+     "network_locators"
+    ],
+    "id": "local-hidden",
+    "notes": [],
+    "outcomes": [
+     {
+      "codes": [],
+      "end": "UDPv4",
+      "id": "udpv4",
+      "label": "a UDPv4 one"
+     },
+     {
+      "codes": [
+       "remote-udpv6-only"
+      ],
+      "end": "UDPv6",
+      "id": "udpv6",
+      "label": "UDPv6 ones only"
+     }
+    ],
+    "question": "Which UDP locator does the end on the other host announce?"
+   }
+  ],
+  "version": 1
+ },
+ "discovery": {
+  "announced_not_discovered": 0,
+  "complete": true,
+  "endpoints": 44,
+  "events": 49,
+  "stopped_on": "timeout"
+ },
+ "domain": 0,
+ "local_host_id": "010fba00",
+ "observation_seconds": 6.023007169,
+ "observed_at": "2026-09-18T23:51:18Z",
+ "participants": [
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.45.a5.00.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 3,
+     "lock": "own",
+     "port": 7000,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "absent",
+     "port": 7413,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "not-visible"
+  },
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.55.9d.00.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": true,
+   "shm_ports": [
+    {
+     "announced_by": 3,
+     "lock": "own",
+     "port": 7000,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "own",
+     "port": 7415,
+     "proof": false
+    }
+   ],
+   "shm_visibility": "unprobed"
+  },
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.55.9d.01.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": true,
+   "shm_ports": [],
+   "shm_visibility": "unprobed"
+  },
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.ad.24.00.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 3,
+     "lock": "own",
+     "port": 7000,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "absent",
+     "port": 7411,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "not-visible"
+  },
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.45.a5.01.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 3,
+     "lock": "own",
+     "port": 7000,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "absent",
+     "port": 7413,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "not-visible"
+  },
+  {
+   "guid_prefix": "01.0f.ba.00.1a.00.45.a5.02.00.00.00",
+   "host": "local",
+   "host_id": "010fba00",
+   "host_name": "",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 3,
+     "lock": "own",
+     "port": 7000,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "absent",
+     "port": 7413,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "not-visible"
+  }
+ ],
+ "reason_code_descriptions": {
+  "both-shm-locators": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+  "datasharing-disabled-writer": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+  "no-matching-reader": "No subscription was discovered for this topic.",
+  "same-host-guid": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+  "shm-ipc-namespace-split": "The writer and the reader have the same host id, but their shared-memory ports or data-sharing segments are in different IPC namespaces: Fast DDS still selects SHM or data-sharing and every sample between them is lost.",
+  "shm-not-visible": "Observed nodes announce SHM locators that are not open in this process's shared-memory directory (nobody holds the port's lock, the port number collides with the tool's own, or the node has another host id): they run in another IPC namespace or on another host, so the shared-memory figures describe this environment, not theirs, and SHM cannot be used between them and here. Nodes with the same host id in different IPC namespaces still pick SHM between themselves and lose every message; their pairs get shm-ipc-namespace-split when the nodes announce the same SHM port number or the tool shares the IPC namespace of one of them, and cannot be checked from here otherwise.",
+  "shm-port-collision": "The writer's and the reader's participants announce the same SHM port number. Only one participant per IPC namespace can listen on a port, so the two use different /dev/shm."
+ },
+ "reason_code_remedies": {
+  "both-shm-locators": null,
+  "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+  "no-matching-reader": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
+  "same-host-guid": null,
+  "shm-ipc-namespace-split": "Put both nodes in one IPC namespace (ipc: host on both containers, or the same container), or disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).",
+  "shm-not-visible": "Run the tool where the nodes run (same host and IPC namespace: the same container, or --ipc=host on both) if the shared-memory line should describe their /dev/shm.",
+  "shm-port-collision": null
+ },
+ "reason_code_severities": {
+  "both-shm-locators": "info",
+  "datasharing-disabled-writer": "info",
+  "no-matching-reader": "info",
+  "same-host-guid": "info",
+  "shm-ipc-namespace-split": "error",
+  "shm-not-visible": "info",
+  "shm-port-collision": "info"
+ },
+ "schema_version": 1,
+ "shm": {
+  "available": true,
+  "checked_ports": [
+   7000,
+   7411,
+   7413
+  ],
+  "datasharing_histories": 0,
+  "datasharing_notifications": 0,
+  "datasharing_unmatched": 0,
+  "fastdds_bytes": 1308608,
+  "free_bytes": 4158541824,
+  "missing_ports": [
+   7000,
+   7411,
+   7413
+  ],
+  "nodes_visible": false,
+  "other_host_participants": 0,
+  "path": "/dev/shm",
+  "ports": 4,
+  "segments": 2,
+  "stale_ports": 0,
+  "stale_segments": 0,
+  "total_bytes": 4159885312,
+  "unknown_ports": [],
+  "used_bytes": 1343488,
+  "warnings": [
+   "shm-not-visible"
+  ]
+ },
+ "stats": {
+  "data_count": {},
+  "enabled": false,
+  "lost": [],
+  "pairs_delivered": 0,
+  "pairs_delivered_absent": 0,
+  "pairs_delivered_unmeasured": 0,
+  "participants_with_stats": [],
+  "physical": {},
+  "samples": 0,
+  "samples_lost": 0,
+  "samples_lost_at_start": 0,
+  "samples_lost_latency": 0,
+  "samples_rejected": 0,
+  "statistics_writers": [],
+  "throughput": {},
+  "traffic": [],
+  "warnings": [],
+  "writers_incompatible_qos": 0
+ },
+ "topics": [
+  {
+   "dds_topic": "rt/chatter",
+   "is_ros_topic": true,
+   "latency_s": null,
+   "lost_packets": null,
+   "pairs": [
+    {
+     "confidence": "certain",
+     "locator": null,
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid",
+      "shm-ipc-namespace-split",
+      "shm-port-collision"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.14.04",
+     "reader_host": "local",
+     "reader_node": "/listener",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators",
+      "shm-port-collision"
+     ],
+     "transport": "NONE",
+     "warnings": [
+      "shm-ipc-namespace-split"
+     ],
+     "writer_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.14.03",
+     "writer_host": "local",
+     "writer_node": "/talker"
+    }
+   ],
+   "readers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.14.04",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/listener",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.ad.24.00.00.00.00",
+     "process": "",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7411
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7411
+      }
+     ]
+    }
+   ],
+   "resent_datas": null,
+   "throughput_bytes_per_s": null,
+   "topic": "/chatter",
+   "type": "std_msgs/msg/String",
+   "unmatched_reasons": [],
+   "writers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.14.03",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.00.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7413
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7413
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "dds_topic": "rt/parameter_events",
+   "is_ros_topic": true,
+   "latency_s": null,
+   "lost_packets": null,
+   "pairs": [
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "",
+      "kind": "SHM",
+      "multicast": false,
+      "port": 7413
+     },
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.11.04",
+     "reader_host": "local",
+     "reader_node": "/talker",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators"
+     ],
+     "transport": "SHM",
+     "warnings": [],
+     "writer_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.10.03",
+     "writer_host": "local",
+     "writer_node": "/talker"
+    },
+    {
+     "confidence": "certain",
+     "locator": null,
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid",
+      "shm-ipc-namespace-split",
+      "shm-port-collision"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.11.04",
+     "reader_host": "local",
+     "reader_node": "/listener",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators",
+      "shm-port-collision"
+     ],
+     "transport": "NONE",
+     "warnings": [
+      "shm-ipc-namespace-split"
+     ],
+     "writer_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.10.03",
+     "writer_host": "local",
+     "writer_node": "/talker"
+    },
+    {
+     "confidence": "certain",
+     "locator": null,
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid",
+      "shm-ipc-namespace-split",
+      "shm-port-collision"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.11.04",
+     "reader_host": "local",
+     "reader_node": "/talker",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators",
+      "shm-port-collision"
+     ],
+     "transport": "NONE",
+     "warnings": [
+      "shm-ipc-namespace-split"
+     ],
+     "writer_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.10.03",
+     "writer_host": "local",
+     "writer_node": "/listener"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "",
+      "kind": "SHM",
+      "multicast": false,
+      "port": 7411
+     },
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.11.04",
+     "reader_host": "local",
+     "reader_node": "/listener",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators"
+     ],
+     "transport": "SHM",
+     "warnings": [],
+     "writer_guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.10.03",
+     "writer_host": "local",
+     "writer_node": "/listener"
+    }
+   ],
+   "readers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/parameter_events",
+     "dds_type": "rcl_interfaces::msg::dds_::ParameterEvent_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.11.04",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.00.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/parameter_events",
+     "ros_type": "rcl_interfaces/msg/ParameterEvent",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7413
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7413
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/parameter_events",
+     "dds_type": "rcl_interfaces::msg::dds_::ParameterEvent_",
+     "guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.11.04",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/listener",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.ad.24.00.00.00.00",
+     "process": "",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/parameter_events",
+     "ros_type": "rcl_interfaces/msg/ParameterEvent",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7411
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7411
+      }
+     ]
+    }
+   ],
+   "resent_datas": null,
+   "throughput_bytes_per_s": null,
+   "topic": "/parameter_events",
+   "type": "rcl_interfaces/msg/ParameterEvent",
+   "unmatched_reasons": [],
+   "writers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/parameter_events",
+     "dds_type": "rcl_interfaces::msg::dds_::ParameterEvent_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.10.03",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.00.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/parameter_events",
+     "ros_type": "rcl_interfaces/msg/ParameterEvent",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7413
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7413
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/parameter_events",
+     "dds_type": "rcl_interfaces::msg::dds_::ParameterEvent_",
+     "guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.10.03",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/listener",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.ad.24.00.00.00.00",
+     "process": "",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/parameter_events",
+     "ros_type": "rcl_interfaces/msg/ParameterEvent",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7411
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7411
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "dds_topic": "rt/rosout",
+   "is_ros_topic": true,
+   "latency_s": null,
+   "lost_packets": null,
+   "pairs": [],
+   "readers": [],
+   "resent_datas": null,
+   "throughput_bytes_per_s": null,
+   "topic": "/rosout",
+   "type": "rcl_interfaces/msg/Log",
+   "unmatched_reasons": [
+    "no-matching-reader"
+   ],
+   "writers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/rosout",
+     "dds_type": "rcl_interfaces::msg::dds_::Log_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.00.00.00.00|00.00.03.03",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.00.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "TRANSIENT_LOCAL",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/rosout",
+     "ros_type": "rcl_interfaces/msg/Log",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7413
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7413
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/rosout",
+     "dds_type": "rcl_interfaces::msg::dds_::Log_",
+     "guid": "01.0f.ba.00.1a.00.ad.24.00.00.00.00|00.00.03.03",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/listener",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.ad.24.00.00.00.00",
+     "process": "",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "TRANSIENT_LOCAL",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/rosout",
+     "ros_type": "rcl_interfaces/msg/Log",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7411
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7411
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "dds_topic": "rt/diag",
+   "is_ros_topic": true,
+   "latency_s": null,
+   "lost_packets": null,
+   "pairs": [
+    {
+     "confidence": "certain",
+     "locator": null,
+     "measured": {
+      "available": false,
+      "bytes": 0.0,
+      "bytes_total": 0.0,
+      "data_submessages": null,
+      "delivered": false,
+      "delivered_per_s": null,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 6.023007169,
+      "delivered_samples": 0,
+      "latency_s": null,
+      "locators": [],
+      "packets": 0,
+      "packets_total": 0,
+      "reliability": null,
+      "throughput_bytes_per_s": null,
+      "transports": []
+     },
+     "problem_codes": [
+      "both-shm-locators",
+      "datasharing-disabled-writer",
+      "same-host-guid",
+      "shm-ipc-namespace-split",
+      "shm-port-collision"
+     ],
+     "reader_guid": "01.0f.ba.00.1a.00.45.a5.02.00.00.00|00.00.20.02",
+     "reader_host": "local",
+     "reader_node": "/talker_c",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "both-shm-locators",
+      "shm-port-collision"
+     ],
+     "transport": "NONE",
+     "warnings": [
+      "shm-ipc-namespace-split"
+     ],
+     "writer_guid": "01.0f.ba.00.1a.00.45.a5.01.00.00.00|00.00.20.01",
+     "writer_host": "local",
+     "writer_node": "/talker_b"
+    }
+   ],
+   "readers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/diag",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.02.00.00.00|00.00.20.02",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker_c",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.02.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/diag",
+     "ros_type": "std_msgs/msg/String",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7411
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7411
+      }
+     ]
+    }
+   ],
+   "resent_datas": null,
+   "throughput_bytes_per_s": null,
+   "topic": "/diag",
+   "type": "std_msgs/msg/String",
+   "unmatched_reasons": [],
+   "writers": [
+    {
+     "datasharing_history_bytes": null,
+     "dds_topic": "rt/diag",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.ba.00.1a.00.45.a5.01.00.00.00|00.00.20.01",
+     "host": "local",
+     "host_id": "010fba00",
+     "host_name": "",
+     "multicast_locators": [],
+     "node": "/talker_b",
+     "participant_guid_prefix": "01.0f.ba.00.1a.00.45.a5.01.00.00.00",
+     "process": "4242",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/diag",
+     "ros_type": "std_msgs/msg/String",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7413
+      },
+      {
+       "address": "127.0.0.1",
+       "kind": "UDPv4",
+       "port": 7413
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

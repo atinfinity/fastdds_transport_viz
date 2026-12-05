@@ -185,11 +185,11 @@ def add_list_arguments(parser, exclude=()):
              '--group mean detailed; ignored with --json and --csv)')
     add(
         '--wide', action='store_true',
-        help='on a terminal, the rows of the table are shortened to its width: errors, '
-             "warnings and codes with a '!' stay, the others give way to '+N codes' or go to a "
-             "'codes:' line below a pair; the simple view shortens TOPIC and wraps its problem "
-             'lines. --wide prints the rows in full, as without a terminal '
-             '(--watch still cuts lines at the edge)')
+        help='on a terminal, the detailed table shows the transport and the problems only, '
+             'shortened to its width; --wide prints the rows in full, as without a terminal '
+             "(the host ids, the measured transport, the maximum latency and the 'codes:' line); "
+             '--explain adds the reason codes; the simple view shortens TOPIC and wraps its '
+             'problem lines (--watch still cuts lines at the edge)')
     add(
         '--watch', action='store_true',
         help='keep observing and re-render every --interval seconds, marking added (+), '

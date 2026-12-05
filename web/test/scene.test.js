@@ -283,6 +283,21 @@ function checkLayout(m) {
   for (const list of [l.processBoxes, l.zoneBoxes, l.hostBoxes]) list.forEach((a, i) => list.slice(i + 1).forEach(b => assert.ok(!overlap(a, b), `${a.id} on ${b.id}`)));
   for (const b of l.processBoxes) assert.ok(l.hostBoxes.some(h => inside(h, b)) && (!l.zoneBoxes.length || l.zoneBoxes.some(z => inside(z, b)) || l.zoneBoxes.every(z => !overlap(z, b))), b.id);
   for (const z of l.zoneBoxes) assert.ok(l.hostBoxes.some(h => inside(h, z)), z.id);
+  // no slack (#442): neighbours in a column are a gap apart, a zone and a host end where their content does
+  const gaps = new Set([0, S.B.processPad, S.B.processTop, S.B.processPad + S.B.processTop].map(e => S.L.nodeGap + e).concat(S.B.processGap));
+  for (const a of at) for (const b of at) {
+    const zone = n => l.zoneBoxes.find(z => z.nodes.includes(n));
+    if (a === b || a.p.x !== b.p.x || zone(a.n) !== zone(b.n) || b.p.y <= a.p.y) continue;
+    if (at.some(c => c !== a && c !== b && c.p.x === a.p.x && zone(c.n) === zone(a.n) && c.p.y > a.p.y && c.p.y < b.p.y)) continue;
+    assert.ok(gaps.has(b.p.y - a.p.y - S.L.nodeH), `${a.n.id} to ${b.n.id}: ${b.p.y - a.p.y - S.L.nodeH}`);
+  }
+  const bottomOf = nodes => Math.max(...nodes.map(n => Math.max(l.pos.get(n.id).y + S.L.nodeH,
+    ...l.processBoxes.filter(b => b.nodes > 1 && b.process.key === n.process_key).map(b => b.y + b.h))));
+  for (const z of l.zoneBoxes) assert.equal(z.y + z.h, bottomOf(z.nodes) + S.B.zonePad, `${z.id} is not tight`);
+  for (const h of l.hostBoxes) {
+    const zs = l.zoneBoxes.filter(z => z.host === h.host);
+    assert.equal(h.y + h.h, (zs.length ? Math.max(...zs.map(z => z.y + z.h)) : bottomOf(h.host.nodes)) + S.L.hostPad, `${h.host.label} is not tight`);
+  }
   assert.deepEqual(S.layout(m), l);
   return l;
 }
@@ -298,6 +313,12 @@ test('layout: the boxes of the samples', () => {
   const a = checkLayout(M.buildModel(load('sample.json')));
   assert.deepEqual(zones(a).map(([, ids]) => ids.includes('/listener_udp')), [false, true]);
   assert.equal(a.processBoxes.length, 5);
+  // lone nodes of a column are nodeGap apart, the first is below the zone head (#442)
+  for (const z of a.zoneBoxes) {
+    const ys = z.nodes.map(n => a.pos.get(n.id)).filter(p => p.x === a.pos.get(z.nodes[0].id).x).map(p => p.y).sort((p, q) => p - q);
+    assert.equal(ys[0], z.y + S.B.zoneHead);
+    ys.slice(1).forEach((y, i) => assert.equal(y - ys[i], S.L.nodeH + S.L.nodeGap));
+  }
   // both nodes are out of the tool's namespace, and not in one with each other
   const b = checkLayout(M.buildModel(load('shm_split.json')));
   assert.deepEqual(zones(b), [['local|other', ['/listener', '/talker']]]);
@@ -328,6 +349,30 @@ test('layout: a process is kept in one column, a zone in rows of maxRows, tall s
   assert.equal(new Set(stack.zoneBoxes.map(z => z.x)).size, 1);
   const side = checkLayout(boxModel([...names('a', 5).map(id => [id, id, 'tool']), ...names('b', 4).map(id => [id, id, 'other']), ['/c', 'c', 'unknown']]));
   assert.deepEqual([new Set(side.zoneBoxes.map(z => z.y)).size, new Set(side.zoneBoxes.map(z => z.x)).size], [1, 3]);
+});
+
+test('layout: a process of several nodes takes room for its frame, a lone one does not (#442)', () => {
+  const at = (l, id) => l.pos.get(id);
+  // first in the column, in the middle, and two in a row
+  const l = checkLayout(boxModel([['/a', 'p', 'tool'], ['/b', 'p', 'tool'], ['/c', 'c', 'tool'], ['/d', 'q', 'tool'], ['/e', 'q', 'tool'],
+    ['/f', 'r', 'tool'], ['/g', 'r', 'tool'], ['/h', 'h', 'tool']]));
+  const z = l.zoneBoxes[0];
+  assert.equal(at(l, '/a').y, z.y + S.B.zoneHead + S.B.processTop);
+  assert.equal(at(l, '/b').y - at(l, '/a').y, S.L.nodeH + S.B.processGap);
+  assert.equal(at(l, '/c').y - at(l, '/b').y, S.L.nodeH + S.L.nodeGap + S.B.processPad);
+  assert.equal(at(l, '/d').y - at(l, '/c').y, S.L.nodeH + S.L.nodeGap + S.B.processTop);
+  assert.equal(at(l, '/f').y - at(l, '/e').y, S.L.nodeH + S.L.nodeGap + S.B.processPad + S.B.processTop);
+  assert.deepEqual(l.processBoxes.map(b => b.nodes), [2, 1, 2, 2, 1]);
+  // the label of a frame is above its first node and clear of the node above it
+  const box = l.processBoxes.find(b => b.process.key === 'q');
+  assert.ok(box.y >= at(l, '/c').y + S.L.nodeH);
+  // a lone node's box is padding only
+  const lone = l.processBoxes.find(b => b.process.key === 'c');
+  assert.equal(lone.y, at(l, '/c').y - S.B.processPad);
+  // a process over several columns has its frame label room in each of them
+  const names = (k, n) => [...Array(n)].map((_, i) => `/${k}${i}`);
+  const w = checkLayout(boxModel([...names('b', 20).map(id => [id, 'b', 'tool']), ['/z', 'z', 'tool']]));
+  assert.ok(new Set(names('b', 20).filter((_, i) => i % S.L.maxRows === 0).map(id => at(w, id).y)).size === 1);
 });
 
 test('splits: counted where they cross the frame, named on the arrow, not when a measurement contradicts them', () => {

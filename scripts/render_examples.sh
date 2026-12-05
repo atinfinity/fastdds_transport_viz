@@ -23,6 +23,8 @@ ST=$(realpath -e "$CFG/statistics.xml")
 DS=$(realpath -e "$CFG/datasharing_auto_stats.xml")
 STATS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 export FASTDDS_STATISTICS="$STATS"
+# files left in /dev/shm by earlier runs would add a shm-stale-files line to the example
+fastdds shm clean > /dev/null 2>&1 || true
 FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST ros2 run demo_nodes_cpp talker > /dev/null 2>&1 &
 FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST ros2 run demo_nodes_cpp listener > /dev/null 2>&1 &
 FASTRTPS_DEFAULT_PROFILES_FILE=$ST FASTDDS_DEFAULT_PROFILES_FILE=$ST FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener --ros-args -r __node:=listener_udp > /dev/null 2>&1 &

@@ -14,6 +14,7 @@ const path = require('node:path');
 
 const M = require('../model.js');
 const S = require('../scene.js');
+const VW = require('../verdict_why.js');
 const cdp = require('./cdp.js');
 const staticServer = require('./static_server.js');
 
@@ -858,6 +859,43 @@ test('diff: a document that carries its own changes shows them without a before'
 
 // ------------------------------------------------------------------ loading
 
+test('boxes: a process of several nodes is one frame with one label around its nodes (#442)', opts, () => browser.withPage(url('?src=test/fixtures/multi_node_process.json'), async (page) => {
+  assert.equal(await page.count('#graph g.process'), 1);
+  assert.deepEqual(await page.evaluate('[...d3.selectAll("#graph g.process text").nodes()].map(t => t.textContent)'), ['pid 4242']);
+  assert.ok((await legendOf(page)).includes('process'));
+  // the nodes inside say nothing of the pid again
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.node").data().filter(d => d.n.process_key).map(d => d.n.id).sort()'), ['/listener', '/talker', '/talker_b', '/talker_c']);
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.node").filter(d => d.n.id.startsWith("/talker")).selectAll("text.proc").nodes().filter(t => /^(pid|process) /.test(t.textContent)).length'), 0);
+  // the frame contains its three nodes and nothing else
+  // getBoundingClientRect: the node groups are translated, the frame is not
+  const geo = await page.evaluate(`(() => {
+    const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+    return {
+      f: box(document.querySelector('#graph g.process rect')),
+      label: box(document.querySelector('#graph g.process text')),
+      nodes: [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) })),
+    };
+  })()`);
+  const inside = (r, f) => r[0] >= f[0] && r[1] >= f[1] && r[2] <= f[2] && r[3] <= f[3];
+  const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  for (const n of geo.nodes) {
+    assert.equal(inside(n.r, geo.f), n.id.startsWith('/talker'), `${n.id} ${n.r} against ${geo.f}`);
+    assert.ok(!overlap(geo.label, n.r), `the label covers ${n.id}`);
+  }
+  assert.ok(inside(geo.label, geo.f), 'the label is inside the frame');
+  // visible in both colour schemes: a stroke that is not the fill and not transparent
+  const stroke = () => page.evaluate('getComputedStyle(document.querySelector("#graph g.process rect")).stroke');
+  const scheme = value => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+  await scheme('light');
+  const light = await stroke();
+  await scheme('dark');
+  const dark = await stroke();
+  assert.notEqual(light, 'none');
+  assert.notEqual(dark, 'none');
+  assert.notEqual(dark, light);
+}));
+
+
 // ------------------------------------------------------------------ problems (#256)
 
 const openTab = (page, view) => page.evaluate(`(document.querySelector('.tab[data-view="${view}"]').click(), true)`);
@@ -1028,7 +1066,8 @@ test('boxes: the sample has a frame of the tool\'s namespace, its processes, and
   assert.deepEqual(await page.evaluate(PROCESSES), ['pid 198', 'pid 199', 'pid 200', 'pid 201', 'pid 202']);
   assert.equal(await page.count('#graph g.process'), 0, 'a process of one node has no frame');
   assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => /^pid /.test(t.textContent)).length'), 5, 'its node has the pid');
-  for (const t of ['process', "the tool's IPC namespace"]) assert.ok((await legendOf(page)).includes(t), t);
+  assert.ok((await legendOf(page)).includes("the tool's IPC namespace"));
+  assert.ok(!(await legendOf(page)).includes('process'), 'no frame is drawn, so the legend does not name one');
   await clickNode(page, '/talker');
   assert.match(await page.text('#panel'), /IPC namespace\s*the tool's/);
   await clickNode(page, '/listener_udp');
@@ -1319,6 +1358,34 @@ test('simple: the panel says what is wrong and how to fix it, Details has the re
   assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.reason summary")'), true);
 }));
 
+test('verdict card: a sentence of why under the badge, the same in Simple and Detailed (#441)', opts, withSimple('?src=sample/sample.json', async (page) => {
+  const doc = load('sample.json');
+  const pick = async (id) => {
+    await page.click('[data-view=table]');
+    await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(id)}).node().click(); return true; })()`);
+  };
+  const want = (id) => {
+    const vp = M.buildModel(doc).pairs.find(x => x.id === id);
+    return VW.whyOf(vp.pair, M.pairVerdict(vp.pair, doc), doc.reason_code_descriptions).text;
+  };
+  const okId = 'rt/chatter#1';
+  const warnId = 'rt/chatter#0';
+  await pick(okId);
+  const okSimple = await page.text('#panel .vcard .vwhy');
+  assert.equal(okSimple, want(okId));
+  assert.ok(okSimple.length > 0);
+  assert.equal(await page.count('#panel .vcard .vwhy'), 1);
+  await page.click('#detail [data-detail=detailed]');
+  await pick(okId);
+  assert.equal(await page.text('#panel .vcard .vwhy'), okSimple);
+  await pick(warnId);
+  const warn = await page.text('#panel .vcard .vwhy');
+  assert.equal(warn, want(warnId));
+  assert.notEqual(warn, okSimple);
+  assert.equal(await page.evaluate('document.querySelector("#panel .vcard").nextElementSibling.classList.contains("fixcard")'), true);
+  assert.equal(await page.evaluate('document.querySelector("#panel .vcard .vhead").nextElementSibling.classList.contains("vwhy")'), true);
+}));
+
 test('simple: an arrow has its verdict as a tooltip and in the panel; none in the detailed view', opts, withSimple('?src=sample/shm_split.json', async (page) => {
   const split = load('shm_split.json');
   const titles = await page.evaluate('d3.selectAll("#graph g.edge").nodes().map(g => [d3.select(g).datum().id, g.querySelector("title").textContent])');
@@ -1440,6 +1507,7 @@ test('simple: the strings of a document are text', opts, withSimple('?src=sample
   await page.click('[data-view=table]');
   await page.evaluate('(() => { const r = d3.selectAll("#pairs-body tr").filter(d => !d.group && d.pair.problem_codes.some(c => c.includes("pwned"))).node(); r.click(); return true; })()');
   assert.ok((await page.text('#panel .finding')).includes(evil));
+  assert.ok((await page.text('#panel .vwhy')).includes(evil), 'the fallback sentence is the description, as text');
   assert.ok((await page.text('#pairs-body')).includes(evil));
   assert.equal(await page.count('#panel img, #pairs-body img'), 0);
   assert.equal(await page.evaluate('window.pwned === undefined'), true);

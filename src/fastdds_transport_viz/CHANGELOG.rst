@@ -12,6 +12,26 @@ Forthcoming
   ``--timeout`` below 3.5 s still stops a run sooner, ``--watch`` has no floor, and
   ``discovery.min_observation_seconds`` is 3.5 for every one-shot run and 0 with ``--watch``
   (``schema_version`` stays 1). It does not help when two hosts never discover each other.
+* The verdict card of the web viewer says why a pair got its verdict in one sentence (#441), under
+  the badge and the verdict, in place of the description line. The sentence is written from the
+  transport, the reasons and the problems of the pair (``whyOf`` in ``web/verdict_why.js``);
+  a warning's How to fix stays right under the card. The JSON document is unchanged.
+* The graph of the web viewer frames only a process with several nodes (#442), in the style of
+  #436: a thin frame in the rail colour with a faint fill, and its pid label once above it, with
+  no pid line on the nodes inside. A process with one node has no frame, and its pid (or
+  ``process <bytes>``) is on the second line of the node. The legend shows "process" only when
+  the graph has such a frame. Nodes in one column are 20 px apart, columns and zones 34 px.
+* On a terminal, the detailed view of the table (``-v``, ``--view detailed``) shows the state of
+  the transport and the problems, one line to a row (#445): a one-line header, the pair rows
+  under the columns of the topic rows, and in ``REASON`` only the errors, the warnings and the
+  codes with a ``!``. The host id and the process id are there only where they tell nodes apart,
+  the ``MEASURED`` column is gone (a pair whose measured transport differs has
+  ``(measured X)`` after its ``TRANSPORT``), ``LATENCY`` is the mean, and below the table there
+  are the ``!`` lines of the machine, the first part of the ``discovery:`` line and a ``more:``
+  line. A row that is too wide is fitted in three steps (``/msg/`` to ``/``, names cut with
+  ``…``, the last column cut). ``--wide`` and a pipe or a file print what they did before, byte for
+  byte, and ``--explain`` brings back the codes of every row, the ``codes:`` lines and the legend;
+  ``--json``, ``--csv`` and the simple view are unchanged.
 * The Table tab of the web viewer keeps every row on one line at 1280 px with the details pane
   open, in the Simple and the Detailed view (#443). Cells no longer wrap: Type, Writer, Reader
   and Measured stop at 12em and end in an ellipsis, with the full text on hover; the last column

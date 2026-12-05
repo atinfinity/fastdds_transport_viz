@@ -33,7 +33,7 @@ class TestWatchTty(TtyBase):
         self.assertNotIn('->', out)                # no pair rows yet
         t.key('v')
         out = t.read(2.5)
-        self.assertIn('/talker@local -> /listener@local', out)
+        self.assertIn('/talker -> /listener', out)
         t.key('e')
         out = t.read(2.5)
         self.assertIn('Reason codes:', out)
@@ -77,7 +77,7 @@ class TestWatchTty(TtyBase):
                     'v pairs' in lines[-1])
 
         def pairs(lines):
-            return any('/talker@local -> /listener@local' in line for line in lines)
+            return any('/talker -> /listener' in line for line in lines)
 
         def rows(lines):                           # not the title, which has the --topic
             return [line for line in lines[1:] if '/chatter ' in line]

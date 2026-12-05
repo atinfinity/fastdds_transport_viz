@@ -986,19 +986,24 @@ def test_rows_fit_the_terminal_unless_wide():   # #281
     # --no-summary: a terminal has a line on top that a pipe has not (#285)
     args = ('diff', '--view', 'detailed', '--color', 'never', '--no-summary', SHM_SPLIT,
             SHM_SPLIT)
-    rows = run_on_terminal(145, *args).split('\nchanges:')[0].splitlines()
-    assert all(len(row) <= 145 for row in rows), rows
-    assert sum('  !shm-ipc-namespace-split,' in row and ' codes' in row for row in rows) == 2, rows
+    # on a terminal (#445): the transport and the problems only, one line a row, a more: line
+    for cols in (100, 145, 1000):
+        shown = run_on_terminal(cols, 'diff', '-v', *args[1:])
+        rows = shown.split('\nchanges:')[0].splitlines()
+        assert all(len(row) <= cols for row in shown.splitlines()), shown
+        assert sum('  !shm-ipc-namespace-split' in row for row in rows) == 5, rows
+        assert 'codes:' not in '\n'.join(rows) and ',+' not in '\n'.join(rows), rows
+        assert 'more: --wide' in shown and '--explain' in shown, shown
+        assert 'more:' not in piped
+    # --wide: the rows in full, as in a pipe; --explain: the codes below the pair and the legend
     assert run_on_terminal(145, 'diff', '--wide', *args[1:]) == piped
-    assert run_on_terminal(1000, *args) == piped
-
-    # 100 columns are too few for the codes of a pair: the warning stays, the rest goes below.
-    # (The cells stand under their headings (#284), so the codes start at column 72.)
-    lines = run_on_terminal(100, 'diff', '-v', *args[1:]).split('\nchanges:')[0].splitlines()
+    assert run_on_terminal(100, 'diff', '--wide', *args[1:]) == piped
+    explained = run_on_terminal(100, 'diff', '-v', '--explain', *args[1:])
+    lines = explained.split('\nchanges:')[0].splitlines()
     pair = next(i for i, line in enumerate(lines) if '/talker@local -> /listener@local' in line)
     assert lines[pair].endswith('  !shm-ipc-namespace-split'), lines
     assert lines[pair + 1].lstrip().startswith('codes: same-host-guid,'), lines
-    assert all(len(line) <= 100 for line in lines if '@' in line or 'codes: ' in line), lines
+    assert 'Reason codes:' in explained and 'more:' not in explained, explained
     assert run_on_terminal(100, 'diff', '-v', '--wide', *args[1:]) == \
         run('diff', '-v', SHM_SPLIT, SHM_SPLIT).stdout
 
@@ -1031,13 +1036,14 @@ def test_summary_line_on_a_terminal_or_when_asked():   # #285
     assert asked.stdout == summary + '\n\n' + piped.stdout
     assert run(*args, '--no-summary').stdout == piped.stdout
     # a terminal has it unless --no-summary; of the two options the last one counts
-    # (the detailed view: on a terminal as wide as this its rows are those of a pipe)
+    # (the detailed view with --wide: its rows are those of a pipe)
     detailed = run(*args, '--view', 'detailed').stdout
-    on_terminal = run_on_terminal(1000, *args, '--view', 'detailed')
+    on_terminal = run_on_terminal(1000, *args, '--view', 'detailed', '--wide')
     assert on_terminal == summary + '\n\n' + detailed
-    assert run_on_terminal(1000, *args, '--view', 'detailed', '--no-summary') == detailed
     assert run_on_terminal(
-        1000, *args, '--view', 'detailed', '--no-summary', '--summary') == on_terminal
+        1000, *args, '--view', 'detailed', '--wide', '--no-summary') == detailed
+    assert run_on_terminal(
+        1000, *args, '--view', 'detailed', '--wide', '--no-summary', '--summary') == on_terminal
     # the simple view; 80 columns break the line at the ' | ' that would not fit
     narrow = summary.rsplit(' | ', 1)
     assert len(narrow[0]) <= 80 < len(summary), summary
