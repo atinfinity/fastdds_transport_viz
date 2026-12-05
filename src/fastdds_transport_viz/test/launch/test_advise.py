@@ -77,6 +77,7 @@ class TestAdvise(Base):
         return f.name
 
     def wait_for_pair(self, topic, writer, reader, transport):
+        doc = {}
         for _ in range(8):
             doc = transport_viz_json()
             try:
@@ -88,7 +89,9 @@ class TestAdvise(Base):
             last = pair
             if pair['writer_node'] == writer and pair['transport'] == transport:
                 return
-        raise AssertionError((transport, last))
+        # what the SHM verdict rests on, for a pair that never turned (#461)
+        ports = sorted(n for n in os.listdir('/dev/shm') if '_port' in n)
+        raise AssertionError((transport, last, doc.get('shm'), doc.get('participants'), ports))
 
     def test_the_listener_without_shm_gets_it_back(self):
         actions = actions_for('/chatter', 'reader-no-shm-locator')
