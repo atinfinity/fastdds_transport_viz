@@ -429,7 +429,7 @@ discovered yet, which over a slow link comes later than the participant
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). If one still has
 none when the run ends, `discovery.complete` is `false` and stderr says so. Every one-shot
 run observes for at least 3.5 s before it stops on quiet, whatever the discovery range, static
-peers or distribution, and a longer `--quiet` cannot shorten that: a participant whose first
+peers or distribution, and a shorter `--quiet` cannot shorten that: a participant whose first
 exchange with the tool was missed announces itself again within 3 s, the default announcement
 period of Fast DDS, and without the wait such a run reported discovery complete with that node
 missing ([#433](https://github.com/atinfinity/fastdds_transport_viz/issues/433),

@@ -360,7 +360,7 @@ everything within a fraction of a second; but that first exchange is sometimes m
 1.2 s with the remote node and without a local one, and with `LOCALHOST` and no static peer 2
 of 90 runs missed a local node the same way. With the default settings, on one host, 2 of 100
 runs on Jazzy missed the node on the tool's own host, stopped after about 1.15 s and still
-reported discovery complete; 0 of 200 runs on Lyrical missed one. Fast DDS announces a
+reported discovery complete; 0 of 100 runs on Lyrical missed one. Fast DDS announces a
 participant 6 times in its first half second and then every 3 s (the same defaults on 2.6,
 2.14 and 3.6, which `rmw_fastrtps` keeps), so a participant whose first exchange with the
 tool was missed sends its next announcement within 3 s, at a phase the run cannot know: only a

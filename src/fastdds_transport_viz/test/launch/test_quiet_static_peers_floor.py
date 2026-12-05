@@ -117,6 +117,7 @@ class TestFloorWithTheRangeUnset(Base):
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+            self.assertTrue(line, 'no --watch frame: the tool ended or failed before one')
             doc = json.loads(line)
             if doc['observation_seconds'] < 3.5:
                 break
