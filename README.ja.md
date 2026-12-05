@@ -76,7 +76,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 - **[実測](docs/statistics.ja.md)**: `--stats` で、パケットを運んだ transport、遅延、レート、欠落。
 - **[対処](docs/cli.ja.md#advise-適用できる設定)**: `--explain`、`--advise`、`doctor` の報告、設定そのものを出す `advise`、設定を変えた結果を予測する [`whatif`](docs/cli.ja.md#whatif-設定の予測)。
 - **[CI 向け](docs/cli.ja.md#check-期待するトランスポートのポリシー)**: ポリシーと照らす `check`、2 回の実行を比べる `diff`、スキーマ付きの `--json`、`--csv`。
-- **[ライブ](docs/web-viewer.ja.md)**: 端末での `--watch`、録画もできる web viewer、Prometheus の `/metrics`、[rqt パネル](docs/rqt.ja.md)。
+- **[ライブ](docs/web-viewer.ja.md)**: 端末での `--watch`、録画もできる web viewer、Prometheus の `/metrics`、[rqt パネル](docs/rqt.ja.md)、[Foxglove 拡張](docs/foxglove.ja.md)。
 - **[アシスタント向け](docs/mcp.ja.md)**: Model Context Protocol サーバー `ros2 transport mcp`。
 - **環境**: [共有メモリ](docs/how-it-works.ja.md#環境の共有メモリ)、[カーネルカウンタ](docs/how-it-works.ja.md#kernel-counters-of-the-host)、[discovery の負荷](docs/how-it-works.ja.md#discovery-load)。
 

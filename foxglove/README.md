@@ -5,7 +5,8 @@ of fastdds_transport_viz (the transport and the warnings of every writer/reader 
 `std_msgs/msg/String` documents that `transport_viz --watch --publish` writes to
 `/transport_viz/document`, live or from a bag
 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)). It reads the
-documents with the web viewer's own `web/model.js`.
+documents with the web viewer's own `web/model.js`. How to publish the documents, install the
+`.foxe` of a release and use the panel: [docs/foxglove.md](../docs/foxglove.md).
 
 The panel shows the latest document of the current frame: one row per pair with its topic,
 writer and reader nodes, transport, confidence, measured traffic, verdict and warnings (the
