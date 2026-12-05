@@ -2,6 +2,28 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The Table tab of the web viewer keeps every row on one line at 1280 px with the details pane
+  open, in the Simple and the Detailed view (#443). Cells no longer wrap: Type, Writer, Reader
+  and Measured stop at 12em and end in an ellipsis, with the full text on hover; the last column
+  (Reasons, or Verdict in Simple) takes the remaining width, down to 140 px, and below that the
+  table scrolls sideways. The column order, the sorting and the CSV/JSON output are unchanged.
+
+2.6.0 (2026-12-05)
+------------------
+* A new look for the web viewer (#436), with no new dependency. One app bar holds the view tabs
+  (Problems with a count badge), the summary as stat chips, Simple/Detailed, Open… and
+  Compare…, and a ``⋯`` menu with Load sample and Save recording; ``/dev/shm`` and Fast DDS
+  figures are a status chip, amber when there are stale files. The transport filter and the
+  colour legend are one row of toggle chips with a pair count each. On the graph an edge label
+  is the topic and a transport badge, and selecting a pair dims the rest. The details pane has
+  a pair title, a verdict card, **How to fix** right under it on a warning, a **Measured** grid,
+  one row per reason with a short summary (warnings first and open), and the two endpoints; it
+  has a close button and a width that can be dragged or set by keys and is kept in
+  ``localStorage``. The page follows the system's dark scheme. The JSON document and the
+  verdicts are unchanged.
+
 2.5.0 (2026-12-05)
 ------------------
 * The panel of the Foxglove extension has a live source (#313): with **Source** at **Live
