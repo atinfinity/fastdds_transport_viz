@@ -74,7 +74,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 |---|---|
 | 列 | ホスト (`local`、`host:<id>`、または statistics から得たホスト名) |
 | 箱 | ROS ノード。赤い `+N unmatched` は相手のいないトピック |
-| ノードを囲む細い枠 | プロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。GUID prefix から判定します。statistics があれば `pid <n>`、なければ prefix の `process <バイト>`。複数のプロセスにまたがるノードはどの枠にも入らず、名前の下に `<n> processes` と出ます |
+| ノードを囲む細い枠 | ノードが複数あるプロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)、[#442](https://github.com/atinfinity/fastdds_transport_viz/issues/442))。GUID prefix から判定します。ラベルは statistics があれば `pid <n>`、なければ prefix の `process <バイト>` で、枠の上に 1 回だけ出し、中のノードに pid の行はありません。ノードが 1 つのプロセスに枠はなく、pid か `process <バイト>` はノードの 2 行目に出ます。複数のプロセスにまたがるノードはどの枠にも入らず、名前の下に `<n> processes` と出ます。凡例の「process」は、そのような枠がグラフにあるときだけ出ます |
 | 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
 | 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
@@ -166,7 +166,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 - `IPC namespace not known` は残りのノードです (`unprobed`、例えば SHM locator がないもの)。
   別ホストの participant は調べられません。どのノードについても分からない列に見出しは出ません。
 - プロセスは pid ではなく GUID prefix から判定します。2 つのコンテナが同じ pid を持つことが
-  あるためです。他ベンダの prefix からはプロセスが分からないので、枠は付きません。ある
+  あるためです。他ベンダの prefix からはプロセスが分からないので、プロセスの枠は付きません。ある
   participant について分かったことは、別の participant と矛盾しない限り、プロセス全体に
   当てはめます。
 
