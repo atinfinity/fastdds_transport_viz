@@ -26,8 +26,8 @@
   },
   "devDependencies": {
     "@foxglove/extension": "3.7.0",
-    "@types/node": "24.19.4",
+    "@types/node": "26.6.11",
     "create-foxglove-extension": "1.3.2",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }
