@@ -1,0 +1,11 @@
+{
+  // The tests with the sources, type-checked only: node runs them (`npm test`).
+  "extends": "./tsconfig.json",
+  "include": ["./src/**/*", "./test/**/*"],
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  }
+}
