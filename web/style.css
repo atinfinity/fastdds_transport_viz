@@ -143,8 +143,8 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 #pairs-table { border-collapse: collapse; width: 100%; background: var(--panel); }
 #pairs-table th, #pairs-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
 #pairs-table th { position: sticky; top: 0; background: var(--surface); cursor: pointer; white-space: nowrap; }
-#pairs-table td.c-type, #pairs-table td.c-writer, #pairs-table td.c-reader, #pairs-table td.c-measured { max-width: 22em; overflow: hidden; text-overflow: ellipsis; }
-#pairs-table td.c-reasons, #pairs-table td.c-verdict { width: 100%; max-width: 0; min-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+#pairs-table td.c-type, #pairs-table td.c-writer, #pairs-table td.c-reader, #pairs-table td.c-measured { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
+#pairs-table td.c-reasons, #pairs-table td.c-verdict { width: 100%; max-width: 0; min-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 #pairs-table tr:hover td { background: var(--surface); }
 #pairs-table tr.selected td { background: var(--select); }
 /* topic header rows (#144): the document's topics[] aggregates above the topic's pairs */

@@ -142,7 +142,8 @@ while any visible topic is unfolded and **Expand all** once all are folded. Clic
 header sorts topics by their aggregate and pairs within a topic by their own value
 (numbers numerically, missing values last). With statistics the pair rows include the
 packets and bytes carried during the observation, the latency, the delivered samples per
-second (`Hz`, hover for the window) and the loss.
+second (`Hz`, hover for the window) and the loss. A long cell is cut with an ellipsis (…)
+and the hover shows it in full; in a narrow window the table scrolls sideways.
 
 A service or an action taken with `--all` gets one header for the whole group, badged
 `SERVICE` or `ACTION` and named after the service or action rather than its `rq/` / `rr/`
