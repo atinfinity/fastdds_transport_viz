@@ -418,13 +418,16 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
   --allow-origin https://app.foxglove.dev --allow-origin http://localhost:8080
 ```
 
-- The origin is `SCHEME://HOST[:PORT]`, as the browser shows it in the `Origin` header: no
+- The origin is `http://HOST[:PORT]` or `https://HOST[:PORT]`, as the browser shows it in the `Origin` header: no
   path, no trailing slash. Give the option once per origin; the match is exact, and `*`
   is refused at startup, as is a value that is no origin.
 - The value is written the way the browser sends it before it is compared: scheme and host
   in lower case, the default port (80, 443) dropped, a host name with non-ASCII letters in
   punycode (`xn--`) and an IPv6 address compressed. `*` and `null` are refused, and so is an
-  IPv4 address that is not four decimal numbers (`127.1`).
+  IPv4 address that is not four decimal numbers (`127.1`), another scheme, a `%` or a control
+  character in the host, brackets around anything but an IPv6 address, and a host with `ß`,
+  `ς`, ZWJ or ZWNJ, which Python and the browser encode differently: give that one in its
+  `xn--` form.
 - A request whose `Origin` is listed gets it back in `Access-Control-Allow-Origin`. The two
   paths answer with `Vary: Origin` whatever the origin, so a cache keeps the answers apart,
   and `OPTIONS` on them answers the preflight of an `EventSource` that reconnects. No

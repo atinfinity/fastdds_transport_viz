@@ -227,6 +227,9 @@ CORS_PATHS = ('/latest.json', '/events')
 
 DEFAULT_PORTS = {'http': 80, 'https': 443}
 
+# the deviation characters of UTS #46: sharp s, final sigma, ZWNJ, ZWJ
+DEVIATIONS = frozenset('\u00df\u03c2\u200c\u200d')
+
 
 def canonical_host(value, host):
     """The host of an --allow-origin value as a browser writes it in the Origin header.
@@ -235,6 +238,13 @@ def canonical_host(value, host):
     An IPv6 address is compressed, an IPv4 one must be a dotted quad (a browser would turn
     127.1 into 127.0.0.1, which is not worth guessing), and a name is punycode (IDNA).
     """
+    # Python's idna codec is IDNA 2003, which maps these away; a browser (UTS #46) keeps them
+    deviations = sorted({c for c in host if c in DEVIATIONS})
+    if deviations:
+        names = ', '.join(f'U+{ord(c):04X}' for c in deviations)
+        raise argparse.ArgumentTypeError(
+            f'{value!r}: the host has {names}, which browsers encode differently from Python; '
+            'pass the host in its xn-- form as the browser sends it')
     if ':' in host:
         try:
             address = ipaddress.IPv6Address(host)
@@ -272,12 +282,18 @@ def origin(value):
         port = parts.port
     except ValueError:
         raise argparse.ArgumentTypeError(f'{value!r}: {hint}') from None
-    if (not re.fullmatch(r'[A-Za-z][A-Za-z0-9+.-]*', parts.scheme) or not parts.hostname
-            or parts.path or parts.query or parts.fragment or '?' in value or '#' in value
+    # urlsplit drops tabs and newlines without a word, so control characters are refused here
+    if (not parts.hostname or parts.path or parts.query or parts.fragment
+            or '?' in value or '#' in value or '%' in parts.hostname
             or parts.username is not None or parts.password is not None
-            or parts.netloc.endswith(':') or any(c.isspace() for c in value)):
+            or parts.netloc.endswith(':')
+            or any(c.isspace() or ord(c) < 0x20 or 0x7f <= ord(c) < 0xa0 for c in value)
+            # brackets hold an IPv6 address and nothing else
+            or parts.netloc.startswith('[') != (':' in parts.hostname)):
         raise argparse.ArgumentTypeError(f'{value!r}: {hint}')
     scheme = parts.scheme.lower()
+    if scheme not in DEFAULT_PORTS:
+        raise argparse.ArgumentTypeError(f'{value!r}: only http and https origins can be allowed')
     host = canonical_host(value, parts.hostname)
     # a browser leaves the default port out of the Origin header
     if port is not None and port != DEFAULT_PORTS.get(scheme):
@@ -292,15 +308,24 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=web_dir, **kwargs)
 
+        def handle_one_request(self):
+            # The CORS headers of an answer depend on this request alone: one rejected before
+            # its path or its headers were parsed (414, 400, 505, 431) must not see those of
+            # a request before it on the connection.
+            self.path = ''
+            self.headers = None
+            super().handle_one_request()
+
         def cors_origin(self):
             """The request's Origin if it is one of --allow-origin; None otherwise."""
-            value = self.headers.get('Origin')
+            headers = getattr(self, 'headers', None)
+            value = headers.get('Origin') if headers is not None else None
             return value if value in allow_origins else None
 
         def end_headers(self):
             # every response of a CORS path, errors and the event stream included, says that
             # it depends on the Origin: a cache must not give one origin's answer to another.
-            # A request rejected before its path was parsed (a 400 or 505) has no self.path.
+            # A request rejected before its path was parsed (a 400 or 505) has none.
             path = urllib.parse.urlsplit(getattr(self, 'path', '')).path
             if allow_origins and path in CORS_PATHS:
                 allowed = self.cors_origin()

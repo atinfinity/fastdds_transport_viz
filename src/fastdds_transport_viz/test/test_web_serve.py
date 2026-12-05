@@ -567,7 +567,18 @@ def test_allow_origin_is_written_as_a_browser_sends_it(value, expected):
     ('http://010.0.0.1', 'four decimal numbers'),
     ('http://example.0', 'four decimal numbers'),
     ('http://[::ffff:127.0.0.1]', 'IPv6 address'),
-    ('http://[fe80::1%251]', 'IPv6 address'),
+    ('http://[fe80::1%251]', 'SCHEME://HOST'),
+    ('http://[v1.x]', 'SCHEME://HOST'),                 # brackets hold IPv6 only
+    ('http://ex%41mple.com', 'SCHEME://HOST'),
+    ('http://ex\x00ample.com', 'SCHEME://HOST'),
+    ('http://ex\tample.com', 'SCHEME://HOST'),          # urlsplit would drop the tab
+    ('file://a', 'only http and https'),
+    ('ws://localhost:8080', 'only http and https'),
+    # IDNA 2003 (Python) and UTS #46 (browsers) encode these differently
+    ('https://straße.example', 'xn-- form'),
+    ('https://σς.example', 'xn-- form'),
+    ('https://a\u200db.example', 'xn-- form'),
+    ('https://a\u200cb.example', 'xn-- form'),
     ('https://a..example', 'not a valid host name'),
     ('https://' + 'a' * 64 + '.example', 'not a valid host name'),
 ])
@@ -582,19 +593,83 @@ def test_allow_origin_answers_a_malformed_request(tmp_path):
     # its error page; http.server sends it without a status line, as to an HTTP/0.9 client
     proc, base, _ = start_cors(tmp_path, FOXGLOVE)
     try:
-        host, port = base[len('http://'):].rsplit(':', 1)
         for request_line, code in ((b'GARBAGE', 400), (b'GET /events HTTP/9.9', 505)):
-            with socket.create_connection((host, int(port)), timeout=5) as sock:
-                sock.sendall(request_line + b'\r\n\r\n')
-                reply = b''
-                while True:
-                    chunk = sock.recv(4096)
-                    if not chunk:
-                        break
-                    reply += chunk
+            reply = raw_request(base, request_line + b'\r\n\r\n')
             assert f'Error code: {code}'.encode() in reply, (request_line, reply)
+            # no status line: the version was not understood
+            assert reply.startswith(b'<!DOCTYPE HTML') and b'HTTP/1.' not in reply, reply
         # and the server is still up
         assert wait_latest(base, FOXGLOVE)[0] == 200
     finally:
+        stderr = stop(proc)
+    assert 'Traceback' not in stderr, stderr
+
+
+def stop(proc):
+    """Stop the server the way Ctrl-C does and return its stderr."""
+    # SIGTERM, not a kill: the server reaps the fake transport_viz, which holds the stderr
+    # pipe open and would keep a read of it waiting
+    proc.send_signal(signal.SIGTERM)
+    try:
+        return proc.communicate(timeout=10)[1]
+    except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+        raise
+
+
+def raw_request(base, data):
+    """Send bytes to the server and return all it answers until it closes."""
+    host, port = base[len('http://'):].rsplit(':', 1)
+    with socket.create_connection((host, int(port)), timeout=5) as sock:
+        sock.sendall(data)
+        reply = b''
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                return reply
+            reply += chunk
+
+
+def too_many_headers(path):
+    # http.client stops at 100 headers: the server answers 431 after it has the path,
+    # before it has the headers
+    lines = [f'GET {path} HTTP/1.1', f'Origin: {FOXGLOVE}', 'Host: x']
+    lines += [f'X-Filler-{i}: {i}' for i in range(101)]
+    return ('\r\n'.join(lines) + '\r\n\r\n').encode()
+
+
+def test_allow_origin_answers_too_many_headers(tmp_path):
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        reply = raw_request(base, too_many_headers('/events'))
+        head = reply.split(b'\r\n\r\n', 1)[0].decode()
+        assert head.startswith('HTTP/1.0 431 '), reply
+        # the path is known, the Origin is not: Vary, but no echo
+        assert 'Vary: Origin' in head and 'Access-Control-Allow-Origin' not in head, head
+        assert wait_latest(base, FOXGLOVE)[0] == 200
+    finally:
+        stderr = stop(proc)
+    assert 'Traceback' not in stderr, stderr
+
+
+def test_allow_origin_does_not_carry_over_to_the_next_request(tmp_path):
+    # a listed Origin, then on the same connection a request that fails before its headers
+    # are parsed: the second answer must not echo the first request's Origin. The server
+    # speaks HTTP/1.0 and closes after the first answer today; this holds if it ever keeps
+    # the connection open.
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        wait_latest(base, FOXGLOVE)
+        first = (f'GET /latest.json HTTP/1.1\r\nHost: x\r\nOrigin: {FOXGLOVE}\r\n'
+                 'Connection: keep-alive\r\n\r\n').encode()
+        reply = raw_request(base, first + too_many_headers('/events'))
+        assert reply.startswith(b'HTTP/1.0 200 '), reply[:200]
+        echoes = reply.count(f'Access-Control-Allow-Origin: {FOXGLOVE}'.encode())
+        assert echoes == 1, reply
+        second = reply.split(b'HTTP/1.0 431 ', 1)
+        if len(second) == 2:
+            assert b'Access-Control-Allow-Origin' not in second[1], reply
+    finally:
+        stderr = stop(proc)
+    assert 'Traceback' not in stderr, stderr
