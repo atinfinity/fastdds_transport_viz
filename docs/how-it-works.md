@@ -1026,9 +1026,14 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Wi-Fi interface was up had the code: the demo talker and listener with the default
   settings, on Jazzy with the host's network (the row of 2026-12-04 in the log). It was a
   single host: nothing was sent to a second one, and nothing was measured on the link.
-  Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): discovery
-  between hosts over Wi-Fi, a host with several interfaces, IPv6, whose socket listens on
-  the multicast port, and the blind spot of `config/unicast_discovery.xml`.
+  Later runs on a Wi-Fi-only host and between two hosts on one Wi-Fi network are
+  [summarised with the remedies](pitfalls.md#when-discovery-is-the-load).
+  Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
+  with several interfaces, IPv6, whose socket listens on the multicast port, a host with
+  mixed settings, the same host id in another network namespace, and the blind spot of
+  `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`
+  listens on another port than the rule reads and does not get the code when nothing else on
+  the host listens on the port the rule reads.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in

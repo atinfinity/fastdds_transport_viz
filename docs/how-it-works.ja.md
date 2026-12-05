@@ -926,10 +926,13 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   バインド先のアドレスとマルチキャストポートは、`lo` だけのコンテナで読みました ([検証ログ](verification-log.md#verification-results))。
   Wi-Fi のインターフェースが立ち上がっているホストでの実行 1 回でコードが付きました。Jazzy で、ホストのネットワークを
   使い、既定の設定のデモの talker と listener を動かしたものです (検証ログの 2026-12-04 の行)。ホストは 1 台だけで、
-  別のホストへは何も送っておらず、リンクでは何も測っていません。まだ確認していないことは
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。Wi-Fi 越しの
-  ホスト間の discovery、インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの
-  持ち主、`config/unicast_discovery.xml` の見落としです
+  別のホストへは何も送っておらず、リンクでは何も測っていません。その後の Wi-Fi だけの
+  ホストでの実行と、同じ Wi-Fi ネットワークの 2 台のホストでの実行は、
+  [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。まだ確認していないことは
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。インターフェースが
+  複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、別の
+  ネットワーク名前空間にある同じ host id、`config/unicast_discovery.xml` の見落としです。`portBase` や
+  `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。

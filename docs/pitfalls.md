@@ -734,9 +734,42 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 ```
 
 **In the last three rows the tool saw no pair**, so that the code is missing there is no
-evidence that the setting takes it away; only the missing socket on 21650 was seen. It was
-one host: discovery between hosts over Wi-Fi was not run
-([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) has what is still to be checked). Every
+evidence that the setting takes it away; only the missing socket on 21650 was seen. Later
+runs say more (Lyrical, Fast DDS 3.6.2, on real Wi-Fi unless said otherwise; the rows of 2026-12-04 and 2026-12-05
+on #387 in the [verification log](verification-log.md#verification-results); single runs
+unless a count is given, and nothing was measured on the wireless link):
+
+- **A Wi-Fi-only host.** The tool saw the pair and the code went away with
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, with `ROS_STATIC_PEERS` and `LOCALHOST`, with a
+  Discovery Server and with `config/unicast_discovery.xml`. With the Discovery Server the
+  nodes are not `SIMPLE` either, so it is not known whether the code went away for the
+  missing socket or for the missing `SIMPLE`.
+- **Two hosts on one Wi-Fi network.** With the defaults and with `ROS_STATIC_PEERS` alone the
+  code was said while the nodes of the two hosts discovered each other; with a Discovery
+  Server it was not. With `ROS_STATIC_PEERS` and `LOCALHOST`, and with
+  `unicast_discovery.xml`, neither host had a socket on the multicast port and the code was
+  not said, but with the build of the time the tool saw the pair in one run of twelve
+  ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397)): for these settings the
+  missing code is not evidence that the tool saw the link and judged it right. After the fix of
+  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) the tool saw the pair in 6
+  of 6 runs with the profile that lists both hosts and, with `--quiet 5`, in 3 of 3 for each
+  `LOCALHOST` setting (with the default `--quiet`, 4 of 6 with the other host only and 1 of 3
+  with both); with the profile that lists only the other host it still saw none (the
+  row of 2026-12-05 on #397, which does not record the code).
+- **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
+  defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
+  it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
+  another.
+- **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
+  Wi-Fi). The rule looks at port 7400 + 250 x domain. A participant whose profile changes
+  `portBase` or `domainIDGain` listens on another port and does not get the code when nothing
+  else on the host listens on 7400 + 250 x domain.
+
+Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
+with several interfaces, IPv6, whose socket listens on the multicast port, the mixed host,
+a participant with the same host id in another network namespace, and who sends to the
+group with `unicast_discovery.xml` (the blind spot of the next paragraph, which needs a
+capture). Every
 system with the default settings has this code on a host whose Wi-Fi is up when the tool runs in that host's network, and it changes
 nothing when discovery works.
 
@@ -747,7 +780,8 @@ the code stays, and so do the multicast announcements; with `config/unicast_disc
 added the code goes away although the announcements still go to the group (the last row of
 the measurements below): the code sees who listens on the multicast port, not who sends.
 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` together with `ROS_STATIC_PEERS` is what ROS 2
-has for named hosts without multicast; that combination was not run here.
+has for named hosts without multicast; in the Wi-Fi runs above it left no socket on the
+multicast port and no code, and it is not in the measurements below.
 
 Nothing is to be fixed when the nodes send little data by design. If more data was expected,
 look for what does not arrive. For less discovery, the table is what can be done, and the
