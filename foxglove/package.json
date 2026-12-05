@@ -1,0 +1,33 @@
+{
+  "name": "fastdds-transport-viz-foxglove",
+  "displayName": "Fast DDS Transport Viz",
+  "description": "The transport of every DDS writer/reader pair, from the documents of fastdds_transport_viz",
+  "publisher": "atinfinity",
+  "homepage": "https://github.com/atinfinity/fastdds_transport_viz",
+  "version": "2.2.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "./dist/extension.js",
+  "keywords": [
+    "ros2",
+    "fastdds",
+    "dds"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "foxglove-extension build",
+    "foxglove:prepublish": "foxglove-extension build --mode production",
+    "package": "foxglove-extension package",
+    "local-install": "foxglove-extension install",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@foxglove/extension": "3.7.0",
+    "@types/node": "24.19.4",
+    "create-foxglove-extension": "1.3.2",
+    "typescript": "5.9.3"
+  }
+}

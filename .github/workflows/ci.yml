@@ -29,6 +29,7 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       workflows: ${{ steps.filter.outputs.workflows }}
       image: ${{ steps.filter.outputs.image }}
+      foxglove: ${{ steps.filter.outputs.foxglove }}
       deps_images: ${{ steps.deps.outputs.images }}
     steps:
       # The CI deps images that can be pulled (#276), as {"<distro>-<arch>[-gui]": ref}: a
@@ -71,6 +72,9 @@ jobs:
               - '.github/{workflows,actions}/**'
             image:
               - '{docker/**,.dockerignore,scripts/image_smoke_test.sh,.github/workflows/release.yml}'
+            # the extension, the files of web/ it bundles or reads in its tests, and this job
+            foxglove:
+              - '{foxglove/**,web/model.js,web/model.d.ts,web/verdicts.js,web/sample/*.json,.github/workflows/ci.yml}'
 
   build-and-test:
     name: colcon build & test (ROS 2 ${{ matrix.distro }}, ${{ matrix.arch }}, ${{ matrix.rmw }})
@@ -483,6 +487,39 @@ jobs:
           FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
           FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
 
+  # The Foxglove extension (#313): type check, the tests of its adapter on web/sample, and the
+  # .foxe, which is kept as an artifact for a manual install. The tests run after the package,
+  # so that the one of the bundle cannot skip itself.
+  foxglove:
+    name: Foxglove extension
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.foxglove == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: foxglove
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'      # runs the .ts tests by stripping their types
+          cache: npm
+          cache-dependency-path: foxglove/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run package
+      - run: npm test
+        env:
+          FOXGLOVE_REQUIRE_BUNDLE: '1'    # a missing dist/extension.js must fail, never skip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foxglove-extension
+          path: foxglove/*.foxe
+          if-no-files-found: error
+
   # Every workflow (and the local composite action they use), with shellcheck on the run:
   # scripts (preinstalled on the runner). Pinned by hand: Dependabot does not follow a
   # binary downloaded by a script, so bump ACTIONLINT_VERSION when a release matters.
@@ -555,7 +592,7 @@ jobs:
   # `ccache`, which only fills a cache on main.
   ci-result:
     name: CI result
-    needs: [changes, build-and-test, integration, coverage, web-unit-tests, actionlint, release-image, commit-subjects]
+    needs: [changes, build-and-test, integration, coverage, web-unit-tests, foxglove, actionlint, release-image, commit-subjects]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -565,16 +602,18 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           WORKFLOWS: ${{ needs.changes.outputs.workflows }}
           IMAGE: ${{ needs.changes.outputs.image }}
+          FOXGLOVE_FILTER: ${{ needs.changes.outputs.foxglove }}
           BUILD_AND_TEST: ${{ needs.build-and-test.result }}
           INTEGRATION: ${{ needs.integration.result }}
           COVERAGE: ${{ needs.coverage.result }}
           WEB_UNIT_TESTS: ${{ needs.web-unit-tests.result }}
+          FOXGLOVE: ${{ needs.foxglove.result }}
           ACTIONLINT: ${{ needs.actionlint.result }}
           RELEASE_IMAGE: ${{ needs.release-image.result }}
           COMMIT_SUBJECTS: ${{ needs.commit-subjects.result }}
         run: |
           failed=0
-          echo "changes: $CHANGES ($EVENT, code: $CODE, workflows: $WORKFLOWS, image: $IMAGE)"
+          echo "changes: $CHANGES ($EVENT, code: $CODE, workflows: $WORKFLOWS, image: $IMAGE, foxglove: $FOXGLOVE_FILTER)"
           if [ "$CHANGES" != success ]; then failed=1; fi
           # check JOB RESULT FILTER EVENT...: the job may be skipped if its filter output is
           # false or it does not run on this event; workflow_dispatch runs every job. Keep in
@@ -593,6 +632,7 @@ jobs:
           check integration "$INTEGRATION" "$CODE" push
           check coverage "$COVERAGE" "$CODE" pull_request push
           check web-unit-tests "$WEB_UNIT_TESTS" "$CODE" pull_request
+          check foxglove "$FOXGLOVE" "$FOXGLOVE_FILTER" pull_request push
           check actionlint "$ACTIONLINT" "$WORKFLOWS" pull_request push
           check release-image "$RELEASE_IMAGE" "$IMAGE" pull_request push
           # no filter: every pull request has commits
