@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.5.0 (2026-12-05)
+------------------
 * The panel of the Foxglove extension has a live source (#313): with **Source** at **Live
   (transport_viz_web)** it reads the ``/events`` stream of ``transport_viz_web`` at the
   **Server URL** (``http://localhost:8765`` by default) instead of a topic, and ignores
