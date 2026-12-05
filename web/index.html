@@ -10,34 +10,40 @@
 <body>
 <header>
   <div class="title">fastdds_transport_viz <span class="sub">web viewer</span></div>
+  <nav class="tabs" aria-label="View">
+    <button class="tab active" data-view="graph">Graph</button>
+    <button class="tab" data-view="table">Table</button>
+    <button class="tab" data-view="problems" id="problems-tab">Problems</button>
+  </nav>
   <div class="meta" id="meta">no document loaded</div>
-  <div class="live" id="live" hidden><span class="dot"></span><span id="live-text">live</span> <button class="btn" id="live-pause">Pause</button></div>
-  <div class="actions">
-    <span class="switch" id="detail" role="radiogroup" aria-label="How much to show">
-      <button role="radio" data-detail="simple" aria-checked="true" title="A verdict in words; the rest is under Details and More">Simple</button>
-      <button role="radio" data-detail="detailed" aria-checked="false" tabindex="-1" title="Everything the document says">Detailed</button>
-    </span>
-    <label class="btn">Open JSON… <input type="file" id="file" accept=".json,.jsonl,application/json" hidden></label>
-    <label class="btn" title="Compare the loaded document with a second one (as transport_viz diff)">Compare with… <input type="file" id="file-diff" accept=".json,.jsonl,application/json" hidden></label>
-    <button class="btn" id="load-sample">Load sample</button>
-    <span class="hint">or drop a <code>transport_viz --json</code> file or a recording anywhere</span>
-  </div>
   <details class="status" id="status" hidden>
-    <summary class="chip" title="What is known of the machine and of discovery">SHM / Fast DDS</summary>
+    <summary class="chip" id="status-summary" title="What is known of the machine and of discovery">SHM / Fast DDS</summary>
     <div class="status-body">
     <div class="meta line" id="shm"></div>
     <div class="meta line" id="host"></div>
     <div class="meta line" id="discovery"></div>
     </div>
   </details>
+  <div class="live" id="live" hidden><span class="dot"></span><span id="live-text">live</span> <button class="btn" id="live-pause">Pause</button></div>
+  <div class="actions">
+    <span class="switch" id="detail" role="radiogroup" aria-label="How much to show">
+      <button role="radio" data-detail="simple" aria-checked="true" title="A verdict in words; the rest is under Details and More">Simple</button>
+      <button role="radio" data-detail="detailed" aria-checked="false" tabindex="-1" title="Everything the document says">Detailed</button>
+    </span>
+    <label class="btn" title="Open a transport_viz --json file or a recording; or drop it anywhere">Open… <input type="file" id="file" accept=".json,.jsonl,application/json" hidden></label>
+    <label class="btn" title="Compare the loaded document with a second one (as transport_viz diff)">Compare… <input type="file" id="file-diff" accept=".json,.jsonl,application/json" hidden></label>
+    <details class="menu" id="menu">
+      <summary class="btn" title="More actions" aria-label="More actions">⋯</summary>
+      <div class="menu-body">
+        <button class="btn" id="load-sample">Load sample</button>
+        <button class="btn" id="tl-save" title="Download the kept frames as JSON Lines, like --record" hidden>Save recording</button>
+        <span class="hint">or drop a <code>transport_viz --json</code> file or a recording anywhere</span>
+      </div>
+    </details>
+  </div>
 </header>
 
 <div class="toolbar">
-  <div class="group">
-    <button class="tab active" data-view="graph">Graph</button>
-    <button class="tab" data-view="table">Table</button>
-    <button class="tab" data-view="problems" id="problems-tab">Problems</button>
-  </div>
   <div class="group">
     <label>Topic <input type="text" id="filter-topic" placeholder="regex, e.g. ^/chatter"></label>
     <label id="node-label" class="fold">Node <input type="text" id="filter-node" placeholder="regex, e.g. talker"></label>
@@ -72,7 +78,6 @@
   <div class="track"><svg id="tl-ticks"></svg><input type="range" id="tl-slider" min="0" max="0" step="1" value="0" aria-label="frame"></div>
   <span id="tl-label"></span>
   <label title="How a pair is followed from frame to frame, as transport_viz diff --key">match by <select id="tl-key"><option value="node">node</option><option value="guid">guid</option></select></label>
-  <button class="btn" id="tl-save" title="Download the kept frames as JSON Lines, like --record" hidden>Save recording</button>
   <span class="muted" id="tl-status"></span>
 </div>
 

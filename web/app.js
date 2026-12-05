@@ -386,7 +386,9 @@
   /** The tab's count: errors and warnings in view; none for a document without severities. */
   function renderProblemsTab(report) {
     const n = report.problems.filter(p => p.severity !== null && p.severity !== 'info').length;
-    d3.select('#problems-tab').text(report.legacy ? 'Problems' : `Problems (${n})`)
+    const counted = !report.legacy && n > 0;
+    d3.select('#problems-tab').html(counted ? `Problems<span class="count">${n}</span>` : 'Problems')
+      .attr('aria-label', report.legacy ? 'Problems' : `Problems (${n})`)
       .attr('title', report.legacy ? 'The document was written before severities: its problems cannot be counted' :
         `${plural(n, 'error or warning code')} in view`);
   }
@@ -789,9 +791,13 @@
     if (box.selectAll('label').empty()) {
       box.selectAll('label').data(TRANSPORTS).enter().append('label')
         .attr('class', 'chip').style('--chip', t => COLORS[t])
-        .html(t => `<input type="checkbox" checked>${t}`)
+        .html(t => `<input type="checkbox" checked><span class="name">${t}</span><span class="n">0</span>`)
         .select('input').on('change', function (ev, t) { this.checked ? state.filter.transports.add(t) : state.filter.transports.delete(t); render(); });
     }
+    // how many pairs each transport has in the document: the filters do not change it
+    const perTransport = new Map();
+    if (state.doc) for (const tp of state.doc.topics) for (const p of tp.pairs) perTransport.set(p.transport, (perTransport.get(p.transport) || 0) + 1);
+    box.selectAll('label').select('.n').text(t => String(perTransport.get(t) || 0));
     d3.select('#legend').html(
       '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
@@ -851,6 +857,13 @@
     status.hidden = !['shm', 'host', 'discovery'].some(i => document.getElementById(i).textContent);
     state.statusWant = state.statusUser !== undefined ? state.statusUser : anyWarn;
     status.open = state.statusWant;
+    // the chip says the machine in one line when SHM is known, else what is in it
+    const sh = d.shm;
+    const staleN = sh && sh.available ? (sh.stale_segments || 0) + (sh.stale_ports || 0) : 0;
+    const summary = document.getElementById('status-summary');
+    summary.textContent = sh && sh.available && Number.isFinite(sh.total_bytes) ?
+      `${sh.path} ${humanBytes(sh.used_bytes, 'B')} · ${staleN} stale` : 'SHM / Fast DDS';
+    summary.classList.toggle('stale', staleN > 0);
   }
 
   let renders = 0;

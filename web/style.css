@@ -229,3 +229,22 @@ body[data-detail=simple]:not([data-more]) .fold:not(.kept):not(:focus-within) { 
 .replay-charts svg { display: block; width: 100%; background: var(--surface); border-radius: 3px; cursor: pointer; }
 .replay-charts path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .replay-charts line.cursor { stroke: var(--fg); stroke-width: 1.5; }
+
+/* app bar (#436): title, tabs, stats, status, segment, actions, all on one row */
+header { gap: 6px 12px; }
+header .meta { flex: 1 1 0; min-width: 0; }
+header .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--surface); }
+header .tabs .tab { border-color: transparent; background: transparent; }
+header .tabs .tab.active { background: var(--panel); color: var(--fg); border-color: var(--line); font-weight: 600; }
+.tab .count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--server-bg); color: var(--lvl-warning); }
+header .status > summary.stale { background: var(--server-bg); border-color: var(--server-line); color: var(--lvl-warning); }
+header .actions { display: flex; align-items: center; gap: 8px; }
+header .switch { margin-right: 0; padding: 3px; border-radius: 8px; background: var(--surface); }
+header .switch button { border: 0; background: transparent; border-radius: 6px; }
+header .switch button:first-child, header .switch button:last-child { border: 0; border-radius: 6px; }
+header .switch button[aria-checked=true] { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+header .menu { position: relative; }
+header .menu > summary { list-style: none; }
+header .menu > summary::-webkit-details-marker { display: none; }
+header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0; margin-top: 4px; padding: 8px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: max-content; max-width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+#filter-transports .chip .n { font-weight: 400; opacity: .8; }

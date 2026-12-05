@@ -59,7 +59,7 @@ const setChecked = (page, selector, checked) => page.evaluate(`(() => {
 
 /** The transport checkboxes carry no id: find the one labelled `name`. */
 const setTransport = (page, name, checked) => page.evaluate(`(() => {
-  const label = [...document.querySelectorAll('#filter-transports label')].find(l => l.textContent.trim() === ${JSON.stringify(name)});
+  const label = [...document.querySelectorAll('#filter-transports label')].find(l => l.querySelector('.name').textContent === ${JSON.stringify(name)});
   if (!label) throw new Error('no transport checkbox for ' + ${JSON.stringify(name)});
   const box = label.querySelector('input');
   box.checked = ${checked ? 'true' : 'false'};
@@ -794,7 +794,8 @@ test('problems: the rows of doctor --all, severities behind their checkboxes', o
   const serious = golden.filter(r => r[0] !== 'info');
   assert.ok(serious.length > 0 && serious.length < golden.length);
   await setChecked(page, '#filter-internal', false);
-  assert.equal(await page.text('#problems-tab'), `Problems (${serious.length})`);
+  assert.equal(await page.text('#problems-tab .count'), String(serious.length));
+  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), `Problems (${serious.length})`);
   assert.equal(await page.evaluate(hidden('problems-tools')), true);
   await openTab(page, 'problems');
   assert.deepEqual(await page.evaluate(PROBLEMS), serious, 'info is off');
@@ -810,7 +811,7 @@ test('problems: the rows of doctor --all, severities behind their checkboxes', o
   await setChecked(page, '#problems-tools [data-level=info]', false);
   assert.equal(await page.count('#problems-body tr'), 0);
   assert.match(await page.text('#problems-empty'), /codes not shown/);
-  assert.equal(await page.text('#problems-tab'), 'Problems (1)', 'the count is of the view, not of the checkboxes');
+  assert.equal(await page.text('#problems-tab .count'), '1', 'the count is of the view, not of the checkboxes');
 }));
 
 test('problems: a row selects its pairs in the graph and the table, and lists them', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
@@ -859,6 +860,7 @@ test('problems: the keyboard moves between the rows and selects; the environment
 
 test('problems: a document without severities says so and counts nothing as a severity', opts, () => browser.withPage(url('?src=sample/services.json'), async (page) => {
   assert.equal(await page.text('#problems-tab'), 'Problems');
+  assert.equal(await page.count('#problems-tab .count'), 0);
   await openTab(page, 'problems');
   assert.match(await page.text('#problems-note'), /written before severities/);
   const rows = await page.evaluate(PROBLEMS);
@@ -1279,14 +1281,14 @@ test('simple: the marks, the ghosts and the summary of a comparison are there', 
 }));
 
 test('simple: the Problems tab and its count are the detailed view\'s', opts, withSimple('?src=sample/shm_split.json', async (page) => {
-  const count = await page.text('#problems-tab');
-  assert.match(count, /^Problems \([1-9]/);
+  const count = await page.text('#problems-tab .count');
+  assert.match(count, /^[1-9]/);
   await page.click('[data-view=problems]');
   const rows = '[...document.querySelectorAll("#problems-body tr")].map(r => r.textContent)';
   const was = await page.evaluate(rows);
   assert.equal(await page.evaluate(shown('#problems-tools')), false);
   await page.click('#detail [data-detail=detailed]');
-  assert.equal(await page.text('#problems-tab'), count);
+  assert.equal(await page.text('#problems-tab .count'), count);
   assert.deepEqual(await page.evaluate(rows), was);
   assert.equal(await page.evaluate(shown('#problems-tools')), true);
 }));
