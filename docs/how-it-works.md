@@ -445,9 +445,12 @@ Three things differ on Humble's Fast DDS 2.6:
   `UDPv4?` with the reason `same-host-locators-hidden`, because both sides keep the
   builtin UDPv4 transport, and Fast DDS does fall back to it. The same filter applies to an
   endpoint on the tool's host whose peer is on another host: that end shows only its SHM
-  locator. When the peer announces a UDP locator, the tool predicts `UDPv4?` (or `UDPv6?`
-  when the peer announces UDPv6 alone, with `remote-udpv6-only`) with the reasons
-  `different-host` and `local-locators-hidden`, not `NONE` with `no-common-transport`.
+  locator. When the peer announces a UDP locator, the tool predicts `UDPv4?` with the reasons
+  `different-host` and `local-locators-hidden`, not `NONE` with `no-common-transport`: the
+  builtin transports are UDPv4 and SHM. When the peer announces UDPv6 alone, it predicts
+  `UDPv6?` with `remote-udpv6-only`, which assumes that UDPv6 is configured on the end here
+  too. This applies only to an endpoint on the tool's host: an endpoint on another host that
+  shows only SHM has no network locator, and the pair stays `NONE`.
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron+) do not exist there, and
   `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+) only in later
   Humble binaries; an XML profile configures the transports in all of them (`test/launch/udpv4_only.xml` is an example of a UDPv4-only participant).

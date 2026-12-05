@@ -219,6 +219,7 @@ void restore_decision_inputs(Snapshot & snap)
       e.participant_shm_visibility = it->second->shm_visibility;
     }
     if (hidden) {e.same_host_locators_filtered = true;}
+    e.on_tool_host = e.host_id == snap.local_host_id;
   }
 }
 

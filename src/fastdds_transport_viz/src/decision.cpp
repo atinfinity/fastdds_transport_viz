@@ -378,8 +378,10 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
     same_host && (writer.same_host_locators_filtered || reader.same_host_locators_filtered) &&
     (w_shm != r_shm);
   // Across hosts, the end on the tool's host shows nothing but its SHM locator (#430).
+  // The flag is set on every endpoint on Humble, so the hidden end must be on the tool's host:
+  // an endpoint on another host that shows only SHM really has no network locator.
   const auto local_hidden = [](const Endpoint & e) {
-      return e.same_host_locators_filtered && has_kind(e, LocatorKind::SHM) &&
+      return e.on_tool_host && e.same_host_locators_filtered && has_kind(e, LocatorKind::SHM) &&
              !has_kind(e, LocatorKind::UDPv4) && !has_kind(e, LocatorKind::UDPv6) &&
              !has_kind(e, LocatorKind::TCPv4) && !has_kind(e, LocatorKind::TCPv6);
     };
@@ -405,8 +407,9 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
     v.reasons.push_back("same-host-locators-hidden");
   } else if (remote_udp != LocatorKind::Invalid) {
     // Fast DDS < 2.10 shows the tool only the SHM locator of an endpoint on the tool's host,
-    // also when its peer is on another host. That end keeps the builtin UDP transport, which
-    // the peer announces; Fast DDS takes UDPv4 when the peer has both.
+    // also when its peer is on another host. The builtin transports are UDPv4 and SHM, so that
+    // end has UDPv4 unless it was configured otherwise; Fast DDS takes UDPv4 when the peer has
+    // both. A UDPv6-only peer is reached only if UDPv6 was added to the end here.
     v.transport = transport_for(remote_udp);
     v.confidence = Confidence::Likely;
     v.reasons.push_back("local-locators-hidden");
@@ -2687,14 +2690,16 @@ const std::map<std::string, CodeInfo> & explanations()
     {"local-locators-hidden", {
         "The endpoints are on different hosts. Fast DDS below 2.10 (ROS 2 Humble) announces only "
         "the SHM locator of an endpoint on this tool's host to the tool, so the network locators "
-        "of that end are not visible. It keeps the builtin UDP transport, and the end on the other "
-        "host announces a UDP locator, so Fast DDS uses UDP between them; the tool cannot see it "
-        "in discovery data.",
+        "of that end are not visible. The builtin transports of Fast DDS are UDPv4 and SHM, and "
+        "the end on the other host announces a UDP locator, so Fast DDS uses UDP between them; "
+        "the tool cannot see it in discovery data.",
         "Observe with Fast DDS >= 2.10 (ROS 2 Jazzy or newer) to see the network locators of "
         "endpoints on this host; on Humble the verdict stays 'likely'.", Severity::Info}},
     {"remote-udpv6-only", {
-        "The end on the other host announces UDPv6 locators and no UDPv4 one, so the transport "
-        "left between the two ends is UDPv6.", std::nullopt, Severity::Info}},
+        "The end on the other host announces UDPv6 locators and no UDPv4 one. UDPv6 is not a "
+        "builtin transport, so the verdict UDPv6 assumes that the end on this host has UDPv6 "
+        "configured as well; its locators are hidden, so the tool cannot check it.", std::nullopt,
+        Severity::Info}},
     // ---- data-sharing (prediction)
     {"datasharing-disabled-writer", {
         "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "

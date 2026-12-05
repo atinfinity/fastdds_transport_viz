@@ -356,7 +356,14 @@ TEST(WhatIf, RestoresTheInputsThatAreNotOnTheEndpoints) {
   restore_decision_inputs(across);
   for (const auto & e : across.endpoints) {
     EXPECT_TRUE(e.same_host_locators_filtered);
+    EXPECT_FALSE(e.on_tool_host);   // the snapshot's local_host_id is not their host
   }
+  // the end on the tool's host is found by its host id
+  across.local_host_id = across.endpoints[0].host_id;
+  across.endpoints[1].host_id = HostId{9, 9, 9, 9};
+  restore_decision_inputs(across);
+  EXPECT_TRUE(across.endpoints[0].on_tool_host);
+  EXPECT_FALSE(across.endpoints[1].on_tool_host);
 }
 
 TEST(WhatIf, DoubtsANoneThatAHiddenLocatorMayExplain) {

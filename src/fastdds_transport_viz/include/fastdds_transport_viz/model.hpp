@@ -199,6 +199,8 @@ struct Endpoint
   EndpointQos qos;
   // Fast DDS < 2.10: only the SHM locator of a same-host peer is visible
   bool same_host_locators_filtered{false};
+  // host_id equals the tool's own host id (Snapshot::local_host_id); set before summarize()
+  bool on_tool_host{false};
   // a data-sharing history file of this writer exists in /dev/shm
   bool datasharing_history_available{false};
   uint64_t datasharing_history_bytes{0};

@@ -34,9 +34,10 @@ Forthcoming
   ``no-common-transport`` when its end on the tool's host shows only an SHM locator (#430).
   Fast DDS below 2.10 hides the network locators of that end from the tool. When the end on
   the other host announces a UDP locator, the pair is now ``UDPv4`` / ``likely`` (``UDPv6``
-  with ``remote-udpv6-only`` when that end announces UDPv6 alone), with the new reason
-  ``local-locators-hidden`` beside ``different-host``. The decision table gains the step
-  ``local-hidden``, and the samples carry it.
+  with ``remote-udpv6-only`` when that end announces UDPv6 alone, which assumes UDPv6 is
+  configured on the end here), with the new reason ``local-locators-hidden`` beside
+  ``different-host``. An endpoint on another host that shows only SHM still gives ``NONE``.
+  The decision table gains the step ``local-hidden``, and the samples carry it.
 
 2.3.0 (2026-12-05)
 ------------------

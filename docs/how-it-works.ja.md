@@ -407,8 +407,11 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
   を出します。双方とも組み込みの UDPv4 transport を持っており、Fast DDS は実際に UDPv4 に
   フォールバックします。相手が別ホストにいる場合も、ツールのホストにあるエンドポイントには
   同じフィルタがかかり、その側は SHM locator しか見えません。相手が UDP locator を広告していれば、
-  ツールは `NONE` と `no-common-transport` ではなく、`UDPv4?` (相手が UDPv6 だけを広告するときは
-  `UDPv6?` と `remote-udpv6-only`) と理由 `different-host`、`local-locators-hidden` を出します。
+  組み込みの transport は UDPv4 と SHM なので、ツールは `NONE` と `no-common-transport` ではなく、
+  `UDPv4?` と理由 `different-host`、`local-locators-hidden` を出します。相手が UDPv6 だけを広告する
+  ときは `UDPv6?` と `remote-udpv6-only` を出しますが、これはこちら側にも UDPv6 が設定されていると
+  仮定しています。対象はツールのホストにあるエンドポイントだけです。別ホストのエンドポイントで SHM
+  しか見えないものは本当に network locator を持たないので、ペアは `NONE` のままです。
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron 以降) はありません。
   `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.12.2+、2.13+) があるのは新しい Humble の
   バイナリだけです。XML プロファイルならどのバイナリでも transport を設定できます

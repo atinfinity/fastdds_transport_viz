@@ -597,11 +597,11 @@ void for_each_decided_pair(const std::function<void(const std::string &, const V
       }},
     {"hidden", [](Endpoint & w, Endpoint &) {w.same_host_locators_filtered = true;}},
     {"hidden here, UDPv4 there", [](Endpoint & w, Endpoint & r) {
-        w.same_host_locators_filtered = true;
+        w.same_host_locators_filtered = w.on_tool_host = true;
         r.unicast.push_back(udp4("10.0.0.2"));
       }},
     {"hidden here, UDPv6 there", [](Endpoint & w, Endpoint & r) {
-        w.same_host_locators_filtered = true;
+        w.same_host_locators_filtered = w.on_tool_host = true;
         r.unicast.push_back({LocatorKind::UDPv6, "fe80::2", 7411});
       }},
     {"none", nothing}};
@@ -2587,6 +2587,7 @@ TEST(Decision, LocalLocatorsHiddenAcrossHostsOnOldFastDds)
   auto local_r = make(false, HOST_A, {shm(21661)});
   auto remote_w = make(true, HOST_B, {udp4("10.0.0.2", 7411)});
   local_r.same_host_locators_filtered = remote_w.same_host_locators_filtered = true;
+  local_r.on_tool_host = true;
   auto v = decide(remote_w, local_r);
   EXPECT_EQ(v.transport, Transport::UDPv4);
   EXPECT_EQ(v.confidence, Confidence::Likely);
@@ -2599,6 +2600,7 @@ TEST(Decision, LocalLocatorsHiddenAcrossHostsOnOldFastDds)
   auto local_w = make(true, HOST_A, {shm(21661)});
   auto remote_r = make(false, HOST_B, {udp4("10.0.0.2", 7413)});
   local_w.same_host_locators_filtered = remote_r.same_host_locators_filtered = true;
+  local_w.on_tool_host = true;
   v = decide(local_w, remote_r);
   EXPECT_EQ(v.transport, Transport::UDPv4);
   EXPECT_EQ(v.confidence, Confidence::Likely);
@@ -2633,7 +2635,25 @@ TEST(Decision, LocalLocatorsShownAcrossHostsStayNone)
   // with the flag, but both ends show nothing but SHM: no network locator of either is known
   auto remote_shm = make(true, HOST_B, {shm(7411)});
   local_r.same_host_locators_filtered = remote_shm.same_host_locators_filtered = true;
+  local_r.on_tool_host = true;
   EXPECT_EQ(decide(remote_shm, local_r).transport, Transport::None);
+  // #430 review: on Humble the flag is on every endpoint; an end on another host that shows
+  // only SHM (FASTDDS_BUILTIN_TRANSPORTS=SHM there) really has no network locator, so a pair
+  // with a UDP-only end here stays NONE, in both directions
+  auto local_udp_r = make(false, HOST_A, {udp4("10.0.0.1", 7413)});
+  local_udp_r.same_host_locators_filtered = local_udp_r.on_tool_host = true;
+  v = decide(remote_shm, local_udp_r);
+  EXPECT_EQ(v.transport, Transport::None);
+  EXPECT_EQ(v.confidence, Confidence::Certain);
+  EXPECT_TRUE(has(v.reasons, "no-common-transport"));
+  EXPECT_FALSE(has(v.reasons, "local-locators-hidden"));
+  auto remote_shm_r = make(false, HOST_B, {shm(7413)});
+  auto local_udp_w = make(true, HOST_A, {udp4("10.0.0.1", 7411)});
+  remote_shm_r.same_host_locators_filtered = true;
+  local_udp_w.same_host_locators_filtered = local_udp_w.on_tool_host = true;
+  v = decide(local_udp_w, remote_shm_r);
+  EXPECT_EQ(v.transport, Transport::None);
+  EXPECT_FALSE(has(v.reasons, "local-locators-hidden"));
 }
 
 TEST(ApplyStats, ReliabilityCountersAndLostPackets)
