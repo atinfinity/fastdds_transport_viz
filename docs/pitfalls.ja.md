@@ -701,8 +701,9 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   無く、コードも付きませんでしたが、当時のビルドではツールにペアが見えたのは 12 回中 1 回だけでした
   ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397))。これらの設定では、コードが
   付いていないことは、ツールがリンクを見て正しく判定したことの証拠にはなりません。
-  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) の修正の後は、こうした実行の多くでペアが
-  見えました (#397 の 2026-12-05 の行)。そこではコードは記録していません。
+  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) の修正の後は、両方のホストを書いたプロファイルでは 6 回中 6 回、
+  `--quiet 5` を付けた `LOCALHOST` の 2 つの設定ではそれぞれ 3 回中 3 回ペアが見えました。相手のホストだけを書いた
+  プロファイルでは、まだ 1 回も見えていません (#397 の 2026-12-05 の行。コードは記録していません)。
 - **設定が混在するホスト** (talker は `unicast_discovery.xml`、listener は既定の設定)。13 回の実行すべてで、
   ペアは 0 のままコードが付きました。記録した 8 回では、ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
   プロセスについての報告につながるかどうかは、この実行からは分かりません。

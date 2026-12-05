@@ -751,8 +751,10 @@ unless a count is given, and nothing was measured on the wireless link):
   not said, but with the build of the time the tool saw the pair in one run of twelve
   ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397)): for these settings the
   missing code is not evidence that the tool saw the link and judged it right. After the fix of
-  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) the tool saw the pair in
-  most such runs (the row of 2026-12-05 on #397); the code was not recorded there.
+  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) the tool saw the pair in 6
+  of 6 runs with the profile that lists both hosts and, with `--quiet 5`, in 3 of 3 for each
+  `LOCALHOST` setting; with the profile that lists only the other host it still saw none (the
+  row of 2026-12-05 on #397, which does not record the code).
 - **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
   defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
   it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
