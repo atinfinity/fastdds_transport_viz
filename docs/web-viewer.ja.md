@@ -19,7 +19,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 
 文書の読み込み方は 3 通りです。
 
-- **Open JSON…** ボタン (ファイル選択)
+- **Open…** ボタン (ファイル選択)
 - ページ上のどこかにファイルをドラッグ & ドロップ
 - `index.html?src=<URL>` で文書を取得 (ページを HTTP で配信しているときだけ。例えば `web/` で
   `python3 -m http.server`。ブラウザは `file://` からの `fetch` を禁止しています)
@@ -28,7 +28,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 [録画と再生](#録画と再生) 参照) も開けます。
 
 ページは最初に `web/sample/sample.json` を表示します。talker/listener ノードと、statistics を
-有効にした bounded 検証ノードの実際のキャプチャです。別の文書を開いた後は、ヘッダの
+有効にした bounded 検証ノードの実際のキャプチャです。別の文書を開いた後は、**⋯** メニューの
 **Load sample** でこれに戻れます。
 
 ## simple 表示と detailed 表示 {#simple-and-detailed}
@@ -39,16 +39,34 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 
 | | simple | detailed |
 |---|---|---|
-| 側面パネル | ペアごとに言葉での判定、問題とその対処、遅延と損失。ほかはすべて **Details** の中 | 理由コードを含むすべて |
+| 詳細ペイン | ペアごとに言葉での判定、問題とその対処、遅延と損失。ほかはすべて **Details** の中 | 理由コードを含むすべて |
 | 矢印 | 判定を示すツールチップ (ペアが 1 つなら最初の問題も) | ツールチップなし |
 | **Table** タブ | トピック、publisher、subscription、transport、(測れていれば) 遅延と損失、判定 | すべての列 |
 | ツールバー | トピックのフィルタと "hide ROS internal topics"。ほかのフィルタと操作、箱の凡例は **More** の中 (既定値でないものは常に表示) | すべてのフィルタと操作 |
-| ヘッダ | 共有メモリ、ホスト、discovery の行は、警告があるときだけ | すべての行 |
+| ヘッダ | 共有メモリ、ホスト、discovery の行 (**SHM / Fast DDS** チップの中) は、警告があるときだけ | すべての行 |
 
 ヘッダの **Simple** / **Detailed** で切り替えます。選択はブラウザが記憶し、アドレスにも入ります。
 `?view=simple` と `?view=detailed` は記憶された選択より優先されます。
 以降の節とほかのページの説明は detailed 表示のものです。ペアやエンドポイントのカードに
 出ると書かれている内容の大部分は、simple 表示では **Details** の中にあります。
+
+## ページの構成
+
+- **ヘッダ。** タブ、文書の名前、2 つのチップ。**SHM / Fast DDS** は共有メモリ (`/dev/shm`)、ホスト、
+  discovery (Fast DDS) の行を開きます。どれかに警告があると琥珀色になります。
+  **Simple** / **Detailed** はセグメント式の切り替えです。**Open…** と **Compare…** でファイルを選び、
+  **⋯** メニューに **Load sample** と **Save recording** があります。
+- **transport チップ。** ツールバーには transport ごとのチップがあり、そのペア数が付きます。色の凡例と
+  フィルタを兼ね、クリックでその transport を隠す/出す (隠したチップは薄くなります)。
+- **凡例。** グラフの左下のオーバーレイに、文書にある箱と線幅の意味が出ます。
+- **矢印のラベル。** トピックと transport を、その色のピルで示します。確信度が `likely` なら transport の後に `?` が付きます。
+- **選択。** 矢印、ノード、行を選ぶと、グラフのそれ以外が減光します。選んだものとつながるものはそのままです。
+- **詳細ペイン。** 右側。上にタイトル (ペア、ノード、問題) と閉じる **×** ボタンがあります。ペアでは
+  **verdict カード**、警告の対処を示す **How to fix**、6 つのセルの **Measured** グリッド (測れていないものは
+  ダッシュ)、**Why** (理由と警告ごとの折りたたみ行。1 行のタイトルとコードで、開くと説明と `tip`。
+  `tip` は、警告がまだ挙げていないコードの対処です)、書き手と読み手の **Endpoints** が並びます。
+  左端のバーをドラッグすると幅を変えられます (320 px からウィンドウの 60 % まで。矢印キーでも。幅はブラウザが記憶します)。
+- **ダークモード。** ブラウザの `prefers-color-scheme` に従います。専用の切り替えはありません。
 
 ## グラフの読み方
 
@@ -58,15 +76,15 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 箱 | ROS ノード。赤い `+N unmatched` は相手のいないトピック |
 | ノードを囲む細い枠 | プロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254))。GUID prefix から判定します。statistics があれば `pid <n>`、なければ prefix の `process <バイト>`。複数のプロセスにまたがるノードはどの枠にも入らず、名前の下に `<n> processes` と出ます |
 | 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
-| 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベルはペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
+| 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
 | `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) 参照)。transport の凡例の外で、束ねられません |
-| 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (凡例はツールバー) |
+| 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (ツールバーの transport チップと、グラフ左下の凡例) |
 | 破線 | 確信度 `likely` |
 | 赤い縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`) |
 | `✕ IPC split` | SHM か data-sharing を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
 
-矢印をクリックすると側面パネルにそのペアの一覧が出ます。transport、確信度、実測トラフィック、
+矢印をクリックすると詳細ペインにそのペアの一覧が出ます。transport、確信度、実測トラフィック、
 理由コードとその説明・対処 (文書の `reason_code_descriptions` / `reason_code_remedies` から)、locator、QoS
 (reliability、durability、data-sharing、設定されていれば deadline、liveliness、ownership、
 partition)、`data-sharing` 行 (writer の履歴のサイズと、エンドポイントの data-sharing セグメントが
@@ -159,7 +177,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255))。既定ではオフで、
 [statistics](statistics.ja.md) の無い文書では選べません。目盛りは対数で、どの文書でも同じです。
 1 kB/s までは 1.5 px、10 kB/s で 3 px、1 MB/s で 6 px、100 MB/s 以上は 9 px です。
-このうち 3 つが凡例に出ます。矢印をクリックすると側面パネルに数値が出ます。
+このうち 3 つが凡例に出ます。矢印をクリックすると詳細ペインに数値が出ます。
 
 数値の意味:
 
@@ -196,7 +214,7 @@ bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_t
 選びます。info (正常な状態と観測の限界) は、最初はオフです。
 
 行をクリックすると (またはフォーカスして Enter か Space。↑ と ↓ で行を移動)、そのペアを選択します。
-ペアはグラフと表の両方で強調表示され、側面パネルには説明、対処、最初の 100 ペアが出ます。ペアを
+ペアはグラフと表の両方で強調表示され、詳細ペインには説明、対処、最初の 100 ペアが出ます。ペアを
 クリックするとそのカードが開きます。`transport_viz` が動いた環境についての警告
 (`shm-stale-files`、`stats-samples-lost` など) には `environment` のバッジが付きます。ペアは無く、
 何も選択しません。
@@ -258,7 +276,7 @@ viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.
 参照) をブラウザ内で行います。方法は 3 つ:
 
 - **Compare with…** で 2 つ目の文書を読み込むと、表示中の文書 (before) とそれ (after) を比較し、
-  after の文書を表示します。**Open JSON…** は従来どおり文書を置き換え、比較も終わります。
+  after の文書を表示します。**Open…** は従来どおり文書を置き換え、比較も終わります。
 - `index.html?src=before.json&diff=after.json` は両方を取得します (`?src=` と同じく HTTP で配信
   している場合)。`&key=guid` で GUID キーになります。
 - `changes` オブジェクトを既に持つ文書、つまり `transport_viz diff --json` や `transport_viz whatif --json`
@@ -467,7 +485,7 @@ ros2 run fastdds_transport_viz transport_viz --watch --json --stats --interval 1
 各行は届いた時点で書き出して flush するので、Ctrl-C やクラッシュで途切れた録画も最後の完全な
 行まで再生できます。形式は既存スキーマの JSON Lines で、文書に新しいものは何も加えません。
 
-ファイルは普通の文書と同じく **Open JSON…**、ドラッグ & ドロップ、`index.html?src=rec.jsonl`
+ファイルは普通の文書と同じく **Open…**、ドラッグ & ドロップ、`index.html?src=rec.jsonl`
 で開きます。`&frame=N` (1 始まり) を付けるとフレーム N から開きます。viewer は名前ではなく中身で
 判断します。文書が 2 つ以上あるファイルは録画、1 つだけのファイルはその文書として表示します。
 文書でない行 (リダイレクトに紛れた `[ros2run]` のメッセージ、末尾で切れた行) は読み飛ばし、
@@ -580,7 +598,7 @@ ros2 bag record -o run1 -a
 フィルタの時間には、最後の打鍵から正規表現のフィルタが適用されるまでの 100 ms の待ちが含まれる
 ので、処理そのものはその時間から 100 ms を引いたものです。フィルタを変えると表示中の矢印を描き
 直します。絞り込みは軽く、`large` でフィルタを解除すると待ちの後に 46 ms かかります。クリックは
-選択した矢印、ノード、行の見た目を変えて側面パネルを埋めるだけで何も描き直さないので、文書が
+選択した矢印、ノード、行の見た目を変えて詳細ペインを埋めるだけで何も描き直さないので、文書が
 大きくなってもほとんど重くなりません。選択の時間のうち 33 ms は、60 Hz での 2 フレーム分という
 測定の下限です。
 
