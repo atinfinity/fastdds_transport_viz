@@ -63,7 +63,8 @@ what to know when reading its output.
   ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101), [#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)).
 - **Crash at exit on Fast DDS 3.x before 3.6.3.** The tool can end with SIGSEGV after its output is
   complete: a thread of Fast DDS's type lookup service still runs while its endpoints are
-  deleted. Seen once in 3600 runs under load on Lyrical (3.6.2). Fast DDS 3.6.3 stops the thread first
+  deleted. Seen once in 3600 runs under load on Lyrical (3.6.2). Fast DDS 3.6.3 stops the thread first,
+  and Lyrical and Rolling ship it: update with `apt`. No crash in 3591 runs on 3.6.3
   ([#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215)).
 - **Native-buffer companions.** On Lyrical and later `rmw_fastrtps_cpp` sends the samples
   of types with an unbounded `uint8[]` field over a companion topic `<topic>/_buf_cpu`. The

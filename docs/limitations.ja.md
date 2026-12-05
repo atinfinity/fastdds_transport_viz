@@ -58,7 +58,8 @@
 - **3.6.3 より前の Fast DDS 3.x での終了時のクラッシュ。** 出力がすべて終わった後に、ツールが SIGSEGV で終わることが
   あります。Fast DDS の type lookup service のスレッドが動いているうちに、そのエンドポイントが
   削除されるためです。負荷をかけた Lyrical (3.6.2) で 3600 回中 1 回起きました。Fast DDS 3.6.3 は先にスレッドを
-  止めます ([#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215))。
+  止めます。Lyrical と Rolling は 3.6.3 を配布しているので、`apt` で更新してください。3.6.3 では 3591 回中
+  0 回でした ([#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215))。
 - **native buffer のコンパニオン。** Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]`
   フィールドを持つ型のサンプルをコンパニオントピック `<topic>/_buf_cpu` で送ります。ツールは
   コンパニオンのカウンタを親のペアに加算し (`buffer-companion-folded`)、コンパニオンのトピックは
