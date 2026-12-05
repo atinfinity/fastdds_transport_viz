@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.4.0 (2026-12-05)
+------------------
 * ``transport_viz_web --allow-origin ORIGIN`` lets a page of another origin, such as the
   Foxglove app, read ``/latest.json`` and the ``/events`` stream (#313), for the coming live
   source of the Foxglove extension. The option is repeatable and matched exactly against the
