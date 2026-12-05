@@ -478,6 +478,81 @@ test('table: a pair row opens its card', opts, () => browser.withPage(url('?src=
   assert.equal(await page.count('#pairs-body tr.selected'), 1);
 }));
 
+test('table: rows stay within two lines at 1280 px with the pane open (#443)', opts, async () => {
+  for (const make of [url, simpleUrl]) {
+    const page = await browser.open(null);
+    try {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await page.goto(make('?src=sample/sample.json'));
+      await page.evaluate('(localStorage.removeItem("transport_viz.panel"), true)');
+      let before = await page.render();
+      await page.click('.tab[data-view="table"]');
+      await page.waitForRender(before, 'the table tab');
+      before = await page.render();
+      await page.click('#pairs-body tr:not(.topic)');
+      await page.waitForRender(before, 'the pair panel');
+      const measure = () => page.evaluate(`(() => {
+        const v = document.getElementById('table-view');
+        v.scrollLeft = v.scrollWidth;
+        const heights = [...document.querySelectorAll('#pairs-body tr')].map(tr => tr.getBoundingClientRect().height);
+        const th = [...document.querySelectorAll('#pairs-head th')].pop().getBoundingClientRect();
+        const cut = [...document.querySelectorAll('#pairs-body td')].filter(td => td.scrollWidth > td.clientWidth)
+          .filter(td => td.title !== td.textContent.trim()).map(td => td.className + ': ' + td.textContent);
+        return { heights, panel: document.getElementById('panel').getBoundingClientRect().width,
+          reach: th.right <= v.getBoundingClientRect().right + 1, cut, rows: heights.length };
+      })()`);
+      let m = await measure();
+      assert.equal(Math.round(m.panel), 440);
+      assert.ok(m.rows > 0);
+      assert.ok(Math.max(...m.heights) <= 45, m.heights.join(','));
+      assert.ok(m.reach, 'the last column is reachable by scrolling');
+      assert.deepEqual(m.cut, []);
+      // the ROS internal topics add rows; they stay as short
+      const rows = m.rows;
+      before = await page.render();
+      await setChecked(page, '#filter-internal', false);
+      await page.waitForRender(before, 'the internal topics');
+      m = await measure();
+      assert.ok(m.rows > rows);
+      assert.ok(Math.max(...m.heights) <= 45, m.heights.join(','));
+      assert.deepEqual(m.cut, []);
+      // on a wide window the last column fits the view instead of running under the pane; 1920 px
+      // rather than the 1800 px of the docs shot, as the fonts of a Linux runner are wider
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 800, deviceScaleFactor: 1, mobile: false });
+      await page.evaluate('new Promise(r => setTimeout(() => r(true), 300))');
+      const wide = await page.evaluate(`(() => { const v = document.getElementById('table-view');
+        return { sw: v.scrollWidth, cw: v.clientWidth }; })()`);
+      assert.ok(wide.sw <= wide.cw, `the table fits at 1920 px: ${wide.sw} > ${wide.cw}`);
+      page.checkErrors();
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('table: a cell the diff view cuts keeps its full text as a title, ghost rows included (#443)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/diff_before.json&diff=sample/diff_after.json'));
+    await page.evaluate('(localStorage.removeItem("transport_viz.panel"), true)');
+    const before = await page.render();
+    await page.click('.tab[data-view="table"]');
+    await page.waitForRender(before, 'the table tab');
+    const m = await page.evaluate(`(() => ({
+      ghosts: document.querySelectorAll('#pairs-body tr.removed').length,
+      heights: [...document.querySelectorAll('#pairs-body tr')].map(tr => tr.getBoundingClientRect().height),
+      cut: [...document.querySelectorAll('#pairs-body td')].filter(td => td.scrollWidth > td.clientWidth)
+        .filter(td => td.title !== td.textContent.trim()).map(td => td.className + ': ' + td.textContent) }))()`);
+    assert.ok(m.ghosts > 0, 'the fixture must remove a pair');
+    assert.ok(Math.max(...m.heights) <= 45, m.heights.join(','));
+    assert.deepEqual(m.cut, []);
+    page.checkErrors();
+  } finally {
+    await page.close();
+  }
+});
+
 // ------------------------------------------------------------------ decision path (#257)
 
 /** Open the table and click the row of the first pair that `want` keeps; its pair. */
