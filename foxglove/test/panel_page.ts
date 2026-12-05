@@ -45,6 +45,7 @@ export const messageEvent = (topic: string, data: unknown) => ({
  * Open a tab of `browser` that runs the panel with `initialState`. In the page, `ctx` is the
  * fake context: it records `subscriptions`, `watched`, `saved` and `settings` (the latest
  * settings tree), and `ctx.render(renderState)` resolves with the number of `done()` calls.
+ * `EventSource` is a fake: `eventSources` lists the streams the panel opened.
  */
 export async function openPanel(browser: CdpBrowser, initialState?: unknown, width = 1100): Promise<CdpPage> {
   const page = await browser.open();
@@ -56,6 +57,20 @@ export async function openPanel(browser: CdpBrowser, initialState?: unknown, wid
   const source = readFileSync(bundle, "utf8");
   await page.evaluate(`(() => {
     document.body.style.margin = "0";
+    // an EventSource that connects nowhere: \`eventSources\` are the ones the panel opened, and
+    // a test fires their events with emit(type, data)
+    window.eventSources = [];
+    window.EventSource = class FakeEventSource {
+      constructor(url) { this.url = url; this.readyState = 0; this.closed = false; this.listeners = {}; eventSources.push(this); }
+      addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+      close() { this.readyState = 2; this.closed = true; }
+      emit(type, data, readyState) {
+        if (readyState !== undefined) this.readyState = readyState;
+        else if (type === "open") this.readyState = 1;
+        for (const fn of this.listeners[type] ?? []) fn(data === undefined ? {} : { data });
+        return true;
+      }
+    };
     const module = { exports: {} };
     new Function("module", "exports", "require", ${JSON.stringify(source)})(module, module.exports, name => {
       throw new Error("the bundle requires " + name);

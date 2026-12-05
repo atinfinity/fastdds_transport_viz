@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 
 import { adaptDocumentMessage, DOCUMENT_TOPIC, type PairRow } from "../src/adapter.ts";
+import { DEFAULT_LIVE_URL } from "../src/live.ts";
 import { bundle, cdp, type CdpBrowser, type CdpPage, messageEvent, openPanel, sampleText } from "./panel_page.ts";
 
 const skip = cdp.browserSkip() ||
@@ -56,6 +57,11 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     assert.equal(await page.evaluate("ctx.render({})"), 1);
     assert.equal(await page.evaluate(ROWS), 0);
     assert.equal(await page.evaluate("document.querySelector('input.tv-hide-internal').checked"), true);
+    // the topic source is the default: no stream, no live state, no URL field
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.source.value"), "topic");
+    assert.equal(await page.evaluate("'url' in ctx.settings.nodes.general.fields"), false);
+    assert.equal(await page.evaluate("eventSources.length"), 0);
+    assert.equal(await page.evaluate('document.querySelector(".tv-live").hidden'), true);
   }));
 
   it("shows the pairs of the sample, internal topics hidden until the toggle", () => withPanel(undefined, async page => {
@@ -84,7 +90,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     await clickToggle(page);
     assert.equal(await page.evaluate(ROWS), rows.length);
     assert.deepEqual(await page.evaluate(column("tv-transport")), rows.map(r => r.transport));
-    assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { topic: DOCUMENT_TOPIC, hideInternal: false });
+    assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { source: "topic", topic: DOCUMENT_TOPIC, url: DEFAULT_LIVE_URL, hideInternal: false });
     assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.hideInternal.value"), false);
 
     // a render tick without a message, or with the same document again, keeps the table's
@@ -174,7 +180,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
 
     await page.evaluate(`ctx.settings.actionHandler({ action: "update", payload: { path: ["general", "topic"], input: "select", value: ${JSON.stringify(DOCUMENT_TOPIC)} } })`);
     assert.deepEqual(await page.evaluate("ctx.subscriptions.at(-1)"), [{ topic: DOCUMENT_TOPIC }]);
-    assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { topic: DOCUMENT_TOPIC, hideInternal: false });
+    assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { source: "topic", topic: DOCUMENT_TOPIC, url: DEFAULT_LIVE_URL, hideInternal: false });
     assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.topic.value"), DOCUMENT_TOPIC);
     await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(messageEvent(DOCUMENT_TOPIC, sampleText("sample.json")))}] })`);
     assert.equal(await page.evaluate(ROWS), sampleRows().length);
@@ -191,5 +197,141 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     assert.equal(await page.evaluate('document.querySelector(".tv-root").dataset.colorScheme'), "light");
     await page.evaluate("ctx.unmount()");
     assert.equal(await page.evaluate("ctx.panelElement.childElementCount"), 0);
+  }));
+
+  const setField = (page: CdpPage, field: string, input: string, value: unknown) =>
+    page.evaluate(`ctx.settings.actionHandler({ action: "update", payload: { path: ["general", ${JSON.stringify(field)}], input: ${JSON.stringify(input)}, value: ${JSON.stringify(value)} } }), true`);
+  // the panel connects 500 ms after the last edit of the URL
+  const URL_WAIT_MS = 800;
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const waitForSources = (page: CdpPage, n: number) =>
+    cdp.poll(() => page.evaluate(`eventSources.length === ${n}`), `${n} streams`);
+  const liveState = 'document.querySelector(".tv-live").dataset.state';
+  const liveText = 'document.querySelector(".tv-live").textContent';
+  const emit = (index: number, type: string, data?: string, readyState?: number) =>
+    `eventSources[${index}].emit(${JSON.stringify(type)}, ${JSON.stringify(data ?? null)} ?? undefined, ${JSON.stringify(readyState ?? null)} ?? undefined)`;
+
+  it("the live source: opens /events, renders its documents and ignores the timeline", () => withPanel(undefined, async page => {
+    await setField(page, "source", "select", "live");
+    assert.deepEqual(await page.evaluate("ctx.subscriptions.at(-1)"), []);
+    assert.deepEqual(await page.evaluate("eventSources.map(es => es.url)"), [`${DEFAULT_LIVE_URL}/events`]);
+    assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { source: "live", topic: DOCUMENT_TOPIC, url: DEFAULT_LIVE_URL, hideInternal: true });
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.source.value"), "live");
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.url.value"), DEFAULT_LIVE_URL);
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.topic.disabled"), true);
+    assert.equal(await page.evaluate('document.querySelector(".tv-live").hidden'), false);
+    assert.equal(await page.evaluate(liveState), "connecting");
+    assert.equal(await page.evaluate(liveText), `connecting to ${DEFAULT_LIVE_URL}/events`);
+    assert.equal(await page.evaluate(message), `No document from ${DEFAULT_LIVE_URL} yet.`);
+
+    await page.evaluate(emit(0, "open"));
+    assert.equal(await page.evaluate(liveState), "live");
+    await page.evaluate(emit(0, "document", sampleText("sample.json")));
+    const shown = sampleRows().filter(r => !r.internal);
+    assert.equal(await page.evaluate(ROWS), shown.length);
+    assert.deepEqual(await page.evaluate(column("tv-transport")), shown.map(r => r.transport));
+    assert.match(String(await page.evaluate('document.querySelector(".tv-summary").textContent')), new RegExp(`^${DEFAULT_LIVE_URL} · ${shown.length} pairs`));
+
+    // Foxglove's timeline: a message on the topic, or a seek, changes nothing
+    await page.evaluate(`ctx.render({ didSeek: true, currentFrame: [${JSON.stringify(messageEvent(DOCUMENT_TOPIC, "{}"))}] })`);
+    assert.equal(await page.evaluate(ROWS), shown.length);
+
+    // a malformed document is the adapter's error, and the next good one replaces it
+    await page.evaluate(emit(0, "document", "{not json"));
+    assert.match(String(await page.evaluate(message)), new RegExp(`^Cannot read the document from ${DEFAULT_LIVE_URL}: malformed JSON: `));
+    await page.evaluate(emit(0, "document", sampleText("shm_split.json")));
+    assert.equal(await page.evaluate(message), null);
+    assert.ok(Number(await page.evaluate(ROWS)) > 0);
+  }));
+
+  it("the live source: errors show their state, and a stream that gave up is opened again", () => withPanel({ source: "live" }, async page => {
+    assert.equal(await page.evaluate("eventSources.length"), 1);
+    // nothing listens: Chrome stays CONNECTING and retries by itself
+    await page.evaluate(emit(0, "error", undefined, 0));
+    assert.equal(await page.evaluate(liveState), "error");
+    assert.equal(await page.evaluate(liveText), `not connected to ${DEFAULT_LIVE_URL}/events, retrying. Is transport_viz_web running?`);
+    await page.evaluate(emit(0, "open"));
+    assert.equal(await page.evaluate(liveState), "live");
+    await page.evaluate(emit(0, "error", undefined, 0));
+    assert.equal(await page.evaluate(liveText), "connection lost, reconnecting");
+    // the browser gave up, as on a refused CORS check: the panel retries
+    await page.evaluate(emit(0, "error", undefined, 2));
+    assert.equal(await page.evaluate(liveState), "error");
+    // the data: page of the test has an opaque origin, so the hint names none
+    assert.equal(await page.evaluate(liveText), `cannot read ${DEFAULT_LIVE_URL}/events; retrying in 5 s. Is transport_viz_web running?`);
+    assert.equal(await page.evaluate("eventSources[0].closed"), true);
+    await cdp.poll(() => page.evaluate("eventSources.length === 2"), "a new stream after the retry interval");
+    assert.equal(await page.evaluate(liveState), "connecting");
+    await page.evaluate(emit(1, "status", JSON.stringify({ state: "ended", message: "transport_viz exited with code 1" })));
+    assert.equal(await page.evaluate(liveState), "ended");
+    assert.equal(await page.evaluate(liveText), "the stream ended: transport_viz exited with code 1");
+    assert.equal(await page.evaluate("eventSources[1].closed"), true);
+  }));
+
+  it("the live source: closed on a switch back, a new URL and unmount", () => withPanel({ source: "live", url: "http://localhost:9000/" }, async page => {
+    assert.deepEqual(await page.evaluate("eventSources.map(es => es.url)"), ["http://localhost:9000/events"]);
+    await page.evaluate(emit(0, "document", sampleText("sample.json")));
+    assert.ok(Number(await page.evaluate(ROWS)) > 0);
+
+    // a URL being typed: nothing happens until the edits stop for a while
+    for (const typed of ["https://v", "https://viz.ex", "https://viz.example:8443"]) await setField(page, "url", "string", typed);
+    assert.deepEqual(await page.evaluate("eventSources.map(es => [es.url, es.closed])"), [["http://localhost:9000/events", false]]);
+    assert.ok(Number(await page.evaluate(ROWS)) > 0);
+    await waitForSources(page, 2);
+    assert.deepEqual(await page.evaluate("eventSources.map(es => [es.url, es.closed])"),
+      [["http://localhost:9000/events", true], ["https://viz.example:8443/events", false]]);
+    assert.equal(await page.evaluate(ROWS), 0);
+    // the old stream is no longer heard
+    await page.evaluate(emit(0, "document", sampleText("sample.json")));
+    assert.equal(await page.evaluate(ROWS), 0);
+    assert.equal(await page.evaluate(message), "No document from https://viz.example:8443 yet.");
+
+    await setField(page, "source", "select", "topic");
+    assert.equal(await page.evaluate("eventSources[1].closed"), true);
+    assert.deepEqual(await page.evaluate("ctx.subscriptions.at(-1)"), [{ topic: DOCUMENT_TOPIC }]);
+    assert.equal(await page.evaluate("'url' in ctx.settings.nodes.general.fields"), false);
+    assert.equal(await page.evaluate('document.querySelector(".tv-live").hidden'), true);
+    assert.equal(await page.evaluate(message), `No message on ${DOCUMENT_TOPIC} yet.`);
+    // the topic source follows the timeline again
+    await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(messageEvent(DOCUMENT_TOPIC, sampleText("sample.json")))}] })`);
+    assert.ok(Number(await page.evaluate(ROWS)) > 0);
+
+    await setField(page, "source", "select", "live");
+    assert.equal(await page.evaluate("eventSources.length"), 3);
+    assert.equal(await page.evaluate("eventSources[2].closed"), false);
+    // a URL edit still pending is dropped by a switch of the source, which applies at once
+    await setField(page, "url", "string", "http://localhost:9100");
+    await setField(page, "source", "select", "topic");
+    assert.equal(await page.evaluate("eventSources[2].closed"), true);
+    await setField(page, "source", "select", "live");
+    assert.deepEqual(await page.evaluate("eventSources.map(es => es.url).slice(3)"), ["http://localhost:9100/events"]);
+    await sleep(URL_WAIT_MS);
+    assert.equal(await page.evaluate("eventSources.length"), 4);
+
+    // and by unmount
+    await setField(page, "url", "string", "http://localhost:9200");
+    await page.evaluate("ctx.unmount()");
+    assert.equal(await page.evaluate("eventSources[3].closed"), true);
+    await sleep(URL_WAIT_MS);
+    assert.equal(await page.evaluate("eventSources.length"), 4);
+  }));
+
+  it("the live source refuses a URL that is not http or https", () => withPanel({ source: "live", url: "file:///etc/passwd" }, async page => {
+    assert.equal(await page.evaluate("eventSources.length"), 0);
+    assert.equal(await page.evaluate(liveState), "error");
+    assert.match(String(await page.evaluate(message)), /^Cannot use the server URL: not an http or https URL/);
+    assert.match(String(await page.evaluate("ctx.settings.nodes.general.fields.url.error")), /^not an http or https URL/);
+
+    for (const bad of ["javascript:alert(1)", "ws://localhost:8765", "localhost:8765"]) {
+      await setField(page, "url", "string", bad);
+      await cdp.poll(() => page.evaluate(`(${message} ?? "").includes(${JSON.stringify(JSON.stringify(bad))})`), `the error of ${bad}`);
+      assert.equal(await page.evaluate("eventSources.length"), 0, bad);
+      assert.equal(await page.evaluate(liveState), "error", bad);
+    }
+    await setField(page, "url", "string", "http://localhost:8765");
+    await waitForSources(page, 1);
+    assert.deepEqual(await page.evaluate("eventSources.map(es => es.url)"), ["http://localhost:8765/events"]);
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.url.error ?? null"), null);
+    assert.equal(await page.evaluate(liveState), "connecting");
   }));
 });

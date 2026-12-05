@@ -5,6 +5,7 @@ writer -> reader pairs of fastdds_transport_viz, the transport of each and its w
 the other panels of Foxglove and on its timeline
 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)). It reads the documents
 that the tool publishes on `/transport_viz/document`, live through foxglove_bridge or from a bag,
+or [straight from `transport_viz_web`](#live-from-transport_viz_web),
 with the web viewer's own reading of a document, so it tells the same as the
 [web viewer](web-viewer.md)'s table. For a graph, a history and the problems there is the web
 viewer; next to rqt there is the [rqt panel](rqt.md).
@@ -24,9 +25,10 @@ bag plays, the one of that moment, so the transports move with the data. One row
 | Verdict | the verdict of the pair, coloured by its level: ok, likely, warning or error |
 | Warnings | the reason codes of the warnings; the findings, with their sentences, are the tooltip |
 
-The bar above the table shows the topic, the number of pairs (and how many internal ones are
-hidden) and when the document was observed. A message that is not a document says why instead
-of the table, and a topic without a message yet says so.
+The bar above the table shows the topic (or the server of the live source, with the state of
+its stream), the number of pairs (and how many internal ones are hidden) and when the document
+was observed. A message that is not a document says why instead of the table, and a topic
+without a message yet says so.
 
 ## Publish the documents
 
@@ -54,6 +56,51 @@ The panel reads `std_msgs/msg/String` messages, one `--watch --json` document ea
   ros2 transport bag rec.jsonl -o run1_transport --changes-only --storage mcap
   ```
 
+## Live from transport_viz_web
+
+The panel can also read the documents straight from the `/events` stream of
+[`transport_viz_web`](web-viewer.md#live-mode), with no topic and no foxglove_bridge: set
+**Source** to **Live (transport_viz_web)** and **Server URL** to the server,
+`http://localhost:8765` by default, the server's own default. The stream sends the latest
+document when the panel connects and then every new one, each a whole document, so the table
+shows the newest; Foxglove's timeline, playback and seeking do not move it.
+
+The server has to let the Foxglove app read the stream: start it with `--allow-origin` and the
+origin of the app ([Pages of another origin](web-viewer.md#pages-of-another-origin)):
+
+```
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev
+```
+
+- **Which origin.** The web app, `https://app.foxglove.dev`, sends that origin. Foxglove does
+  not document the origin of its desktop app, so the panel names it: when it cannot read the
+  stream, its state ends with `Is transport_viz_web running, with --allow-origin ORIGIN?`,
+  where `ORIGIN` is the origin of the page the panel runs in. Give that value. If the state
+  names no origin, the app has an opaque origin (`null`), which no server can allow
+  (`--allow-origin` refuses `null`): use a topic then. `transport_viz_web` does not log the
+  `Origin` of a request, `--verbose` included, so the panel is the place to read it.
+- **https and http.** A page of `https://app.foxglove.dev` cannot read an `http://` server on
+  another host: the browser blocks it as mixed content, whatever the server allows. A server on
+  `localhost` or `127.0.0.1` is the exception browsers make, so the web app reads a server on
+  the same computer, or one forwarded to it (`ssh -L 8765:localhost:8765 HOST`, with
+  `http://localhost:8765` as the URL). For a server on another host, use the desktop app, or
+  use a topic through foxglove_bridge. A newer browser may also ask the user to allow an
+  https page to reach `localhost` or the local network before it lets the page connect.
+- **The URL** is `http://` or `https://` only, with no user name, query or fragment; a path is
+  kept (`http://HOST/viz` reads `http://HOST/viz/events`). Another value is refused, and the
+  panel says why instead of connecting.
+
+The state of the stream is in the bar:
+
+| State | |
+|---|---|
+| `connecting to URL` | the panel opened the stream and waits for the server |
+| `live` | the stream is open; the table is its latest document |
+| `not connected to URL, retrying` | the stream has not opened yet, as while nothing listens at the URL; the browser keeps trying every few seconds |
+| `connection lost, reconnecting` | the open stream broke; the browser opens it again after a second, as the server asks |
+| `cannot read URL; retrying in 5 s` | the browser gave up, as it does when the server does not allow the origin; the panel opens the stream again every 5 s |
+| `the stream ended: …` | `transport_viz` exited and the server stopped; change the source or the URL to connect again |
+
 ## Install
 
 Each [release](https://github.com/atinfinity/fastdds_transport_viz/releases), from the one after
@@ -73,20 +120,25 @@ into the Foxglove desktop app of this user ([foxglove/README.md](https://github.
 
 The panel's settings, in the settings sidebar of Foxglove, are kept in the layout:
 
+- **Source**: **Topic**, the default, reads a topic of the data source on Foxglove's timeline;
+  **Live (transport_viz_web)** reads the `/events` stream of a server
+  ([Live from transport_viz_web](#live-from-transport_viz_web)).
+- **Server URL**, for the live source only: the `transport_viz_web` server,
+  `http://localhost:8765` by default.
 - **Topic**: the topic of the documents, `/transport_viz/document` by default. It offers the
   `String` topics of the data source, for a document topic that was remapped
   (`--ros-args -r /transport_viz/document:=/other`) or written with `ros2 transport bag --topic`.
+  The live source leaves it unused.
 - **Hide internal topics**: on by default. It hides the pairs of `/parameter_events`, `/rosout`
   and the folded buffer companion topics, whose counters are already in the pairs of their
   parent topic, as the web viewer does. The same switch is in the bar above the table.
 
 ## Limits
 
-- **Documents only, no live stream of `transport_viz_web`.** The panel reads the topic; it does
-  not connect to the `/events` stream of `transport_viz_web`. A source of that kind in the panel
-  is planned ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)). It will
-  need `transport_viz_web --allow-origin` with the origin of the Foxglove app, so that the
-  app may read the stream ([Pages of another origin](web-viewer.md#pages-of-another-origin)).
+- **The live source is not on the timeline.** It shows the newest document of the stream
+  only: no playback, no seeking, and nothing is recorded with the data; for those, publish
+  the documents on a topic. From the web app it reaches a server on this computer only
+  ([https and http](#live-from-transport_viz_web)).
 - **The table only.** No graph, no problems tab, no history: those are the web viewer's.
 - **Whole documents.** Every message is a whole document, several MB at thousands of pairs
   ([Limitations](limitations.md)); for a long run, prefer a bag of `ros2 transport bag
