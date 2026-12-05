@@ -97,6 +97,8 @@ function stringTopics(topics: readonly Immutable<Topic>[] | undefined): string[]
 export function initTransportPanel(context: PanelExtensionContext): () => void {
   const state = initialState(context.initialState);
   let result: AdaptResult | undefined;
+  // the `data` string `result` was read from: a document published again unchanged is not redrawn
+  let resultData: unknown;
   let topics: string[] = [];
   let colorScheme: "dark" | "light" = "light";
 
@@ -119,6 +121,13 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
     context.saveState({ ...state });
   };
 
+  const setResult = (next: AdaptResult | undefined, data?: unknown): void => {
+    result = next;
+    resultData = data;
+  };
+
+  // Rebuilds the body: only when the result or the state changed, never on a plain render
+  // tick, which would reset a text selection or a tooltip during playback.
   const draw = (): void => {
     root.dataset.colorScheme = colorScheme;
     toggle.checked = state.hideInternal;
@@ -160,9 +169,11 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
           fields: {
             topic: {
               label: "Topic",
-              input: "autocomplete",
+              input: "select",
               value: state.topic,
-              items: topics.includes(state.topic) ? topics : [state.topic, ...topics],
+              // the saved topic is an option before it appears in the data source
+              options: (topics.includes(state.topic) ? topics : [state.topic, ...topics])
+                .map(name => ({ label: name, value: name })),
               help: "A std_msgs/msg/String topic of transport_viz --watch --publish",
             },
             hideInternal: { label: "Hide internal topics", input: "boolean", value: state.hideInternal },
@@ -175,7 +186,7 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
         const value: unknown = action.payload.value;
         if (field === "topic" && typeof value === "string" && value !== "" && value !== state.topic) {
           state.topic = value;
-          result = undefined;
+          setResult(undefined);
           context.subscribe([{ topic: state.topic }]);
         } else if (field === "hideInternal" && typeof value === "boolean") {
           state.hideInternal = value;
@@ -198,7 +209,11 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
 
   context.onRender = (renderState: Immutable<RenderState>, done: () => void) => {
     try {
-      if (renderState.colorScheme != undefined) colorScheme = renderState.colorScheme;
+      let changed = false;
+      if (renderState.colorScheme != undefined && renderState.colorScheme !== colorScheme) {
+        colorScheme = renderState.colorScheme;
+        root.dataset.colorScheme = colorScheme;
+      }
       if (renderState.topics != undefined) {
         const next = stringTopics(renderState.topics);
         if (next.join("\n") !== topics.join("\n")) {
@@ -207,12 +222,20 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
         }
       }
       // after a seek, a document from before it may be stale: show the next one only
-      if (renderState.didSeek === true) result = undefined;
+      if (renderState.didSeek === true && result != undefined) {
+        setResult(undefined);
+        changed = true;
+      }
       const frame = (renderState.currentFrame ?? []) as readonly Immutable<MessageEvent>[];
       let latest: Immutable<MessageEvent> | undefined;
       for (const event of frame) if (event.topic === state.topic) latest = event;
-      if (latest != undefined) result = adaptDocumentMessage(latest.message);
-      draw();
+      const data = (latest?.message as { data?: unknown } | undefined)?.data;
+      const unchanged = result != undefined && typeof data === "string" && data === resultData;
+      if (latest != undefined && !unchanged) {
+        setResult(adaptDocumentMessage(latest.message), data);
+        changed = true;
+      }
+      if (changed) draw();
     } finally {
       done();
     }

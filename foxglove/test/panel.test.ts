@@ -87,9 +87,16 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { topic: DOCUMENT_TOPIC, hideInternal: false });
     assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.hideInternal.value"), false);
 
-    // a render without a message keeps the document; a seek drops it
-    await page.evaluate("ctx.render({ currentFrame: [] })");
+    // a render tick without a message, or with the same document again, keeps the table's
+    // own nodes (a text selection or a tooltip survives playback); a seek drops the document
+    await page.evaluate('window.firstRow = document.querySelector(".tv-table tbody tr"), true');
+    await page.evaluate('ctx.render({ currentFrame: [], colorScheme: "light", topics: [] })');
     assert.equal(await page.evaluate(ROWS), rows.length);
+    assert.equal(await page.evaluate('document.querySelector(".tv-table tbody tr") === window.firstRow'), true);
+    await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(event)}] })`);
+    assert.equal(await page.evaluate('document.querySelector(".tv-table tbody tr") === window.firstRow'), true);
+    await page.evaluate('ctx.render({ colorScheme: "dark" })');
+    assert.equal(await page.evaluate('document.querySelector(".tv-table tbody tr") === window.firstRow'), true);
     await page.evaluate("ctx.render({ didSeek: true, currentFrame: [] })");
     assert.equal(await page.evaluate(ROWS), 0);
   }));
@@ -151,14 +158,21 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
       { name: DOCUMENT_TOPIC, schemaName: "std_msgs/msg/String", datatype: "std_msgs/msg/String" },
       { name: "/tf", schemaName: "tf2_msgs/msg/TFMessage", datatype: "tf2_msgs/msg/TFMessage" },
     ];
+    const options = "ctx.settings.nodes.general.fields.topic.options.map(o => o.value)";
+    assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.topic.input"), "select");
+    // the saved topic is an option before the data source lists it
+    assert.deepEqual(await page.evaluate(options), ["/other/doc"]);
+    await page.evaluate(`ctx.render({ topics: ${JSON.stringify(topics.slice(1))} })`);
+    assert.deepEqual(await page.evaluate(options), ["/other/doc", DOCUMENT_TOPIC]);
     await page.evaluate(`ctx.render({ topics: ${JSON.stringify(topics)} })`);
-    assert.deepEqual(await page.evaluate("ctx.settings.nodes.general.fields.topic.items"), ["/other/doc", DOCUMENT_TOPIC]);
+    assert.deepEqual(await page.evaluate(options), ["/other/doc", DOCUMENT_TOPIC]);
+    assert.deepEqual(await page.evaluate("ctx.settings.nodes.general.fields.topic.options.map(o => o.label)"), ["/other/doc", DOCUMENT_TOPIC]);
 
     // a message on another topic is not this panel's
     await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(messageEvent(DOCUMENT_TOPIC, sampleText("sample.json")))}] })`);
     assert.equal(await page.evaluate(message), "No message on /other/doc yet.");
 
-    await page.evaluate(`ctx.settings.actionHandler({ action: "update", payload: { path: ["general", "topic"], input: "autocomplete", value: ${JSON.stringify(DOCUMENT_TOPIC)} } })`);
+    await page.evaluate(`ctx.settings.actionHandler({ action: "update", payload: { path: ["general", "topic"], input: "select", value: ${JSON.stringify(DOCUMENT_TOPIC)} } })`);
     assert.deepEqual(await page.evaluate("ctx.subscriptions.at(-1)"), [{ topic: DOCUMENT_TOPIC }]);
     assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { topic: DOCUMENT_TOPIC, hideInternal: false });
     assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.topic.value"), DOCUMENT_TOPIC);
