@@ -26,6 +26,14 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # TypeScript 7 is the Go port, which ts-loader of create-foxglove-extension cannot drive
+    # (#421: the package step fails), and @types/node follows the Node of the CI job (24):
+    # majors of both are taken by hand
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       foxglove:
         patterns: ["*"]
