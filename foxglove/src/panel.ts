@@ -1,8 +1,9 @@
 // Copyright 2026 atinfinity
 // SPDX-License-Identifier: Apache-2.0
 //
-// The Transport Viz panel (#313): the pair table of the latest document on a topic, in plain
-// DOM. Every value of a document goes in through textContent or an attribute, never as HTML.
+// The Transport Viz panel (#313): the pair table of the latest document on a topic, or of the
+// live /events stream of transport_viz_web, in plain DOM. Every value of a document goes in
+// through textContent or an attribute, never as HTML.
 
 import type {
   Immutable,
@@ -14,19 +15,55 @@ import type {
 } from "@foxglove/extension";
 
 import { adaptDocumentMessage, DOCUMENT_TOPIC, type AdaptResult, type PairRow } from "./adapter";
+import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS } from "./live";
+
+/** Where the documents come from: a topic of the data source, or a transport_viz_web server. */
+type Source = "topic" | "live";
 
 /** What the panel keeps in its layout (context.saveState). */
 interface PanelState {
+  source: Source;
   topic: string;
+  /** The server of the live source, e.g. http://localhost:8765. */
+  url: string;
   hideInternal: boolean;
 }
 
 function initialState(saved: unknown): PanelState {
   const s = (typeof saved === "object" && saved != null ? saved : {}) as Partial<Record<keyof PanelState, unknown>>;
   return {
+    source: s.source === "live" ? "live" : "topic",
     topic: typeof s.topic === "string" && s.topic !== "" ? s.topic : DOCUMENT_TOPIC,
+    url: typeof s.url === "string" && s.url !== "" ? s.url : DEFAULT_LIVE_URL,
     hideInternal: typeof s.hideInternal === "boolean" ? s.hideInternal : true,
   };
+}
+
+/**
+ * The origin this page sends in its `Origin` header, the one `--allow-origin` has to list;
+ * undefined when it has none a server could allow (an opaque origin is "null").
+ */
+function pageOrigin(): string | undefined {
+  const origin = (globalThis as { location?: { origin?: unknown } }).location?.origin;
+  return typeof origin === "string" && origin !== "" && origin !== "null" ? origin : undefined;
+}
+
+/** The text of the live state in the bar. */
+function liveStateText(live: LiveState, events: string): string {
+  switch (live.state) {
+    case "connecting":
+      return `connecting to ${events}`;
+    case "live":
+      return "live";
+    case "error": {
+      if (!live.retrying) return "connection lost, reconnecting";
+      const origin = pageOrigin();
+      return `cannot read ${events}; retrying in ${RETRY_MS / 1000} s. Is transport_viz_web running` +
+        (origin != undefined ? `, with --allow-origin ${origin}?` : "?");
+    }
+    case "ended":
+      return `the stream ended${live.message !== "" ? `: ${live.message}` : ""}`;
+  }
 }
 
 // Colours by theme; the level colours follow web/style.css, lightened for a dark background.
@@ -39,6 +76,11 @@ const STYLE = `
   --ok: #3fb950; --likely: #e6edf3; --warning: #d29922; --error: #f85149; }
 .tv-bar { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-bottom: 6px; }
 .tv-bar .tv-summary { color: var(--muted); }
+.tv-live { font-weight: 600; }
+.tv-live[hidden] { display: none; }
+.tv-live[data-state="connecting"] { color: var(--muted); }
+.tv-live[data-state="live"] { color: var(--ok); }
+.tv-live[data-state="error"], .tv-live[data-state="ended"] { color: var(--error); }
 .tv-bar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .tv-message { color: var(--muted); padding: 1em 0; }
 .tv-message.tv-error { color: var(--error); }
@@ -101,18 +143,24 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
   let resultData: unknown;
   let topics: string[] = [];
   let colorScheme: "dark" | "light" = "light";
+  // the live source: its state, its /events URL, why its URL cannot be used, its closer
+  let live: LiveState | undefined;
+  let liveEvents = "";
+  let urlError: string | undefined;
+  let closeLive: (() => void) | undefined;
 
   const root = el("div", "tv-root");
   const style = el("style");
   style.textContent = STYLE;
   const bar = el("div", "tv-bar");
   const summary = el("span", "tv-summary");
+  const liveLabel = el("span", "tv-live");
   const toggleLabel = el("label");
   const toggle = el("input");
   toggle.type = "checkbox";
   toggle.className = "tv-hide-internal";
   toggleLabel.append(toggle, document.createTextNode("Hide internal topics"));
-  bar.append(summary, toggleLabel);
+  bar.append(summary, liveLabel, toggleLabel);
   const body = el("div", "tv-body");
   root.append(style, bar, body);
   context.panelElement.replaceChildren(root);
@@ -126,25 +174,48 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
     resultData = data;
   };
 
+  // The live state in the bar; hidden for the topic source.
+  const drawLive = (): void => {
+    liveLabel.hidden = state.source !== "live";
+    if (state.source !== "live") return;
+    if (urlError != undefined) {
+      liveLabel.dataset.state = "error";
+      liveLabel.textContent = "bad server URL";
+    } else if (live != undefined) {
+      liveLabel.dataset.state = live.state;
+      liveLabel.textContent = liveStateText(live, liveEvents);
+    }
+  };
+
   // Rebuilds the body: only when the result or the state changed, never on a plain render
   // tick, which would reset a text selection or a tooltip during playback.
   const draw = (): void => {
     root.dataset.colorScheme = colorScheme;
     toggle.checked = state.hideInternal;
+    drawLive();
+    const isLive = state.source === "live";
+    const name = isLive ? state.url : state.topic;
+    if (isLive && urlError != undefined) {
+      summary.textContent = name;
+      body.replaceChildren(el("div", "tv-message tv-error", `Cannot use the server URL: ${urlError}`));
+      return;
+    }
     if (result == undefined) {
-      summary.textContent = state.topic;
-      body.replaceChildren(el("div", "tv-message tv-empty", `No message on ${state.topic} yet.`));
+      summary.textContent = name;
+      body.replaceChildren(el("div", "tv-message tv-empty",
+        isLive ? `No document from ${name} yet.` : `No message on ${name} yet.`));
       return;
     }
     if (!result.ok) {
-      summary.textContent = state.topic;
-      body.replaceChildren(el("div", "tv-message tv-error", `Cannot read the message on ${state.topic}: ${result.error}`));
+      summary.textContent = name;
+      body.replaceChildren(el("div", "tv-message tv-error",
+        `${isLive ? `Cannot read the document from ${name}` : `Cannot read the message on ${name}`}: ${result.error}`));
       return;
     }
     const rows = state.hideInternal ? result.rows.filter(r => !r.internal) : result.rows;
     const hidden = result.rows.length - rows.length;
     summary.textContent = [
-      state.topic,
+      name,
       `${rows.length} pair${rows.length === 1 ? "" : "s"}` + (hidden > 0 ? ` (${hidden} internal hidden)` : ""),
       result.observedAt,
     ].filter(s => s != undefined && s !== "").join(" · ");
@@ -161,12 +232,71 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
     body.replaceChildren(table);
   };
 
+  // Starts the source of the state, after stopping the one before: the topic's subscription,
+  // or the live stream, which ignores Foxglove's timeline.
+  const startSource = (): void => {
+    closeLive?.();
+    closeLive = undefined;
+    live = undefined;
+    urlError = undefined;
+    setResult(undefined);
+    if (state.source === "topic") {
+      context.subscribe([{ topic: state.topic }]);
+      return;
+    }
+    context.unsubscribeAll();
+    const target = eventsUrl(state.url);
+    if (!target.ok) {
+      urlError = target.error;
+      return;
+    }
+    const EventSourceImpl = (globalThis as { EventSource?: typeof EventSource }).EventSource;
+    if (EventSourceImpl == undefined) {
+      urlError = "this app has no EventSource";
+      return;
+    }
+    liveEvents = target.url;
+    closeLive = openLiveSource(target.url, {
+      EventSource: EventSourceImpl,
+      onDocument: data => {
+        // the same document again (a reconnect sends the latest on connect) is not redrawn
+        if (result != undefined && data === resultData) return;
+        setResult(adaptDocumentMessage({ data }), data);
+        draw();
+      },
+      onState: next => {
+        live = next;
+        drawLive();
+      },
+    });
+  };
+
   const updateSettings = (): void => {
     context.updatePanelSettingsEditor({
       nodes: {
         general: {
           label: "General",
           fields: {
+            source: {
+              label: "Source",
+              input: "select",
+              value: state.source,
+              options: [
+                { label: "Topic", value: "topic" },
+                { label: "Live (transport_viz_web)", value: "live" },
+              ],
+              help: "A topic of the data source, on Foxglove's timeline; or the live /events stream of transport_viz_web",
+            },
+            ...(state.source === "live" ? {
+              url: {
+                label: "Server URL",
+                input: "string",
+                value: state.url,
+                placeholder: DEFAULT_LIVE_URL,
+                help: "The transport_viz_web server, started with --allow-origin and the origin of this app",
+                ...(urlError != undefined ? { error: urlError } : {}),
+              },
+            } : {}),
             topic: {
               label: "Topic",
               input: "select",
@@ -175,6 +305,7 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
               options: (topics.includes(state.topic) ? topics : [state.topic, ...topics])
                 .map(name => ({ label: name, value: name })),
               help: "A std_msgs/msg/String topic of transport_viz --watch --publish",
+              ...(state.source === "live" ? { disabled: true } : {}),
             },
             hideInternal: { label: "Hide internal topics", input: "boolean", value: state.hideInternal },
           },
@@ -184,10 +315,15 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
         if (action.action !== "update" || action.payload.path[0] !== "general") return;
         const field = action.payload.path[1];
         const value: unknown = action.payload.value;
-        if (field === "topic" && typeof value === "string" && value !== "" && value !== state.topic) {
+        if (field === "source" && (value === "topic" || value === "live") && value !== state.source) {
+          state.source = value;
+          startSource();
+        } else if (field === "url" && typeof value === "string" && value !== state.url) {
+          state.url = value;
+          if (state.source === "live") startSource();
+        } else if (field === "topic" && typeof value === "string" && value !== "" && value !== state.topic) {
           state.topic = value;
-          setResult(undefined);
-          context.subscribe([{ topic: state.topic }]);
+          if (state.source === "topic") startSource();
         } else if (field === "hideInternal" && typeof value === "boolean") {
           state.hideInternal = value;
         } else {
@@ -221,6 +357,8 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
           updateSettings();
         }
       }
+      // the live source ignores the timeline: its documents come from the stream
+      if (state.source === "live") return;
       // after a seek, a document from before it may be stale: show the next one only
       if (renderState.didSeek === true && result != undefined) {
         setResult(undefined);
@@ -245,11 +383,13 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
   context.watch("didSeek");
   context.watch("topics");
   context.watch("colorScheme");
-  context.subscribe([{ topic: state.topic }]);
+  startSource();
   updateSettings();
   draw();
 
   return () => {
+    closeLive?.();
+    closeLive = undefined;
     context.onRender = undefined;
     context.panelElement.replaceChildren();
   };
