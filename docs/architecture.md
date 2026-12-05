@@ -171,10 +171,12 @@ sequenceDiagram
    (`kDiscoveryGraceSeconds`), so a run stops at most 2 s past `--quiet` after it, and
    `--watch` keeps the plain rule. If the run still ends with such a participant,
    `collect()` counts it in `participants_without_endpoints` and sets `complete` to false,
-   whatever the announcements say. When static peers were applied to the observer
-   participant (`static_peers_applied()`), a one-shot run does not stop on quiet before
-   `kStaticPeersMinObservationSeconds` (3.5 s: one SPDP announcement period and a margin,
-   `min_observation_seconds()`), which is below the default `--timeout` of a run
+   whatever the announcements say. When initial peers were applied to the observer
+   participant (`initial_peers_applied()`: the range `LOCALHOST`, or static peers under
+   `SUBNET`), a one-shot run does not stop on quiet before
+   `kInitialPeersMinObservationSeconds` (3.5 s: one SPDP announcement period and a margin,
+   `min_observation_seconds()`, in the JSON as `discovery.min_observation_seconds`), which
+   is below the default `--timeout` of a run
    without `--stats` (`kDefaultTimeoutSeconds`, 6 s)
    ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)).
 4. **collect()** builds the `Snapshot`: node names from the resolver (or, for the
@@ -228,7 +230,7 @@ classDiagram
         vector~TopicSummary~ topics
         StatsData stats
         ShmInfo shm
-        DiscoveryStatus discovery (complete, stopped_on, events, endpoints, participants_without_endpoints)
+        DiscoveryStatus discovery (complete, stopped_on, events, endpoints, participants_without_endpoints, min_observation_seconds)
         DiscoveryLoad discovery_load
         Changes changes (added, removed, changed, key, before)
     }
