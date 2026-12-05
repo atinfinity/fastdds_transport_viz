@@ -710,9 +710,27 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 - **ポートの変更** (Humble、Jazzy、Lyrical。`lo` だけのコンテナでの実行で、Wi-Fi ではありません)。このルールが
   見るのはポート 7400 + 250 x domain です。プロファイルで `portBase` や `domainIDGain` を変えた participant は
   別のポートで待ち受けるので、ホストでほかに誰も 7400 + 250 x domain で待ち受けていなければ、コードは付きません。
+- **待ち受けているソケットの持ち主と、設定が混在するホスト** (Jazzy、Fast DDS 2.14.6、各ケース 3 回)。
+  `LOCALHOST` や `unicast_discovery.xml` の participant も含めて、どの participant もユニキャストの discovery
+  ポートを `0.0.0.0` にバインドします。マルチキャストポートにソケットを持つのは既定の設定の participant だけです。
+  そのため既定の participant の隣では `LOCALHOST` の participant も条件を満たします。コードはホストに 1 行で、
+  そのような実行ではすべて付きました。`LOCALHOST` のノードだけ、またはピアを指定した `unicast_discovery.xml` の
+  ノードだけのときに、別のプロセスのただの UDP ソケットをマルチキャストポートに置くと、**どの participant もそこで
+  待ち受けていないのに 6 回中 6 回コードが付きました**。誤った報告です。既定の設定のツールには、既定の talker の
+  隣の `LOCALHOST` の listener が見えませんでした (3 回中 3 回)。`ROS_STATIC_PEERS` の無い
+  `unicast_discovery.xml` は、同じホストのほかの participant をまったく見つけませんでした。
+- **インターフェースが複数あるホスト** (Jazzy と Lyrical。開発ホストで Wi-Fi のインターフェースと Docker の
+  ブリッジが立ち上がっていて、有線のインターフェースはこの実行の間ダウンしていました)。既定の設定では participant は
+  両方のインターフェースのアドレスを知らせ、コードが付きました (6 回中 6 回)。ブリッジだけを残すインターフェースの
+  ホワイトリストではコードは消え (3 回中 3 回)、Wi-Fi のインターフェースだけを残すものでは付いたままでした (3 回中 3 回)。
+  ホワイトリストを使う participant は、マルチキャストポートを自分のアドレスと `239.255.0.1` の 2 つにバインドします。
+  ルールが待ち受けとして見るのは 2 つ目のソケットです。
+- **IPv6** (Jazzy。両方のホストのすべての participant で UDPv6 だけ)。2 台のノードは互いを見つけられず
+  (3 回中 3 回)、コードも付きませんでした。ルールが読むのは `/proc/net/udp` だけなので、IPv6 だけを使う
+  participant は報告されません。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
-インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、
+有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、ホスト間で動く IPv6 の discovery、
 別のネットワーク名前空間にある同じ host id の participant、`unicast_discovery.xml` で誰がグループ宛てに送っているか
 (次の段落の見落としで、確認にはキャプチャが必要です) です。
 Wi-Fi が立ち上がっているホストでは、ツールをそのホストのネットワークで動かすと、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
