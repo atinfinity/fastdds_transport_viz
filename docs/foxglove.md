@@ -84,7 +84,9 @@ The panel's settings, in the settings sidebar of Foxglove, are kept in the layou
 
 - **Documents only, no live stream of `transport_viz_web`.** The panel reads the topic; it does
   not connect to the `/events` stream of `transport_viz_web`. A source of that kind in the panel
-  is planned ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
+  is planned ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)). It will
+  need `transport_viz_web --allow-origin` with the origin of the Foxglove app, so that the
+  app may read the stream ([Pages of another origin](web-viewer.md#pages-of-another-origin)).
 - **The table only.** No graph, no problems tab, no history: those are the web viewer's.
 - **Whole documents.** Every message is a whole document, several MB at thousands of pairs
   ([Limitations](limitations.md)); for a long run, prefer a bag of `ros2 transport bag

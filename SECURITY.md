@@ -24,7 +24,8 @@ ROS 2 distribution and a way to reproduce it.
 
 `transport_viz` observes a DDS domain and reads the Fast DDS shared-memory files of its own
 host; `transport_viz_web` serves what it sees over HTTP, on `127.0.0.1` unless `--bind` says
-otherwise, without authentication. Exposing `transport_viz_web` on a network you do not
+otherwise, without authentication, and lets a page of another origin read it only with
+`--allow-origin`, for the origins listed. Exposing `transport_viz_web` on a network you do not
 trust shows your ROS graph to anyone who can reach it; that is the documented behavior, not
 a vulnerability.
 

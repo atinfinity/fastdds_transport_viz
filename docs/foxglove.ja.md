@@ -82,7 +82,9 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 
 - **文書だけで、`transport_viz_web` のライブストリームは読みません。** パネルが読むのはトピックで、
   `transport_viz_web` の `/events` ストリームには接続しません。パネルにそのソースを加えることは予定しています
-  ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。
+  ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。そのソースには、
+  アプリがストリームを読めるように、Foxglove アプリのオリジンを付けた `transport_viz_web --allow-origin`
+  が必要になります ([別オリジンのページ](web-viewer.ja.md#pages-of-another-origin))。
 - **表だけです。** グラフ、Problems タブ、履歴はありません。それらは web viewer にあります。
 - **文書全体です。** 1 メッセージが文書全体で、数千ペアでは数 MB になります ([制限事項](limitations.ja.md))。
   長い実行では `ros2 transport bag --changes-only` の bag を使ってください。
