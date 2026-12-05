@@ -575,6 +575,7 @@
   const detailsHtml = (id, html) => `<details class="more" data-key="${escapeHtml(id)}"><summary>Details</summary>${html}</details>`;
 
   const REASON_TITLES = globalThis.TRANSPORT_VIZ_REASON_TITLES || {};
+  const VERDICT_WHY = globalThis.TRANSPORT_VIZ_VERDICT_WHY;
   const dash = '\u2014';
 
   /** The codes that are wrong with a pair: its warnings and the findings of its verdict, each once. */
@@ -592,10 +593,10 @@
     const ok = v.level === 'ok' || v.level === 'likely';
     const cls = ok ? 'ok' : v.level === 'error' ? 'error' : v.level === 'warning' ? 'warning' : 'info';
     const text = ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] });
-    const desc = (state.doc.reason_code_descriptions || {})[warnCodes(p)[0]];
+    const why = VERDICT_WHY ? VERDICT_WHY.whyOf(p, v, state.doc.reason_code_descriptions || {}).text : '';
     return `<div class="vcard ${cls}"><div class="vhead">${badge(p)} ${levelHtml({ level: v.level, text })}</div>
+      ${why ? `<div class="vwhy">${escapeHtml(why)}</div>` : ''}
       ${v.findings.map(f => `<div class="finding">${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}</div>`).join('')}
-      ${!ok && desc ? `<div class="vwhy">${escapeHtml(desc)}</div>` : ''}
       ${v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('')}
       <div class="chips"><span class="chip2">confidence <b>${escapeHtml(v.level === 'likely' ? 'likely' : p.confidence)}</b></span>${v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : ''}</div></div>`;
   }
