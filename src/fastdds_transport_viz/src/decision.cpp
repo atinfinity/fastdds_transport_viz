@@ -1893,9 +1893,9 @@ bool others_discovered(
     [&own](const ParticipantPrefix & p) {return own.count(p) == 0;});
 }
 
-double min_observation_seconds(bool initial_peers_applied, bool watch)
+double min_observation_seconds(bool watch)
 {
-  return initial_peers_applied && !watch ? kInitialPeersMinObservationSeconds : 0.0;
+  return watch ? 0.0 : kMinObservationSeconds;
 }
 
 std::string incomplete_discovery_warning(

@@ -54,9 +54,10 @@ class TestQuietEndpointlessParticipant(Base):
         self.assertEqual(d['stopped_on'], 'quiet', (d, p.stderr))
         self.assertEqual(d['participants_without_endpoints'], 1, (d, participants))
         # --quiet 1 plus the 2 s grace, counted from the last discovery event, which can come
-        # before the clock of observation_seconds starts; a plain quiet stop is about 1 s
+        # before the clock of observation_seconds starts; and never before the floor of 3.5 s
+        # of every one-shot run (#433)
         seconds = doc['observation_seconds']
-        self.assertGreaterEqual(seconds, 2.5, (d, seconds))
+        self.assertGreaterEqual(seconds, 3.5, (d, seconds))
         # #424: the hold counts from the last discovery event, not from the start, and that
         # event can come late: a participant whose first exchange with the tool was missed
         # announces itself again 3 s later, and a slow host delays discovery (1.6 s on one

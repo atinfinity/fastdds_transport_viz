@@ -467,16 +467,18 @@ with `--stats`), a cap that the quiet stop ends most runs before: a one-shot run
 discovered participant has no endpoint
 discovered yet, which over a slow link comes later than the participant
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)). If one still has
-none when the run ends, `discovery.complete` is `false` and stderr says so. When the
-observer participant got initial peers (the range `LOCALHOST`, with or without
-`ROS_STATIC_PEERS`, or `ROS_STATIC_PEERS` with the range `SUBNET`; Jazzy and later; on
-Jazzy `ROS_LOCALHOST_ONLY=1` counts as `LOCALHOST`, which rcl maps it to), a
-one-shot run observes for at least 3.5 s before it stops on quiet: a
-participant whose first exchange with the tool was missed announces itself again within 3 s
-([how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)). `observation_seconds` and
-`discovery.min_observation_seconds` (3.5, or 0 without the floor) show
-it; a `--timeout` below 3.5 s still ends the run first, and `--watch` draws its first frame
-at once. The default `--timeout` of 6 s holds with `--quiet 0` too.
+none when the run ends, `discovery.complete` is `false` and stderr says so. Every one-shot
+run observes for at least 3.5 s before it stops on quiet, whatever the discovery range, static
+peers or distribution, and a shorter `--quiet` cannot shorten that: a participant whose first
+exchange with the tool was missed announces itself again within 3 s, the default announcement
+period of Fast DDS, and without the wait such a run reported discovery complete with that node
+missing ([#433](https://github.com/atinfinity/fastdds_transport_viz/issues/433),
+[how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)). `observation_seconds` and
+`discovery.min_observation_seconds` (3.5 for a one-shot run, 0 with `--watch`) show it. To
+stop sooner, give a `--timeout` below 3.5 s, which still ends the run first; `--watch` has no
+floor and draws its first frame at once. The wait does not help when two hosts never discover
+each other, and a profile with a longer announcement period needs a longer `--quiet` or
+`--timeout`. The default `--timeout` of 6 s holds with `--quiet 0` too.
 
 | Option | Effect |
 |---|---|

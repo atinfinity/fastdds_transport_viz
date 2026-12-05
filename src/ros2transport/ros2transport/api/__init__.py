@@ -71,7 +71,8 @@ def add_list_arguments(parser, exclude=()):
     add(
         '--quiet', type=float, metavar='SEC',
         help='stop early after this many seconds without discovery events '
-             '(default: 1; with --stats also once every participant with statistics has '
+             '(default: 1; a one-shot run never before 3.5 s, --watch has no such floor; '
+             'with --stats also once every participant with statistics has '
              'been heard from and the traffic entries measured towards a discovered reader '
              'stop growing for max(--quiet, 3) s, never before 5 s; --watch --stats draws '
              'its first frame once discovery is quiet and 5 s have passed; a one-shot run '

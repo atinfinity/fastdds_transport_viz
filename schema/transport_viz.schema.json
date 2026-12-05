@@ -1401,7 +1401,7 @@
         "min_observation_seconds": {
           "type": "number",
           "minimum": 0,
-          "description": "the floor applied to the quiet stop (#405): a one-shot run stops on --quiet no earlier than the larger of --quiet and this value. 3.5 (one SPDP announcement period and a margin) for a one-shot run whose observer participant had initial peers - ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST, or static peers under SUBNET - and 0 otherwise (no floor). Absent from documents written before it was added (read as 0)"
+          "description": "the floor applied to the quiet stop (#405, #433): a one-shot run stops on --quiet no earlier than the larger of --quiet and this value. 3.5 (one SPDP announcement period and a margin) for every one-shot run, and 0 with --watch (no floor). Documents written before #433 have 0 for a one-shot run without initial peers. Absent from documents written before it was added (read as 0)"
         },
         "observer_protocol": {
           "enum": [

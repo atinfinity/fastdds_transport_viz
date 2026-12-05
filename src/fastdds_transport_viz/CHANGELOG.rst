@@ -4,6 +4,14 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Every one-shot run observes for at least 3.5 s before it stops on quiet, whatever the
+  discovery range, static peers or distribution, Humble included (#433). Before, the floor held
+  only with initial peers, and with the default settings 2 in 100 single-host runs on Jazzy
+  stopped after about 1.15 s without the node on the tool's own host and still reported
+  discovery complete; its next announcement comes within the 3 s period of Fast DDS. A
+  ``--timeout`` below 3.5 s still stops a run sooner, ``--watch`` has no floor, and
+  ``discovery.min_observation_seconds`` is 3.5 for every one-shot run and 0 with ``--watch``
+  (``schema_version`` stays 1). It does not help when two hosts never discover each other.
 * The verdict card of the web viewer says why a pair got its verdict in one sentence (#441), under
   the badge and the verdict, in place of the description line. The sentence is written from the
   transport, the reasons and the problems of the pair (``whyOf`` in ``web/verdict_why.js``);

@@ -238,7 +238,8 @@ void usage()
     "  --timeout <sec>    max time to wait for discovery (default: 6, 30 with\n"
     "                     --stats)\n"
     "  --quiet <sec>      stop early after this many seconds without discovery events\n"
-    "                     (default: 1; with --stats also once every participant with\n"
+    "                     (default: 1; a one-shot run never before 3.5 s, --watch has\n"
+    "                     no such floor; with --stats also once every participant with\n"
     "                     statistics has been heard from and the traffic entries measured\n"
     "                     towards a discovered reader stop growing for max(--quiet, 3) s,\n"
     "                     never before 5 s;\n"
@@ -1853,19 +1854,12 @@ void log_to_stderr()
   Log::RegisterConsumer(std::move(consumer));
 }
 
-/// #405: the least this run observes before it may stop on --quiet, min_observation_seconds()
-/// for the observer participant of `node`'s context (Humble has no discovery range), and the
-/// --timeout when none was given: kDefaultTimeoutSeconds, 30 with --stats.
-double observation_floor(rclcpp::Node & node, Options & o)
+/// #405, #433: the least this run observes before it may stop on --quiet,
+/// min_observation_seconds(), and the --timeout when none was given: kDefaultTimeoutSeconds,
+/// 30 with --stats.
+double observation_floor(Options & o)
 {
-#if FTV_HAS_DISCOVERY_OPTIONS
-  const bool initial_peers =
-    fastdds_transport_viz::initial_peers_applied(context_discovery_options(node));
-#else
-  (void)node;
-  const bool initial_peers = false;
-#endif
-  const double least = fastdds_transport_viz::min_observation_seconds(initial_peers, o.watch);
+  const double least = fastdds_transport_viz::min_observation_seconds(o.watch);
   if (o.timeout < 0) {
     o.timeout = o.stats ? 30.0 : fastdds_transport_viz::kDefaultTimeoutSeconds;
   }
@@ -1974,7 +1968,7 @@ int observe(int argc, char ** argv, Options & o)
       "_transport_viz_" + std::to_string(getpid()), node_opts);
     fastdds_transport_viz::RosGraphResolver resolver(node);
     fastdds_transport_viz::DiscoveryObserver observer = make_observer(domain, *node);
-    const double min_observation = observation_floor(*node, o);   // and --timeout (#405)
+    const double min_observation = observation_floor(o);   // and --timeout (#405)
     // node names the rclcpp participant misses (a same-host node in another IPC namespace
     // sends its ros_discovery_info over SHM into its own /dev/shm)
     std::unique_ptr<fastdds_transport_viz::RosDiscoveryInfoObserver> names;
@@ -2065,8 +2059,8 @@ int observe(int argc, char ** argv, Options & o)
       // one-shot run the tool's own participants do not count: their events alone ended runs
       // with `topics: []` while the nodes were up (#296). --watch keeps the plain rule: its
       // next frame shows what the first one missed, and an empty domain still gets a frame.
-      // #405: with initial peers not before min_observation, by when a participant whose first
-      // exchange with the tool was missed has announced itself again.
+      // #405, #433: a one-shot run not before min_observation, by when a participant whose
+      // first exchange with the tool was missed has announced itself again.
       const bool quiet_now = o.quiet > 0 && elapsed >= std::max(o.quiet, min_observation) &&
         since_last >= o.quiet &&
         observer.event_count() > 0 &&

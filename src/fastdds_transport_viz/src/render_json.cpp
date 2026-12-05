@@ -256,7 +256,7 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
       {"announced_not_discovered", snap.discovery.announced_not_discovered},
       // live participants none of whose endpoints was discovered (#405)
       {"participants_without_endpoints", snap.discovery.participants_without_endpoints},
-      // the floor of the quiet stop, 0 without initial peers (#405)
+      // the floor of the quiet stop: 3.5 for a one-shot run, 0 with --watch (#405, #433)
       {"min_observation_seconds", snap.discovery.min_observation_seconds},
       // how the tool itself took part in discovery (#86): SIMPLE, CLIENT or SUPER_CLIENT,
       // and the servers ROS_DISCOVERY_SERVER / ROS2_EASY_MODE named

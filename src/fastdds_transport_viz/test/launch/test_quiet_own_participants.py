@@ -28,10 +28,12 @@ class TestQuietOwnParticipants(Base):
     def test_own_participants_alone_do_not_end_the_run_on_quiet(self):
         p = run_tool(
             ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json',
-             '--timeout', '3', '--quiet', '1'], timeout=60)
+             '--timeout', '5', '--quiet', '1'], timeout=60)
         doc = json.loads(p.stdout)
         d = doc['discovery']
         self.assertEqual(d['stopped_on'], 'timeout', d)
         self.assertGreater(d['events'], 0, d)   # the own participants' events did arrive
-        self.assertGreaterEqual(doc['observation_seconds'], 3.0, doc['observation_seconds'])
+        # above the floor of 3.5 s (#433), which a --timeout of 3 would have hidden: a quiet
+        # stop on the own participants would end the run there
+        self.assertGreaterEqual(doc['observation_seconds'], 5.0, doc['observation_seconds'])
         self.assertEqual(doc['topics'], [], doc['topics'])

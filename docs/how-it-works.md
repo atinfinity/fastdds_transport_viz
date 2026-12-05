@@ -349,25 +349,26 @@ them. Then name the peer with its port among the initial peers of the profile, o
 tool cannot see the nodes, `ros2 topic list` in that environment will not either. For hosts on a network without multicast see
 [development.md](development.md#two-physical-hosts).
 
-With initial peers on the observer participant - the range `LOCALHOST`, with or without
-static peers, or static peers under `SUBNET`; on Jazzy `ROS_LOCALHOST_ONLY=1` counts as
-`LOCALHOST`, which rcl maps it to - a one-shot run observes for at least 3.5 s
-before it stops on quiet, which the default `--timeout` of 6 s leaves room for
-([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405));
-`discovery.min_observation_seconds` in the JSON is 3.5 then, 0 without the floor. A participant
-answers a new one at once, which is how a run normally discovers everything within a fraction
-of a second; but in runs with `LOCALHOST` and a static peer on another host, a run sometimes
-stopped on quiet after about 1.2 s with the remote node and without a local one, and with
-`LOCALHOST` and no static peer 2 of 90 runs missed a local node the same way (the loopback
-initial peers are the same unicast path). Fast DDS
-announces a participant 6 times in its first half second and then every 3 s (the same
-defaults on 2.6, 2.14 and 3.6, which `rmw_fastrtps` keeps), so a participant whose first
-exchange with the tool was missed sends its next announcement to its initial peers within
-3 s: 3 s and a margin of 0.5 s. A profile that lengthens the announcement period lengthens
-that wait too. The floor applies only where the tool applied the peers (Jazzy and later, the
-range `LOCALHOST`, or `SUBNET` with `ROS_STATIC_PEERS`): not on
-Humble, not with initial peers from a profile alone, and not with a Discovery Server unless
-`ROS_STATIC_PEERS` is set as well.
+Every one-shot run observes for at least 3.5 s before it stops on quiet, whatever the
+discovery range, static peers or distribution, Humble included, which the default `--timeout`
+of 6 s leaves room for ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405),
+[#433](https://github.com/atinfinity/fastdds_transport_viz/issues/433));
+`discovery.min_observation_seconds` in the JSON is 3.5 then, and 0 with `--watch`, which has
+no floor. A participant answers a new one at once, which is how a run normally discovers
+everything within a fraction of a second; but that first exchange is sometimes missed. With
+`LOCALHOST` and a static peer on another host, a run sometimes stopped on quiet after about
+1.2 s with the remote node and without a local one, and with `LOCALHOST` and no static peer 2
+of 90 runs missed a local node the same way. With the default settings, on one host, 2 of 100
+runs on Jazzy missed the node on the tool's own host, stopped after about 1.15 s and still
+reported discovery complete; 0 of 100 runs on Lyrical missed one. Fast DDS announces a
+participant 6 times in its first half second and then every 3 s (the same defaults on 2.6,
+2.14 and 3.6, which `rmw_fastrtps` keeps), so a participant whose first exchange with the
+tool was missed sends its next announcement within 3 s, at a phase the run cannot know: only a
+wait of a whole period covers it, hence 3 s and a margin of 0.5 s. A `--timeout` below 3.5 s
+is the way to stop sooner, and a longer `--quiet` only waits longer. A profile that lengthens
+the announcement period needs a longer `--quiet` or `--timeout` as well. The floor does not
+help when two hosts never discover each other: a longer observation does not find what never
+arrives.
 
 Transport-specific notes (all covered by launch tests or the multi-container scenarios,
 see [verification-log.md](verification-log.md#verification-results)):

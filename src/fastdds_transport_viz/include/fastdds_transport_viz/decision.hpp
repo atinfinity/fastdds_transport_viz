@@ -340,26 +340,26 @@ bool others_discovered(
 /// not add up.
 constexpr double kDiscoveryGraceSeconds = 2.0;
 
-/// The least a one-shot run observes when initial peers were applied to the observer
-/// participant, static peers or the loopback peer of LOCALHOST (#405): one SPDP announcement
-/// period of Fast DDS (3 s) and 0.5 s for timer jitter and delivery. A participant normally
-/// answers the tool's first announcement at once; when that first exchange is missed, its
-/// next periodic announcement to its initial peers comes at most 3 s later. The quiet stop
-/// waits for this, so that every participant that sends to the tool has announced itself
-/// once more.
-constexpr double kInitialPeersMinObservationSeconds = 3.5;
+/// The least a one-shot run observes before it may stop on --quiet, whatever the discovery
+/// range, static peers or distribution (#405, #433): one SPDP announcement period of Fast DDS
+/// (3 s by default, the same on Fast DDS 2.6, 2.14 and 3.6) and 0.5 s for timer jitter and
+/// delivery. A participant normally answers the tool's first announcement at once; when that
+/// first exchange is missed, its next periodic announcement comes at most 3 s later, at a
+/// random phase, so only a floor of at least one period covers it. Without the floor such a
+/// run reported `complete: true` with a node missing: 2 in 100 single-host runs on Jazzy (the
+/// node on the tool's own host), 0 in 200 on Lyrical (#433). It does not help when two hosts
+/// never discover each other.
+constexpr double kMinObservationSeconds = 3.5;
 
 /// The --timeout of a run without --stats when none was given (#405). It is a cap: the quiet
 /// stop ends most runs before it. 3 s, the default before, cut discovery short over slow
-/// links, and was below kInitialPeersMinObservationSeconds.
+/// links, and was below kMinObservationSeconds.
 constexpr double kDefaultTimeoutSeconds = 6.0;
 
-/// The least a run observes before it may stop on --quiet (#405):
-/// kInitialPeersMinObservationSeconds for a one-shot run whose observer participant got
-/// initial peers (initial_peers_applied(): LOCALHOST, or static peers under SUBNET), 0
-/// otherwise. --watch draws its first frame at once, and its next frames show what it
-/// missed. Pure function.
-double min_observation_seconds(bool initial_peers_applied, bool watch);
+/// The least a run observes before it may stop on --quiet (#405, #433): kMinObservationSeconds
+/// for a one-shot run, 0 with --watch, which draws its first frame at once and whose next
+/// frames show what it missed. A --timeout below it still stops the run sooner. Pure function.
+double min_observation_seconds(bool watch);
 
 /// The servers a ROS_DISCOVERY_SERVER value names (#86), with Fast DDS's rules: entries
 /// separated by `;` (an empty one is a placeholder), `ip`, `ip:port`, `[ipv6]:port`,
