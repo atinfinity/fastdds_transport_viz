@@ -114,7 +114,7 @@
     const i = full.lastIndexOf(` · ${tp}`);
     if (i < 0) return [{ cls: 'topic', text: full }];
     return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
-      { cls: ['UDPv6', 'DATA_SHARING', 'NONE'].includes(d.transport) ? 'tp lightfg' : 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic', text: full.slice(i + 3 + tp.length) }];
+      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
   }
 
   /**
@@ -152,6 +152,7 @@
     edgeEnter.append('path').attr('class', 'halo');
     edgeEnter.append('path').attr('class', 'main');
     edgeEnter.append('path').attr('class', 'hit');
+    edgeEnter.append('rect').attr('class', 'tpbg').attr('rx', 6).attr('pointer-events', 'none');
     edgeEnter.append('text');
     edgeSel.exit().remove();
     const edgesAll = edgeEnter.merge(edgeSel)
@@ -170,10 +171,24 @@
     // no <title> in the detailed view, whose arrows have no tooltip
     edgesAll.selectAll('title').data(d => (simple() && !d.client ? [d] : [])).join('title').text(edgeTitle);
     outlineSelected(edgesAll);
-    // the label is the topic, quiet, and the transport as a pill (a tspan stroked in the transport's colour): textContent stays edgeLabel
+    // the label is the topic, quiet, and the transport as a badge (a rect behind its tspan): textContent stays edgeLabel;
+    // the separator is kept but not painted, and the tp tspan is pushed right so the badge's padding clears the topic
     edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle')
       .selectAll('tspan').data(labelParts).join('tspan')
-      .attr('class', p => p.cls).style('stroke', p => p.color).text(p => p.text);
+      .attr('class', p => p.cls).attr('dx', p => (p.cls === 'tp' || (p.cls === 'topic after' && p.text) ? 8 : null)).text(p => p.text);
+    // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
+    const pills = [];
+    edgesAll.each(function (d) {
+      const tp = this.querySelector('tspan.tp');
+      const rect = this.querySelector('rect.tpbg');
+      rect.style.display = tp ? null : 'none';
+      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.75' : null; pills.push({ tp, rect }); }
+    });
+    for (const p of pills) p.box = p.tp.getBBox();
+    for (const { rect, box } of pills) {
+      rect.setAttribute('x', box.x - 8); rect.setAttribute('y', box.y - 1);
+      rect.setAttribute('width', box.width + 16); rect.setAttribute('height', box.height + 2);
+    }
 
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
