@@ -875,7 +875,7 @@ test('boxes: a process of several nodes is one frame with one label around its n
       nodes: [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) })),
     };
   })()`);
-  const inside = (r, f) => r[0] >= geo.f[0] && r[1] >= f[1] && r[2] <= f[2] && r[3] <= f[3];
+  const inside = (r, f) => r[0] >= f[0] && r[1] >= f[1] && r[2] <= f[2] && r[3] <= f[3];
   const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   for (const n of geo.nodes) {
     assert.equal(inside(n.r, geo.f), n.id.startsWith('/talker'), `${n.id} ${n.r} against ${geo.f}`);
