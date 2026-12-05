@@ -3824,7 +3824,9 @@ std::string table_text(const TableParts & parts)
 {
   std::string out;
   for (const auto * part : {&parts.head, &parts.body}) {
-    for (const auto & line : *part) {out += line + "\n";}
+    for (const auto & line : *part) {
+      out += line + "\n";
+    }
   }
   return out;
 }
@@ -3920,7 +3922,9 @@ TEST(RenderTerminal, NoPlainCodeNoMaxNoMeasuredColumn)
   opt.verbose = true;
   opt.fit_width = 155;
   const auto text = table_text(render_table_parts(s, opt));   // the foot says "codes" in more:
-  for (const char * word : {"codes", "same-host-guid", "(max ", "measured=", "MEASURED", "WRITER"}) {
+  for (const char * word :
+    {"codes", "same-host-guid", "(max ", "measured=", "MEASURED", "WRITER"})
+  {
     EXPECT_EQ(text.find(word), std::string::npos) << word << "\n" << text;
   }
   // --explain, and no width, are the whole table
@@ -3942,7 +3946,9 @@ TEST(RenderTerminal, TheColumnsOfEveryRowStartWhereTheHeadingSaysAtAnyWidth)
     for (const auto & line : parts.body) {
       EXPECT_LE(visible_width(line), width) << line;
     }
-    for (const auto & line : parts.head) {EXPECT_LE(visible_width(line), width) << line;}
+    for (const auto & line : parts.head) {
+      EXPECT_LE(visible_width(line), width) << line;
+    }
     // the cells of a row that is cut at the right are not under the heading any more; the
     // widths that fit without that must keep them there
     if (width >= 100) {
@@ -3969,7 +3975,9 @@ TEST(RenderTerminal, TheStepsCutTypeThenNamesThenTheRowsAtTheRight)
       opt.fit_width = width;
       const auto parts = render_table_parts(s, opt);
       for (const auto * part : {&parts.head, &parts.body}) {
-        for (const auto & line : *part) {EXPECT_LE(visible_width(line), width) << line;}
+        for (const auto & line : *part) {
+          EXPECT_LE(visible_width(line), width) << line;
+        }
       }
       return table_text(parts);
     };
