@@ -687,9 +687,31 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 ```
 
 **下の 3 行ではツールにペアが 1 つも見えていません。** そのため、そこでコードが付いていないことは、その設定でコードが
-消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。ホストは 1 台で、Wi-Fi 越しの
-ホスト間の discovery は実行していません
-(まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります)。
+消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。その後、実際の Wi-Fi での
+実行で次のことが分かりました (Lyrical、Fast DDS 3.6.2。[検証ログ](verification-log.md#verification-results) の
+#387 の 2026-12-04 と 2026-12-05 の行。回数を書いていないものは 1 回ずつの実行で、無線リンクでは何も測っていません):
+
+- **Wi-Fi だけのホスト。** `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、`ROS_STATIC_PEERS` と `LOCALHOST` の
+  組み合わせ、Discovery Server、`config/unicast_discovery.xml` のいずれでも、ツールにペアが見えたうえでコードが
+  消えました。Discovery Server ではノードが `SIMPLE` でもなくなるので、コードが消えた理由がソケットが無いこと
+  なのか、`SIMPLE` でないことなのかは分かっていません。
+- **同じ Wi-Fi ネットワークの 2 台のホスト。** 既定の設定と `ROS_STATIC_PEERS` だけの設定では、2 台のノードが
+  互いを見つけている状態でコードが付きました。Discovery Server では付きませんでした。`ROS_STATIC_PEERS` と
+  `LOCALHOST` の組み合わせ、および `unicast_discovery.xml` では、どちらのホストにもマルチキャストポートのソケットが
+  無く、コードも付きませんでしたが、ツールにペアが見えたのは 12 回中 1 回だけでした
+  ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397))。これらの設定では、コードが
+  付いていないことは、ツールがリンクを見て正しく判定したことの証拠にはなりません。
+- **設定が混在するホスト** (talker は `unicast_discovery.xml`、listener は既定の設定)。13 回の実行すべてで、
+  ペアは 0 のままコードが付きました。ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
+  プロセスについての報告につながるかどうかは、この実行からは分かりません。
+- **ポートの変更。** このルールが見るのはポート 7400 + 250 x domain です。プロファイルで `portBase` や
+  `domainIDGain` を変えた participant は別のポートで待ち受けるので、コードは付きません (ソケットは `lo` だけの
+  コンテナで読みました)。
+
+[#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
+インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、
+別のネットワーク名前空間にある同じ host id の participant、`unicast_discovery.xml` で誰がグループ宛てに送っているか
+(次の段落の見落としで、確認にはキャプチャが必要です) です。
 Wi-Fi が立ち上がっているホストでは、ツールをそのホストのネットワークで動かすと、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
 何も変わりません。
 
@@ -699,7 +721,8 @@ Wi-Fi が立ち上がっているホストでは、ツールをそのホスト�
 `config/unicast_discovery.xml` を加えるとコードは消えますが、アナウンスはグループ宛てに送られ続けます (下の測定の
 最後の行)。このコードが見ているのはマルチキャストポートで誰が待ち受けているかで、誰が送っているかではないからです。
 マルチキャストなしで相手のホストを指定する ROS 2 の方法は `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` と
-`ROS_STATIC_PEERS` の組み合わせですが、この組み合わせはここでは実行していません。
+`ROS_STATIC_PEERS` の組み合わせです。上の Wi-Fi での実行では、この組み合わせでマルチキャストポートのソケットも
+コードも無くなりました。下の測定には含まれていません。
 
 もともと送るデータが少ないシステムなら、直すものはありません。データがもっと流れているはずなら、届いていないものを
 探してください。discovery を減らすためにできることは、下の表のとおりです。表の下の測定は、変えたあとに
