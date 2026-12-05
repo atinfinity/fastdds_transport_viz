@@ -318,6 +318,8 @@ def test_a_split_of_ipc_namespaces_is_a_warning_on_the_edge(capsys):
 
 def test_the_colours_are_those_of_the_viewer():
     css = find('web', 'style.css').read_text()
+    # the light tokens of :root; the dark scheme overrides them further down
+    css = css.split('@media (prefers-color-scheme: dark)')[0]
     css = dict(re.findall(r'--([a-z0-9-]+): (#[0-9a-f]{6});', css))
     assert graph.COLORS == {
         'UDPv4': css['c-udpv4'], 'UDPv6': css['c-udpv6'], 'TCPv4': css['c-tcp'],
