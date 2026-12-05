@@ -2,7 +2,8 @@ name: Release please
 
 # release-please (#326) keeps one release pull request open against main: the next version,
 # from the Conventional Commits since the last release, written into the three package.xml
-# and the two setup.py (release-please-config.json; the last release is in
+# and the two setup.py, and into foxglove/package.json and its package-lock.json
+# (release-please-config.json; the last release is in
 # .release-please-manifest.json). Merging that pull request is the release: the next run
 # creates the GitHub release and with it the tag vX.Y.Z on the merge commit, and the tag
 # starts release.yml. Nothing is released before the merge.

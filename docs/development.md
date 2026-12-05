@@ -710,9 +710,9 @@ keeps the actions pinned in the workflows current, as one grouped pull request a
 [release-please](https://github.com/googleapis/release-please) on every push to `main`
 ([#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)). It keeps one release
 pull request open with the next version, taken from the `feat`, `fix` and breaking commits
-since the last release (the other types make no release), in the three `package.xml` and the
-two `setup.py`; merging it makes the GitHub release and the tag `vX.Y.Z`, which starts
-`release.yml`. `release-please-config.json` holds the settings: one component at the root,
+since the last release (the other types make no release), in the three `package.xml`, the
+two `setup.py` and `foxglove/package.json` with its `package-lock.json`; merging it makes the
+GitHub release and the tag `vX.Y.Z`, which starts `release.yml`. `release-please-config.json` holds the settings: one component at the root,
 the files that carry the version, `skip-changelog`, since the `CHANGELOG.rst` are written
 by hand, and `always-update` (below). `.release-please-manifest.json` holds the last released version, which release-please
 updates in the release pull request; with the tag of that version it marks where the commits
@@ -963,7 +963,9 @@ by hand, later versions by release-please
 - On every push to `main` it rebuilds one release pull request, `chore(main): release X.Y.Z`,
   labelled `autorelease: pending`. The version follows from the Conventional Commits since the
   last release (`feat` a minor, `fix` a patch, `!` or `BREAKING CHANGE:` a major) and is
-  written into the three `package.xml`, the two `setup.py` and `.release-please-manifest.json`.
+  written into the three `package.xml`, the two `setup.py`, `foxglove/package.json` (`version`),
+  `foxglove/package-lock.json` (`version` and `packages[""].version`) and
+  `.release-please-manifest.json`.
 - The job `date Forthcoming` of the same run adds a commit to that branch,
   `docs(changelog): date Forthcoming as X.Y.Z (YYYY-MM-DD)`, with the day of the run in UTC.
   A `CHANGELOG.rst` without a `Forthcoming` section, or with an empty one, belongs to a package
@@ -977,7 +979,8 @@ by hand, later versions by release-please
   request `autorelease: tagged`. The tag starts
   [`release.yml`](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/release.yml)
   ([#78](https://github.com/atinfinity/fastdds_transport_viz/issues/78)), which builds the
-  images.
+  images and attaches the [Foxglove extension](foxglove.md) to the release
+  ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
 
 ### Steps
 
@@ -1013,6 +1016,14 @@ by hand, later versions by release-please
    `gh workflow run release.yml -f tag=vX.Y.Z`; the same command rebuilds a release on updated
    base images. The first run creates the package as private: make it public once in its
    settings (Package settings → Change visibility).
+9. **Foxglove extension.** Check that the release has the asset
+   `atinfinity.fastdds-transport-viz-foxglove-X.Y.Z.foxe`, from the `Foxglove extension` job of
+   the same run. On a pushed tag the job fails when `foxglove/package.json` does not have the
+   version of the tag; that is fixed only by a new release. Running
+   `gh workflow run release.yml -f tag=vX.Y.Z` again helps only when the release was missing or
+   the upload failed: it builds the `.foxe` and replaces the asset. Run by hand for an older tag
+   whose `foxglove/package.json` has another version, or none, the job skips the extension with
+   a notice.
 
 ### When release-please fails
 
@@ -1027,11 +1038,14 @@ by hand, later versions by release-please
   - on the release pull request, replace the label `autorelease: pending` with
     `autorelease: tagged`, or the next run tries to release it again.
 
-  A tag pushed with your own credentials starts `release.yml` (step 8).
+  A tag pushed with your own credentials starts `release.yml` (steps 8 and 9); its
+  `Foxglove extension` job waits five minutes for the release, so create it right after the
+  push, or run the workflow again once it exists.
 - **Without release-please.** Make the release pull request by hand on a `release/X.Y.Z`
   branch:
   - set the version in the three `src/*/package.xml`, in `src/ros2transport/setup.py` and
-    `src/rqt_transport_viz/setup.py`, and in `.release-please-manifest.json`, so that the next
+    `src/rqt_transport_viz/setup.py`, in `foxglove/package.json` and the two `version` of
+    `foxglove/package-lock.json`, and in `.release-please-manifest.json`, so that the next
     release is counted from this one;
   - date the CHANGELOGs with
     `python3 scripts/date_forthcoming.py X.Y.Z YYYY-MM-DD src/*/CHANGELOG.rst`.

@@ -11,6 +11,9 @@ name: Release image
 # rebuilds from its layer cache and pushes by digest, `manifest` puts the tags on the two
 # digests of each distribution. :<distro> and :latest move only for the newest v* tag, so a
 # rebuild of an older release leaves them alone.
+#
+# `foxglove`, independent of the image jobs, attaches the Foxglove extension (#313) to the
+# GitHub release of the tag. A run by hand for a tag replaces that asset too.
 
 on:
   push:
@@ -185,3 +188,73 @@ jobs:
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
           docker buildx imagetools inspect "$IMAGE:$VERSION-$DISTRO"
           for t in "${tags[@]}"; do [[ "$t" == -t ]] || echo "- $t"; done >> "$GITHUB_STEP_SUMMARY"
+
+  # The .foxe of foxglove/ at the tag, as an asset of the GitHub release of that tag, which
+  # release-please creates before it pushes the tag. Its version is the release's:
+  # release-please writes it into foxglove/package.json (release-please-config.json), and on a
+  # pushed tag a package of another version fails the job. A tag without foxglove/, or run by
+  # hand with another version in foxglove/package.json (a tag from before #313), is skipped.
+  # Only this job can write the repository's contents, with GITHUB_TOKEN; it has no environment
+  # and no secret. No npm cache: the job writes to the release.
+  foxglove:
+    name: Foxglove extension
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.resolve.outputs.tag }}
+          persist-credentials: false
+      - id: check
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ ! -f foxglove/package.json ]]; then
+            echo "::notice::the tag has no foxglove/: no extension to attach"
+            exit 0
+          fi
+          have=$(jq -er .version foxglove/package.json)
+          if [[ "$have" != "$VERSION" ]]; then
+            # a release-please tag always matches; an older tag run by hand may not
+            if [[ "$EVENT" == workflow_dispatch ]]; then
+              echo "::notice::foxglove/package.json has version $have, the tag $VERSION: no extension to attach"
+              exit 0
+            fi
+            echo "::error::foxglove/package.json has version $have, the tag $VERSION"; exit 1
+          fi
+          echo "foxe=atinfinity.fastdds-transport-viz-foxglove-$VERSION.foxe" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.check.outputs.foxe != ''
+        with:
+          node-version: '24'
+      - name: Package
+        if: steps.check.outputs.foxe != ''
+        working-directory: foxglove
+        env:
+          FOXE: ${{ steps.check.outputs.foxe }}
+        run: |
+          npm ci
+          npm run package
+          [[ -f "$FOXE" ]] || { echo "::error::npm run package wrote no $FOXE"; exit 1; }
+      # A tag pushed by hand before its release exists (docs/development.md) gets five minutes.
+      - name: Upload to the release
+        if: steps.check.outputs.foxe != ''
+        working-directory: foxglove
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          FOXE: ${{ steps.check.outputs.foxe }}
+        run: |
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if gh release view "$TAG" > /dev/null 2>&1; then break; fi
+            echo "no release $TAG yet"; sleep 30
+          done
+          gh release view "$TAG" > /dev/null || {
+            echo "::error::no GitHub release $TAG: create it, then run this workflow with tag=$TAG"; exit 1; }
+          gh release upload "$TAG" "$FOXE" --clobber
+          echo "- $TAG: $FOXE" >> "$GITHUB_STEP_SUMMARY"

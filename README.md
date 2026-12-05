@@ -75,7 +75,7 @@ listed under Forthcoming in the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.
 - **[Measurement](docs/statistics.md)** with `--stats`: the transport that carried packets, latency, rate, loss.
 - **[Remedies](docs/cli.md#advise-configuration-to-apply)**: `--explain`, `--advise`, a `doctor` report, `advise` for the configuration itself, [`whatif`](docs/cli.md#whatif-predict-a-setting) to predict a setting.
 - **[For CI](docs/cli.md#check-a-policy-of-expected-transports)**: `check` against a policy, `diff` of two runs, `--json` with a schema, `--csv`.
-- **[Live](docs/web-viewer.md)**: `--watch` in the terminal, a web viewer with recordings, Prometheus `/metrics`, an [rqt panel](docs/rqt.md).
+- **[Live](docs/web-viewer.md)**: `--watch` in the terminal, a web viewer with recordings, Prometheus `/metrics`, an [rqt panel](docs/rqt.md), a [Foxglove extension](docs/foxglove.md).
 - **[For assistants](docs/mcp.md)**: `ros2 transport mcp`, a Model Context Protocol server.
 - **The environment**: [shared memory](docs/how-it-works.md#shared-memory-of-the-environment), [kernel counters](docs/how-it-works.md#kernel-counters-of-the-host), [discovery load](docs/how-it-works.md#discovery-load).
 
