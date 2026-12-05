@@ -1,13 +1,16 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """web/serve.py with a fake transport_viz: framing, /latest.json, SSE, /metrics, CORS, shutdown."""
+import argparse
 import calendar
 import http.client
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -535,3 +538,63 @@ def test_allow_origin_rejects_a_wildcard_or_a_malformed_value(tmp_path, value):
     assert 'argument --allow-origin' in proc.stderr
     assert ('not allowed' if value in ('*', 'null') else 'SCHEME://HOST[:PORT]') in proc.stderr
     assert 'listening' not in proc.stdout
+
+
+def load_serve():
+    spec = importlib.util.spec_from_file_location('serve', SERVE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize('value, expected', [
+    (FOXGLOVE, FOXGLOVE),
+    ('HTTP://LocalHost:8080', LOCAL),
+    (FOXGLOVE + ':443', FOXGLOVE),            # a browser leaves the default port out
+    ('http://localhost:80', 'http://localhost'),
+    ('https://localhost:80', 'https://localhost:80'),
+    ('https://Bücher.example', 'https://xn--bcher-kva.example'),   # punycode, as sent
+    ('http://127.0.0.1:8765', 'http://127.0.0.1:8765'),
+    ('http://[0:0::1]:8765', 'http://[::1]:8765'),   # compressed, as sent
+])
+def test_allow_origin_is_written_as_a_browser_sends_it(value, expected):
+    assert load_serve().origin(value) == expected
+
+
+@pytest.mark.parametrize('value, reason', [
+    ('http://127.1', 'four decimal numbers'),
+    ('http://0x7f.0.0.1', 'four decimal numbers'),
+    ('http://010.0.0.1', 'four decimal numbers'),
+    ('http://example.0', 'four decimal numbers'),
+    ('http://[::ffff:127.0.0.1]', 'IPv6 address'),
+    ('http://[fe80::1%251]', 'IPv6 address'),
+    ('https://a..example', 'not a valid host name'),
+    ('https://' + 'a' * 64 + '.example', 'not a valid host name'),
+])
+def test_allow_origin_rejects_a_host_no_browser_sends(value, reason):
+    serve = load_serve()
+    with pytest.raises(argparse.ArgumentTypeError, match=reason):
+        serve.origin(value)
+
+
+def test_allow_origin_answers_a_malformed_request(tmp_path):
+    # a request the server rejects before it parses the path (no self.path yet) still gets
+    # its error page; http.server sends it without a status line, as to an HTTP/0.9 client
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        host, port = base[len('http://'):].rsplit(':', 1)
+        for request_line, code in ((b'GARBAGE', 400), (b'GET /events HTTP/9.9', 505)):
+            with socket.create_connection((host, int(port)), timeout=5) as sock:
+                sock.sendall(request_line + b'\r\n\r\n')
+                reply = b''
+                while True:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    reply += chunk
+            assert f'Error code: {code}'.encode() in reply, (request_line, reply)
+        # and the server is still up
+        assert wait_latest(base, FOXGLOVE)[0] == 200
+    finally:
+        proc.kill()
+        proc.wait()

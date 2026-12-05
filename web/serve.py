@@ -36,6 +36,7 @@ transport_viz (e.g. --stats, --interval 1, --domain 3, --all, --topic REGEX).
 import argparse
 import datetime
 import http.server
+import ipaddress
 import json
 import os
 import re
@@ -227,6 +228,38 @@ CORS_PATHS = ('/latest.json', '/events')
 DEFAULT_PORTS = {'http': 80, 'https': 443}
 
 
+def canonical_host(value, host):
+    """The host of an --allow-origin value as a browser writes it in the Origin header.
+
+    ``host`` is urlsplit's hostname: lower-cased, without the brackets of an IPv6 address.
+    An IPv6 address is compressed, an IPv4 one must be a dotted quad (a browser would turn
+    127.1 into 127.0.0.1, which is not worth guessing), and a name is punycode (IDNA).
+    """
+    if ':' in host:
+        try:
+            address = ipaddress.IPv6Address(host)
+        except ValueError:
+            address = None
+        if address is None or getattr(address, 'scope_id', None) or address.ipv4_mapped:
+            raise argparse.ArgumentTypeError(
+                f'{value!r}: not an IPv6 address a browser sends in Origin, e.g. http://[::1]:8765')
+        return f'[{address.compressed}]'
+    # a browser reads a host whose last label is a number as an IPv4 address
+    if re.fullmatch(r'[0-9]+|0x[0-9a-f]*', host.rstrip('.').rsplit('.', 1)[-1]):
+        try:
+            address = ipaddress.IPv4Address(host)
+        except ValueError:
+            address = None
+        if address is None or str(address) != host:
+            raise argparse.ArgumentTypeError(
+                f'{value!r}: write an IPv4 address as four decimal numbers, e.g. http://127.0.0.1:8765')
+        return host
+    try:
+        return host.encode('idna').decode('ascii').lower()
+    except UnicodeError as e:
+        raise argparse.ArgumentTypeError(f'{value!r}: not a valid host name ({e})') from None
+
+
 def origin(value):
     """An --allow-origin value as a browser serializes the Origin header, or ArgumentTypeError."""
     if value.strip() in ('*', 'null'):
@@ -245,9 +278,7 @@ def origin(value):
             or parts.netloc.endswith(':') or any(c.isspace() for c in value)):
         raise argparse.ArgumentTypeError(f'{value!r}: {hint}')
     scheme = parts.scheme.lower()
-    host = parts.hostname           # lower-cased, without the brackets of an IPv6 address
-    if ':' in host:
-        host = f'[{host}]'
+    host = canonical_host(value, parts.hostname)
     # a browser leaves the default port out of the Origin header
     if port is not None and port != DEFAULT_PORTS.get(scheme):
         host = f'{host}:{port}'
@@ -268,8 +299,10 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
 
         def end_headers(self):
             # every response of a CORS path, errors and the event stream included, says that
-            # it depends on the Origin: a cache must not give one origin's answer to another
-            if allow_origins and urllib.parse.urlsplit(self.path).path in CORS_PATHS:
+            # it depends on the Origin: a cache must not give one origin's answer to another.
+            # A request rejected before its path was parsed (a 400 or 505) has no self.path.
+            path = urllib.parse.urlsplit(getattr(self, 'path', '')).path
+            if allow_origins and path in CORS_PATHS:
                 allowed = self.cors_origin()
                 if allowed is not None:
                     self.send_header('Access-Control-Allow-Origin', allowed)
