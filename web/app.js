@@ -384,7 +384,7 @@
   function cutText(c, v) {
     if (!CUT_COLUMNS.includes(c.key)) return '';
     if (v.group) return String(c.group(v.group) || '');
-    if (v.ghost && c.key !== 'type' && !v.pair.transport) return '';
+    if (v.ghost && !v.pair.transport && ['measured', 'reasons'].includes(c.key)) return '';
     return String(c.get(v) || '');
   }
 
