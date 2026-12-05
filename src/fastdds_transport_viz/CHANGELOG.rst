@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.7.1 (2026-12-05)
+------------------
 * The why sentence of a pair without SHM on one side names the cause, as with
   ``FASTDDS_BUILTIN_TRANSPORTS`` or a profile without SHM (#455).
 
