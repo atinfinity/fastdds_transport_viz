@@ -753,7 +753,8 @@ unless a count is given, and nothing was measured on the wireless link):
   missing code is not evidence that the tool saw the link and judged it right. After the fix of
   [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) the tool saw the pair in 6
   of 6 runs with the profile that lists both hosts and, with `--quiet 5`, in 3 of 3 for each
-  `LOCALHOST` setting; with the profile that lists only the other host it still saw none (the
+  `LOCALHOST` setting (with the default `--quiet`, 4 of 6 with the other host only and 1 of 3
+  with both); with the profile that lists only the other host it still saw none (the
   row of 2026-12-05 on #397, which does not record the code).
 - **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
   defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
@@ -762,7 +763,7 @@ unless a count is given, and nothing was measured on the wireless link):
 - **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
   Wi-Fi). The rule looks at port 7400 + 250 x domain. A participant whose profile changes
   `portBase` or `domainIDGain` listens on another port and does not get the code when nothing
-  else on the host listens on that port.
+  else on the host listens on 7400 + 250 x domain.
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
 with several interfaces, IPv6, whose socket listens on the multicast port, the mixed host,

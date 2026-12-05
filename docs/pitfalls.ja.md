@@ -702,14 +702,14 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397))。これらの設定では、コードが
   付いていないことは、ツールがリンクを見て正しく判定したことの証拠にはなりません。
   [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) の修正の後は、両方のホストを書いたプロファイルでは 6 回中 6 回、
-  `--quiet 5` を付けた `LOCALHOST` の 2 つの設定ではそれぞれ 3 回中 3 回ペアが見えました。相手のホストだけを書いた
+  `--quiet 5` を付けた `LOCALHOST` の 2 つの設定ではそれぞれ 3 回中 3 回ペアが見えました (既定の `--quiet` では、相手のホストだけで 6 回中 4 回、両方のホストで 3 回中 1 回)。相手のホストだけを書いた
   プロファイルでは、まだ 1 回も見えていません (#397 の 2026-12-05 の行。コードは記録していません)。
 - **設定が混在するホスト** (talker は `unicast_discovery.xml`、listener は既定の設定)。13 回の実行すべてで、
   ペアは 0 のままコードが付きました。記録した 8 回では、ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
   プロセスについての報告につながるかどうかは、この実行からは分かりません。
 - **ポートの変更** (Humble、Jazzy、Lyrical。`lo` だけのコンテナでの実行で、Wi-Fi ではありません)。このルールが
   見るのはポート 7400 + 250 x domain です。プロファイルで `portBase` や `domainIDGain` を変えた participant は
-  別のポートで待ち受けるので、ホストでほかに誰もそのポートで待ち受けていなければ、コードは付きません。
+  別のポートで待ち受けるので、ホストでほかに誰も 7400 + 250 x domain で待ち受けていなければ、コードは付きません。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
 インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、

@@ -1033,7 +1033,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   mixed settings, the same host id in another network namespace, and the blind spot of
   `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
-  the host listens on that port.
+  the host listens on the port the rule reads.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
