@@ -810,6 +810,9 @@ struct DiscoveryStatus
   // live participants with no endpoint discovered, those that may have none aside (#405);
   // above 0 makes `complete` false
   size_t participants_without_endpoints{0};
+  // the least the run observed before it could stop on --quiet: 3.5 when the observer
+  // participant had initial peers (static peers, or LOCALHOST), 0 otherwise (#405)
+  double min_observation_seconds{0.0};
   // ... spread over how many participants, which together announced how many endpoints
   // (for the message; not in the JSON)
   size_t participants_incomplete{0};
