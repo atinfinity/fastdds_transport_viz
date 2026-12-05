@@ -112,7 +112,7 @@ test('the order of the rules is the precedence', () => {
   const p = pair('UDPv4', ['reader-no-shm-locator'], { problem_codes: ['reader-no-shm-locator'] });
   const doc = { reason_code_severities: { 'reader-no-shm-locator': 'warning' } };
   assert.equal(why(p, doc).from, 'finding');
-  assert.match(why(p, doc).text, /reader has no shared memory/);
+  assert.match(why(p, doc).text, /reader's participant runs without SHM/);
 });
 
 test('a code newer than the viewer falls back to its description, else nothing', () => {
@@ -150,5 +150,46 @@ test('no placeholder survives', () => {
   for (const c of Object.keys(PROBLEM)) {
     const p = pair('UDPv4', [], { problem_codes: [c] });
     assert.ok(!why(p, { reason_code_severities: { [c]: 'warning' } }).text.includes('{'), c);
+  }
+});
+
+test('the writer side of a no-shm warning names the cause', () => {
+  const p = pair('UDPv4', ['writer-no-shm-locator'], { problem_codes: ['writer-no-shm-locator'] });
+  const doc = { reason_code_severities: { 'writer-no-shm-locator': 'warning' } };
+  assert.equal(why(p, doc).from, 'finding');
+  assert.match(why(p, doc).text, /writer's participant runs without SHM/);
+});
+
+test('no-shm ok rules are reached', () => {
+  const after = JSON.parse(fs.readFileSync(path.join(WEB, 'sample', 'diff_after.json'), 'utf8'));
+  const ps = [];
+  pairsOf(after, ps);
+  const hit = ps.filter((p) => (p.reasons || []).includes('reader-no-shm-locator'));
+  assert.ok(hit.length > 0);
+  for (const p of hit) {
+    const w = why(p, after);
+    assert.equal(w.from, 'ok');
+    assert.match(w.text, /reader does not offer/);
+  }
+  const cases = [
+    [['writer-no-shm-locator'], /writer does not offer/],
+    [['reader-no-shm-locator'], /reader does not offer/],
+    [['writer-no-shm-locator', 'reader-no-shm-locator'], /neither side offers/],
+  ];
+  for (const [codes, re] of cases) {
+    const doc = { reason_code_severities: Object.fromEntries(codes.map((c) => [c, 'info'])) };
+    const w = why(pair('UDPv4', codes, { problem_codes: codes }), doc);
+    assert.equal(w.from, 'ok', codes.join());
+    assert.match(w.text, re);
+  }
+});
+
+test('no-shm problem sentences do not repeat the finding or verdict wording', () => {
+  const TITLES = require('../reason_titles.js');
+  for (const c of ['reader-no-shm-locator', 'writer-no-shm-locator']) {
+    const text = PROBLEM[c].toLowerCase();
+    assert.ok(!text.includes(String(TITLES[c]).toLowerCase()), c);
+    const v = String(VERDICTS[c]).replace('same host, but ', '').toLowerCase();
+    assert.ok(!text.includes(v), c);
   }
 });
