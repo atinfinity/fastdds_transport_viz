@@ -111,7 +111,8 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
   assert.ok(await page.count('#graph g.host rect') > 0, 'no host box drawn');
   assert.equal(await page.evaluate('d3.selectAll("#graph g.edge text").nodes().filter(t => !t.textContent).length'), 0,
     'every arrow carries a label');
-  assert.match(await page.text('#meta'), /domain 0 · .* · 4 topics, 28 pairs/);
+  const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
+  assert.ok(chips.includes('domain 0') && chips.includes('4 topics') && chips.includes('28 pairs'), chips.join(' | '));
 }));
 
 test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -119,15 +120,17 @@ test('header: what is known of the machine and of discovery has a row each (#253
   assert.match(await page.text('#shm'), /shared memory/);
   assert.equal(await page.evaluate('(() => { const e = document.getElementById("discovery"); e.textContent = ""; return getComputedStyle(e).display; })()'), 'none', 'an empty line takes no row');
   // beside each other they squeezed one another to a column of words, and the graph off the screen
+  // (the three lines sit in the status chip's popover, a row each under one another)
   const boxes = await page.evaluate(`(() => {
+    document.getElementById('status').open = true;
     for (const id of ['shm', 'host', 'discovery']) document.getElementById(id).textContent = 'a word '.repeat(22);
-    return ['meta', 'shm', 'host', 'discovery'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
+    return ['shm', 'host', 'discovery'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
   })()`);
   for (let i = 1; i < boxes.length; ++i) {
     assert.ok(boxes[i].top >= boxes[i - 1].bottom, JSON.stringify(boxes));
-    assert.ok(boxes[i].width > 1200, JSON.stringify(boxes));
+    assert.ok(boxes[i].width > 600, JSON.stringify(boxes));
   }
-  assert.ok(boxes[3].bottom < 180, JSON.stringify(boxes));
+  assert.ok(boxes[2].bottom < 180, JSON.stringify(boxes));
 }));
 
 test('graph: the embedded sample.js draws the same graph as sample.json', opts, () => browser.withPage(url(''), async (page) => {
@@ -985,7 +988,8 @@ test('drop: dropping a file shows the overlay and loads the document', opts, () 
   await page.waitFor('document.title.endsWith("shm_split.json")', 'the dropped document to load');
   assert.equal(await page.evaluate('document.getElementById("drop-overlay").hidden'), true);
   assert.deepEqual(await page.evaluate(NODE_IDS), expected(load('shm_split.json'), filter()).nodes);
-  assert.match(await page.text('#meta'), /3 topics, 5 pairs/);
+  const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
+  assert.ok(chips.includes('3 topics') && chips.includes('5 pairs'), chips.join(' | '));
 }));
 
 test('loading: a ?src that does not exist reports the failure in the header', opts, () => browser.withPage(url('?src=sample/nope.json'), async (page) => {
@@ -1159,10 +1163,10 @@ test('simple: the default; everything is drawn, the controls are behind More', o
   const want = expected(sample, filter());
   assert.deepEqual(await page.evaluate(EDGE_IDS), want.edges);
   assert.deepEqual(await page.evaluate(NODE_IDS), want.nodes);
-  for (const s of ['#filter-node', '#filter-transports', '#width-label']) {
+  for (const s of ['#filter-node', '#width-label']) {
     assert.equal(await page.evaluate(shown(s)), false, s);
   }
-  for (const s of ['#filter-topic', '#filter-internal', '#legend', '#meta', '.tab']) assert.equal(await page.evaluate(shown(s)), true, s);
+  for (const s of ['#filter-topic', '#filter-internal', '#filter-transports', '#legend', '#meta', '.tab']) assert.equal(await page.evaluate(shown(s)), true, s);
   await page.click('#more');
   for (const s of ['#filter-node', '#filter-transports', '#width-label']) assert.equal(await page.evaluate(shown(s)), true, s);
   // what is not at its default stays when More is closed

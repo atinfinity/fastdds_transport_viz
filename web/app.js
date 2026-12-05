@@ -788,11 +788,11 @@
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
       box.selectAll('label').data(TRANSPORTS).enter().append('label')
-        .html(t => `<input type="checkbox" checked> <span style="color:${COLORS[t]};font-weight:600">${t}</span>`)
+        .attr('class', 'chip').style('--chip', t => COLORS[t])
+        .html(t => `<input type="checkbox" checked>${t}`)
         .select('input').on('change', function (ev, t) { this.checked ? state.filter.transports.add(t) : state.filter.transports.delete(t); render(); });
     }
     d3.select('#legend').html(
-      TRANSPORTS.map(t => `<span class="item"><span class="sw" style="border-top-color:${COLORS[t]}"></span>${t}</span>`).join('') +
       '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
       (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
@@ -822,20 +822,35 @@
     document.body.toggleAttribute('data-more', state.more);
   }
 
+  document.getElementById('status').addEventListener('toggle', ev => {
+    if (ev.target.open !== state.statusWant) state.statusUser = ev.target.open;
+  });
+
   function renderMeta() {
     const d = state.doc;
-    if (!d) { d3.select('#meta').text('no document loaded'); return; }
+    if (!d) { d3.select('#meta').text('no document loaded'); document.getElementById('status').hidden = true; return; }
     const n = d.topics.reduce((a, t) => a + t.pairs.length, 0);
     const c = state.changes;
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
+    const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
     d3.select('#meta').html(
-      escapeHtml(`domain ${d.domain} · ${d.observed_at} · ${d.topics.length} topics, ${n} pairs · `) +
-      statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
+      stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
+      stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
+      stat(statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies)) +
+      (vs ? stat(escapeHtml(vs.replace(/^ · /, ''))) : ''));
     // in the simple view a line of the machine is there when it warns (the CLI's rule)
-    const warns = s => !simple() || !!(s && Array.isArray(s.warnings) && s.warnings.length);
+    const warned = s => !!(s && Array.isArray(s.warnings) && s.warnings.length);
+    const warns = s => !simple() || warned(s);
     d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies, d.host && d.host.profile));
     d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
     d3.select('#discovery').html(!warns(d.discovery_load) ? '' : discoveryHtml(d, d.reason_code_descriptions, d.reason_code_remedies));
+    // the machine's lines fold into one chip; it is open while one of them warns, unless the reader chose
+    const anyWarn = warned(d.shm) || warned(d.host) || warned(d.discovery_load);
+    const status = document.getElementById('status');
+    status.classList.toggle('warn', anyWarn);
+    status.hidden = !['shm', 'host', 'discovery'].some(i => document.getElementById(i).textContent);
+    state.statusWant = state.statusUser !== undefined ? state.statusUser : anyWarn;
+    status.open = state.statusWant;
   }
 
   let renders = 0;

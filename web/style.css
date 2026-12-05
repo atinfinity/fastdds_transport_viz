@@ -7,7 +7,7 @@
   --surface: #f6f8fa; --surface-hover: #eef1f4; --surface-hover2: #eef1f5; --select: #ddf4ff; --match: #eef6ff;
   --rail: #b6bec8; --halo: #fff; --server-bg: #fff8e6; --server-line: #b08a3e;
   --lvl-warning: #9a6700; --lvl-ok: #1a7f37;
-  --change-bg: #fff8ec; --added-bg: #ecf8ee; --removed-bg: #f2f2f3; --drop-bg: var(--drop-bg);
+  --change-bg: #fff8ec; --added-bg: #ecf8ee; --removed-bg: #f2f2f3; --drop-bg: rgba(9,105,218,.15);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,9 +28,22 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 header .title { font-weight: 600; font-size: 15px; }
 header .sub { color: var(--muted); font-weight: 400; margin-left: 6px; }
-header .meta { color: var(--muted); flex: 1 1 280px; }
+header .meta { color: var(--muted); flex: 1 1 280px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+header .stat { padding: 1px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; white-space: nowrap; }
+#filter-transports .chip { border-color: var(--chip); color: var(--chip); font-weight: 600; }
+#filter-transports .chip:has(input:not(:checked)) { opacity: .5; background: transparent; }
+#filter-transports .chip input { margin: 0; accent-color: var(--chip); }
+header .status { position: relative; }
+header .status > summary { color: var(--muted); list-style: none; }
+header .status > summary::-webkit-details-marker { display: none; }
+header .status > summary::before { content: '▸ '; }
+header .status[open] > summary::before { content: '▾ '; }
+header .status.warn > summary { border-color: var(--warn); color: var(--warn); }
+header .status > .status-body { position: absolute; z-index: 5; top: 100%; left: 0; width: max-content; max-width: 90vw; margin-top: 4px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+header .status .meta.line { display: block; }
 /* what is known of the machine and of discovery: a row each under the document's, when there is something */
-header .meta.line { flex: none; width: 100%; }
+header .meta.line { flex: none; }
 header .meta.line:empty { display: none; }
 header .hint { color: var(--muted); }
 header .live { display: flex; align-items: center; gap: 6px; color: var(--muted); }
