@@ -285,6 +285,8 @@ def origin(value):
     # urlsplit drops tabs and newlines without a word, so control characters are refused here
     if (not parts.hostname or parts.path or parts.query or parts.fragment
             or '?' in value or '#' in value or '%' in parts.hostname
+            # a browser reads a backslash as a slash, Python as a character of the host
+            or '\\' in value
             or parts.username is not None or parts.password is not None
             or parts.netloc.endswith(':')
             or any(c.isspace() or ord(c) < 0x20 or 0x7f <= ord(c) < 0xa0 for c in value)
@@ -325,7 +327,7 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
         def end_headers(self):
             # every response of a CORS path, errors and the event stream included, says that
             # it depends on the Origin: a cache must not give one origin's answer to another.
-            # A request rejected before its path was parsed (a 400 or 505) has none.
+            # A request rejected before its path was parsed (a 400, 414 or 505) has none.
             path = urllib.parse.urlsplit(getattr(self, 'path', '')).path
             if allow_origins and path in CORS_PATHS:
                 allowed = self.cors_origin()

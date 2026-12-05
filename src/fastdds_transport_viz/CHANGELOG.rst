@@ -10,8 +10,9 @@ Forthcoming
   request's ``Origin``, which a match gets back in ``Access-Control-Allow-Origin``; the two
   paths then answer with ``Vary: Origin`` and ``OPTIONS`` on them answers a preflight. A value
   is written as a browser sends it (lower case, no default port, punycode, a compressed IPv6
-  address); ``*``, ``null``, schemes other than http and https, and values that are no origin
-  are refused at startup, and without the option the server sends no CORS header. The server
+  address); ``*``, ``null``, schemes other than http and https, hosts with ``ß``, ``ς``, ZWJ or
+  ZWNJ (which Python and browsers encode differently; give those in their ``xn--`` form) and
+  values that are no origin are refused at startup, and without the option the server sends no CORS header. The server
   has no authentication: list only origins you trust.
 * A pair in one IPC namespace is no longer reported as ``NONE`` / ``certain`` with
   ``shm-ipc-namespace-split`` and ``shm-reader-port-not-visible`` when its samples arrive

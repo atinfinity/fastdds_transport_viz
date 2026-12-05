@@ -4,6 +4,7 @@
 import argparse
 import calendar
 import http.client
+import http.server
 import importlib.util
 import json
 import os
@@ -14,6 +15,7 @@ import socket
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import urllib.request
 
@@ -570,6 +572,8 @@ def test_allow_origin_is_written_as_a_browser_sends_it(value, expected):
     ('http://[fe80::1%251]', 'SCHEME://HOST'),
     ('http://[v1.x]', 'SCHEME://HOST'),                 # brackets hold IPv6 only
     ('http://ex%41mple.com', 'SCHEME://HOST'),
+    ('http://localhost\\@app.foxglove.dev', 'SCHEME://HOST'),   # \\ is / to a browser
+    ('http://app.foxglove.dev\\', 'SCHEME://HOST'),
     ('http://ex\x00ample.com', 'SCHEME://HOST'),
     ('http://ex\tample.com', 'SCHEME://HOST'),          # urlsplit would drop the tab
     ('file://a', 'only http and https'),
@@ -653,23 +657,46 @@ def test_allow_origin_answers_too_many_headers(tmp_path):
     assert 'Traceback' not in stderr, stderr
 
 
-def test_allow_origin_does_not_carry_over_to_the_next_request(tmp_path):
-    # a listed Origin, then on the same connection a request that fails before its headers
-    # are parsed: the second answer must not echo the first request's Origin. The server
-    # speaks HTTP/1.0 and closes after the first answer today; this holds if it ever keeps
-    # the connection open.
-    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+def serve_in_process(protocol_version='HTTP/1.1', override=True):
+    """Run the handler of serve.py in this process; return (server, base)."""
+    serve = load_serve()
+    stream = serve.Stream()
+    stream.push(json.loads(SAMPLE.read_text()))
+    handler = serve.make_handler(str(REPO / 'web'), stream, False, [FOXGLOVE])
+
+    class Handler(handler):
+        pass
+
+    # serve.py speaks HTTP/1.0 and closes after each answer; 1.1 keeps the connection open
+    Handler.protocol_version = protocol_version
+    if not override:
+        Handler.handle_one_request = http.server.BaseHTTPRequestHandler.handle_one_request
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f'http://127.0.0.1:{server.server_address[1]}'
+
+
+def second_answer_after_a_listed_origin(override):
+    server, base = serve_in_process(override=override)
     try:
-        wait_latest(base, FOXGLOVE)
         first = (f'GET /latest.json HTTP/1.1\r\nHost: x\r\nOrigin: {FOXGLOVE}\r\n'
-                 'Connection: keep-alive\r\n\r\n').encode()
+                 '\r\n').encode()
         reply = raw_request(base, first + too_many_headers('/events'))
-        assert reply.startswith(b'HTTP/1.0 200 '), reply[:200]
-        echoes = reply.count(f'Access-Control-Allow-Origin: {FOXGLOVE}'.encode())
-        assert echoes == 1, reply
-        second = reply.split(b'HTTP/1.0 431 ', 1)
-        if len(second) == 2:
-            assert b'Access-Control-Allow-Origin' not in second[1], reply
     finally:
-        stderr = stop(proc)
-    assert 'Traceback' not in stderr, stderr
+        server.shutdown()
+        server.server_close()
+    head, rest = reply.split(b'HTTP/1.1 431 ', 1)
+    assert head.startswith(b'HTTP/1.1 200 '), reply[:300]
+    assert f'Access-Control-Allow-Origin: {FOXGLOVE}'.encode() in head, head[:300]
+    return rest.split(b'\r\n\r\n', 1)[0].decode()
+
+
+def test_allow_origin_does_not_carry_over_to_the_next_request():
+    # a listed Origin, then on the same kept-alive connection a request answered 431 before
+    # its headers are parsed: the second answer depends on its own request, not the first
+    second = second_answer_after_a_listed_origin(override=True)
+    assert 'Vary: Origin' in second and 'Access-Control-Allow-Origin' not in second, second
+    # the check bites: without clearing the request state, the first Origin is echoed
+    stale = second_answer_after_a_listed_origin(override=False)
+    assert f'Access-Control-Allow-Origin: {FOXGLOVE}' in stale, stale
