@@ -138,7 +138,7 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 .edge.nomeasure path.main { opacity: .45; }
 .edge.nomeasure.selected path.main { stroke-width: 2.5; }
 .edge path.outline { stroke: var(--accent); stroke-dasharray: none; opacity: .5; }
-.edge text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+.edge text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 /* table */
 #pairs-table { border-collapse: collapse; width: 100%; background: var(--panel); }
 #pairs-table th, #pairs-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -253,7 +253,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .overlay { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 24px); pointer-events: none; }
 .overlay .legend { padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; opacity: .95; pointer-events: auto; }
 .overlay .legend:empty { display: none; }
-.edge text .tp { fill: var(--pill-fg); font-weight: 700; stroke-width: 8px; stroke-linejoin: round; paint-order: stroke; }
+.edge text .tp { fill: var(--pill-fg); font-size: 12px; font-weight: 700; stroke-width: 11px; stroke-linejoin: round; paint-order: stroke; }
 .edge.removed text .topic { fill: var(--muted); }
 .edge text .topic { fill: var(--muted); }
 .edge.selected text .topic, .edge.focus text .topic { fill: var(--fg); }
@@ -263,3 +263,60 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .node.focus rect { stroke: var(--accent); stroke-width: 2; }
 .root.dim .node:not(.focus), .root.dim .edge:not(.focus) { opacity: .75; }
 .node text.name { fill: var(--fg); }
+
+/* the detail pane (#436): a verdict card, How to fix, the measured grid, why in folded rows, the endpoints */
+#panel { padding: 0 20px 20px; }
+#panel h2 { margin: 16px 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+#panel .pair { border: 0; padding: 0; margin: 0 0 8px; }
+#panel .pair.selected { box-shadow: none; }
+#panel .ph { padding: 0 0 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+#panel .ph .title { font-size: 18px; font-weight: 600; }
+#panel .ph .sub { color: var(--muted); }
+#panel .vcard { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+#panel .vcard.ok { border-color: var(--lvl-ok); background: color-mix(in srgb, var(--lvl-ok) 12%, var(--panel)); }
+#panel .vcard.warning { border-color: var(--lvl-warning); background: var(--server-bg); }
+#panel .vcard.error { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+#panel .vcard .vhead { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#panel .vcard .badge { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
+#panel .vcard .finding, #panel .vcard .vwhy { margin: 8px 0 0; }
+#panel .vcard .chips { margin-top: 10px; }
+#panel .chip2 { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; }
+#panel .fixcard { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#panel .fixcard h3 { margin: 0 0 4px; color: var(--fg); text-transform: none; font-size: 13px; letter-spacing: 0; }
+#panel .fixline + .fixline { margin-top: 6px; }
+#panel .pair > h3 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .06em; }
+#panel .measured { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#panel .kv { padding: 8px 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+#panel .kv:nth-child(3n) { border-right: 0; }
+#panel .kv:nth-last-child(-n+3) { border-bottom: 0; }
+#panel .kv .k { font-size: 11px; color: var(--muted); }
+#panel .kv .v { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+#panel .kv .s { font-size: 11px; color: var(--muted); }
+#panel .mnote { margin-top: 4px; }
+#panel .rtps { margin-top: 8px; color: var(--muted); font-size: 12px; }
+#panel .rtps b { color: var(--fg); margin-right: 8px; }
+#panel details.reason { border: 1px solid var(--line); border-top-width: 0; background: var(--panel); }
+#panel h3 + details.reason { border-top-width: 1px; border-radius: 8px 8px 0 0; }
+#panel details.reason:last-of-type { border-radius: 0 0 8px 8px; }
+#panel h3 + details.reason:last-of-type { border-radius: 8px; }
+#panel details.reason > summary { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; list-style: none; }
+#panel details.reason > summary::-webkit-details-marker { display: none; }
+#panel details.reason > summary::after { content: '\203A'; margin-left: auto; color: var(--muted); transition: transform .1s; }
+#panel details.reason[open] > summary::after { transform: rotate(90deg); }
+#panel .reason .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rail); }
+#panel .reason.warn .dot { background: var(--lvl-warning); }
+#panel .reason .rt { display: flex; flex-direction: column; min-width: 0; }
+#panel .reason .ttl { font-weight: 600; }
+#panel .reason .code { display: block; margin: 0; }
+#panel .reason .code b { font-size: 11px; font-weight: 400; color: var(--muted); }
+#panel .reason .rb { padding: 0 12px 10px 30px; color: var(--muted); }
+#panel .tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 11px; color: var(--muted); }
+#panel .tipline { margin-top: 8px; }
+#panel .pcode { display: block; margin: 4px 0; }
+#panel .pcode b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+#panel .pcode.warn b { color: var(--warn); }
+#panel .pcode .desc { display: block; color: var(--muted); margin-left: 12px; }
+#panel .ep { padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#panel .ep .role { margin-right: 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+#panel .ep dl { margin-top: 8px; }
+#panel .link { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }

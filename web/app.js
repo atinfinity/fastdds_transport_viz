@@ -550,17 +550,74 @@
   /** What the simple view folds of a card; renderPanel() keeps it open. */
   const detailsHtml = (id, html) => `<details class="more" data-key="${escapeHtml(id)}"><summary>Details</summary>${html}</details>`;
 
-  /** The verdict of a pair, its transport, and each problem with its remedy. */
-  function verdictHtml(p) {
+  const REASON_TITLES = globalThis.TRANSPORT_VIZ_REASON_TITLES || {};
+  const dash = '\u2014';
+
+  /** The codes that are wrong with a pair: its warnings and the findings of its verdict, each once. */
+  const warnCodes = p => [...new Set([...p.warnings, ...verdictOf(p).findings.map(f => f.code)])];
+
+  /** The remedies of a pair's warnings and findings, once each: the How to fix card shows them (#436). */
+  function fixCodes(p) {
+    const rem = state.doc.reason_code_remedies || {};
+    return warnCodes(p).filter(c => rem[c]);
+  }
+
+  /** The verdict of a pair as a card: its transport, the verdict in words, why in the document's own words. */
+  function verdictCard(p) {
     const v = verdictOf(p);
     const ok = v.level === 'ok' || v.level === 'likely';
-    const note = v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : '';
-    return `<div style="margin:4px 0">${badge(p)} ${levelHtml({ level: v.level, text: ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] }) })}${note}</div>` +
-      v.findings.map(f => {
-        const fix = remedy(f.code);
-        return `<div class="finding"><span class="level ${SEVERITY_RANK.has(f.severity) ? f.severity : 'error'}">!</span> ${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}${fix ? `<span class="fix">fix: ${escapeHtml(fix)}</span>` : ''}</div>`;
-      }).join('') +
-      v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('');
+    const cls = ok ? 'ok' : v.level === 'error' ? 'error' : v.level === 'warning' ? 'warning' : 'info';
+    const text = ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] });
+    const desc = (state.doc.reason_code_descriptions || {})[warnCodes(p)[0]];
+    return `<div class="vcard ${cls}"><div class="vhead">${badge(p)} ${levelHtml({ level: v.level, text })}</div>
+      ${v.findings.map(f => `<div class="finding">${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}</div>`).join('')}
+      ${!ok && desc ? `<div class="vwhy">${escapeHtml(desc)}</div>` : ''}
+      ${v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('')}
+      <div class="chips"><span class="chip2">confidence <b>${escapeHtml(v.level === 'likely' ? 'likely' : p.confidence)}</b></span>${v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : ''}</div></div>`;
+  }
+
+  /** The How to fix card: the remedies of the warnings, and nothing for a pair without one. */
+  function fixCard(p) {
+    const rem = state.doc.reason_code_remedies || {};
+    const codes = fixCodes(p);
+    if (!codes.length) return '';
+    return `<div class="fixcard"><h3>How to fix</h3>${codes.map(c => `<div class="fixline">${escapeHtml(rem[c])}</div>`).join('')}</div>`;
+  }
+
+  /** The six cells of the Measured grid; a value that was not measured is a dash. */
+  function measuredGrid(p) {
+    const m = p.measured;
+    const has = m && m.available;
+    const cell = (k, v, sub, title) => `<div class="kv"><div class="k">${k}</div><div class="v"${title ? ` title="${escapeHtml(title)}"` : ''}>${v ? escapeHtml(v) : dash}</div>${sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}</div>`;
+    const lat = m && m.latency_s && typeof m.latency_s.mean === 'number' ? m.latency_s : null;
+    const rate = rateText(m);
+    const loc = has && Array.isArray(m.locators) && m.locators.length ? m.locators[0] : null;
+    const locMain = loc ? `${loc.kind} :${loc.port}${m.locators.length > 1 ? ` +${m.locators.length - 1}` : ''}` : has && m.transports && m.transports.length ? m.transports.join('+') : '';
+    const note = has && !m.packets ? `<div class="muted mnote">${escapeHtml(measuredText(m, p.reasons))}</div>` : '';
+    return `<h3>Measured</h3><div class="measured">${
+      cell('Latency', lat ? humanSeconds(lat.mean) : '', lat ? `max ${humanSeconds(lat.max)}` : '') +
+      cell('Rate', rate ? `${rate} Hz` : '', '', rateTitle(m)) +
+      cell('Lost', lossText(m)) +
+      cell('Packets', has && m.packets ? String(m.packets) : '') +
+      cell('Data', has && typeof m.bytes === 'number' && m.packets ? humanBytes(m.bytes, 'B') : '') +
+      cell('Locator', locMain, loc && loc.address ? loc.address : '')}</div>${note}`;
+  }
+
+  /** The RTPS counters of a pair's reader, one line (Detailed only). */
+  function rtpsLine(p) {
+    const r = p.measured && p.measured.reliability;
+    return r ? `<div class="rtps">${['heartbeats', 'acknacks', 'gaps', 'nackfrags'].map(k => `${k} <b>${r[k]}</b>`).join(' ')}${typeof r.resent_datas === 'number' ? ` resent <b>${r.resent_datas}</b>` : ''}</div>` : '';
+  }
+
+  /** One reason or warning as a folded row: its one-line title and code, the description and a tip below. */
+  function reasonRow(vp, c, warn, fixed) {
+    const doc = state.doc;
+    const title = REASON_TITLES[c] || codeSentence(c, doc) || c;
+    const tip = !warn && !fixed.has(c) && (doc.reason_code_remedies || {})[c];
+    const open = warn && !simple();
+    return `<details class="reason${warn ? ' warn' : ''}" data-key="reason|${escapeHtml(state.detail)}|${escapeHtml(vp.id)}|${escapeHtml(c)}"${open ? ' open' : ''}>
+      <summary><span class="dot"></span><span class="rt"><span class="ttl">${escapeHtml(title)}</span><span class="code${warn ? ' warn' : ''}"><b>${escapeHtml(c)}</b></span></span>${tip ? '<span class="tag">tip</span>' : ''}</summary>
+      <div class="rb">${escapeHtml((doc.reason_code_descriptions || {})[c] || '')}${tip ? `<div class="tipline"><span class="tag">tip</span> ${escapeHtml(tip)}</div>` : ''}</div></details>`;
   }
 
   function codeList(codes, warn) {
@@ -587,7 +644,7 @@
   }
 
   function endpointDetails(label, ep, selected) {
-    return `<h3>${label}</h3><dl>
+    return `<dl>
       <dt>node</dt><dd>${escapeHtml(ep.node || '(non-ROS participant)')}</dd>
       <dt>host</dt><dd>${escapeHtml(ep.host)}${ep.process ? ` (pid ${escapeHtml(ep.process)})` : ''}</dd>
       <dt>guid</dt><dd><code>${escapeHtml(ep.guid)}</code></dd>
@@ -610,12 +667,11 @@
   function pathHtml(vp) {
     const p = vp.pair;
     const warns = new Set(p.warnings);
-    const codes = found => found.map(c => codeList([c], warns.has(c))).join('');
+    const codes = found => found.map(c => `<span class="pcode ${warns.has(c) ? 'warn' : ''}"><b>${warns.has(c) ? '!' : ''}${escapeHtml(c)}</b><span class="desc">${escapeHtml((state.doc.reason_code_descriptions || {})[c] || '')}</span></span>`).join('');
     const path = decisionPath(state.doc, p);
     if (!path) {
       return `<div class="muted path-none">${state.doc.decision_rules ? 'No decision path: this viewer cannot read the decision rules of this document (a later version, or malformed).' :
-        'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>
-        ${codeList(p.reasons, false)}${codeList(p.warnings, true)}`;
+        'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>`;
     }
     const open = new Set([...panel.node().querySelectorAll('.path details[open], .path-measured details[open]')].map(d => d.dataset.step));
     const facts = (step, key) => {
@@ -678,19 +734,23 @@
 
   function pairCard(vp, selected, marks) {
     const p = vp.pair;
-    const measured = `<div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
-      ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}`;
-    const numbers = [['latency', latencyText(p.measured)], ['loss', lossText(p.measured)]].filter(([, text]) => text).map(([k, text]) => `${k} ${text}`).join(' · ');
-    const ends = `<div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
-    const detail = () => `${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
-      ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}`;
+    const names = `${escapeHtml(p.writer_node || vp.writerNode)} → ${escapeHtml(p.reader_node || vp.readerNode)}`;
+    const fixed = new Set(fixCodes(p));
+    const bad = warnCodes(p);
+    const rows = [...bad.map(c => reasonRow(vp, c, true, fixed)), ...p.reasons.filter(c => !bad.includes(c)).map(c => reasonRow(vp, c, false, fixed))].join('');
+    const ep = (role, e, sel) => `<div class="ep"><div class="who"><span class="role">${role}</span><b>${escapeHtml(e.node || '(non-ROS participant)')}</b>${e.process ? ` <span class="muted">pid ${escapeHtml(e.process)}</span>` : ''}</div>${simple() ? '' : endpointDetails(role, e, sel)}</div>`;
+    const head = selected ?
+      `<div class="ph"><div class="title">${names}</div><div class="sub"><code>${escapeHtml(vp.topic.topic)}</code> · ${escapeHtml(vp.topic.type)}</div></div>` :
+      `<div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div><div class="muted">${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
     return `<div class="pair ${selected ? 'selected' : ''}">
       ${marks ? changeHtml(vp, marks) : ''}
-      <div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div>
+      ${head}
+      ${verdictCard(p)}${fixCard(p)}
       ${replaying() ? replayCharts(identOf(vp), selected) : ''}
-      ${simple() ? `${verdictHtml(p)}${numbers ? `<div class="numbers">${escapeHtml(numbers)}</div>` : ''}${ends}${detailsHtml(vp.id, measured + detail())}` : `${measured}
-      ${ends}
-      ${detail()}`}
+      ${measuredGrid(p)}${simple() ? '' : rtpsLine(p)}
+      <h3>Why ${escapeHtml(p.transport)}</h3>${rows}${!simple() && selected ? pathHtml(vp) : ''}
+      <h3>Endpoints</h3>${ep('Writer', vp.writer)}${ep('Reader', vp.reader, p.locator)}
+      ${simple() ? '<button class="link show-all">Show everything (Detailed)</button>' : ''}
     </div>`;
   }
 
@@ -705,11 +765,12 @@
 
   /** The panel keeps the open details of its cards, and the focus on one, when it is drawn again. */
   function renderPanel(scene) {
-    const open = new Set([...panel.node().querySelectorAll('details.more[open]')].map(d => d.dataset.key));
+    const was = new Map([...panel.node().querySelectorAll('details.more, details.reason')].map(d => [d.dataset.key, d.open]));
     const at = document.activeElement && document.activeElement.closest('#panel details');
     const focused = at && { ...at.dataset };
     drawPanel(scene);
-    for (const d of panel.node().querySelectorAll('details.more')) if (open.has(d.dataset.key)) d.open = true;
+    for (const d of panel.node().querySelectorAll('details.more, details.reason')) if (was.has(d.dataset.key)) d.open = was.get(d.dataset.key);
+    for (const b of panel.node().querySelectorAll('.show-all')) b.addEventListener('click', () => document.querySelector('#detail [data-detail=detailed]').click());
     if (!focused || (document.activeElement && document.activeElement !== document.body)) return;
     const back = [...panel.node().querySelectorAll('details')].find(d => d.dataset.step === focused.step && d.dataset.key === focused.key);
     if (back) back.querySelector('summary').focus({ preventScroll: true });
@@ -828,6 +889,7 @@
     if (state.doc) for (const tp of state.doc.topics) for (const p of tp.pairs) perTransport.set(p.transport, (perTransport.get(p.transport) || 0) + 1);
     box.selectAll('label').select('.n').text(t => String(perTransport.get(t) || 0));
     d3.select('#legend').html(
+      '<span class="item"><span class="sw" style="border-top-color:var(--c-none)"></span>certain</span>' +
       '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
       (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
@@ -884,7 +946,7 @@
     const status = document.getElementById('status');
     status.classList.toggle('warn', anyWarn);
     status.hidden = !['shm', 'host', 'discovery'].some(i => document.getElementById(i).textContent);
-    state.statusWant = state.statusUser !== undefined ? state.statusUser : anyWarn;
+    state.statusWant = state.statusUser !== undefined ? state.statusUser : false;
     status.open = state.statusWant;
     // the chip says the machine in one line when SHM is known, else what is in it
     const sh = d.shm;

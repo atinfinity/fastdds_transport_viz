@@ -604,7 +604,7 @@ const HEADINGS = '[...document.querySelectorAll("#panel .pair.selected h3")].map
 test('measured path: below the predicted one on a dashed rail, with its end and the codes neither claims', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const pair = await selectPair(page, sample, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
   const want = M.measuredPath(sample, pair);
-  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Writer', 'Reader']);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['How to fix', 'Measured', 'Why UDPv4', 'Decision path', 'Measured', 'Endpoints']);
   const items = await page.evaluate(MEASURED);
   assert.equal(items.filter(c => c === 'taken').length, want.asked.length);
   assert.deepEqual(items.filter(c => !['taken', 'skipped'].includes(c)), ['end']);
@@ -619,7 +619,7 @@ test('measured path: below the predicted one on a dashed rail, with its end and 
   const before = await page.render();
   await setTransport(page, 'SHM', false);
   await page.waitForRender(before, 'the same panel again');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel details[open]")].map(d => d.dataset.step)'), ['measured:datasharing']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel details[data-step][open]")].map(d => d.dataset.step)'), ['measured:datasharing']);
   assert.match(await page.text('#panel .path-measured details[open]'), /DATA sent through a transport/);
   const again = await page.render();
   await setTransport(page, 'SHM', true);
@@ -645,7 +645,7 @@ test('measured path: below the predicted one on a dashed rail, with its end and 
     .map(li => getComputedStyle(li).borderLeftStyle)`), ['dotted']);
   // replaced: the measured end says it, with no line of a predicted end that differs
   assert.doesNotMatch(await page.text('#panel .pair.selected'), /the predicted path ends at/);
-  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Other codes', 'Writer', 'Reader']);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['Measured', 'Why SHM', 'Decision path', 'Measured', 'Other codes', 'Endpoints']);
   const codes = await page.evaluate('[...document.querySelectorAll("#panel .pair.selected .code > b")].map(b => b.textContent)');
   for (const c of doc.topics[0].pairs[0].reasons) assert.equal(codes.filter(x => x.includes(c)).length, 1, c);
   assert.match(await page.evaluate('document.querySelector("#panel .path-measured").nextElementSibling.nextElementSibling.textContent'), /some-later-code/);
@@ -708,7 +708,7 @@ test('measured path: not measured without statistics; the block of #257 without 
       await page.waitForRender(shown, 'a document of the #257 binary');
       await selectPair(page, doc, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
       assert.equal(await page.count('#panel .path-measured, #panel .path-unmeasured'), 0);
-      assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured and other codes', 'Writer', 'Reader']);
+      assert.deepEqual(await page.evaluate(HEADINGS), ['How to fix', 'Measured', 'Why UDPv4', 'Decision path', 'Measured and other codes', 'Endpoints']);
       assert.match(await page.text('#panel .pair.selected'), /Measured and other codes\s*measured UDPv4/);
     }
   });
@@ -1221,17 +1221,17 @@ test('simple: the panel says what is wrong and how to fix it, Details has the re
   const { findings } = M.pairVerdict(vp.pair, split);
   assert.ok(findings.length > 0);
   for (const f of findings) assert.ok(card.includes(f.sentence), f.sentence);
-  assert.ok(card.includes(`fix: ${split.reason_code_remedies[findings[0].code]}`));
-  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), false);
-  assert.equal(await page.count('#panel details.more ol.path'), 1);
-  assert.match(await page.text('#panel details.more'), /guid/);
-  assert.equal(await page.count('#panel .pair > h3'), 0, 'the endpoints are only in Details');
-  await page.evaluate('(() => { document.querySelector("#panel details.more").open = true; document.querySelector("#panel details.more summary").focus(); return true; })()');
+  assert.ok((await page.text('#panel .fixcard')).includes(split.reason_code_remedies[findings[0].code]));
+  assert.ok(await page.count('#panel details.reason') > 0);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#panel details.reason")].every(d => !d.open)'), true);
+  assert.equal(await page.count('#panel .path, #panel .pair dl'), 0, 'the decision path and the endpoint details are in Detailed');
+  assert.equal(await page.count('#panel .show-all'), 1);
+  await page.evaluate('(() => { document.querySelector("#panel details.reason").open = true; document.querySelector("#panel details.reason summary").focus(); return true; })()');
   const before = await page.render();
   await setChecked(page, '#filter-internal', false);
   await page.waitForRender(before);
-  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), true);
-  assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.more summary")'), true);
+  assert.equal(await page.evaluate('document.querySelector("#panel details.reason").open'), true);
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.reason summary")'), true);
 }));
 
 test('simple: an arrow has its verdict as a tooltip and in the panel; none in the detailed view', opts, withSimple('?src=sample/shm_split.json', async (page) => {
@@ -1365,7 +1365,11 @@ test('simple: the latency and the loss that were measured are in the table and o
   assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Latency', 'Loss', 'Verdict']);
   const vp = M.buildModel(sample).pairs.find(x => M.latencyText(x.pair.measured) && M.lossText(x.pair.measured) && !M.isInternalTopic(x.topic));
   await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
-  assert.equal(await page.text('#panel .pair > .numbers'), `latency ${M.latencyText(vp.pair.measured)} · loss ${M.lossText(vp.pair.measured)}`);
+  const cells = await page.evaluate('[...document.querySelectorAll("#panel .pair .measured .kv")].map(c => [c.querySelector(".k").textContent, c.querySelector(".v").textContent, c.querySelector(".s") ? c.querySelector(".s").textContent : ""])');
+  const byName = Object.fromEntries(cells.map(([k, v, sub]) => [k, [v, sub]]));
+  assert.deepEqual(cells.map(c => c[0]), ['Latency', 'Rate', 'Lost', 'Packets', 'Data', 'Locator']);
+  assert.equal(`${byName.Latency[0]} (${byName.Latency[1]})`, M.latencyText(vp.pair.measured));
+  assert.equal(byName.Lost[0], M.lossText(vp.pair.measured));
 }));
 
 test('simple: a quiet machine has no line; a note and a likely verdict are told', opts, withSimple('?src=sample/sample.json', async (page) => {
