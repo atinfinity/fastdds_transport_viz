@@ -77,7 +77,7 @@ def test_documents(serve, seen):
     assert seen.got == [{'a': 1}, {'b': 'あ'}]
     assert seen.states == ['connecting', 'connected']
     assert seen.running and not seen.why and sum(seen.bad) == 0
-    assert server.requests == ['/events']
+    assert set(server.requests) == {'/events'}      # Qt may send it again (#439)
 
 
 def test_an_event_that_is_no_document(serve, seen):
@@ -266,7 +266,7 @@ def test_no_stream_that_does_not_end(serve, seen, capfd, monkeypatch, status):
     qt.APP.processEvents()
     time.sleep(0.3)
     qt.APP.processEvents()
-    assert seen.states == ['connecting']
+    assert seen.states == ['connecting'] and len(seen.why) == 1
     assert 'QNetworkReply' not in capfd.readouterr().err
 
 
