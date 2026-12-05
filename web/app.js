@@ -769,6 +769,13 @@
     const at = document.activeElement && document.activeElement.closest('#panel details');
     const focused = at && { ...at.dataset };
     drawPanel(scene);
+    if (state.selection) {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'close'; x.textContent = '\u00d7';
+      x.title = 'Close (clear the selection)'; x.setAttribute('aria-label', 'Close the details');
+      x.addEventListener('click', () => select(null));
+      panel.node().appendChild(x);
+    }
     for (const d of panel.node().querySelectorAll('details.more, details.reason')) if (was.has(d.dataset.key)) d.open = was.get(d.dataset.key);
     for (const b of panel.node().querySelectorAll('.show-all')) b.addEventListener('click', () => document.querySelector('#detail [data-detail=detailed]').click());
     if (!focused || (document.activeElement && document.activeElement !== document.body)) return;
@@ -792,7 +799,7 @@
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
+      panel.html(`<h2 class="pairtitle">${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -1695,6 +1702,30 @@
   function storedDetail() {
     try { return localStorage.getItem(DETAIL_KEY); } catch { return null; }
   }
+  // the detail pane's width (#436): 320px to 60vw, kept across reloads
+  (function panelResize() {
+    const KEY = 'transport_viz.panel', main = document.querySelector('main'), bar = document.getElementById('panel-resize');
+    const clamp = (w) => Math.round(Math.min(Math.max(w, 320), Math.max(320, window.innerWidth * 0.6)));
+    const apply = (w) => { main.style.setProperty('--panel-w', `${w}px`); bar.setAttribute('aria-valuenow', String(w)); };
+    const save = (w) => { try { localStorage.setItem(KEY, String(w)); } catch { /* not remembered */ } };
+    let w = 440;
+    try { const v = Number(localStorage.getItem(KEY)); if (v > 0) w = v; } catch { /* default */ }
+    w = clamp(w); apply(w);
+    bar.setAttribute('aria-valuemax', String(Math.round(window.innerWidth * 0.6)));
+    bar.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); bar.setPointerCapture(ev.pointerId); bar.classList.add('drag');
+      const move = (m) => { w = clamp(main.getBoundingClientRect().right - m.clientX); apply(w); };
+      const up = () => { bar.classList.remove('drag'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); save(w); };
+      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+    });
+    bar.addEventListener('keydown', (ev) => {
+      const step = ev.shiftKey ? 80 : 20;
+      const next = ev.key === 'ArrowLeft' ? w + step : ev.key === 'ArrowRight' ? w - step : ev.key === 'Home' ? 320 : ev.key === 'End' ? Infinity : null;
+      if (next === null) return;
+      ev.preventDefault(); w = clamp(next); apply(w); save(w);
+    });
+    window.addEventListener('resize', () => { w = clamp(w); apply(w); });
+  })();
   d3.selectAll('#detail button')
     .on('click', function () { setDetail(this.dataset.detail); })
     .on('keydown', function (ev) {

@@ -70,7 +70,7 @@ header .live.ended .dot, header .live.reconnecting .dot { background: var(--warn
 .legend span.item { margin-right: 10px; white-space: nowrap; }
 body { display: flex; flex-direction: column; }
 header, .toolbar, .timeline { flex: none; }
-main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-height: 0; }
+main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6px var(--panel-w); flex: 1 1 auto; min-height: 0; }
 .muted { color: var(--muted); }
 .btn:disabled { opacity: .45; cursor: default; }
 .view { overflow: auto; position: relative; }
@@ -320,3 +320,15 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #panel .ep .role { margin-right: 10px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #panel .ep dl { margin-top: 8px; }
 #panel .link { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* the pane resizer (#436) */
+#panel-resize { cursor: col-resize; background: var(--line); opacity: .5; touch-action: none; }
+#panel-resize:hover, #panel-resize:focus-visible, #panel-resize.drag { background: var(--accent); opacity: 1; outline: 0; }
+#panel { position: relative; min-width: 0; }
+#panel .close { position: absolute; top: 10px; right: 12px; width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+#panel .close:hover { color: var(--fg); }
+/* heading: a small label, then a large title that is not upper-cased */
+#panel h2.pairtitle { margin: 16px 28px 4px 0; font-size: 18px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--fg); }
+#panel h2.pairtitle::before { content: 'PAIR'; display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+#panel h2 { margin-right: 32px; }
+#panel details.reason > summary > .tag { align-self: center; line-height: 16px; margin: 0; }
