@@ -1,23 +1,13 @@
 // Copyright 2026 atinfinity
 // SPDX-License-Identifier: Apache-2.0
 //
-// The Foxglove extension of fastdds_transport_viz (#313). A placeholder panel until the pair
-// table lands: it only says which topic it will read.
+// The Foxglove extension of fastdds_transport_viz (#313): one panel, the pair table of the
+// documents of `transport_viz --watch --publish`.
 
-import type { ExtensionContext, PanelExtensionContext } from "@foxglove/extension";
+import type { ExtensionContext } from "@foxglove/extension";
 
-import { DOCUMENT_TOPIC } from "./adapter";
-
-function initPanel(context: PanelExtensionContext): () => void {
-  const note = document.createElement("p");
-  note.style.padding = "1em";
-  note.textContent = `Transport Viz: the pair table of ${DOCUMENT_TOPIC} is not implemented yet.`;
-  context.panelElement.replaceChildren(note);
-  return () => {
-    context.panelElement.replaceChildren();
-  };
-}
+import { initTransportPanel } from "./panel";
 
 export function activate(extensionContext: ExtensionContext): void {
-  extensionContext.registerPanel({ name: "Transport Viz", initPanel });
+  extensionContext.registerPanel({ name: "Transport Viz", initPanel: initTransportPanel });
 }
