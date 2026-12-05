@@ -2,12 +2,12 @@
 [34mUDPv4 █████████████[0m  [32mSHM █████████████[0m  [33mDATA_SHARING █████████████[0m
 
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON
-/bounded  std_msgs/msg/Int32   1     1     [33mDATA_SHARING[0m x1   143 µs         0
-  /bounded_pub -> /bounded_sub             [33mDATA_SHARING[0m      143 µs   10.0  0
-/chatter  std_msgs/msg/String  1     2     [32mSHM[0m x1, [34mUDPv4[0m x1  299 µs         0     [33mreader-no-shm-locator[0m
-  /talker -> /listener                     [32mSHM[0m               299 µs   1.0   0
-  /talker -> /listener_udp                 [34mUDPv4[0m             266 µs   1.0   0     [33mreader-no-shm-locator[0m
+/bounded  std_msgs/msg/Int32   1     1     [33mDATA_SHARING[0m x1   233 µs         0
+  /bounded_pub -> /bounded_sub             [33mDATA_SHARING[0m      233 µs   10.0  0
+/chatter  std_msgs/msg/String  1     2     [34mUDPv4[0m x1, [32mSHM[0m x1  569 µs         0     [33mreader-no-shm-locator[0m
+  /talker -> /listener_udp                 [34mUDPv4[0m             496 µs   1.0   0     [33mreader-no-shm-locator[0m
+  /talker -> /listener                     [32mSHM[0m               569 µs   1.0   0
 
-[1mdiscovery: [0m7 participants (SIMPLE) in 6 processes on 2 hosts, 42 pairs, 150 endpoints
+[1mdiscovery: [0m5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints
 
 [2mmore: --wide (every reason code, host ids, pids, max latency, measured packets, counters) | --explain (the codes of each pair and what they mean)[0m
