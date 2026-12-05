@@ -516,12 +516,13 @@ test('table: rows stay within two lines at 1280 px with the pane open (#443)', o
       assert.ok(m.rows > rows);
       assert.ok(Math.max(...m.heights) <= 45, m.heights.join(','));
       assert.deepEqual(m.cut, []);
-      // at 1800 px (the docs shot) the last column fits the pane instead of running under it
-      await page.send('Emulation.setDeviceMetricsOverride', { width: 1800, height: 800, deviceScaleFactor: 1, mobile: false });
+      // on a wide window the last column fits the view instead of running under the pane; 1920 px
+      // rather than the 1800 px of the docs shot, as the fonts of a Linux runner are wider
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 800, deviceScaleFactor: 1, mobile: false });
       await page.evaluate('new Promise(r => setTimeout(() => r(true), 300))');
       const wide = await page.evaluate(`(() => { const v = document.getElementById('table-view');
         return { sw: v.scrollWidth, cw: v.clientWidth }; })()`);
-      assert.ok(wide.sw <= wide.cw, `the table fits at 1800 px: ${wide.sw} > ${wide.cw}`);
+      assert.ok(wide.sw <= wide.cw, `the table fits at 1920 px: ${wide.sw} > ${wide.cw}`);
       page.checkErrors();
     } finally {
       await page.close();
