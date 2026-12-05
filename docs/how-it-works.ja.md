@@ -321,7 +321,7 @@ peer をポート付きで書くか、プロファイルで UDP トランスポ�
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 
 観測用 participant に initial peer を適用したとき (range `LOCALHOST` なら static peer の有無によらず、`SUBNET` なら
-static peer があるとき)、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まります。
+static peer があるとき。Jazzy では rcl が `ROS_LOCALHOST_ONLY=1` を `LOCALHOST` に読み替えるので、これも数えます)、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まります。
 `--timeout` の既定の 6 秒はこれより長くしてあります ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。
 このとき JSON の `discovery.min_observation_seconds` は 3.5 で、下限が無ければ 0 です。
 participant は新しい participant にすぐ応答するので、通常はすべてが 1 秒足らずで発見されます。しかし

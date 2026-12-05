@@ -350,7 +350,8 @@ tool cannot see the nodes, `ros2 topic list` in that environment will not either
 [development.md](development.md#two-physical-hosts).
 
 With initial peers on the observer participant - the range `LOCALHOST`, with or without
-static peers, or static peers under `SUBNET` - a one-shot run observes for at least 3.5 s
+static peers, or static peers under `SUBNET`; on Jazzy `ROS_LOCALHOST_ONLY=1` counts as
+`LOCALHOST`, which rcl maps it to - a one-shot run observes for at least 3.5 s
 before it stops on quiet, which the default `--timeout` of 6 s leaves room for
 ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405));
 `discovery.min_observation_seconds` in the JSON is 3.5 then, 0 without the floor. A participant
