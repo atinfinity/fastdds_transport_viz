@@ -687,8 +687,8 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 ```
 
 **下の 3 行ではツールにペアが 1 つも見えていません。** そのため、そこでコードが付いていないことは、その設定でコードが
-消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。その後、実際の Wi-Fi での
-実行で次のことが分かりました (Lyrical、Fast DDS 3.6.2。[検証ログ](verification-log.md#verification-results) の
+消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。その後の
+実行で次のことが分かりました (Lyrical、Fast DDS 3.6.2。特に書かない限り実際の Wi-Fi での実行です。[検証ログ](verification-log.md#verification-results) の
 #387 の 2026-12-04 と 2026-12-05 の行。回数を書いていないものは 1 回ずつの実行で、無線リンクでは何も測っていません):
 
 - **Wi-Fi だけのホスト。** `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、`ROS_STATIC_PEERS` と `LOCALHOST` の
@@ -698,15 +698,17 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 - **同じ Wi-Fi ネットワークの 2 台のホスト。** 既定の設定と `ROS_STATIC_PEERS` だけの設定では、2 台のノードが
   互いを見つけている状態でコードが付きました。Discovery Server では付きませんでした。`ROS_STATIC_PEERS` と
   `LOCALHOST` の組み合わせ、および `unicast_discovery.xml` では、どちらのホストにもマルチキャストポートのソケットが
-  無く、コードも付きませんでしたが、ツールにペアが見えたのは 12 回中 1 回だけでした
+  無く、コードも付きませんでしたが、当時のビルドではツールにペアが見えたのは 12 回中 1 回だけでした
   ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397))。これらの設定では、コードが
   付いていないことは、ツールがリンクを見て正しく判定したことの証拠にはなりません。
+  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) の修正の後は、こうした実行の多くでペアが
+  見えました (#397 の 2026-12-05 の行)。そこではコードは記録していません。
 - **設定が混在するホスト** (talker は `unicast_discovery.xml`、listener は既定の設定)。13 回の実行すべてで、
-  ペアは 0 のままコードが付きました。ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
+  ペアは 0 のままコードが付きました。記録した 8 回では、ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
   プロセスについての報告につながるかどうかは、この実行からは分かりません。
-- **ポートの変更。** このルールが見るのはポート 7400 + 250 x domain です。プロファイルで `portBase` や
-  `domainIDGain` を変えた participant は別のポートで待ち受けるので、コードは付きません (ソケットは `lo` だけの
-  コンテナで読みました)。
+- **ポートの変更** (Humble、Jazzy、Lyrical。`lo` だけのコンテナでの実行で、Wi-Fi ではありません)。このルールが
+  見るのはポート 7400 + 250 x domain です。プロファイルで `portBase` や `domainIDGain` を変えた participant は
+  別のポートで待ち受けるので、ホストでほかに誰もそのポートで待ち受けていなければ、コードは付きません。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
 インターフェースが複数あるホスト、IPv6、マルチキャストポートで待ち受けているソケットの持ち主、設定が混在するホスト、

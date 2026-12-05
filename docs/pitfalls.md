@@ -735,7 +735,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 
 **In the last three rows the tool saw no pair**, so that the code is missing there is no
 evidence that the setting takes it away; only the missing socket on 21650 was seen. Later
-runs on real Wi-Fi say more (Lyrical, Fast DDS 3.6.2; the rows of 2026-12-04 and 2026-12-05
+runs say more (Lyrical, Fast DDS 3.6.2, on real Wi-Fi unless said otherwise; the rows of 2026-12-04 and 2026-12-05
 on #387 in the [verification log](verification-log.md#verification-results); single runs
 unless a count is given, and nothing was measured on the wireless link):
 
@@ -748,16 +748,19 @@ unless a count is given, and nothing was measured on the wireless link):
   code was said while the nodes of the two hosts discovered each other; with a Discovery
   Server it was not. With `ROS_STATIC_PEERS` and `LOCALHOST`, and with
   `unicast_discovery.xml`, neither host had a socket on the multicast port and the code was
-  not said, but the tool saw the pair in one run of twelve
+  not said, but with the build of the time the tool saw the pair in one run of twelve
   ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397)): for these settings the
-  missing code is not evidence that the tool saw the link and judged it right.
+  missing code is not evidence that the tool saw the link and judged it right. After the fix of
+  [#404](https://github.com/atinfinity/fastdds_transport_viz/pull/404) the tool saw the pair in
+  most such runs (the row of 2026-12-05 on #397); the code was not recorded there.
 - **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
-  defaults: the code was said in all thirteen runs, with 0 pairs. The tool never saw the
-  talker, so the runs do not say whether the socket of one process leads to a report about
+  defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
+  it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
   another.
-- **Custom ports.** The rule looks at port 7400 + 250 x domain. A participant whose profile
-  changes `portBase` or `domainIDGain` listens on another port and does not get the code
-  (the sockets were read in containers that have only `lo`).
+- **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
+  Wi-Fi). The rule looks at port 7400 + 250 x domain. A participant whose profile changes
+  `portBase` or `domainIDGain` listens on another port and does not get the code when nothing
+  else on the host listens on that port.
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
 with several interfaces, IPv6, whose socket listens on the multicast port, the mixed host,
