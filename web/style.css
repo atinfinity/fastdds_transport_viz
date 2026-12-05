@@ -116,8 +116,9 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .zone.tool rect { stroke: var(--muted); stroke-width: 1.5; }
 .zone text.label { font-weight: 600; }
 .zone text.split { fill: var(--warn); font-weight: 600; pointer-events: auto; cursor: pointer; paint-order: stroke; stroke: var(--halo); stroke-width: 4px; }
-.process rect { stroke: var(--rail); }
+.process rect { stroke: var(--rail); stroke-width: 1; fill: var(--surface-hover); fill-opacity: .6; }
 .legend .sw.box { width: 16px; height: 11px; border: 1px solid var(--rail); border-radius: 3px; }
+.legend .sw.box.process { background: color-mix(in srgb, var(--surface-hover) 60%, transparent); }
 .legend .sw.box.tool { border: 1.5px solid var(--muted); }
 .node rect { fill: var(--surface); stroke: var(--c-none); rx: 6; cursor: pointer; }
 .node.matched rect { stroke: var(--accent); fill: var(--match); }

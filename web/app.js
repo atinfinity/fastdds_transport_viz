@@ -903,7 +903,10 @@
   function boxLegend() {
     const nodes = state.model ? [...state.model.nodes.values()] : [];
     const item = (cls, text) => `<span class="item"><span class="sw box ${cls}"></span>${escapeHtml(text)}</span>`;
-    return (nodes.some(n => n.process_key) ? item('process', 'process') : '') +
+    // only a process of several nodes is drawn as a frame (#442)
+    const counts = new Map();
+    for (const n of nodes) if (n.process_key) counts.set(n.process_key, (counts.get(n.process_key) || 0) + 1);
+    return ([...counts.values()].some(c => c > 1) ? item('process', 'process') : '') +
       (nodes.some(n => n.ipc === 'tool') ? item('tool', "the tool's IPC namespace") : '');
   }
 
