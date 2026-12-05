@@ -1486,6 +1486,58 @@ std::string sentence_with_code(const std::string & code)
   return sentence.empty() ? printable(code) : sentence + " (" + printable(code) + ")";
 }
 
+/// The warnings of the machine, the statistics, shared memory, host and discovery blocks: the
+/// `!` lines go to `end`, the info ones to `notes` (shared by the simple view and a terminal's
+/// detailed table).
+void machine_lines(
+  const Snapshot & snap, SimpleLines & simple, std::vector<std::string> & end,
+  std::vector<std::string> & machine_notes)
+{
+  const auto machine = [&](const char * block, const std::string & code) {
+      if (severity(code) == Severity::Info) {
+        std::string note = block + (": " + sentence_with_code(code));
+        if (code == "udp-fragmentation-heavy") {
+          const auto fragments = fragmentation_text(snap.host);
+          if (!fragments.empty()) {note += ": " + printable(fragments);}
+        }
+        machine_notes.push_back(std::move(note));
+        return;
+      }
+      std::string text = block + (": " + sentence_with_code(code));
+      if (code == "udp-receive-buffer-overflow") {
+        for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
+          text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
+        }
+      } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
+        text += ": profile requests " + profile_excess_text(snap.host);
+      } else if (code == "interface-whitelist-unknown") {
+        const auto unknown = whitelist_unknown_text(snap.host);
+        if (!unknown.empty()) {text += ": " + printable(unknown);}
+      }
+      simple.problem(end, "", text, code);
+    };
+  if (snap.stats.enabled) {
+    for (const auto & w : snap.stats.warnings) {
+      machine("statistics", w);
+    }
+  }
+  if (snap.shm.available) {
+    for (const auto & w : snap.shm.warnings) {
+      machine("shared memory", w);
+    }
+  }
+  if (snap.host.present) {
+    for (const auto & w : snap.host.warnings) {
+      machine("host", w);
+    }
+  }
+  if (snap.discovery_load) {
+    for (const auto & w : snap.discovery_load->warnings) {
+      machine("discovery", w);
+    }
+  }
+}
+
 /// Cuts the cells of column `column` so that the rows fit `width`, down to 12 columns.
 void fit_column(std::vector<std::vector<std::string>> & rows, size_t column, size_t width)
 {
@@ -1676,49 +1728,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
 
   std::vector<std::string> end;
   std::vector<std::string> machine_notes;
-  const auto machine = [&](const char * block, const std::string & code) {
-      if (severity(code) == Severity::Info) {
-        std::string note = block + (": " + sentence_with_code(code));
-        if (code == "udp-fragmentation-heavy") {
-          const auto fragments = fragmentation_text(snap.host);
-          if (!fragments.empty()) {note += ": " + printable(fragments);}
-        }
-        machine_notes.push_back(std::move(note));
-        return;
-      }
-      std::string text = block + (": " + sentence_with_code(code));
-      if (code == "udp-receive-buffer-overflow") {
-        for (size_t i = 0; i < snap.host.overflows.size(); ++i) {
-          text += (i ? "; " : ": ") + overflow_text(printable(snap.host.overflows[i]));
-        }
-      } else if (code == "socket-buffer-too-small" && !profile_excess_text(snap.host).empty()) {
-        text += ": profile requests " + profile_excess_text(snap.host);
-      } else if (code == "interface-whitelist-unknown") {
-        const auto unknown = whitelist_unknown_text(snap.host);
-        if (!unknown.empty()) {text += ": " + printable(unknown);}
-      }
-      simple.problem(end, "", text, code);
-    };
-  if (snap.stats.enabled) {
-    for (const auto & w : snap.stats.warnings) {
-      machine("statistics", w);
-    }
-  }
-  if (snap.shm.available) {
-    for (const auto & w : snap.shm.warnings) {
-      machine("shared memory", w);
-    }
-  }
-  if (snap.host.present) {
-    for (const auto & w : snap.host.warnings) {
-      machine("host", w);
-    }
-  }
-  if (snap.discovery_load) {
-    for (const auto & w : snap.discovery_load->warnings) {
-      machine("discovery", w);
-    }
-  }
+  machine_lines(snap, simple, end, machine_notes);
   for (const auto & [code, pairs] : notes) {
     simple.note(
       end, std::to_string(pairs) + (pairs == 1 ? " pair: " : " pairs: ") +
@@ -1902,6 +1912,36 @@ std::string matrix_cell_text(const MatrixCell & cell, bool stats, bool color)
   return text;
 }
 
+namespace
+{
+/// `line` for the foot: where it is wider than a terminal (one-shot) it is broken at its
+/// ` | ` into lines of their own, the later ones indented by `hang`, so nothing is lost
+/// (--watch cuts to max_width instead).
+std::vector<std::string> folded(
+  const std::string & line, const std::string & hang, const RenderOptions & opt)
+{
+  std::vector<std::string> lines;
+  if (opt.max_width == 0 && opt.fit_width > 0 && visible_width(line) > opt.fit_width) {
+    size_t start = 0;
+    for (;; ) {
+      const size_t bar_at = line.find(" | ", start);
+      const size_t length = bar_at == std::string::npos ? bar_at : bar_at - start;
+      const std::string part = line.substr(start, length);
+      if (!lines.empty() && visible_width(lines.back() + " | " + part) <= opt.fit_width) {
+        lines.back() += " | " + part;
+      } else {
+        lines.push_back((lines.empty() ? "" : hang) + part);
+      }
+      if (bar_at == std::string::npos) {break;}
+      start = bar_at + 3;
+    }
+  } else {
+    lines.push_back(truncate_visible(line, opt.max_width));
+  }
+  return lines;
+}
+}  // namespace
+
 std::vector<std::string> summary_lines(const ViewSummary & summary, const RenderOptions & opt)
 {
   const bool color = opt.color;
@@ -1930,26 +1970,7 @@ std::vector<std::string> summary_lines(const ViewSummary & summary, const Render
   }
   line += " | " + plural(summary.hosts, "host", "hosts") + ", " +
     plural(summary.nodes, "node", "nodes");
-  std::vector<std::string> lines;
-  if (opt.max_width == 0 && opt.fit_width > 0 && visible_width(line) > opt.fit_width) {
-    // a one-shot table on a narrow terminal: the parts on lines of their own where the line
-    // would wrap, so nothing is lost (--watch cuts to max_width instead)
-    size_t start = 0;
-    for (;; ) {
-      const size_t bar_at = line.find(" | ", start);
-      const size_t length = bar_at == std::string::npos ? bar_at : bar_at - start;
-      const std::string part = line.substr(start, length);
-      if (!lines.empty() && visible_width(lines.back() + " | " + part) <= opt.fit_width) {
-        lines.back() += " | " + part;
-      } else {
-        lines.push_back(part);
-      }
-      if (bar_at == std::string::npos) {break;}
-      start = bar_at + 3;
-    }
-  } else {
-    lines.push_back(truncate_visible(line, opt.max_width));
-  }
+  std::vector<std::string> lines = folded(line, "", opt);
   if (color && !bar.empty()) {lines.push_back(truncate_visible(bar, opt.max_width));}
   return lines;
 }
@@ -2481,7 +2502,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   } else if (snap.topics.empty()) {
     os << "(no endpoints discovered in domain " << snap.domain << ")\n";
   }
-  if (snap.stats.enabled) {
+  if (snap.stats.enabled && !reduced) {
     os << "\nstatistics: " << snap.stats.samples << " samples from "
        << snap.stats.participants_with_stats.size() << " participant(s)";
     // What never reached the tool (#134). Cumulative, so under --watch it only grows: a frame
@@ -2525,7 +2546,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   // Discovery Servers (#86), verbose only: how the tool took part and every SERVER seen with
   // the participants attributed to it. A document from before the fields has no server and
   // observes as SIMPLE, so the line is silent for it.
-  if (opt.verbose) {
+  if (opt.verbose && !reduced) {
     std::vector<const Participant *> servers;
     std::map<std::string, size_t> served;
     for (const auto & p : snap.participants) {
@@ -2563,7 +2584,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
   }
 
-  if (snap.shm.available) {
+  if (snap.shm.available && !reduced) {
     const auto & shm = snap.shm;
     os << "\n" << paint("shared memory: ", BOLD, color) << printable(shm.path) << " "
        << human_bytes(static_cast<double>(shm.used_bytes), "B") << " used of "
@@ -2608,16 +2629,45 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     }
   }
 
-  if (snap.host.present) {
+  if (snap.host.present && !reduced) {
     if (!snap.shm.available) {os << "\n";}
     render_host(os, snap.host, color);
   }
-  if (snap.discovery_load) {
+  if (snap.discovery_load && !reduced) {
     if (!snap.shm.available && !snap.host.present) {os << "\n";}
     render_discovery_load(os, *snap.discovery_load, snap.stats.enabled, color);
   }
 
   parts.foot = cut_lines(os.str(), opt.max_width);
+  if (reduced) {
+    // Only the problems of the machine and the first part of the discovery line (#445); --wide
+    // and --explain have the rest, the pointer says so.
+    SimpleLines simple(opt);
+    std::vector<std::string> problems, notes;
+    machine_lines(snap, simple, problems, notes);
+    std::vector<std::string> tail;
+    tail.insert(tail.end(), problems.begin(), problems.end());
+    if (snap.discovery_load) {
+      std::ostringstream line;
+      render_discovery_load(line, *snap.discovery_load, snap.stats.enabled, color);
+      std::string first = line.str().substr(0, line.str().find('\n'));
+      first = first.substr(0, first.find(" | "));
+      if (!tail.empty()) {tail.push_back("");}
+      const auto lines = folded(first, "    ", opt);
+      tail.insert(tail.end(), lines.begin(), lines.end());
+    }
+    if (opt.hint && !snap.topics.empty()) {
+      const std::string more =
+        "more: --wide (every reason code, host ids, pids, max latency, measured packets, "
+        "counters) | --explain (the codes of each pair and what they mean)";
+      if (!tail.empty()) {tail.push_back("");}
+      for (const auto & l : folded(more, "    ", opt)) {tail.push_back(paint(l, DIM, color));}
+    }
+    if (!tail.empty()) {
+      parts.foot.push_back("");
+      parts.foot.insert(parts.foot.end(), tail.begin(), tail.end());
+    }
+  }
   keep_in_foot(parts, hidden_rows, opt);
 
   if (opt.explain) {

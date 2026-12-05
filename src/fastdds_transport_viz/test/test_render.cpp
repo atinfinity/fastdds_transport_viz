@@ -3803,6 +3803,23 @@ Snapshot example_snapshot()
   return s;
 }
 
+/// The example snapshot with the discovery summary of the documentation.
+Snapshot example_with_discovery()
+{
+  auto s = example_snapshot();
+  DiscoveryLoad d;
+  d.participants = 5;
+  d.protocols = {{"SIMPLE", 5}};
+  d.processes = 5;
+  d.hosts = 1;
+  d.participant_pairs = 20;
+  d.endpoints = 150;
+  d.traffic = DiscoveryLoad::Traffic{};
+  d.traffic->window_s = 3.0;
+  s.discovery_load = d;
+  return s;
+}
+
 std::string table_text(const TableParts & parts)
 {
   std::string out;
@@ -3826,7 +3843,7 @@ TEST(RenderTerminal, FitsTheExampleAt155Columns)
   opt.verbose = true;
   opt.fit_width = 155;
   EXPECT_EQ(
-    table_text(render_table_parts(example_snapshot(), opt)),
+    render_table(example_with_discovery(), opt),
     "TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON\n"
     "/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs        0\n"
     "  /bounded_pub -> /bounded_sub             DATA_SHARING      88.4 µs  10.0  0\n"
@@ -3834,7 +3851,12 @@ TEST(RenderTerminal, FitsTheExampleAt155Columns)
     "reader-no-shm-locator\n"
     "  /talker -> /listener                     SHM               273 µs   1.0   0\n"
     "  /talker -> /listener_udp                 UDPv4             132 µs   1.0   0     "
-    "reader-no-shm-locator\n");
+    "reader-no-shm-locator\n"
+    "\n"
+    "discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints\n"
+    "\n"
+    "more: --wide (every reason code, host ids, pids, max latency, measured packets, counters) | "
+    "--explain (the codes of each pair and what they mean)\n");
 }
 
 TEST(RenderTerminal, ShortensTheTypeAt100Columns)
@@ -3843,7 +3865,7 @@ TEST(RenderTerminal, ShortensTheTypeAt100Columns)
   opt.verbose = true;
   opt.fit_width = 100;
   EXPECT_EQ(
-    table_text(render_table_parts(example_snapshot(), opt)),
+    render_table(example_with_discovery(), opt),
     "TOPIC     TYPE             PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON\n"
     "/bounded  std_msgs/Int32   1     1     DATA_SHARING x1   88.4 µs        0\n"
     "  /bounded_pub -> /bounded_sub         DATA_SHARING      88.4 µs  10.0  0\n"
@@ -3851,7 +3873,41 @@ TEST(RenderTerminal, ShortensTheTypeAt100Columns)
     "reader-no-shm-locator\n"
     "  /talker -> /listener                 SHM               273 µs   1.0   0\n"
     "  /talker -> /listener_udp             UDPv4             132 µs   1.0   0     "
-    "reader-no-shm-locator\n");
+    "reader-no-shm-locator\n"
+    "\n"
+    "discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpoints\n"
+    "\n"
+    "more: --wide (every reason code, host ids, pids, max latency, measured packets, counters)\n"
+    "    --explain (the codes of each pair and what they mean)\n");
+}
+
+TEST(RenderTerminal, TheFootHasTheProblemsOfTheMachineAndTheFirstPartOfDiscovery)
+{
+  auto s = example_with_discovery();
+  s.discovery_load->traffic->sent.multicast.bytes = 1000;   // a part that a terminal leaves out
+  s.shm.available = true;
+  s.shm.warnings = {"shm-stale-files"};
+  s.host.present = true;
+  s.host.warnings = {"socket-buffer-too-small"};
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  const auto text = render_table(s, opt);
+  const auto foot = text.substr(text.find("\n\n") + 2);
+  EXPECT_EQ(foot.find("! shared memory: "), 0u) << foot;
+  EXPECT_NE(foot.find("! host: "), std::string::npos) << foot;
+  EXPECT_EQ(foot.find("metatraffic"), std::string::npos) << foot;
+  EXPECT_EQ(foot.find("shared memory: /"), std::string::npos) << foot;   // the usage line
+  EXPECT_NE(foot.find("\ndiscovery: 5 participants"), std::string::npos) << foot;
+  EXPECT_NE(foot.find("\n\nmore: --wide"), std::string::npos) << foot;
+  // the pointer is for a terminal only, as the `details:` line of simple is
+  opt.hint = false;
+  EXPECT_EQ(render_table(s, opt).find("more:"), std::string::npos);
+  // --explain and --wide keep the whole foot
+  opt.hint = true;
+  opt.explain = true;
+  EXPECT_NE(render_table(s, opt).find("metatraffic"), std::string::npos);
+  EXPECT_EQ(render_table(s, opt).find("more:"), std::string::npos);
 }
 
 TEST(RenderTerminal, NoPlainCodeNoMaxNoMeasuredColumn)
@@ -3863,7 +3919,7 @@ TEST(RenderTerminal, NoPlainCodeNoMaxNoMeasuredColumn)
   RenderOptions opt;
   opt.verbose = true;
   opt.fit_width = 155;
-  const auto text = render_table(s, opt);
+  const auto text = table_text(render_table_parts(s, opt));   // the foot says "codes" in more:
   for (const char * word : {"codes", "same-host-guid", "(max ", "measured=", "MEASURED", "WRITER"}) {
     EXPECT_EQ(text.find(word), std::string::npos) << word << "\n" << text;
   }
