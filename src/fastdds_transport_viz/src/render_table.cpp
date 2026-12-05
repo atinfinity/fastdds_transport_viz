@@ -2115,11 +2115,11 @@ void render_shm_foot(std::ostream & os, const Snapshot & snap, bool color, bool 
   }
 }
 
+// Only the problems of the machine and the first part of the discovery line (#445); --wide
+// and --explain have the rest, the pointer says so.
 void render_reduced_tail(
   TableParts & parts, const Snapshot & snap, const RenderOptions & opt, bool color)
 {
-    // Only the problems of the machine and the first part of the discovery line (#445); --wide
-    // and --explain have the rest, the pointer says so.
   SimpleLines simple(opt);
   std::vector<std::string> problems, notes;
   machine_lines(snap, simple, problems, notes);
@@ -2153,6 +2153,10 @@ void render_reduced_tail(
 namespace
 {
 
+// Lambdas inside: cut_cell cuts a cell to `cap` (0: not cut) for the widths TOPIC, TYPE and the
+// labels; left_widths gives the four cells of the left block of a row; reduce puts rows and pair
+// lines in their reduced columns (the left cell is padded to the same width in every row) and
+// returns the longest line, which is compared with fit_width.
 size_t narrow_to_fit(
   std::vector<std::vector<std::string>> & rows, std::vector<PairBlock> & blocks,
   std::vector<size_t> & widths, const Snapshot & snap, const RenderOptions & opt, bool color)
@@ -2166,7 +2170,6 @@ size_t narrow_to_fit(
   const auto pad_to = [](const std::string & text, size_t width) {
       return text + std::string(width - std::min(width, visible_width(text)), ' ');
     };
-    // `cap`: the widths TOPIC, TYPE and the labels are cut to (0: not cut)
   const auto cut_cell = [](std::string & cell, size_t cap) {
       if (cap == 0 || visible_width(cell) <= cap) {return;}
       const bool painted = cell.find('\033') != std::string::npos;
@@ -2194,7 +2197,6 @@ size_t narrow_to_fit(
         }
       }
     };
-    // the four cells of the left block of a row, and the label of a pair under them
   const auto left_widths = [&]() {
       std::vector<size_t> w(4, 0);
       for (const auto & r : rows) {
@@ -2213,7 +2215,6 @@ size_t narrow_to_fit(
       }
       return w;
     };
-    // rows and pair lines in their reduced columns; false: a row is wider than fit_width
   const auto reduce = [&]() {
       const auto lw = left_widths();
       const size_t left_block = lw[0] + lw[1] + lw[2] + lw[3] + 6;
@@ -2221,9 +2222,9 @@ size_t narrow_to_fit(
       for (auto & r : rows) {
         std::vector<std::string> out;
         if (watch) {out.push_back(r[0]);}
-        out.push_back(
-            pad_to(r[off], lw[0]) + "  " + pad_to(r[off + 1], lw[1]) + "  " +
-            pad_to(r[off + 2], lw[2]) + "  " + r[off + 3]);
+        const std::string head = pad_to(r[off], lw[0]) + "  " + pad_to(r[off + 1], lw[1]);
+        const std::string tail = pad_to(r[off + 2], lw[2]) + "  " + r[off + 3];
+        out.push_back(head + "  " + tail);
         out.push_back(r[off + 4]);
         if (stats) {out.insert(out.end(), {r[off + 5], r[off + 6], r[off + 7]});}
         out.push_back(r[off + 8]);
@@ -2236,12 +2237,12 @@ size_t narrow_to_fit(
           }
           if (!stats) {
             auto & c = line.cells;
-            c.erase(
-                c.begin() + std::min(c.size(), off + 2), c.begin() + std::min(c.size(), off + 5));
+            const auto first = c.begin() + std::min(c.size(), off + 2);
+            const auto last = c.begin() + std::min(c.size(), off + 5);
+            c.erase(first, last);
           }
         }
       }
-        // the left cell is padded to the same width in every row
       std::vector<std::vector<std::string>> all = rows;
       for (const auto & block : blocks) {
         for (const auto & line : block) {
