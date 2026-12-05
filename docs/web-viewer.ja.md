@@ -360,6 +360,7 @@ viewer は受信したフレームをすべて保持します
 | `--transport-viz PATH` | 実行するバイナリ (既定: スクリプトの隣、次に `$PATH`) |
 | `--verbose` | リクエストと受信した文書をログに出す |
 | `--record FILE` | `transport_viz` が出力する行 (1 行に 1 文書) をすべて `FILE` にも書き、[再生](#録画と再生)に使えるようにする (`FILE` は上書き。書けないときは `transport_viz` を起動する前に終了する) |
+| `--allow-origin ORIGIN` | `ORIGIN` のページが別オリジンから `/latest.json` と `/events` を読めるようにする。例: `https://app.foxglove.dev`、`http://localhost:8080`。繰り返し指定できる。[別オリジンのページ](#pages-of-another-origin)を参照 |
 | それ以外 | 転送: `--stats`、`--interval S`、`--domain N`、`--all`、`--topic REGEX`、`--timeout S` |
 
 `transport_viz` が終了するとサーバーは `status` イベントを送り (「live: transport_viz exited …」と
@@ -368,6 +369,36 @@ viewer は受信したフレームをすべて保持します
 `transport_viz` も一緒に止まり、サーバーは 0 で終了します。Docker 環境では `docker compose run --rm --service-ports dev` が
 ポート 8765 を公開するので、コンテナ内の `transport_viz_web --bind 0.0.0.0` にホストのブラウザから
 届きます。
+
+### 別オリジンのページ {#pages-of-another-origin}
+
+ブラウザはページに自分のオリジンの応答しか読ませません。`--allow-origin ORIGIN` を付けると、`ORIGIN` の
+ページ (今後の [Foxglove 拡張](foxglove.ja.md)のライブソースのための Foxglove アプリなど) も
+`/latest.json` と `/events` ストリームを読めます
+(CORS、[#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)):
+
+```bash
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
+  --allow-origin https://app.foxglove.dev --allow-origin http://localhost:8080
+```
+
+- オリジンは `http://HOST[:PORT]` か `https://HOST[:PORT]` で、ブラウザが `Origin` ヘッダーに書く形です: パスも末尾の
+  スラッシュも付けません。オリジンごとにオプションを 1 回指定します。一致は完全一致で、`*` も
+  オリジンでない値も起動時に拒否されます。
+- 値は比較の前に、ブラウザが送る形に書き直されます: スキームとホストは小文字、既定のポート (80、443) は
+  省き、ASCII 以外の文字を含むホスト名は punycode (`xn--`)、IPv6 アドレスは圧縮形です。`*` と `null` は
+  拒否され、10 進数 4 つでない IPv4 アドレス (`127.1`)、ほかのスキーム、ホストの `%` や制御文字、
+  IPv6 アドレス以外を囲む角括弧も拒否されます。`ß`、`ς`、ZWJ、ZWNJ を含むホストは Python とブラウザで
+  符号化が違うので拒否されます。`xn--` の形で渡してください。
+- `Origin` が一覧にあるリクエストには、それが `Access-Control-Allow-Origin` で返ります。この 2 つの
+  パスはオリジンによらず `Vary: Origin` を付けて答えるので、キャッシュが応答を取り違えません。また
+  再接続する `EventSource` のプリフライトに、この 2 つのパスへの `OPTIONS` が答えます。credentials の
+  ヘッダーは送りません。viewer 自身、そのファイル、`/metrics` は同一オリジンのままです。
+- オプションがなければ、サーバーは CORS ヘッダーを一切送りません。
+- **信頼するオリジンだけを並べてください。** サーバーには認証がなく、サーバーに届くブラウザで開いた、
+  一覧にあるオリジンのどのページも、サーバーが出すものを読めます。
+- `https` のページは別ホストの `http` のサーバーを読めません (混在コンテンツ)。サーバーが何を許しても
+  同じです。`localhost` や `127.0.0.1` のサーバーはブラウザが例外にしています。
 
 `transport_viz --watch --json` 自体は 1 行に 1 つのコンパクトな文書 (JSON Lines) を出力するので、
 他のプログラムからも同じストリームを読めます。その文書の `changes` オブジェクトは

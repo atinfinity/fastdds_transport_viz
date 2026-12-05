@@ -1,15 +1,21 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""web/serve.py with a fake transport_viz: framing, /latest.json, SSE, /metrics, shutdown."""
+"""web/serve.py with a fake transport_viz: framing, /latest.json, SSE, /metrics, CORS, shutdown."""
+import argparse
 import calendar
+import http.client
+import http.server
+import importlib.util
 import json
 import os
 import pathlib
 import re
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import urllib.request
 
@@ -392,3 +398,305 @@ def test_metrics_without_statistics_and_after_the_end(tmp_path):
         if proc.poll() is None:
             proc.kill()
         proc.wait()
+
+
+# --allow-origin (#313): a page of a listed origin, e.g. the Foxglove app, reads the documents
+
+FOXGLOVE = 'https://app.foxglove.dev'
+LOCAL = 'http://localhost:8080'
+
+
+def request(base, path, origin=None, method='GET'):
+    """Status, headers and (but for the event stream) the body of one request."""
+    conn = http.client.HTTPConnection(base[len('http://'):], timeout=5)
+    try:
+        conn.request(method, path, headers={'Origin': origin} if origin else {})
+        resp = conn.getresponse()
+        if path == '/events' and method == 'GET' and resp.status == 200:
+            # the headers, then up to the first document: the stream does not end by itself
+            body = b''
+            while b'event: document' not in body:
+                line = resp.fp.readline()
+                assert line, body
+                body += line
+        else:
+            body = resp.read()
+        return resp.status, resp.headers, body
+    finally:
+        conn.close()
+
+
+def cors(headers):
+    return {k: v for k, v in headers.items()
+            if k.lower().startswith('access-control-') or k.lower() == 'vary'}
+
+
+def start_cors(tmp_path, *origins, gated=False):
+    gate = tmp_path / 'go'
+    if not gated:
+        gate.write_text('')
+    extra = [str(gate)]
+    for value in origins:
+        extra += ['--allow-origin', value]
+    proc, base = start(tmp_path, src=FAKE_GATED, extra=extra)
+    return proc, base, gate
+
+
+def wait_latest(base, origin=None):
+    deadline = time.time() + 5
+    while True:
+        status, headers, body = request(base, '/latest.json', origin)
+        if status == 200 or time.time() > deadline:
+            return status, headers, body
+        time.sleep(0.05)
+
+
+def test_no_cors_headers_without_allow_origin(tmp_path):
+    proc, base, _ = start_cors(tmp_path)
+    try:
+        status, headers, body = wait_latest(base, FOXGLOVE)
+        assert status == 200 and json.loads(body)['schema_version'] == 1
+        assert cors(headers) == {}, headers
+        status, headers, body = request(base, '/events', FOXGLOVE)
+        assert status == 200 and b'event: document' in body
+        assert cors(headers) == {}, headers
+        # no preflight either: the base class does not know OPTIONS
+        assert request(base, '/events', FOXGLOVE, 'OPTIONS')[0] == 501
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_allow_origin_echoes_a_listed_origin(tmp_path):
+    # repeated, the second in upper case: it is matched as a browser serializes the Origin
+    proc, base, gate = start_cors(tmp_path, FOXGLOVE, 'HTTP://LocalHost:8080', gated=True)
+    try:
+        assert f'allowing the origins {FOXGLOVE} {LOCAL}' in _stderr_line(proc, 'allowing')
+        # before the first document: the 503 is readable by the page too
+        status, headers, _ = request(base, '/latest.json', FOXGLOVE)
+        assert status == 503
+        assert cors(headers) == {'Access-Control-Allow-Origin': FOXGLOVE, 'Vary': 'Origin'}
+        gate.write_text('')
+        for allowed in (FOXGLOVE, LOCAL):
+            status, headers, body = wait_latest(base, allowed)
+            assert status == 200 and json.loads(body)['schema_version'] == 1
+            # the origin echoed, never *, and no credentials
+            assert cors(headers) == {'Access-Control-Allow-Origin': allowed, 'Vary': 'Origin'}
+            status, headers, body = request(base, '/events', allowed)
+            assert status == 200 and b'event: document' in body
+            assert headers['Content-Type'].startswith('text/event-stream')
+            assert cors(headers) == {'Access-Control-Allow-Origin': allowed, 'Vary': 'Origin'}
+        # another origin, a near miss, or none: no ACAO, but the Vary that keeps caches apart
+        for other in ('https://evil.example', FOXGLOVE + '/', FOXGLOVE + ':8443',
+                      'http://app.foxglove.dev', 'null', None):
+            for path in ('/latest.json', '/events'):
+                status, headers, _ = request(base, path, other)
+                assert status == 200
+                assert cors(headers) == {'Vary': 'Origin'}, (other, path, headers)
+        # the static files and the metrics stay same-origin
+        for path in ('/index.html', '/metrics'):
+            status, headers, _ = request(base, path, FOXGLOVE)
+            assert status == 200 and cors(headers) == {}, (path, headers)
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def _stderr_line(proc, needle):
+    for line in proc.stderr:
+        if needle in line:
+            return line
+    return ''
+
+
+def test_allow_origin_preflight(tmp_path):
+    # an EventSource that reconnects sends Last-Event-ID, which needs a preflight
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        for path in ('/events', '/latest.json'):
+            status, headers, body = request(base, path, FOXGLOVE, 'OPTIONS')
+            assert status == 204 and body == b''
+            assert cors(headers) == {'Access-Control-Allow-Origin': FOXGLOVE, 'Vary': 'Origin',
+                                     'Access-Control-Allow-Methods': 'GET',
+                                     'Access-Control-Allow-Headers': 'Last-Event-ID',
+                                     'Access-Control-Max-Age': '600'}, headers
+            status, headers, _ = request(base, path, 'https://evil.example', 'OPTIONS')
+            assert status == 204 and cors(headers) == {'Vary': 'Origin'}, headers
+        assert request(base, '/metrics', FOXGLOVE, 'OPTIONS')[0] == 501
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+@pytest.mark.parametrize('value', ['*', 'null', FOXGLOVE + '/', 'app.foxglove.dev',
+                                   FOXGLOVE + '/path', FOXGLOVE + '?q', 'https://user@x.example',
+                                   'http://localhost:99999', 'http://localhost:', ''])
+def test_allow_origin_rejects_a_wildcard_or_a_malformed_value(tmp_path, value):
+    proc = subprocess.run(
+        [sys.executable, str(SERVE), '--port', '0', '--transport-viz', '/bin/false',
+         '--allow-origin', FOXGLOVE, '--allow-origin', value],
+        capture_output=True, text=True, timeout=10)
+    assert proc.returncode == 2, proc.stderr
+    assert 'argument --allow-origin' in proc.stderr
+    assert ('not allowed' if value in ('*', 'null') else 'SCHEME://HOST[:PORT]') in proc.stderr
+    assert 'listening' not in proc.stdout
+
+
+def load_serve():
+    spec = importlib.util.spec_from_file_location('serve', SERVE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize('value, expected', [
+    (FOXGLOVE, FOXGLOVE),
+    ('HTTP://LocalHost:8080', LOCAL),
+    (FOXGLOVE + ':443', FOXGLOVE),            # a browser leaves the default port out
+    ('http://localhost:80', 'http://localhost'),
+    ('https://localhost:80', 'https://localhost:80'),
+    ('https://Bücher.example', 'https://xn--bcher-kva.example'),   # punycode, as sent
+    ('http://127.0.0.1:8765', 'http://127.0.0.1:8765'),
+    ('http://[0:0::1]:8765', 'http://[::1]:8765'),   # compressed, as sent
+])
+def test_allow_origin_is_written_as_a_browser_sends_it(value, expected):
+    assert load_serve().origin(value) == expected
+
+
+@pytest.mark.parametrize('value, reason', [
+    ('http://127.1', 'four decimal numbers'),
+    ('http://0x7f.0.0.1', 'four decimal numbers'),
+    ('http://010.0.0.1', 'four decimal numbers'),
+    ('http://example.0', 'four decimal numbers'),
+    ('http://[::ffff:127.0.0.1]', 'IPv6 address'),
+    ('http://[fe80::1%251]', 'SCHEME://HOST'),
+    ('http://[v1.x]', 'SCHEME://HOST'),                 # brackets hold IPv6 only
+    ('http://ex%41mple.com', 'SCHEME://HOST'),
+    ('http://localhost\\@app.foxglove.dev', 'SCHEME://HOST'),   # \\ is / to a browser
+    ('http://app.foxglove.dev\\', 'SCHEME://HOST'),
+    ('http://ex\x00ample.com', 'SCHEME://HOST'),
+    ('http://ex\tample.com', 'SCHEME://HOST'),          # urlsplit would drop the tab
+    ('file://a', 'only http and https'),
+    ('ws://localhost:8080', 'only http and https'),
+    # IDNA 2003 (Python) and UTS #46 (browsers) encode these differently
+    ('https://straße.example', 'xn-- form'),
+    ('https://σς.example', 'xn-- form'),
+    ('https://a\u200db.example', 'xn-- form'),
+    ('https://a\u200cb.example', 'xn-- form'),
+    ('https://a..example', 'not a valid host name'),
+    ('https://' + 'a' * 64 + '.example', 'not a valid host name'),
+])
+def test_allow_origin_rejects_a_host_no_browser_sends(value, reason):
+    serve = load_serve()
+    with pytest.raises(argparse.ArgumentTypeError, match=reason):
+        serve.origin(value)
+
+
+def test_allow_origin_answers_a_malformed_request(tmp_path):
+    # a request the server rejects before it parses the path (no self.path yet) still gets
+    # its error page; http.server sends it without a status line, as to an HTTP/0.9 client
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        for request_line, code in ((b'GARBAGE', 400), (b'GET /events HTTP/9.9', 505)):
+            reply = raw_request(base, request_line + b'\r\n\r\n')
+            assert f'Error code: {code}'.encode() in reply, (request_line, reply)
+            # no status line: the version was not understood
+            assert reply.startswith(b'<!DOCTYPE HTML') and b'HTTP/1.' not in reply, reply
+        # and the server is still up
+        assert wait_latest(base, FOXGLOVE)[0] == 200
+    finally:
+        stderr = stop(proc)
+    assert 'Traceback' not in stderr, stderr
+
+
+def stop(proc):
+    """Stop the server the way Ctrl-C does and return its stderr."""
+    # SIGTERM, not a kill: the server reaps the fake transport_viz, which holds the stderr
+    # pipe open and would keep a read of it waiting
+    proc.send_signal(signal.SIGTERM)
+    try:
+        return proc.communicate(timeout=10)[1]
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise
+
+
+def raw_request(base, data):
+    """Send bytes to the server and return all it answers until it closes."""
+    host, port = base[len('http://'):].rsplit(':', 1)
+    with socket.create_connection((host, int(port)), timeout=5) as sock:
+        sock.sendall(data)
+        reply = b''
+        while True:
+            chunk = sock.recv(65536)
+            if not chunk:
+                return reply
+            reply += chunk
+
+
+def too_many_headers(path):
+    # http.client stops at 100 headers: the server answers 431 after it has the path,
+    # before it has the headers
+    lines = [f'GET {path} HTTP/1.1', f'Origin: {FOXGLOVE}', 'Host: x']
+    lines += [f'X-Filler-{i}: {i}' for i in range(101)]
+    return ('\r\n'.join(lines) + '\r\n\r\n').encode()
+
+
+def test_allow_origin_answers_too_many_headers(tmp_path):
+    proc, base, _ = start_cors(tmp_path, FOXGLOVE)
+    try:
+        reply = raw_request(base, too_many_headers('/events'))
+        head = reply.split(b'\r\n\r\n', 1)[0].decode()
+        assert head.startswith('HTTP/1.0 431 '), reply
+        # the path is known, the Origin is not: Vary, but no echo
+        assert 'Vary: Origin' in head and 'Access-Control-Allow-Origin' not in head, head
+        assert wait_latest(base, FOXGLOVE)[0] == 200
+    finally:
+        stderr = stop(proc)
+    assert 'Traceback' not in stderr, stderr
+
+
+def serve_in_process(protocol_version='HTTP/1.1', override=True):
+    """Run the handler of serve.py in this process; return (server, base)."""
+    serve = load_serve()
+    stream = serve.Stream()
+    stream.push(json.loads(SAMPLE.read_text()))
+    handler = serve.make_handler(str(REPO / 'web'), stream, False, [FOXGLOVE])
+
+    class Handler(handler):
+        pass
+
+    # serve.py speaks HTTP/1.0 and closes after each answer; 1.1 keeps the connection open
+    Handler.protocol_version = protocol_version
+    if not override:
+        Handler.handle_one_request = http.server.BaseHTTPRequestHandler.handle_one_request
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f'http://127.0.0.1:{server.server_address[1]}'
+
+
+def second_answer_after_a_listed_origin(override):
+    server, base = serve_in_process(override=override)
+    try:
+        first = (f'GET /latest.json HTTP/1.1\r\nHost: x\r\nOrigin: {FOXGLOVE}\r\n'
+                 '\r\n').encode()
+        reply = raw_request(base, first + too_many_headers('/events'))
+    finally:
+        server.shutdown()
+        server.server_close()
+    head, rest = reply.split(b'HTTP/1.1 431 ', 1)
+    assert head.startswith(b'HTTP/1.1 200 '), reply[:300]
+    assert f'Access-Control-Allow-Origin: {FOXGLOVE}'.encode() in head, head[:300]
+    return rest.split(b'\r\n\r\n', 1)[0].decode()
+
+
+def test_allow_origin_does_not_carry_over_to_the_next_request():
+    # a listed Origin, then on the same kept-alive connection a request answered 431 before
+    # its headers are parsed: the second answer depends on its own request, not the first
+    second = second_answer_after_a_listed_origin(override=True)
+    assert 'Vary: Origin' in second and 'Access-Control-Allow-Origin' not in second, second
+    # the check bites: without clearing the request state, the first Origin is echoed
+    stale = second_answer_after_a_listed_origin(override=False)
+    assert f'Access-Control-Allow-Origin: {FOXGLOVE}' in stale, stale

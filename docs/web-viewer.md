@@ -396,6 +396,7 @@ The server takes its own options; every other argument is forwarded to `transpor
 | `--transport-viz PATH` | executable to run (default: next to the script, then `$PATH`) |
 | `--verbose` | log requests and received documents |
 | `--record FILE` | also write every line `transport_viz` prints - one document each - to `FILE`, for [replay](#recording-and-replaying) (overwrites `FILE`; the server exits before starting `transport_viz` if it cannot write it) |
+| `--allow-origin ORIGIN` | let a page of `ORIGIN` read `/latest.json` and `/events` from another origin, e.g. `https://app.foxglove.dev` or `http://localhost:8080`; repeatable, see [Pages of another origin](#pages-of-another-origin) |
 | anything else | forwarded: `--stats`, `--interval S`, `--domain N`, `--all`, `--topic REGEX`, `--timeout S` |
 
 If `transport_viz` exits, the server sends a `status` event (shown as "live: transport_viz
@@ -404,6 +405,38 @@ exited …") and stops; its exit code is 1 if `transport_viz` failed, 0 otherwis
 `transport_viz` it started, and the server then exits with 0. In the Docker environment, `docker compose run
 --rm --service-ports dev` publishes port 8765, so `transport_viz_web --bind 0.0.0.0` inside
 the container is reachable from the host browser.
+
+### Pages of another origin
+
+A browser lets a page read the answers of its own origin only. With `--allow-origin ORIGIN` a
+page of `ORIGIN` - the Foxglove app, for the coming live source of the
+[Foxglove extension](foxglove.md) - may read `/latest.json` and the `/events` stream as well
+(CORS, [#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)):
+
+```bash
+ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
+  --allow-origin https://app.foxglove.dev --allow-origin http://localhost:8080
+```
+
+- The origin is `http://HOST[:PORT]` or `https://HOST[:PORT]`, as the browser shows it in the `Origin` header: no
+  path, no trailing slash. Give the option once per origin; the match is exact, and `*`
+  is refused at startup, as is a value that is no origin.
+- The value is written the way the browser sends it before it is compared: scheme and host
+  in lower case, the default port (80, 443) dropped, a host name with non-ASCII letters in
+  punycode (`xn--`) and an IPv6 address compressed. `*` and `null` are refused, and so is an
+  IPv4 address that is not four decimal numbers (`127.1`), another scheme, a `%` or a control
+  character in the host, brackets around anything but an IPv6 address, and a host with `ß`,
+  `ς`, ZWJ or ZWNJ, which Python and the browser encode differently: give that one in its
+  `xn--` form.
+- A request whose `Origin` is listed gets it back in `Access-Control-Allow-Origin`. The two
+  paths answer with `Vary: Origin` whatever the origin, so a cache keeps the answers apart,
+  and `OPTIONS` on them answers the preflight of an `EventSource` that reconnects. No
+  credentials header is sent; the viewer itself, its files and `/metrics` stay same-origin.
+- Without the option the server sends no CORS header at all.
+- **List only origins you trust.** The server has no authentication: every page of a
+  listed origin, in any browser that reaches the server, can read what it serves.
+- An `https` page cannot read an `http` server on another host (mixed content), whatever the
+  server allows; a server on `localhost` or `127.0.0.1` is the exception browsers make.
 
 `transport_viz --watch --json` itself prints one compact document per line (JSON Lines),
 so any other consumer can read the same stream. The `changes` object of those documents is
