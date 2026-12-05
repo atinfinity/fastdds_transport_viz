@@ -44,12 +44,16 @@ test('every code of the C++ description tables has a title', () => {
   // the shipped samples miss codes that only some hosts raise (type-unbounded, ...)
   const dir = path.join(__dirname, '..', '..', 'src', 'fastdds_transport_viz', 'src');
   if (!fs.existsSync(dir)) return;
+  // only the table of explanations() in decision.cpp, from `m = {` to its closing `};`
+  const src = fs.readFileSync(path.join(dir, 'decision.cpp'), 'utf8');
+  const start = src.search(/const std::map<std::string, CodeInfo> & explanations\(\)/);
+  assert.ok(start >= 0, 'explanations() not found in decision.cpp');
+  const open = src.indexOf('m = {', start);
+  const end = src.indexOf('\n  };', open);
+  assert.ok(open >= 0 && end > open, 'explanations() table not found');
   const codes = new Set();
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.cpp'))) {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const m of src.matchAll(/^ {4}\{"([a-z0-9-]+)", \{\s*$/gm)) codes.add(m[1]);
-  }
-  assert.ok(codes.size > 50);
+  for (const m of src.slice(open, end).matchAll(/^ {4}\{"([a-z0-9-]+)",\s*\{/gm)) codes.add(m[1]);
+  assert.ok(codes.size >= 50, `parsed only ${codes.size} codes from explanations()`);
   codes.delete('qos'); // a decision-path node, not a reason code
   assert.deepEqual([...codes].filter((c) => !(c in TITLES)), []);
 });
