@@ -91,8 +91,8 @@
   const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
   /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
   const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''}`;
-  const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''}`;
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
+  const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
   const nodeTag = n => !n.server && clientParticipants(n).length ? 'client' : '';
@@ -106,7 +106,31 @@
     return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
   }
 
+  /** An edge label in its parts: the transport, with its separator, in a pill of its own colour. */
+  function labelParts(d) {
+    const full = edgeLabel(d);
+    if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
+    const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
+    const i = full.lastIndexOf(` · ${tp}`);
+    if (i < 0) return [{ cls: 'topic', text: full }];
+    return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
+      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic', text: full.slice(i + 3 + tp.length) }];
+  }
+
+  /**
+   * The nodes and edges of the selected arrow or pair (#436): they keep their look, the rest
+   * of the graph is dimmed by a class of the root. null when nothing of the graph is selected.
+   */
+  function focusOf(scene = state.scene) {
+    const sel = state.selection;
+    if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
+    const hit = edgesOf(scene).filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
+    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => [e.source, e.target])) } : null;
+  }
+
   function renderGraph(scene) {
+    state.focus = focusOf(scene);
+    root.classed('dim', !!state.focus);
     const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
@@ -119,7 +143,9 @@
     const hostsAll = hostsEnter.merge(hosts);
     hostsAll.select('rect').attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h).attr('rx', 8);
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
-    renderBoxes(zoneBoxes, processBoxes, edges);
+    // a process of one node has no frame: its label is the second line of the node (#436)
+    const lone = new Map(processBoxes.filter(b => b.nodes === 1).map(b => [b.process && b.process.key, b.process]));
+    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), edges);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
@@ -144,7 +170,10 @@
     // no <title> in the detailed view, whose arrows have no tooltip
     edgesAll.selectAll('title').data(d => (simple() && !d.client ? [d] : [])).join('title').text(edgeTitle);
     outlineSelected(edgesAll);
-    edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle').text(edgeLabel);
+    // the label is the topic, quiet, and the transport as a pill (a tspan stroked in the transport's colour): textContent stays edgeLabel
+    edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle')
+      .selectAll('tspan').data(labelParts).join('tspan')
+      .attr('class', p => p.cls).style('stroke', p => p.color).text(p => p.text);
 
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
@@ -165,7 +194,7 @@
     nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
     nodesAll.select('text.proc').attr('x', d => d.n.server ? 18 : 10).attr('y', 36)
-      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
+      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process_key && lone.has(d.n.process_key) ? lone.get(d.n.process_key).label : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
@@ -904,12 +933,19 @@
 
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
+  /** The classes of the graph for the selection: `selected`, `focus`, and `dim` on the root. */
+  function applyFocus() {
+    state.focus = focusOf();
+    root.classed('dim', !!state.focus);
+    outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
+    root.selectAll('g.node').attr('class', nodeClass);
+  }
+
   /** A selection change touches only the `selected` classes and the panel, not the graph (#136). */
   function select(sel) {
     state.selection = sel;
     if (!state.scene) { render(); return; }
-    outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
-    root.selectAll('g.node').attr('class', nodeClass);
+    applyFocus();
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
       .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));

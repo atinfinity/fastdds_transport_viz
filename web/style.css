@@ -6,7 +6,7 @@
   --c-ds: #ff7f0e; --c-none: #8b949e;
   --surface: #f6f8fa; --surface-hover: #eef1f4; --surface-hover2: #eef1f5; --select: #ddf4ff; --match: #eef6ff;
   --rail: #b6bec8; --halo: #fff; --server-bg: #fff8e6; --server-line: #b08a3e;
-  --lvl-warning: #9a6700; --lvl-ok: #1a7f37;
+  --lvl-warning: #9a6700; --lvl-ok: #1a7f37; --pill-fg: #fff;
   --change-bg: #fff8ec; --added-bg: #ecf8ee; --removed-bg: #f2f2f3; --drop-bg: rgba(9,105,218,.15);
 }
 @media (prefers-color-scheme: dark) {
@@ -17,7 +17,7 @@
     --c-ds: #ff9a3c; --c-none: #8d96a0;
     --surface: #21262d; --surface-hover: #2a313a; --surface-hover2: #2a313a; --select: #12304f; --match: #10294a;
     --rail: #4b5563; --halo: #0d1117; --server-bg: #2a2412; --server-line: #b08a3e;
-    --lvl-warning: #d29922; --lvl-ok: #3fb950;
+    --lvl-warning: #d29922; --lvl-ok: #3fb950; --pill-fg: #0d1117;
     --change-bg: #2d2412; --added-bg: #12261a; --removed-bg: #22262c; --drop-bg: rgba(68,147,248,.2);
   }
 }
@@ -58,7 +58,7 @@ header .live.ended .dot, header .live.reconnecting .dot { background: var(--warn
 .toolbar input[type=text].invalid { border-color: var(--warn); }
 .tab, .btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer; font: inherit; }
 .tab.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.legend { margin-left: auto; color: var(--muted); }
+.legend { color: var(--muted); }
 .legend .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
 .legend .sw.dashed { border-top-style: dashed; }
 .legend .sw.width { border-top-color: var(--fg); }
@@ -138,7 +138,7 @@ main { display: grid; grid-template-columns: 1fr 380px; flex: 1 1 auto; min-heig
 .edge.nomeasure path.main { opacity: .45; }
 .edge.nomeasure.selected path.main { stroke-width: 2.5; }
 .edge path.outline { stroke: var(--accent); stroke-dasharray: none; opacity: .5; }
-.edge text { font-size: 11px; fill: var(--fg); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+.edge text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
 /* table */
 #pairs-table { border-collapse: collapse; width: 100%; background: var(--panel); }
 #pairs-table th, #pairs-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -248,3 +248,18 @@ header .menu > summary { list-style: none; }
 header .menu > summary::-webkit-details-marker { display: none; }
 header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0; margin-top: 4px; padding: 8px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: max-content; max-width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 #filter-transports .chip .n { font-weight: 400; opacity: .8; }
+
+/* the graph (#436): the legend is an overlay of the canvas, the edge label a quiet topic and a transport pill */
+.overlay { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 24px); pointer-events: none; }
+.overlay .legend { padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; opacity: .95; pointer-events: auto; }
+.overlay .legend:empty { display: none; }
+.edge text .tp { fill: var(--pill-fg); font-weight: 700; stroke-width: 8px; stroke-linejoin: round; paint-order: stroke; }
+.edge.removed text .topic { fill: var(--muted); }
+.edge text .topic { fill: var(--muted); }
+.edge.selected text .topic, .edge.focus text .topic { fill: var(--fg); }
+.host rect { fill: var(--surface); }
+.zone.tool rect { stroke: var(--accent); stroke-dasharray: 6 4; fill: color-mix(in srgb, var(--accent) 5%, transparent); }
+.node rect { stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); }
+.node.focus rect { stroke: var(--accent); stroke-width: 2; }
+.root.dim .node:not(.focus), .root.dim .edge:not(.focus) { opacity: .75; }
+.node text.name { fill: var(--fg); }

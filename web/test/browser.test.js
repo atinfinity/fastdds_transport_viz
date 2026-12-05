@@ -933,14 +933,16 @@ test('problems: the strings of a document are text', opts, () => browser.withPag
 // ------------------------------------------------------------------ IPC namespaces and processes (#254)
 
 const ZONES = 'd3.selectAll("#graph g.zone").data().map(d => [d.ipc, d.nodes.map(n => n.id)])';
-const PROCESSES = 'd3.selectAll("#graph g.process text").nodes().map(t => t.textContent).sort()';
+// a process of several nodes has a frame with its label; one of a single node has it as the second line of the node
+const PROCESSES = '[...d3.selectAll("#graph g.process text").nodes(), ...d3.selectAll("#graph g.node text.proc").nodes()].map(t => t.textContent).filter(t => /^(pid|process) /.test(t)).sort()';
 const legendOf = page => page.evaluate('[...document.querySelectorAll("#legend .item")].map(i => i.textContent)');
 
 test('boxes: the sample has a frame of the tool\'s namespace, its processes, and their legend and rows', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   assert.deepEqual(await page.evaluate(ZONES), S.layout(scene(sample, filter()).model).zoneBoxes.map(z => [z.ipc, z.nodes.map(n => n.id)]));
   assert.equal(await page.count('#graph g.zone rect'), 1);
   assert.deepEqual(await page.evaluate(PROCESSES), ['pid 198', 'pid 199', 'pid 200', 'pid 201', 'pid 202']);
-  assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => t.textContent).length'), 0, 'the process box has the pid');
+  assert.equal(await page.count('#graph g.process'), 0, 'a process of one node has no frame');
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => /^pid /.test(t.textContent)).length'), 5, 'its node has the pid');
   for (const t of ['process', "the tool's IPC namespace"]) assert.ok((await legendOf(page)).includes(t), t);
   await clickNode(page, '/talker');
   assert.match(await page.text('#panel'), /IPC namespace\s*the tool's/);

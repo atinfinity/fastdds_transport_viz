@@ -65,8 +65,6 @@
     <label><input type="checkbox" id="filter-changes"> changes only</label>
     <label id="diff-key-label" hidden>key <select id="diff-key"><option value="node">node</option><option value="guid">guid</option></select></label>
   </div>
-  <div class="group legend" id="legend"></div>
-  <div class="group legend" id="legend-width" hidden></div>
 </div>
 
 <div class="timeline" id="timeline" hidden>
@@ -84,6 +82,10 @@
 <main>
   <section id="graph-view" class="view">
     <svg id="graph"></svg>
+    <div class="overlay">
+      <div class="legend" id="legend"></div>
+      <div class="legend" id="legend-width" hidden></div>
+    </div>
   </section>
   <section id="table-view" class="view" hidden>
     <table id="pairs-table">
