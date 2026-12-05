@@ -91,8 +91,8 @@
   const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
   /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
   const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''}`;
-  const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''}`;
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
+  const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
   const nodeTag = n => !n.server && clientParticipants(n).length ? 'client' : '';
@@ -106,7 +106,31 @@
     return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
   }
 
+  /** An edge label in its parts: the transport, with its separator, in a pill of its own colour. */
+  function labelParts(d) {
+    const full = edgeLabel(d);
+    if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
+    const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
+    const i = full.lastIndexOf(` · ${tp}`);
+    if (i < 0) return [{ cls: 'topic', text: full }];
+    return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
+      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
+  }
+
+  /**
+   * The nodes and edges of the selected arrow or pair (#436): they keep their look, the rest
+   * of the graph is dimmed by a class of the root. null when nothing of the graph is selected.
+   */
+  function focusOf(scene = state.scene) {
+    const sel = state.selection;
+    if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
+    const hit = edgesOf(scene).filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
+    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => [e.source, e.target])) } : null;
+  }
+
   function renderGraph(scene) {
+    state.focus = focusOf(scene);
+    root.classed('dim', !!state.focus);
     const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
@@ -119,13 +143,16 @@
     const hostsAll = hostsEnter.merge(hosts);
     hostsAll.select('rect').attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h).attr('rx', 8);
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
-    renderBoxes(zoneBoxes, processBoxes, edges);
+    // a process of one node has no frame: its label is the second line of the node (#436)
+    const lone = new Map(processBoxes.filter(b => b.nodes === 1).map(b => [b.process && b.process.key, b.process]));
+    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), edges);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
     edgeEnter.append('path').attr('class', 'halo');
     edgeEnter.append('path').attr('class', 'main');
     edgeEnter.append('path').attr('class', 'hit');
+    edgeEnter.append('rect').attr('class', 'tpbg').attr('rx', 6).attr('pointer-events', 'none');
     edgeEnter.append('text');
     edgeSel.exit().remove();
     const edgesAll = edgeEnter.merge(edgeSel)
@@ -137,14 +164,31 @@
     for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
-    edgesAll.select('path.main').attr('stroke', d => d.client ? '#8b949e' : COLORS[d.transport])
+    edgesAll.select('path.main').attr('stroke', d => d.client ? 'var(--c-none)' : COLORS[d.transport])
       .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client ? 'NONE' : d.transport})`)
       .style('stroke-width', lineWidth);
     edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
     // no <title> in the detailed view, whose arrows have no tooltip
     edgesAll.selectAll('title').data(d => (simple() && !d.client ? [d] : [])).join('title').text(edgeTitle);
     outlineSelected(edgesAll);
-    edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle').text(edgeLabel);
+    // the label is the topic, quiet, and the transport as a badge (a rect behind its tspan): textContent stays edgeLabel;
+    // the separator is kept but not painted, and the tp tspan is pushed right so the badge's padding clears the topic
+    edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle')
+      .selectAll('tspan').data(labelParts).join('tspan')
+      .attr('class', p => p.cls).attr('dx', p => (p.cls === 'tp' || (p.cls === 'topic after' && p.text) ? 8 : null)).text(p => p.text);
+    // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
+    const pills = [];
+    edgesAll.each(function (d) {
+      const tp = this.querySelector('tspan.tp');
+      const rect = this.querySelector('rect.tpbg');
+      rect.style.display = tp ? null : 'none';
+      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.75' : null; pills.push({ tp, rect }); }
+    });
+    for (const p of pills) p.box = p.tp.getBBox();
+    for (const { rect, box } of pills) {
+      rect.setAttribute('x', box.x - 8); rect.setAttribute('y', box.y - 1);
+      rect.setAttribute('width', box.width + 16); rect.setAttribute('height', box.height + 2);
+    }
 
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
@@ -165,7 +209,7 @@
     nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
     nodesAll.select('text.proc').attr('x', d => d.n.server ? 18 : 10).attr('y', 36)
-      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
+      .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process_key && lone.has(d.n.process_key) ? lone.get(d.n.process_key).label : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
@@ -386,7 +430,9 @@
   /** The tab's count: errors and warnings in view; none for a document without severities. */
   function renderProblemsTab(report) {
     const n = report.problems.filter(p => p.severity !== null && p.severity !== 'info').length;
-    d3.select('#problems-tab').text(report.legacy ? 'Problems' : `Problems (${n})`)
+    const counted = !report.legacy && n > 0;
+    d3.select('#problems-tab').html(counted ? `Problems<span class="count">${n}</span>` : 'Problems')
+      .attr('aria-label', report.legacy ? 'Problems' : `Problems (${n})`)
       .attr('title', report.legacy ? 'The document was written before severities: its problems cannot be counted' :
         `${plural(n, 'error or warning code')} in view`);
   }
@@ -519,17 +565,74 @@
   /** What the simple view folds of a card; renderPanel() keeps it open. */
   const detailsHtml = (id, html) => `<details class="more" data-key="${escapeHtml(id)}"><summary>Details</summary>${html}</details>`;
 
-  /** The verdict of a pair, its transport, and each problem with its remedy. */
-  function verdictHtml(p) {
+  const REASON_TITLES = globalThis.TRANSPORT_VIZ_REASON_TITLES || {};
+  const dash = '\u2014';
+
+  /** The codes that are wrong with a pair: its warnings and the findings of its verdict, each once. */
+  const warnCodes = p => [...new Set([...p.warnings, ...verdictOf(p).findings.map(f => f.code)])];
+
+  /** The remedies of a pair's warnings and findings, once each: the How to fix card shows them (#436). */
+  function fixCodes(p) {
+    const rem = state.doc.reason_code_remedies || {};
+    return warnCodes(p).filter(c => rem[c]);
+  }
+
+  /** The verdict of a pair as a card: its transport, the verdict in words, why in the document's own words. */
+  function verdictCard(p) {
     const v = verdictOf(p);
     const ok = v.level === 'ok' || v.level === 'likely';
-    const note = v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : '';
-    return `<div style="margin:4px 0">${badge(p)} ${levelHtml({ level: v.level, text: ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] }) })}${note}</div>` +
-      v.findings.map(f => {
-        const fix = remedy(f.code);
-        return `<div class="finding"><span class="level ${SEVERITY_RANK.has(f.severity) ? f.severity : 'error'}">!</span> ${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}${fix ? `<span class="fix">fix: ${escapeHtml(fix)}</span>` : ''}</div>`;
-      }).join('') +
-      v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('');
+    const cls = ok ? 'ok' : v.level === 'error' ? 'error' : v.level === 'warning' ? 'warning' : 'info';
+    const text = ok || !v.findings.length ? verdictText(v) : verdictText({ ...v, findings: [] });
+    const desc = (state.doc.reason_code_descriptions || {})[warnCodes(p)[0]];
+    return `<div class="vcard ${cls}"><div class="vhead">${badge(p)} ${levelHtml({ level: v.level, text })}</div>
+      ${v.findings.map(f => `<div class="finding">${escapeHtml(f.sentence)}${f.sentence === f.code ? '' : ` <code>${escapeHtml(f.code)}</code>`}</div>`).join('')}
+      ${!ok && desc ? `<div class="vwhy">${escapeHtml(desc)}</div>` : ''}
+      ${v.notes.map(code => `<div class="finding muted">note: ${escapeHtml(codeSentence(code, state.doc))} <code>${escapeHtml(code)}</code></div>`).join('')}
+      <div class="chips"><span class="chip2">confidence <b>${escapeHtml(v.level === 'likely' ? 'likely' : p.confidence)}</b></span>${v.level === 'likely' ? ' <span class="muted">(likely, not certain)</span>' : ''}</div></div>`;
+  }
+
+  /** The How to fix card: the remedies of the warnings, and nothing for a pair without one. */
+  function fixCard(p) {
+    const rem = state.doc.reason_code_remedies || {};
+    const codes = fixCodes(p);
+    if (!codes.length) return '';
+    return `<div class="fixcard"><h3>How to fix</h3>${codes.map(c => `<div class="fixline">${escapeHtml(rem[c])}</div>`).join('')}</div>`;
+  }
+
+  /** The six cells of the Measured grid; a value that was not measured is a dash. */
+  function measuredGrid(p) {
+    const m = p.measured;
+    const has = m && m.available;
+    const cell = (k, v, sub, title) => `<div class="kv"><div class="k">${k}</div><div class="v"${title ? ` title="${escapeHtml(title)}"` : ''}>${v ? escapeHtml(v) : dash}</div>${sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}</div>`;
+    const lat = m && m.latency_s && typeof m.latency_s.mean === 'number' ? m.latency_s : null;
+    const rate = rateText(m);
+    const loc = has && Array.isArray(m.locators) && m.locators.length ? m.locators[0] : null;
+    const locMain = loc ? `${loc.kind} :${loc.port}${m.locators.length > 1 ? ` +${m.locators.length - 1}` : ''}` : has && m.transports && m.transports.length ? m.transports.join('+') : '';
+    const note = has && !m.packets ? `<div class="muted mnote">${escapeHtml(measuredText(m, p.reasons))}</div>` : '';
+    return `<h3>Measured</h3><div class="measured">${
+      cell('Latency', lat ? humanSeconds(lat.mean) : '', lat ? `max ${humanSeconds(lat.max)}` : '') +
+      cell('Rate', rate ? `${rate} Hz` : '', '', rateTitle(m)) +
+      cell('Lost', lossText(m)) +
+      cell('Packets', has && m.packets ? String(m.packets) : '') +
+      cell('Data', has && typeof m.bytes === 'number' && m.packets ? humanBytes(m.bytes, 'B') : '') +
+      cell('Locator', locMain, loc && loc.address ? loc.address : '')}</div>${note}`;
+  }
+
+  /** The RTPS counters of a pair's reader, one line (Detailed only). */
+  function rtpsLine(p) {
+    const r = p.measured && p.measured.reliability;
+    return r ? `<div class="rtps">${['heartbeats', 'acknacks', 'gaps', 'nackfrags'].map(k => `${k} <b>${r[k]}</b>`).join(' ')}${typeof r.resent_datas === 'number' ? ` resent <b>${r.resent_datas}</b>` : ''}</div>` : '';
+  }
+
+  /** One reason or warning as a folded row: its one-line title and code, the description and a tip below. */
+  function reasonRow(vp, c, warn, fixed) {
+    const doc = state.doc;
+    const title = REASON_TITLES[c] || codeSentence(c, doc) || c;
+    const tip = !warn && !fixed.has(c) && (doc.reason_code_remedies || {})[c];
+    const open = warn && !simple();
+    return `<details class="reason${warn ? ' warn' : ''}" data-key="reason|${escapeHtml(state.detail)}|${escapeHtml(vp.id)}|${escapeHtml(c)}"${open ? ' open' : ''}>
+      <summary><span class="dot"></span><span class="rt"><span class="ttl">${escapeHtml(title)}</span><span class="code${warn ? ' warn' : ''}"><b>${escapeHtml(c)}</b></span></span>${tip ? '<span class="tag">tip</span>' : ''}</summary>
+      <div class="rb">${escapeHtml((doc.reason_code_descriptions || {})[c] || '')}${tip ? `<div class="tipline"><span class="tag">tip</span> ${escapeHtml(tip)}</div>` : ''}</div></details>`;
   }
 
   function codeList(codes, warn) {
@@ -556,7 +659,7 @@
   }
 
   function endpointDetails(label, ep, selected) {
-    return `<h3>${label}</h3><dl>
+    return `<dl>
       <dt>node</dt><dd>${escapeHtml(ep.node || '(non-ROS participant)')}</dd>
       <dt>host</dt><dd>${escapeHtml(ep.host)}${ep.process ? ` (pid ${escapeHtml(ep.process)})` : ''}</dd>
       <dt>guid</dt><dd><code>${escapeHtml(ep.guid)}</code></dd>
@@ -579,12 +682,11 @@
   function pathHtml(vp) {
     const p = vp.pair;
     const warns = new Set(p.warnings);
-    const codes = found => found.map(c => codeList([c], warns.has(c))).join('');
+    const codes = found => found.map(c => `<span class="pcode ${warns.has(c) ? 'warn' : ''}"><b>${warns.has(c) ? '!' : ''}${escapeHtml(c)}</b><span class="desc">${escapeHtml((state.doc.reason_code_descriptions || {})[c] || '')}</span></span>`).join('');
     const path = decisionPath(state.doc, p);
     if (!path) {
       return `<div class="muted path-none">${state.doc.decision_rules ? 'No decision path: this viewer cannot read the decision rules of this document (a later version, or malformed).' :
-        'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>
-        ${codeList(p.reasons, false)}${codeList(p.warnings, true)}`;
+        'No decision path: this document does not carry the decision rules; an earlier version wrote it or the document it was made from.'}</div>`;
     }
     const open = new Set([...panel.node().querySelectorAll('.path details[open], .path-measured details[open]')].map(d => d.dataset.step));
     const facts = (step, key) => {
@@ -647,19 +749,23 @@
 
   function pairCard(vp, selected, marks) {
     const p = vp.pair;
-    const measured = `<div style="margin:4px 0">${badge(p)} confidence ${p.confidence}${p.measured && p.measured.available ? ` · measured ${escapeHtml(measuredText(p.measured, p.reasons))}` : ''}${latencyText(p.measured) ? ` · latency ${escapeHtml(latencyText(p.measured))}` : ''}${rateText(p.measured) ? ` · <span title="${escapeHtml(rateTitle(p.measured))}">${escapeHtml(rateText(p.measured))} Hz</span>` : ''}${lossText(p.measured) ? ` · loss ${escapeHtml(lossText(p.measured))}` : ''}</div>
-      ${p.measured && p.measured.reliability ? `<div class="muted">heartbeats ${p.measured.reliability.heartbeats}, gaps ${p.measured.reliability.gaps}, acknacks ${p.measured.reliability.acknacks}, nackfrags ${p.measured.reliability.nackfrags}</div>` : ''}`;
-    const numbers = [['latency', latencyText(p.measured)], ['loss', lossText(p.measured)]].filter(([, text]) => text).map(([k, text]) => `${k} ${text}`).join(' · ');
-    const ends = `<div>${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
-    const detail = () => `${selected ? pathHtml(vp) : codeList(p.reasons, false) + codeList(p.warnings, true)}
-      ${endpointDetails('Writer', vp.writer)}${endpointDetails('Reader', vp.reader, p.locator)}`;
+    const names = `${escapeHtml(p.writer_node || vp.writerNode)} → ${escapeHtml(p.reader_node || vp.readerNode)}`;
+    const fixed = new Set(fixCodes(p));
+    const bad = warnCodes(p);
+    const rows = [...bad.map(c => reasonRow(vp, c, true, fixed)), ...p.reasons.filter(c => !bad.includes(c)).map(c => reasonRow(vp, c, false, fixed))].join('');
+    const ep = (role, e, sel) => `<div class="ep"><div class="who"><span class="role">${role}</span><b>${escapeHtml(e.node || '(non-ROS participant)')}</b>${e.process ? ` <span class="muted">pid ${escapeHtml(e.process)}</span>` : ''}</div>${simple() ? '' : endpointDetails(role, e, sel)}</div>`;
+    const head = selected ?
+      `<div class="ph"><div class="title">${names}</div><div class="sub"><code>${escapeHtml(vp.topic.topic)}</code> · ${escapeHtml(vp.topic.type)}</div></div>` :
+      `<div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div><div class="muted">${escapeHtml(p.writer_node || vp.writerNode)}@${escapeHtml(p.writer_host)} → ${escapeHtml(p.reader_node || vp.readerNode)}@${escapeHtml(p.reader_host)}</div>`;
     return `<div class="pair ${selected ? 'selected' : ''}">
       ${marks ? changeHtml(vp, marks) : ''}
-      <div><b>${escapeHtml(vp.topic.topic)}</b> <span class="muted">${escapeHtml(vp.topic.type)}</span></div>
+      ${head}
+      ${verdictCard(p)}${fixCard(p)}
       ${replaying() ? replayCharts(identOf(vp), selected) : ''}
-      ${simple() ? `${verdictHtml(p)}${numbers ? `<div class="numbers">${escapeHtml(numbers)}</div>` : ''}${ends}${detailsHtml(vp.id, measured + detail())}` : `${measured}
-      ${ends}
-      ${detail()}`}
+      ${measuredGrid(p)}${simple() ? '' : rtpsLine(p)}
+      <h3>Why ${escapeHtml(p.transport)}</h3>${rows}${!simple() && selected ? pathHtml(vp) : ''}
+      <h3>Endpoints</h3>${ep('Writer', vp.writer)}${ep('Reader', vp.reader, p.locator)}
+      ${simple() ? '<button class="link show-all">Show everything (Detailed)</button>' : ''}
     </div>`;
   }
 
@@ -674,11 +780,19 @@
 
   /** The panel keeps the open details of its cards, and the focus on one, when it is drawn again. */
   function renderPanel(scene) {
-    const open = new Set([...panel.node().querySelectorAll('details.more[open]')].map(d => d.dataset.key));
+    const was = new Map([...panel.node().querySelectorAll('details.more, details.reason')].map(d => [d.dataset.key, d.open]));
     const at = document.activeElement && document.activeElement.closest('#panel details');
     const focused = at && { ...at.dataset };
     drawPanel(scene);
-    for (const d of panel.node().querySelectorAll('details.more')) if (open.has(d.dataset.key)) d.open = true;
+    if (state.selection) {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'close'; x.textContent = '\u00d7';
+      x.title = 'Close (clear the selection)'; x.setAttribute('aria-label', 'Close the details');
+      x.addEventListener('click', () => select(null));
+      panel.node().appendChild(x);
+    }
+    for (const d of panel.node().querySelectorAll('details.more, details.reason')) if (was.has(d.dataset.key)) d.open = was.get(d.dataset.key);
+    for (const b of panel.node().querySelectorAll('.show-all')) b.addEventListener('click', () => document.querySelector('#detail [data-detail=detailed]').click());
     if (!focused || (document.activeElement && document.activeElement !== document.body)) return;
     const back = [...panel.node().querySelectorAll('details')].find(d => d.dataset.step === focused.step && d.dataset.key === focused.key);
     if (back) back.querySelector('summary').focus({ preventScroll: true });
@@ -700,7 +814,7 @@
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
+      panel.html(`<h2 class="pairtitle">${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -788,12 +902,17 @@
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
       box.selectAll('label').data(TRANSPORTS).enter().append('label')
-        .html(t => `<input type="checkbox" checked> <span style="color:${COLORS[t]};font-weight:600">${t}</span>`)
+        .attr('class', 'chip').style('--chip', t => COLORS[t])
+        .html(t => `<input type="checkbox" checked><span class="name">${t}</span><span class="n">0</span>`)
         .select('input').on('change', function (ev, t) { this.checked ? state.filter.transports.add(t) : state.filter.transports.delete(t); render(); });
     }
+    // how many pairs each transport has in the document: the filters do not change it
+    const perTransport = new Map();
+    if (state.doc) for (const tp of state.doc.topics) for (const p of tp.pairs) perTransport.set(p.transport, (perTransport.get(p.transport) || 0) + 1);
+    box.selectAll('label').select('.n').text(t => String(perTransport.get(t) || 0));
     d3.select('#legend').html(
-      TRANSPORTS.map(t => `<span class="item"><span class="sw" style="border-top-color:${COLORS[t]}"></span>${t}</span>`).join('') +
-      '<span class="item"><span class="sw dashed" style="border-top-color:#8b949e"></span>likely</span>' +
+      '<span class="item"><span class="sw" style="border-top-color:var(--c-none)"></span>certain</span>' +
+      '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
       (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
@@ -822,20 +941,42 @@
     document.body.toggleAttribute('data-more', state.more);
   }
 
+  document.getElementById('status').addEventListener('toggle', ev => {
+    if (ev.target.open !== state.statusWant) state.statusUser = ev.target.open;
+  });
+
   function renderMeta() {
     const d = state.doc;
-    if (!d) { d3.select('#meta').text('no document loaded'); return; }
+    if (!d) { d3.select('#meta').text('no document loaded'); document.getElementById('status').hidden = true; return; }
     const n = d.topics.reduce((a, t) => a + t.pairs.length, 0);
     const c = state.changes;
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
+    const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
     d3.select('#meta').html(
-      escapeHtml(`domain ${d.domain} · ${d.observed_at} · ${d.topics.length} topics, ${n} pairs · `) +
-      statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies) + escapeHtml(vs));
+      stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
+      stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
+      stat(statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies)) +
+      (vs ? stat(escapeHtml(vs.replace(/^ · /, ''))) : ''));
     // in the simple view a line of the machine is there when it warns (the CLI's rule)
-    const warns = s => !simple() || !!(s && Array.isArray(s.warnings) && s.warnings.length);
+    const warned = s => !!(s && Array.isArray(s.warnings) && s.warnings.length);
+    const warns = s => !simple() || warned(s);
     d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies, d.host && d.host.profile));
     d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
     d3.select('#discovery').html(!warns(d.discovery_load) ? '' : discoveryHtml(d, d.reason_code_descriptions, d.reason_code_remedies));
+    // the machine's lines fold into one chip; it is closed by default, also while one of them warns (the chip turns amber); the reader's choice is kept
+    const anyWarn = warned(d.shm) || warned(d.host) || warned(d.discovery_load);
+    const status = document.getElementById('status');
+    status.classList.toggle('warn', anyWarn);
+    status.hidden = !['shm', 'host', 'discovery'].some(i => document.getElementById(i).textContent);
+    state.statusWant = state.statusUser !== undefined ? state.statusUser : false;
+    status.open = state.statusWant;
+    // the chip says the machine in one line when SHM is known, else what is in it
+    const sh = d.shm;
+    const staleN = sh && sh.available ? (sh.stale_segments || 0) + (sh.stale_ports || 0) : 0;
+    const summary = document.getElementById('status-summary');
+    summary.textContent = sh && sh.available && Number.isFinite(sh.total_bytes) ?
+      `${sh.path} ${humanBytes(sh.used_bytes, 'B')} · ${staleN} stale` : 'SHM / Fast DDS';
+    summary.classList.toggle('stale', staleN > 0);
   }
 
   let renders = 0;
@@ -876,12 +1017,19 @@
 
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
+  /** The classes of the graph for the selection: `selected`, `focus`, and `dim` on the root. */
+  function applyFocus() {
+    state.focus = focusOf();
+    root.classed('dim', !!state.focus);
+    outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
+    root.selectAll('g.node').attr('class', nodeClass);
+  }
+
   /** A selection change touches only the `selected` classes and the panel, not the graph (#136). */
   function select(sel) {
     state.selection = sel;
     if (!state.scene) { render(); return; }
-    outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
-    root.selectAll('g.node').attr('class', nodeClass);
+    applyFocus();
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
       .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));
@@ -1569,6 +1717,31 @@
   function storedDetail() {
     try { return localStorage.getItem(DETAIL_KEY); } catch { return null; }
   }
+  // the detail pane's width (#436): 320px to 60vw, kept across reloads
+  (function panelResize() {
+    const KEY = 'transport_viz.panel', main = document.querySelector('main'), bar = document.getElementById('panel-resize');
+    const clamp = (w) => Math.round(Math.min(Math.max(w, 320), Math.max(320, window.innerWidth * 0.6)));
+    const apply = (w) => { main.style.setProperty('--panel-w', `${w}px`); bar.setAttribute('aria-valuenow', String(w)); };
+    const save = (w) => { try { localStorage.setItem(KEY, String(w)); } catch { /* not remembered */ } };
+    let w = 440;
+    try { const v = Number(localStorage.getItem(KEY)); if (v > 0) w = v; } catch { /* default */ }
+    w = clamp(w); apply(w);
+    const setMax = () => bar.setAttribute('aria-valuemax', String(Math.round(window.innerWidth * 0.6)));
+    setMax(); window.addEventListener('resize', setMax);
+    bar.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); bar.setPointerCapture(ev.pointerId); bar.classList.add('drag');
+      const move = (m) => { w = clamp(main.getBoundingClientRect().right - m.clientX); apply(w); };
+      const up = () => { bar.classList.remove('drag'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); save(w); };
+      bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+    });
+    bar.addEventListener('keydown', (ev) => {
+      const step = ev.shiftKey ? 80 : 20;
+      const next = ev.key === 'ArrowLeft' ? w + step : ev.key === 'ArrowRight' ? w - step : ev.key === 'Home' ? 320 : ev.key === 'End' ? Infinity : null;
+      if (next === null) return;
+      ev.preventDefault(); w = clamp(next); apply(w); save(w);
+    });
+    window.addEventListener('resize', () => { w = clamp(w); apply(w); });
+  })();
   d3.selectAll('#detail button')
     .on('click', function () { setDetail(this.dataset.detail); })
     .on('keydown', function (ev) {

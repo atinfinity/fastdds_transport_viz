@@ -19,7 +19,7 @@ open web/index.html            # macOS; or double-click the file
 
 Then load the document in one of three ways:
 
-- **Open JSON…** button (file picker)
+- **Open…** button (file picker)
 - drag & drop the file anywhere on the page
 - `index.html?src=<URL>` fetches the document (only when the page is served over HTTP,
   e.g. `python3 -m http.server` in `web/`; browsers block `fetch` from `file://`)
@@ -29,7 +29,7 @@ see [Recording and replaying](#recording-and-replaying)).
 
 The page starts with `web/sample/sample.json`, a real capture of talker/listener nodes
 plus the bounded verification nodes with statistics enabled. **Load sample** in
-the header brings it back after another document.
+the **⋯** menu brings it back after another document.
 
 ## Simple and detailed
 
@@ -39,16 +39,37 @@ pairs; the simple one, the default, says less about each of them
 
 | | Simple | Detailed |
 |---|---|---|
-| Side panel | the verdict of each pair in words, its problems with their fixes, the latency and the loss; everything else under **Details** | everything, with the reason codes |
+| Details pane | the verdict of each pair in words, its problems with their fixes, the latency and the loss; the measured grid and the reasons, always shown; the endpoints' details and the decision path only in Detailed (the **Show everything** button switches to it) | everything, with the reason codes |
 | Arrow | a tooltip with the verdict, the first problem of a single pair included | no tooltip |
 | **Table** tab | topic, publishers, subscriptions, transport, latency and loss when measured, verdict | all columns |
 | Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls and the legend of the boxes under **More**, except those that are not at their default | all filters and controls |
-| Header | the lines about the shared memory, the host and the discovery when they have a warning | all lines |
+| Header | the lines about the shared memory, the host and the discovery (the **SHM / Fast DDS** chip) when they have a warning | all lines |
 
 The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
 address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
 The sections below describe the detailed view, and so do the other pages of this documentation:
-most of what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
+most of what they say about the card of a pair or an endpoint (the host and GUID of an endpoint, the decision path) is only in the detailed one.
+
+## The page
+
+- **Header.** The tabs, the document's name, and two chips: **SHM / Fast DDS** opens the lines about the
+  shared memory (`/dev/shm`), the host and the discovery (Fast DDS); it turns amber when one has a warning.
+  **Simple** / **Detailed** is a segmented switch; **Open…** and **Compare…** take a file; the **⋯** menu holds
+  **Load sample** and **Save recording**.
+- **Transport chips.** The toolbar has one chip per transport, with the number of pairs on it; the chips are the
+  legend of the colors and the filter at once: a click hides or shows the transport (a hidden chip is dimmed).
+- **Legend.** An overlay at the bottom left of the graph names the boxes and the line widths the document has.
+- **Arrow label.** The topic in quiet text, then the transport in a pill of its color; `?` follows the transport when the
+  confidence is `likely`.
+- **Selection.** Selecting an arrow or a pair row (or a ghost) dims the rest of the graph; the selected one and its two
+  nodes stay at full strength. Selecting a node does not dim anything.
+- **Details pane.** On the right, under a title (the pair, the node or the problem) and a **×** button that closes
+  it. For a pair it shows a **verdict card**; **How to fix**, the remedies of its warnings; the **Measured** grid,
+  six cells, a dash for what was not measured; **Why**, one folded row for each reason or warning, with the
+  one-line title and the code, opening to the description and a `tip` (the remedy of a code that no warning
+  already named); and **Endpoints**, the writer and the reader. Drag the bar on its left edge to resize it
+  (320 px up to 60 % of the window, the arrow keys too; the browser remembers the width).
+- **Dark mode.** The page follows the `prefers-color-scheme` of the browser, with no switch of its own.
 
 ## Reading the graph
 
@@ -58,15 +79,15 @@ most of what they say is on the card of a pair or an endpoint is under **Details
 | Box | a ROS node; a red `+N unmatched` marks topics without a peer |
 | Thin box around nodes | their process ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)), from their GUID prefix; `pid <n>` when statistics are available, else `process <bytes>` of the prefix. A node on several processes is in none and has `<n> processes` below its name |
 | Box `the tool's IPC namespace` | nodes the tool proved to share its IPC namespace, see [below](#ipc-namespaces-and-processes) |
-| Arrow | writer → reader pairs between two nodes with the same transport and confidence, bundled; the label is `<topic> · <TRANSPORT>` for a single pair (`?` after the transport when the confidence is `likely`) and `<N> topics · <TRANSPORT>` for a bundle of N pairs |
+| Arrow | writer → reader pairs between two nodes with the same transport and confidence, bundled; the label, a pill in the color of the transport, is `<topic> · <TRANSPORT>` for a single pair (`?` after the transport when the confidence is `likely`) and `<N> topics · <TRANSPORT>` for a bundle of N pairs |
 | Pill | a Discovery Server (`SERVER` / `BACKUP` participant; the announced name, `Discovery Server` when it has none, its first locator below), in its host's column ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
 | `CLIENT` tag | a node whose participant announced itself `CLIENT` / `SUPER_CLIENT`; a dotted grey line without a label leads to its server when the document could tell which one (see [how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)); it is outside the transport legend and never bundled |
-| Color | UDPv4 blue · UDPv6 cyan · TCP purple · SHM green · DATA_SHARING orange · NONE grey (legend in the toolbar) |
+| Color | UDPv4 blue · UDPv6 cyan · TCP purple · SHM green · DATA_SHARING orange · NONE grey (the transport chips of the toolbar and the legend at the bottom left of the graph) |
 | Dashed | confidence `likely` |
 | Red halo | at least one warning, e.g. `measured-transport-mismatch` |
 | `✕ IPC split` | the arrow has pairs that would use SHM or data-sharing but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
 
-Click an arrow to list its pairs in the side panel: transport, confidence, measured
+Click an arrow to list its pairs in the details pane: transport, confidence, measured
 traffic, reason codes with their descriptions and remedies (taken from
 `reason_code_descriptions` / `reason_code_remedies` in the document), locators, QoS (reliability, durability, data-sharing, and the deadline,
 liveliness, ownership and partitions when set), a `data-sharing` row with the size of the
@@ -173,7 +194,7 @@ RTPS bytes/s measured on it ([#255](https://github.com/atinfinity/fastdds_transp
 disabled for a document without [statistics](statistics.md). The scale is logarithmic and the
 same for every document: 1.5 px up to 1 kB/s, 3 px at 10 kB/s,
 6 px at 1 MB/s, 9 px from 100 MB/s on; the legend shows three of them. The click on an
-arrow shows the number in the side panel.
+arrow shows the number in the details pane.
 
 What the number is:
 
@@ -214,7 +235,7 @@ view. The **error**, **warning** and **info** checkboxes choose the rows; info (
 states and limits of the observation) is off at first.
 
 Click a row (or focus it and press Enter or Space; Up and Down move between the rows) to
-select its pairs. They stay highlighted in the graph and in the table, and the side panel
+select its pairs. They stay highlighted in the graph and in the table, and the details pane
 shows the description, the remedy and the first 100 of them; a click on one opens its card.
 A warning about the environment `transport_viz` ran in (`shm-stale-files`,
 `stats-samples-lost`, ...) is badged `environment`; it has no pairs and selects nothing.
@@ -285,7 +306,7 @@ The viewer runs the comparison of `transport_viz diff` (see
 [how-it-works.md](how-it-works.md#comparing-two-snapshots)) in the browser, in three ways:
 
 - **Compare with…** loads a second document and compares the one on screen (before) with
-  it (after); the after document is then shown. **Open JSON…** keeps replacing the
+  it (after); the after document is then shown. **Open…** keeps replacing the
   document, which also ends a comparison.
 - `index.html?src=before.json&diff=after.json` fetches both (served over HTTP, like
   `?src=`); `&key=guid` selects the GUID key.
@@ -509,7 +530,7 @@ line written and flushed as soon as it arrives, so a recording cut short by Ctrl
 crash still replays up to its last complete line. The format is JSON Lines of the existing
 schema; nothing new is added to the documents.
 
-Open the file like any document: **Open JSON…**, drag & drop, or
+Open the file like any document: **Open…**, drag & drop, or
 `index.html?src=rec.jsonl`, with `&frame=N` (1-based) to open at frame N. The viewer
 decides by content, not by name: a file with two or more documents is a recording, one
 with a single document is shown as that document. Lines that are not documents (a
@@ -631,7 +652,7 @@ Measured in headless Chrome on an Apple M3 with documents of the scale verificat
 The filter times include the 100 ms pause after the last keystroke before a regex filter
 applies, so the work itself is the time minus 100 ms. A change of a filter draws the visible
 arrows again: filtering down is cheap, and clearing a filter on `large` costs 46 ms above
-the pause. A click only restyles the selected arrow, node or row and fills the side panel,
+the pause. A click only restyles the selected arrow, node or row and fills the details pane,
 without drawing anything again, so its cost hardly grows with the document; 33 ms of the select
 times is the two-frame floor of the measurement at 60 Hz.
 

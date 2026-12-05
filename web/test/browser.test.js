@@ -59,7 +59,7 @@ const setChecked = (page, selector, checked) => page.evaluate(`(() => {
 
 /** The transport checkboxes carry no id: find the one labelled `name`. */
 const setTransport = (page, name, checked) => page.evaluate(`(() => {
-  const label = [...document.querySelectorAll('#filter-transports label')].find(l => l.textContent.trim() === ${JSON.stringify(name)});
+  const label = [...document.querySelectorAll('#filter-transports label')].find(l => l.querySelector('.name').textContent === ${JSON.stringify(name)});
   if (!label) throw new Error('no transport checkbox for ' + ${JSON.stringify(name)});
   const box = label.querySelector('input');
   box.checked = ${checked ? 'true' : 'false'};
@@ -103,6 +103,16 @@ test.after(async () => {
 
 // ------------------------------------------------------------------ graph
 
+test('graph: the transport of an arrow label sits on a pill like the badge of the verdict card', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const pills = await page.evaluate(`[...document.querySelectorAll("#graph g.edge")].filter(g => g.querySelector("tspan.tp")).map(g => {
+    const b = g.querySelector("tspan.tp").getBBox(), r = g.querySelector("rect.tpbg"), x = r.x.baseVal.value, y = r.y.baseVal.value;
+    return { fill: r.getAttribute("fill"), want: g.querySelector("path.main").getAttribute("stroke"), rx: r.getAttribute("rx"),
+      holds: x <= b.x && y <= b.y && x + r.width.baseVal.value >= b.x + b.width && y + r.height.baseVal.value >= b.y + b.height };
+  })`);
+  assert.ok(pills.length > 0, 'the fixture has labelled arrows');
+  for (const p of pills) { assert.equal(p.fill, p.want); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
+}));
+
 test('graph: the sample renders every visible arrow, node and host box', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const want = expected(sample, filter());
   assert.ok(want.edges.length > 0 && want.nodes.length >= 5, 'the fixture must draw something');
@@ -111,7 +121,8 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
   assert.ok(await page.count('#graph g.host rect') > 0, 'no host box drawn');
   assert.equal(await page.evaluate('d3.selectAll("#graph g.edge text").nodes().filter(t => !t.textContent).length'), 0,
     'every arrow carries a label');
-  assert.match(await page.text('#meta'), /domain 0 · .* · 4 topics, 28 pairs/);
+  const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
+  assert.ok(chips.includes('domain 0') && chips.includes('4 topics') && chips.includes('28 pairs'), chips.join(' | '));
 }));
 
 test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -119,15 +130,17 @@ test('header: what is known of the machine and of discovery has a row each (#253
   assert.match(await page.text('#shm'), /shared memory/);
   assert.equal(await page.evaluate('(() => { const e = document.getElementById("discovery"); e.textContent = ""; return getComputedStyle(e).display; })()'), 'none', 'an empty line takes no row');
   // beside each other they squeezed one another to a column of words, and the graph off the screen
+  // (the three lines sit in the status chip's popover, a row each under one another)
   const boxes = await page.evaluate(`(() => {
+    document.getElementById('status').open = true;
     for (const id of ['shm', 'host', 'discovery']) document.getElementById(id).textContent = 'a word '.repeat(22);
-    return ['meta', 'shm', 'host', 'discovery'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
+    return ['shm', 'host', 'discovery'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; });
   })()`);
   for (let i = 1; i < boxes.length; ++i) {
     assert.ok(boxes[i].top >= boxes[i - 1].bottom, JSON.stringify(boxes));
-    assert.ok(boxes[i].width > 1200, JSON.stringify(boxes));
+    assert.ok(boxes[i].width > 600, JSON.stringify(boxes));
   }
-  assert.ok(boxes[3].bottom < 180, JSON.stringify(boxes));
+  assert.ok(boxes[2].bottom < 180, JSON.stringify(boxes));
 }));
 
 test('graph: the embedded sample.js draws the same graph as sample.json', opts, () => browser.withPage(url(''), async (page) => {
@@ -468,8 +481,8 @@ test('table: a pair row opens its card', opts, () => browser.withPage(url('?src=
 // ------------------------------------------------------------------ decision path (#257)
 
 /** Open the table and click the row of the first pair that `want` keeps; its pair. */
-const selectPair = async (page, doc, want) => {
-  const vp = scene(doc, filter()).pairs.find(v => want(v.pair));
+const selectPair = async (page, doc, want, f = filter()) => {
+  const vp = scene(doc, f).pairs.find(v => want(v.pair));
   let before = await page.render();
   await page.evaluate('(document.querySelector(".tab[data-view=table]").click(), true)');
   await page.waitForRender(before, 'the table');
@@ -601,7 +614,7 @@ const HEADINGS = '[...document.querySelectorAll("#panel .pair.selected h3")].map
 test('measured path: below the predicted one on a dashed rail, with its end and the codes neither claims', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const pair = await selectPair(page, sample, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
   const want = M.measuredPath(sample, pair);
-  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Writer', 'Reader']);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['How to fix', 'Measured', 'Why UDPv4', 'Decision path', 'Measured', 'Endpoints']);
   const items = await page.evaluate(MEASURED);
   assert.equal(items.filter(c => c === 'taken').length, want.asked.length);
   assert.deepEqual(items.filter(c => !['taken', 'skipped'].includes(c)), ['end']);
@@ -616,7 +629,7 @@ test('measured path: below the predicted one on a dashed rail, with its end and 
   const before = await page.render();
   await setTransport(page, 'SHM', false);
   await page.waitForRender(before, 'the same panel again');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel details[open]")].map(d => d.dataset.step)'), ['measured:datasharing']);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#panel details[data-step][open]")].map(d => d.dataset.step)'), ['measured:datasharing']);
   assert.match(await page.text('#panel .path-measured details[open]'), /DATA sent through a transport/);
   const again = await page.render();
   await setTransport(page, 'SHM', true);
@@ -642,7 +655,7 @@ test('measured path: below the predicted one on a dashed rail, with its end and 
     .map(li => getComputedStyle(li).borderLeftStyle)`), ['dotted']);
   // replaced: the measured end says it, with no line of a predicted end that differs
   assert.doesNotMatch(await page.text('#panel .pair.selected'), /the predicted path ends at/);
-  assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured', 'Other codes', 'Writer', 'Reader']);
+  assert.deepEqual(await page.evaluate(HEADINGS), ['Measured', 'Why SHM', 'Decision path', 'Measured', 'Other codes', 'Endpoints']);
   const codes = await page.evaluate('[...document.querySelectorAll("#panel .pair.selected .code > b")].map(b => b.textContent)');
   for (const c of doc.topics[0].pairs[0].reasons) assert.equal(codes.filter(x => x.includes(c)).length, 1, c);
   assert.match(await page.evaluate('document.querySelector("#panel .path-measured").nextElementSibling.nextElementSibling.textContent'), /some-later-code/);
@@ -705,7 +718,7 @@ test('measured path: not measured without statistics; the block of #257 without 
       await page.waitForRender(shown, 'a document of the #257 binary');
       await selectPair(page, doc, p => p.transport === 'UDPv4' && p.reasons.includes('same-host-guid'));
       assert.equal(await page.count('#panel .path-measured, #panel .path-unmeasured'), 0);
-      assert.deepEqual(await page.evaluate(HEADINGS), ['Decision path', 'Measured and other codes', 'Writer', 'Reader']);
+      assert.deepEqual(await page.evaluate(HEADINGS), ['How to fix', 'Measured', 'Why UDPv4', 'Decision path', 'Measured and other codes', 'Endpoints']);
       assert.match(await page.text('#panel .pair.selected'), /Measured and other codes\s*measured UDPv4/);
     }
   });
@@ -791,7 +804,8 @@ test('problems: the rows of doctor --all, severities behind their checkboxes', o
   const serious = golden.filter(r => r[0] !== 'info');
   assert.ok(serious.length > 0 && serious.length < golden.length);
   await setChecked(page, '#filter-internal', false);
-  assert.equal(await page.text('#problems-tab'), `Problems (${serious.length})`);
+  assert.equal(await page.text('#problems-tab .count'), String(serious.length));
+  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), `Problems (${serious.length})`);
   assert.equal(await page.evaluate(hidden('problems-tools')), true);
   await openTab(page, 'problems');
   assert.deepEqual(await page.evaluate(PROBLEMS), serious, 'info is off');
@@ -807,7 +821,7 @@ test('problems: the rows of doctor --all, severities behind their checkboxes', o
   await setChecked(page, '#problems-tools [data-level=info]', false);
   assert.equal(await page.count('#problems-body tr'), 0);
   assert.match(await page.text('#problems-empty'), /codes not shown/);
-  assert.equal(await page.text('#problems-tab'), 'Problems (1)', 'the count is of the view, not of the checkboxes');
+  assert.equal(await page.text('#problems-tab .count'), '1', 'the count is of the view, not of the checkboxes');
 }));
 
 test('problems: a row selects its pairs in the graph and the table, and lists them', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
@@ -856,6 +870,7 @@ test('problems: the keyboard moves between the rows and selects; the environment
 
 test('problems: a document without severities says so and counts nothing as a severity', opts, () => browser.withPage(url('?src=sample/services.json'), async (page) => {
   assert.equal(await page.text('#problems-tab'), 'Problems');
+  assert.equal(await page.count('#problems-tab .count'), 0);
   await openTab(page, 'problems');
   assert.match(await page.text('#problems-note'), /written before severities/);
   const rows = await page.evaluate(PROBLEMS);
@@ -928,14 +943,16 @@ test('problems: the strings of a document are text', opts, () => browser.withPag
 // ------------------------------------------------------------------ IPC namespaces and processes (#254)
 
 const ZONES = 'd3.selectAll("#graph g.zone").data().map(d => [d.ipc, d.nodes.map(n => n.id)])';
-const PROCESSES = 'd3.selectAll("#graph g.process text").nodes().map(t => t.textContent).sort()';
+// a process of several nodes has a frame with its label; one of a single node has it as the second line of the node
+const PROCESSES = '[...d3.selectAll("#graph g.process text").nodes(), ...d3.selectAll("#graph g.node text.proc").nodes()].map(t => t.textContent).filter(t => /^(pid|process) /.test(t)).sort()';
 const legendOf = page => page.evaluate('[...document.querySelectorAll("#legend .item")].map(i => i.textContent)');
 
 test('boxes: the sample has a frame of the tool\'s namespace, its processes, and their legend and rows', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   assert.deepEqual(await page.evaluate(ZONES), S.layout(scene(sample, filter()).model).zoneBoxes.map(z => [z.ipc, z.nodes.map(n => n.id)]));
   assert.equal(await page.count('#graph g.zone rect'), 1);
   assert.deepEqual(await page.evaluate(PROCESSES), ['pid 198', 'pid 199', 'pid 200', 'pid 201', 'pid 202']);
-  assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => t.textContent).length'), 0, 'the process box has the pid');
+  assert.equal(await page.count('#graph g.process'), 0, 'a process of one node has no frame');
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.node text.proc").nodes().filter(t => /^pid /.test(t.textContent)).length'), 5, 'its node has the pid');
   for (const t of ['process', "the tool's IPC namespace"]) assert.ok((await legendOf(page)).includes(t), t);
   await clickNode(page, '/talker');
   assert.match(await page.text('#panel'), /IPC namespace\s*the tool's/);
@@ -985,7 +1002,8 @@ test('drop: dropping a file shows the overlay and loads the document', opts, () 
   await page.waitFor('document.title.endsWith("shm_split.json")', 'the dropped document to load');
   assert.equal(await page.evaluate('document.getElementById("drop-overlay").hidden'), true);
   assert.deepEqual(await page.evaluate(NODE_IDS), expected(load('shm_split.json'), filter()).nodes);
-  assert.match(await page.text('#meta'), /3 topics, 5 pairs/);
+  const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
+  assert.ok(chips.includes('3 topics') && chips.includes('5 pairs'), chips.join(' | '));
 }));
 
 test('loading: a ?src that does not exist reports the failure in the header', opts, () => browser.withPage(url('?src=sample/nope.json'), async (page) => {
@@ -1159,10 +1177,10 @@ test('simple: the default; everything is drawn, the controls are behind More', o
   const want = expected(sample, filter());
   assert.deepEqual(await page.evaluate(EDGE_IDS), want.edges);
   assert.deepEqual(await page.evaluate(NODE_IDS), want.nodes);
-  for (const s of ['#filter-node', '#filter-transports', '#width-label']) {
+  for (const s of ['#filter-node', '#width-label']) {
     assert.equal(await page.evaluate(shown(s)), false, s);
   }
-  for (const s of ['#filter-topic', '#filter-internal', '#legend', '#meta', '.tab']) assert.equal(await page.evaluate(shown(s)), true, s);
+  for (const s of ['#filter-topic', '#filter-internal', '#filter-transports', '#legend', '#meta', '.tab']) assert.equal(await page.evaluate(shown(s)), true, s);
   await page.click('#more');
   for (const s of ['#filter-node', '#filter-transports', '#width-label']) assert.equal(await page.evaluate(shown(s)), true, s);
   // what is not at its default stays when More is closed
@@ -1213,17 +1231,17 @@ test('simple: the panel says what is wrong and how to fix it, Details has the re
   const { findings } = M.pairVerdict(vp.pair, split);
   assert.ok(findings.length > 0);
   for (const f of findings) assert.ok(card.includes(f.sentence), f.sentence);
-  assert.ok(card.includes(`fix: ${split.reason_code_remedies[findings[0].code]}`));
-  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), false);
-  assert.equal(await page.count('#panel details.more ol.path'), 1);
-  assert.match(await page.text('#panel details.more'), /guid/);
-  assert.equal(await page.count('#panel .pair > h3'), 0, 'the endpoints are only in Details');
-  await page.evaluate('(() => { document.querySelector("#panel details.more").open = true; document.querySelector("#panel details.more summary").focus(); return true; })()');
+  assert.ok((await page.text('#panel .fixcard')).includes(split.reason_code_remedies[findings[0].code]));
+  assert.ok(await page.count('#panel details.reason') > 0);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#panel details.reason")].every(d => !d.open)'), true);
+  assert.equal(await page.count('#panel .path, #panel .pair dl'), 0, 'the decision path and the endpoint details are in Detailed');
+  assert.equal(await page.count('#panel .show-all'), 1);
+  await page.evaluate('(() => { document.querySelector("#panel details.reason").open = true; document.querySelector("#panel details.reason summary").focus(); return true; })()');
   const before = await page.render();
   await setChecked(page, '#filter-internal', false);
   await page.waitForRender(before);
-  assert.equal(await page.evaluate('document.querySelector("#panel details.more").open'), true);
-  assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.more summary")'), true);
+  assert.equal(await page.evaluate('document.querySelector("#panel details.reason").open'), true);
+  assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.reason summary")'), true);
 }));
 
 test('simple: an arrow has its verdict as a tooltip and in the panel; none in the detailed view', opts, withSimple('?src=sample/shm_split.json', async (page) => {
@@ -1275,14 +1293,14 @@ test('simple: the marks, the ghosts and the summary of a comparison are there', 
 }));
 
 test('simple: the Problems tab and its count are the detailed view\'s', opts, withSimple('?src=sample/shm_split.json', async (page) => {
-  const count = await page.text('#problems-tab');
-  assert.match(count, /^Problems \([1-9]/);
+  const count = await page.text('#problems-tab .count');
+  assert.match(count, /^[1-9]/);
   await page.click('[data-view=problems]');
   const rows = '[...document.querySelectorAll("#problems-body tr")].map(r => r.textContent)';
   const was = await page.evaluate(rows);
   assert.equal(await page.evaluate(shown('#problems-tools')), false);
   await page.click('#detail [data-detail=detailed]');
-  assert.equal(await page.text('#problems-tab'), count);
+  assert.equal(await page.text('#problems-tab .count'), count);
   assert.deepEqual(await page.evaluate(rows), was);
   assert.equal(await page.evaluate(shown('#problems-tools')), true);
 }));
@@ -1357,7 +1375,11 @@ test('simple: the latency and the loss that were measured are in the table and o
   assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Latency', 'Loss', 'Verdict']);
   const vp = M.buildModel(sample).pairs.find(x => M.latencyText(x.pair.measured) && M.lossText(x.pair.measured) && !M.isInternalTopic(x.topic));
   await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
-  assert.equal(await page.text('#panel .pair > .numbers'), `latency ${M.latencyText(vp.pair.measured)} · loss ${M.lossText(vp.pair.measured)}`);
+  const cells = await page.evaluate('[...document.querySelectorAll("#panel .pair .measured .kv")].map(c => [c.querySelector(".k").textContent, c.querySelector(".v").textContent, c.querySelector(".s") ? c.querySelector(".s").textContent : ""])');
+  const byName = Object.fromEntries(cells.map(([k, v, sub]) => [k, [v, sub]]));
+  assert.deepEqual(cells.map(c => c[0]), ['Latency', 'Rate', 'Lost', 'Packets', 'Data', 'Locator']);
+  assert.equal(`${byName.Latency[0]} (${byName.Latency[1]})`, M.latencyText(vp.pair.measured));
+  assert.equal(byName.Lost[0], M.lossText(vp.pair.measured));
 }));
 
 test('simple: a quiet machine has no line; a note and a likely verdict are told', opts, withSimple('?src=sample/sample.json', async (page) => {
@@ -1451,4 +1473,122 @@ test('simple: the arrow keys of the switch do not step a recording, and leave th
   assert.equal(await key({}), false);
   assert.equal(await page.evaluate('document.body.dataset.detail'), 'detailed');
   assert.equal(await page.evaluate('new URLSearchParams(location.search).get("frame")'), '2');
+}));
+
+// ------------------------------------------------------------------ details pane (#436)
+
+const PANEL_W = 'parseInt(getComputedStyle(document.querySelector("main")).getPropertyValue("--panel-w"))';
+
+test('pane: the close button clears the selection (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const sc = scene(sample, filter());
+  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/talker→/listener|'));
+  const before = await page.render();
+  await clickEdge(page, edge.id);
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('#panel button.close'), 1);
+  const before2 = await page.render();
+  await page.click('#panel button.close');
+  await page.waitForRender(before2, 'the cleared selection');
+  assert.equal(await page.count('#panel .panel-empty'), 1);
+  assert.equal(await page.count('#panel button.close'), 0);
+  assert.equal(await page.count('#graph g.edge.selected'), 0);
+}));
+
+test('pane: the divider resizes by drag and by keys, and the width survives a reload (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 700, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate('localStorage.removeItem("transport_viz.panel")');
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 440);
+  const key = k => page.evaluate(`(() => { const b = document.getElementById("panel-resize"); b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); return ${PANEL_W}; })()`);
+  assert.equal(await key('ArrowLeft'), 460);
+  assert.equal(await key('ArrowRight'), 440);
+  assert.equal(await key('Home'), 320);
+  assert.equal(await key('ArrowRight'), 320, 'clamped at the minimum');
+  assert.equal(await key('End'), 780, '60% of 1300');
+  assert.equal(await page.evaluate('document.getElementById("panel-resize").getAttribute("aria-valuenow")'), '780');
+  // drag: the pane's width is the distance from the pointer to the right edge
+  const r = await page.evaluate('(() => { const b = document.getElementById("panel-resize").getBoundingClientRect(); const m = document.querySelector("main").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, right: m.right }; })()');
+  const mouse = (type, x) => page.send('Input.dispatchMouseEvent', { type, x, y: r.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  await mouse('mouseMoved', r.x);
+  await mouse('mousePressed', r.x);
+  await mouse('mouseMoved', r.right - 500);
+  await mouse('mouseReleased', r.right - 500);
+  assert.equal(await page.evaluate(PANEL_W), 500);
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 500, 'kept after the reload');
+  await page.evaluate('localStorage.removeItem("transport_viz.panel")');
+}));
+
+test('pane: a localStorage that refuses is no error (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  // a patch made after load is lost with the document; patch before the page's own scripts through a new-document script
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new DOMException('denied', 'SecurityError'); };` });
+  await page.goto(url('?src=sample/sample.json'));
+  assert.equal(await page.evaluate(PANEL_W), 440);
+  assert.equal(await page.evaluate(`(() => { const b = document.getElementById("panel-resize"); b.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })); return ${PANEL_W}; })()`), 460);
+  assert.equal(await page.count('#graph g.edge'), (await page.evaluate(EDGE_IDS)).length);
+}));
+
+// ------------------------------------------------------------------ the viewer redesign (#436)
+
+test('chips: the counts add up to the pairs, a switch filters and leaves the URL alone (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const counts = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
+  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.reduce((n, t) => n + t.pairs.length, 0));
+  const search = await page.evaluate('location.search');
+  const before = await page.render();
+  await setTransport(page, 'SHM', false);
+  await page.waitForRender(before, 'the transport filter');
+  assert.equal(await page.evaluate('document.getElementById("filter-transports").classList.contains("kept")'), true);
+  assert.equal(await page.evaluate('location.search'), search);
+  const after = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
+  assert.deepEqual(after, counts, 'a filter does not change the counts');
+}));
+
+test('menu: the items behind the dots work (#436)', opts, () => browser.withPage(url(''), async (page) => {
+  assert.equal(await page.evaluate('document.getElementById("menu").open'), false);
+  assert.equal(await page.evaluate('(document.querySelector("#menu summary").click(), document.getElementById("menu").open)'), true);
+  assert.equal(await page.evaluate('getComputedStyle(document.getElementById("load-sample")).display !== "none"'), true);
+  const before = await page.render();
+  await page.click('#load-sample');
+  await page.waitForRender(before, 'the sample');
+  assert.ok(await page.count('#graph g.edge') > 0);
+  assert.equal(await page.evaluate('document.getElementById("tl-save").hidden'), true, 'no live stream, nothing to save');
+}));
+
+test('panel: a warning pair opens its warning row, an ok pair has no How to fix and a tip tag (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, sample, p => p.warnings.length > 0, filter({ hideInternal: false }));
+  assert.ok(await page.count('#panel details.reason.warn') > 0);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#panel details.reason")].every(d => d.open === d.classList.contains("warn"))'), true);
+  assert.equal(await page.count('#panel .fixcard'), 1);
+  await selectPair(page, sample, p => p.warnings.length === 0 && p.transport === 'SHM');
+  assert.equal(await page.count('#panel .fixcard'), 0);
+  assert.ok(await page.count('#panel details.reason summary .tag') > 0, 'a tip tag');
+}));
+
+test('graph: a selection dims the rest, clearing it brings it back (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const edge = S.sceneEdges(scene(sample, filter())).find(e => e.id.startsWith('/talker→/listener|'));
+  assert.equal(await page.count('.root.dim'), 0);
+  const before = await page.render();
+  await clickEdge(page, edge.id);
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('.root.dim'), 1);
+  assert.equal(await page.count('.node.focus'), 2, 'both ends keep their look');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus)")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus")).opacity'), '1');
+  const before2 = await page.render();
+  await page.click('#graph');
+  await page.waitForRender(before2, 'the cleared selection');
+  assert.equal(await page.count('.root.dim'), 0);
+}));
+
+test('theme: the dark colour scheme changes --bg (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const bg = () => page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()');
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  const light = await bg();
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  const dark = await bg();
+  assert.notEqual(dark, light);
+  assert.equal(dark, '#0d1117');
 }));
