@@ -21,6 +21,11 @@ the latest document, and serves:
                     live history counts the skipped ones by the gaps, #218); a
                     "status" event when the stream ends
 
+With ``--allow-origin ORIGIN`` (repeatable) a page of that origin, e.g. the Foxglove app,
+may read /latest.json and /events from another origin (CORS, #313): the server echoes a
+matching ``Origin`` in ``Access-Control-Allow-Origin``, with ``Vary: Origin``. The match is
+exact; there is no wildcard and no CORS header without the option.
+
 With ``--record FILE`` every line transport_viz prints is also written to FILE as it
 arrives, which is what ``transport_viz --watch --json > FILE`` would have written: a
 recording the viewer replays with a timeline (#82).
@@ -33,6 +38,7 @@ import datetime
 import http.server
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -214,10 +220,61 @@ def metrics_text(doc, documents, ended):
     return '\n'.join(lines) + '\n'
 
 
-def make_handler(web_dir, stream, verbose):
+# The paths a page of an --allow-origin origin may read: the documents, not the static files
+# or the metrics. All of them are GET: the server has nothing that changes state.
+CORS_PATHS = ('/latest.json', '/events')
+
+DEFAULT_PORTS = {'http': 80, 'https': 443}
+
+
+def origin(value):
+    """An --allow-origin value as a browser serializes the Origin header, or ArgumentTypeError."""
+    if value.strip() in ('*', 'null'):
+        raise argparse.ArgumentTypeError(
+            f'{value!r} is not allowed: list each trusted origin, e.g. https://app.foxglove.dev')
+    hint = ('expected SCHEME://HOST[:PORT] without a path or a trailing slash, '
+            'e.g. http://localhost:8080 or https://app.foxglove.dev')
+    try:
+        parts = urllib.parse.urlsplit(value)
+        port = parts.port
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'{value!r}: {hint}') from None
+    if (not re.fullmatch(r'[A-Za-z][A-Za-z0-9+.-]*', parts.scheme) or not parts.hostname
+            or parts.path or parts.query or parts.fragment or '?' in value or '#' in value
+            or parts.username is not None or parts.password is not None
+            or parts.netloc.endswith(':') or any(c.isspace() for c in value)):
+        raise argparse.ArgumentTypeError(f'{value!r}: {hint}')
+    scheme = parts.scheme.lower()
+    host = parts.hostname           # lower-cased, without the brackets of an IPv6 address
+    if ':' in host:
+        host = f'[{host}]'
+    # a browser leaves the default port out of the Origin header
+    if port is not None and port != DEFAULT_PORTS.get(scheme):
+        host = f'{host}:{port}'
+    return f'{scheme}://{host}'
+
+
+def make_handler(web_dir, stream, verbose, allow_origins=()):
+    allow_origins = frozenset(allow_origins)
+
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=web_dir, **kwargs)
+
+        def cors_origin(self):
+            """The request's Origin if it is one of --allow-origin; None otherwise."""
+            value = self.headers.get('Origin')
+            return value if value in allow_origins else None
+
+        def end_headers(self):
+            # every response of a CORS path, errors and the event stream included, says that
+            # it depends on the Origin: a cache must not give one origin's answer to another
+            if allow_origins and urllib.parse.urlsplit(self.path).path in CORS_PATHS:
+                allowed = self.cors_origin()
+                if allowed is not None:
+                    self.send_header('Access-Control-Allow-Origin', allowed)
+                self.send_header('Vary', 'Origin')
+            super().end_headers()
 
         def log_message(self, fmt, *args):
             if verbose:
@@ -237,6 +294,22 @@ def make_handler(web_dir, stream, verbose):
                 self.serve_metrics()
             else:
                 super().do_GET()
+
+        def do_OPTIONS(self):
+            # A preflight: a plain GET needs none, but an EventSource that reconnects sends
+            # Last-Event-ID, which is no CORS-safelisted header. Without the option, or on any
+            # other path, the answer stays the 501 of the base class.
+            path = urllib.parse.urlsplit(self.path).path
+            if not allow_origins or path not in CORS_PATHS:
+                self.send_error(501, f'Unsupported method ({self.command!r})')
+                return
+            self.send_response(204)
+            if self.cors_origin() is not None:
+                self.send_header('Access-Control-Allow-Methods', 'GET')
+                self.send_header('Access-Control-Allow-Headers', 'Last-Event-ID')
+                self.send_header('Access-Control-Max-Age', '600')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
 
         def serve_latest(self):
             _, latest, _ = stream.wait(stream.seq, 0)
@@ -333,6 +406,10 @@ def main(argv=None):
     parser.add_argument('--port', type=int, default=8765, help='port to listen on (default: 8765; 0 = any free port)')
     parser.add_argument('--transport-viz', metavar='PATH', help='transport_viz executable (default: next to this script, then $PATH)')
     parser.add_argument('--record', metavar='FILE', help='also write every document to FILE (JSON Lines, overwritten) for replay in the viewer')
+    parser.add_argument('--allow-origin', metavar='ORIGIN', type=origin, action='append', default=[],
+                        help='let a page of ORIGIN (e.g. https://app.foxglove.dev) read /latest.json and '
+                             '/events (CORS); exact match, repeatable, no wildcard. The server has no '
+                             'authentication: list only origins you trust')
     parser.add_argument('--verbose', action='store_true', help='log HTTP requests and received documents')
     args, forward = parser.parse_known_args(argv)
 
@@ -350,7 +427,7 @@ def main(argv=None):
     pumper = threading.Thread(target=pump, args=(proc, stream, args.verbose, record), daemon=True)
     pumper.start()
 
-    server = http.server.ThreadingHTTPServer((args.bind, args.port), make_handler(web_dir, stream, args.verbose))
+    server = http.server.ThreadingHTTPServer((args.bind, args.port), make_handler(web_dir, stream, args.verbose, args.allow_origin))
     server.daemon_threads = True
     host, port = server.server_address[:2]
     print(f'transport_viz_web: running {" ".join(cmd)}', file=sys.stderr)
@@ -358,6 +435,8 @@ def main(argv=None):
         print(f'transport_viz_web: recording to {args.record}', file=sys.stderr)
     print(f'transport_viz_web: listening on http://{host}:{port}/  (serving {web_dir})', flush=True)
     print(f'transport_viz_web: metrics: http://{host}:{port}/metrics', file=sys.stderr)
+    if args.allow_origin:
+        print(f'transport_viz_web: allowing the origins {" ".join(args.allow_origin)}', file=sys.stderr)
 
     def watch_producer():
         with stream.cond:
