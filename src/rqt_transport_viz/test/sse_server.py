@@ -10,9 +10,6 @@ import time
 def head(handler, status=200, kind='text/event-stream'):
     handler.send_response(status)
     handler.send_header('Content-Type', kind)
-    # HTTP/1.1 like serve.py, and the end of the answer is the end of the connection: Qt
-    # sends a request again when a connection it may keep is closed under it (#439)
-    handler.send_header('Connection', 'close')
     handler.end_headers()
 
 
@@ -28,9 +25,15 @@ def event(handler, name, data, number=None):
 
 
 class Server:
-    """Call ``answer(handler, n)`` for the n-th request, from 0; ``wait()`` in it holds it."""
+    """
+    Call ``answer(handler, n)`` for a request; ``wait()`` in it holds it.
 
-    def __init__(self, answer):
+    n is ``number()``, or else that of the request, from 0. Qt itself sends a request again
+    when a connection is closed before it read the answer, so the n of the requests is not
+    the n of the connections of a client (#439).
+    """
+
+    def __init__(self, answer, number=None):
         self.requests = []
         self.log = []   # TEMPORARY (#439)
         self.t0 = time.monotonic()
@@ -38,8 +41,6 @@ class Server:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
-
-            protocol_version = 'HTTP/1.1'
 
             def log_message(self, *args):
                 pass
@@ -49,7 +50,7 @@ class Server:
                 outer.log.append((round(time.monotonic() - outer.t0, 3), self.path,
                                   self.client_address[1], self.headers.get('Connection')))
                 try:
-                    answer(self, len(outer.requests) - 1)
+                    answer(self, number() if number else len(outer.requests) - 1)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 

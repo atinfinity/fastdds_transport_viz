@@ -13,6 +13,8 @@ import need_qt as qt
 import pytest
 from rqt_transport_viz import source
 from rqt_transport_viz import stream as module
+from rqt_transport_viz.stream import AGAIN
+from rqt_transport_viz.stream import CONNECTING
 from rqt_transport_viz.stream import Stream
 from sse_server import event
 from sse_server import head
@@ -27,18 +29,24 @@ SAMPLE = ROOT / 'web' / 'sample' / 'sample.json'
 
 
 @pytest.fixture
-def serve():
-    """Return a function that starts a server with an answer."""
+def serve(seen):
+    """Return a function that starts a server with an answer to the n-th connection of seen."""
     servers = []
 
     def start(answer):
-        servers.append(Server(answer))
+        # start() connects before it says so
+        servers.append(Server(answer, lambda: max(connections(seen) - 1, 0)))
         return servers[-1]
 
     start.servers = servers     # TEMPORARY (#439)
     yield start
     for server in servers:
         server.close()
+
+
+def connections(stream):
+    """Return how many times a stream connected; Qt may send more requests (#439)."""
+    return sum(s == CONNECTING or s.endswith(AGAIN) for s in list(stream.states))
 
 
 @pytest.fixture
@@ -126,7 +134,6 @@ def test_the_end_that_the_stream_tells(serve, seen, monkeypatch, status, why):
     time.sleep(0.6)                 # more than the interval
     qt.APP.processEvents()
     assert seen.states == ['connecting', 'connected'] and seen.why == [why]
-    assert len(server.requests) == 1
 
 
 def test_the_latest_document_again(serve, seen):
@@ -150,7 +157,8 @@ def test_the_latest_document_again(serve, seen):
 
     server = serve(answer)
     seen.start(server.url)
-    qt.wait_until(lambda: len(server.requests) == 6 and len(seen.got) == 5)
+    qt.wait_until(lambda: len(seen.got) == 5)
+    assert connections(seen) == 6
     assert seen.got == [{'n': 7}, {'n': 8}, {'n': 1}, {'x': 1}, {'x': 1}]
     assert sum(seen.bad) == 0
     # a start is from the start
@@ -231,7 +239,6 @@ def test_no_stream(serve, seen, status, kind, why):
     assert seen.why == [why]
     assert not seen.running and not seen.got
     assert seen.states == ['connecting']
-    assert len(server.requests) == 1
 
 
 @pytest.mark.parametrize('status', [404, 500])
@@ -260,7 +267,7 @@ def test_no_stream_that_does_not_end(serve, seen, capfd, monkeypatch, status):
     qt.APP.processEvents()
     time.sleep(0.3)
     qt.APP.processEvents()
-    assert seen.states == ['connecting'] and len(server.requests) == 1
+    assert seen.states == ['connecting']
     assert 'QNetworkReply' not in capfd.readouterr().err
 
 
@@ -269,7 +276,6 @@ def test_a_redirect_is_followed(serve, seen):
         if handler.path == '/old':
             handler.send_response(302)
             handler.send_header('Location', '/events')
-            handler.send_header('Connection', 'close')
             handler.end_headers()
             return
         head(handler)
@@ -279,7 +285,7 @@ def test_a_redirect_is_followed(serve, seen):
     server = serve(answer)
     seen.start(server.url + '/old')
     qt.wait_until(lambda: seen.got)
-    assert server.requests == ['/old', '/events']
+    assert list(dict.fromkeys(server.requests)) == ['/old', '/events']
 
 
 def test_an_event_that_is_too_long(serve, seen, monkeypatch):
@@ -345,7 +351,7 @@ def test_a_receiver_that_stops_it(serve, seen):
     for _ in range(40):
         qt.wait_until(lambda: True)
         qt.APP.processEvents()
-    assert not seen.running and len(server.requests) == 1
+    assert not seen.running
     assert seen.states == ['connecting', 'connected']
 
 
