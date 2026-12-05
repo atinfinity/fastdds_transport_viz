@@ -90,8 +90,13 @@ class TestAdvise(Base):
             if pair['writer_node'] == writer and pair['transport'] == transport:
                 return
         # what the SHM verdict rests on, for a pair that never turned (#461)
-        ports = sorted(n for n in os.listdir('/dev/shm') if '_port' in n)
-        raise AssertionError((transport, last, doc.get('shm'), doc.get('participants'), ports))
+        try:
+            ports = sorted(n for n in os.listdir('/dev/shm') if '_port' in n)
+        except OSError as e:
+            ports = repr(e)
+        raise AssertionError(
+            f'{transport}\nlast={last}\nshm={doc.get("shm")}\n'
+            f'participants={doc.get("participants")}\nports={ports}')
 
     def test_the_listener_without_shm_gets_it_back(self):
         actions = actions_for('/chatter', 'reader-no-shm-locator')
