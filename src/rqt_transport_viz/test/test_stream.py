@@ -35,6 +35,7 @@ def serve():
         servers.append(Server(answer))
         return servers[-1]
 
+    start.servers = servers     # TEMPORARY (#439)
     yield start
     for server in servers:
         server.close()

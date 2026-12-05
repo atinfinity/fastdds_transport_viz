@@ -4,6 +4,7 @@
 import http.server
 import json
 import threading
+import time
 
 
 def head(handler, status=200, kind='text/event-stream'):
@@ -28,6 +29,8 @@ class Server:
 
     def __init__(self, answer):
         self.requests = []
+        self.log = []   # TEMPORARY (#439)
+        self.t0 = time.monotonic()
         self._end = threading.Event()
         outer = self
 
@@ -38,6 +41,8 @@ class Server:
 
             def do_GET(self):  # noqa: N802
                 outer.requests.append(self.path)
+                outer.log.append((round(time.monotonic() - outer.t0, 3), self.path,
+                                  self.client_address[1], self.headers.get('Connection')))
                 try:
                     answer(self, len(outer.requests) - 1)
                 except (BrokenPipeError, ConnectionResetError):

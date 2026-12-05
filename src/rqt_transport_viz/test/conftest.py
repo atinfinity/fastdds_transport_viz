@@ -33,3 +33,25 @@ else:
 def without_qt():
     """Return the names of the test files left out."""
     return LEFT_OUT
+
+
+# TEMPORARY (#439, not to be merged): run test_stream.py REP439 times and say what was seen
+def pytest_generate_tests(metafunc):
+    """Repeat the tests of test_stream.py."""
+    if metafunc.module.__name__.endswith('test_stream'):
+        metafunc.fixturenames.append('rep439')
+        metafunc.parametrize('rep439', range(int(os.environ.get('REP439', '30'))))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Print the requests and the states of a failed test of test_stream.py."""
+    outcome = yield
+    report = outcome.get_result()
+    if report.when == 'call' and report.failed:
+        serve = item.funcargs.get('serve')
+        seen = item.funcargs.get('seen')
+        lines = [f'requests {s.log}' for s in getattr(serve, 'servers', [])]
+        if seen is not None:
+            lines.append(f'states {seen.states} got {len(seen.got)} why {seen.why}')
+        report.sections.append(('DIAG439', '\n'.join(lines)))
