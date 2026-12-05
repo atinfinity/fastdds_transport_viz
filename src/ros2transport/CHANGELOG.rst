@@ -2,8 +2,8 @@
 Changelog for package ros2transport
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.3.0 (2026-12-05)
+------------------
 * The help of ``--timeout``, the MCP argument ``timeout_s`` and the MCP instructions give the
   new default of 6 s (30 s with ``--stats``), and the MCP deadline of a run without
   ``timeout_s`` allows for it (#405). The quiet stop still ends most runs early.
