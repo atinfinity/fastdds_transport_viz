@@ -931,6 +931,17 @@ and the report of the built `transport_viz doctor`, rendered without a display
 columns or the tabs of the panel, on Jazzy, in the `gui` container with the workspace built and
 sourced: `python3 scripts/rqt_screenshot.py`; it is not part of CI.
 
+`docs/images/web-viewer-graph.jpg` and `web-viewer-table.jpg` (used by `web-viewer.md`, `index.md` and
+`cli.md`) are the viewer with `web/sample/sample.json` (`view=detailed`; the graph with the
+`/talker` to `/listener` pair selected), shot by `scripts/web_screenshots.js` through the CDP driver of the
+browser tests, which needs headless Chrome on the PATH and nothing else: `node scripts/web_screenshots.js docs`.
+Run it again after changing the layout of the viewer and look at both images before committing them;
+it is not part of CI. `node scripts/web_screenshots.js pr [OUTDIR]` shoots light and dark, graph and
+table, for a pull request (set `FTV_WEB_ROOT` to a `git worktree` of `main` to shoot the old viewer from the
+same composition). `web-viewer-live.jpg` is shot by hand from a running `serve.py`
+(`node scripts/web_screenshots.js live http://localhost:8000/web/index.html OUT.jpg`), with the demo
+nodes of `scripts/render_examples.sh` running in the dev container.
+
 The sample of both READMEs is also real output, from one Jazzy container with a build of `main`
 and a `ROS_DOMAIN_ID` without other nodes: the commands shown, then `doctor` once more. Repeat
 it after changing the table, the report of `doctor` or the remedy of `reader-no-shm-locator`,
