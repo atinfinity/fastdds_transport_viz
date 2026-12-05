@@ -269,6 +269,7 @@ def test_a_redirect_is_followed(serve, seen):
         if handler.path == '/old':
             handler.send_response(302)
             handler.send_header('Location', '/events')
+            handler.send_header('Connection', 'close')
             handler.end_headers()
             return
         head(handler)

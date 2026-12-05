@@ -10,6 +10,9 @@ import time
 def head(handler, status=200, kind='text/event-stream'):
     handler.send_response(status)
     handler.send_header('Content-Type', kind)
+    # HTTP/1.1 like serve.py, and the end of the answer is the end of the connection: Qt
+    # sends a request again when a connection it may keep is closed under it (#439)
+    handler.send_header('Connection', 'close')
     handler.end_headers()
 
 
@@ -35,6 +38,8 @@ class Server:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+
+            protocol_version = 'HTTP/1.1'
 
             def log_message(self, *args):
                 pass
