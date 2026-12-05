@@ -613,6 +613,10 @@ TEST(RenderTable, LocatorLineForShmDataSharingMulticastAndHiddenLocators)
   v.reasons = {"same-host-locators-hidden"};
   EXPECT_NE(
     render_table(s, opt).find("locators: UDPv4 (hidden by Fast DDS < 2.10)"), std::string::npos);
+  // ... and so does a pair across hosts whose end here shows nothing but SHM (#430)
+  v.reasons = {"different-host", "local-locators-hidden"};
+  EXPECT_NE(
+    render_table(s, opt).find("locators: UDPv4 (hidden by Fast DDS < 2.10)"), std::string::npos);
 
   // a multicast selection is marked, so a group address is not read as the reader's own
   v.reasons.clear();

@@ -206,7 +206,8 @@ void restore_decision_inputs(Snapshot & snap)
   bool hidden = false;
   for (const auto & t : snap.topics) {
     for (const auto & p : t.pairs) {
-      hidden = hidden || contains(p.verdict.reasons, "same-host-locators-hidden");
+      hidden = hidden || contains(p.verdict.reasons, "same-host-locators-hidden") ||
+        contains(p.verdict.reasons, "local-locators-hidden");
     }
   }
   for (auto & e : snap.endpoints) {
@@ -218,6 +219,7 @@ void restore_decision_inputs(Snapshot & snap)
       e.participant_shm_visibility = it->second->shm_visibility;
     }
     if (hidden) {e.same_host_locators_filtered = true;}
+    e.on_tool_host = e.host_id == snap.local_host_id;
   }
 }
 

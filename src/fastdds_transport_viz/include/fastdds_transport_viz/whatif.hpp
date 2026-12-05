@@ -51,7 +51,7 @@ Setting parse_setting(const std::string & text);
 
 /// Put back what decide() reads of an endpoint and its JSON does not carry: the SHM ports and
 /// their visibility out of `participants`, and the locators Fast DDS < 2.10 hid out of the
-/// same-host-locators-hidden of a stored pair.
+/// same-host-locators-hidden or local-locators-hidden of a stored pair.
 void restore_decision_inputs(Snapshot & snap);
 
 /// The pairs whose stored transport is not the one decide() gives now; `first` names the first.

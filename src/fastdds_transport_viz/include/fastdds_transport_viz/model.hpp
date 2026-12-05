@@ -199,6 +199,8 @@ struct Endpoint
   EndpointQos qos;
   // Fast DDS < 2.10: only the SHM locator of a same-host peer is visible
   bool same_host_locators_filtered{false};
+  // host_id equals the tool's own host id (Snapshot::local_host_id); set before summarize()
+  bool on_tool_host{false};
   // a data-sharing history file of this writer exists in /dev/shm
   bool datasharing_history_available{false};
   uint64_t datasharing_history_bytes{0};
@@ -263,7 +265,8 @@ struct Verdict
   // The reader locator the decision selected: the address (or, for SHM, the /dev/shm
   // port) the writer will deliver to. Kind Invalid when none was selected: a
   // DATA_SHARING or NONE verdict, or Fast DDS < 2.10 hiding the locators of a same-host
-  // peer (reason same-host-locators-hidden).
+  // peer (reason same-host-locators-hidden) or of the end here of a pair across hosts
+  // (local-locators-hidden).
   Locator locator;
   bool locator_multicast{false};
   std::vector<std::string> reasons;    // machine-readable reason codes

@@ -1290,6 +1290,9 @@ Snapshot collect(
   snap.local_host_id = observer.local_host_id();
   snap.discovery = std::move(discovery);
   snap.endpoints = std::move(kept);
+  for (auto & e : snap.endpoints) {
+    e.on_tool_host = e.host_id == snap.local_host_id;
+  }
   // What an unbounded type means for data-sharing is a rule of Fast DDS and rmw_fastrtps: the
   // endpoints of another DDS are left out (#251).
   static fastdds_transport_viz::TypeBoundsCache type_bounds;

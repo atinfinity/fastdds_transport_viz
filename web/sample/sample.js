@@ -535,6 +535,14 @@ window.TRANSPORT_VIZ_SAMPLE = {
      },
      {
       "codes": [
+       "local-locators-hidden"
+      ],
+      "id": "local-hidden",
+      "label": "not shown to the tool for the end on this host",
+      "next": "local-hidden"
+     },
+     {
+      "codes": [
        "no-common-transport"
       ],
       "end": "NONE",
@@ -543,6 +551,30 @@ window.TRANSPORT_VIZ_SAMPLE = {
      }
     ],
     "question": "Which network locator of the reader can the writer speak?"
+   },
+   {
+    "facts": [
+     "network_locators"
+    ],
+    "id": "local-hidden",
+    "notes": [],
+    "outcomes": [
+     {
+      "codes": [],
+      "end": "UDPv4",
+      "id": "udpv4",
+      "label": "a UDPv4 one"
+     },
+     {
+      "codes": [
+       "remote-udpv6-only"
+      ],
+      "end": "UDPv6",
+      "id": "udpv6",
+      "label": "UDPv6 ones only"
+     }
+    ],
+    "question": "Which UDP locator does the end on the other host announce?"
    }
   ],
   "version": 1

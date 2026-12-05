@@ -377,6 +377,22 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
   const bool same_host_locators_hidden =
     same_host && (writer.same_host_locators_filtered || reader.same_host_locators_filtered) &&
     (w_shm != r_shm);
+  // Across hosts, the end on the tool's host shows nothing but its SHM locator (#430).
+  // The flag is set on every endpoint on Humble, so the hidden end must be on the tool's host:
+  // an endpoint on another host that shows only SHM really has no network locator.
+  const auto local_hidden = [](const Endpoint & e) {
+      return e.on_tool_host && e.same_host_locators_filtered && has_kind(e, LocatorKind::SHM) &&
+             !has_kind(e, LocatorKind::UDPv4) && !has_kind(e, LocatorKind::UDPv6) &&
+             !has_kind(e, LocatorKind::TCPv4) && !has_kind(e, LocatorKind::TCPv6);
+    };
+  const Endpoint * remote = nullptr;
+  if (!same_host && local_hidden(writer) != local_hidden(reader)) {
+    remote = local_hidden(writer) ? &reader : &writer;
+  }
+  const LocatorKind remote_udp =
+    remote == nullptr ? LocatorKind::Invalid :
+    has_kind(*remote, LocatorKind::UDPv4) ? LocatorKind::UDPv4 :
+    has_kind(*remote, LocatorKind::UDPv6) ? LocatorKind::UDPv6 : LocatorKind::Invalid;
   if (pick_network_locator(writer, reader, selected, selected_multicast)) {
     v.transport = transport_for(selected.kind);
     v.locator = selected;
@@ -389,6 +405,15 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
     v.transport = Transport::UDPv4;
     v.confidence = Confidence::Likely;
     v.reasons.push_back("same-host-locators-hidden");
+  } else if (remote_udp != LocatorKind::Invalid) {
+    // Fast DDS < 2.10 shows the tool only the SHM locator of an endpoint on the tool's host,
+    // also when its peer is on another host. The builtin transports are UDPv4 and SHM, so that
+    // end has UDPv4 unless it was configured otherwise; Fast DDS takes UDPv4 when the peer has
+    // both. A UDPv6-only peer is reached only if UDPv6 was added to the end here.
+    v.transport = transport_for(remote_udp);
+    v.confidence = Confidence::Likely;
+    v.reasons.push_back("local-locators-hidden");
+    if (remote_udp == LocatorKind::UDPv6) {v.reasons.push_back("remote-udpv6-only");}
   } else {
     v.transport = Transport::None;
     v.reasons.push_back("no-common-transport");
@@ -628,7 +653,15 @@ const DecisionRules & decision_rules()
           end(
             "hidden", "not shown to the tool, UDPv4 is what remains",
             {"same-host-locators-hidden"}, Transport::UDPv4),
+          next(
+            "local-hidden", "not shown to the tool for the end on this host",
+            {"local-locators-hidden"}, "local-hidden"),
           end("none", "none", {"no-common-transport"}, Transport::None)},
+        {}},
+      {"local-hidden", "Which UDP locator does the end on the other host announce?",
+        {"network_locators"},
+        {end("udpv4", "a UDPv4 one", {}, Transport::UDPv4),
+          end("udpv6", "UDPv6 ones only", {"remote-udpv6-only"}, Transport::UDPv6)},
         {}}},
     {"intra-process"},
     measured()};
@@ -2654,6 +2687,19 @@ const std::map<std::string, CodeInfo> & explanations()
         "back to UDPv4 between them; the tool cannot see it in discovery data.",
         "Observe with Fast DDS >= 2.10 (ROS 2 Jazzy or newer) to see the network locators of "
         "same-host participants; on Humble the verdict stays 'likely'.", Severity::Info}},
+    {"local-locators-hidden", {
+        "The endpoints are on different hosts. Fast DDS below 2.10 (ROS 2 Humble) announces only "
+        "the SHM locator of an endpoint on this tool's host to the tool, so the network locators "
+        "of that end are not visible. The builtin transports of Fast DDS are UDPv4 and SHM, and "
+        "the end on the other host announces a UDP locator, so Fast DDS uses UDP between them; "
+        "the tool cannot see it in discovery data.",
+        "Observe with Fast DDS >= 2.10 (ROS 2 Jazzy or newer) to see the network locators of "
+        "endpoints on this host; on Humble the verdict stays 'likely'.", Severity::Info}},
+    {"remote-udpv6-only", {
+        "The end on the other host announces UDPv6 locators and no UDPv4 one. UDPv6 is not a "
+        "builtin transport, so the verdict UDPv6 assumes that the end on this host has UDPv6 "
+        "configured as well; its locators are hidden, so the tool cannot check it.", std::nullopt,
+        Severity::Info}},
     // ---- data-sharing (prediction)
     {"datasharing-disabled-writer", {
         "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF "

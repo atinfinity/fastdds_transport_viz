@@ -679,10 +679,13 @@ std::string locators_line(const Pair & p, bool counts = true)
   const Verdict & v = p.verdict;
   if (v.transport == Transport::None) {return "";}
 
+  // Fast DDS < 2.10 hid the locators of one side, on one host or across two (#430)
+  const bool hidden = has_code(v.reasons, "same-host-locators-hidden") ||
+    has_code(v.reasons, "local-locators-hidden");
   std::string selected;
   if (v.locator.kind != LocatorKind::Invalid) {
     selected = locator_text(v.locator, v.locator_multicast);
-  } else if (has_code(v.reasons, "same-host-locators-hidden")) {
+  } else if (hidden) {
     selected = to_string(v.transport) + " (hidden by Fast DDS < 2.10)";
   } else if (v.transport == Transport::DataSharing) {
     selected = "DATA_SHARING (no locator)";
