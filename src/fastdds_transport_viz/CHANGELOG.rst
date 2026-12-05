@@ -21,6 +21,15 @@ Forthcoming
   the reader's port was taken for the tool's own and so for missing. The tool's own ports
   are now only the lock files its process holds locked (the ``lock:`` lines of
   ``/proc/self/fdinfo``).
+* The 3.5 s observation floor of a one-shot run now applies under ``LOCALHOST`` without
+  static peers too (#405). With ``ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`` and no peers, 2 of
+  90 runs stopped on quiet after 1.2 to 1.3 s with a node missing and discovery reported
+  complete; with a 3.5 s window none of 60 did. Its loopback initial peers are the same
+  unicast path as static peers, so the floor now applies whenever the observer participant
+  got initial peers: the range ``LOCALHOST``, or ``ROS_STATIC_PEERS`` with ``SUBNET``. The
+  default range, ``--watch`` and Humble are unchanged. The new JSON key
+  ``discovery.min_observation_seconds`` gives the floor of the run, 3.5 or 0 without one;
+  ``schema_version`` stays 1 and a document without the key reads as 0.
 
 2.3.0 (2026-12-05)
 ------------------

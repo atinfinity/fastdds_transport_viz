@@ -72,5 +72,5 @@ class TestDiscoveryCompleteness(Base):
         self.assertEqual(
             set(doc['discovery']),
             {'complete', 'stopped_on', 'events', 'endpoints', 'announced_not_discovered',
-             'participants_without_endpoints', 'observer_protocol', 'discovery_servers',
-             'discovery_server_env', 'easy_mode'})
+             'participants_without_endpoints', 'min_observation_seconds', 'observer_protocol',
+             'discovery_servers', 'discovery_server_env', 'easy_mode'})

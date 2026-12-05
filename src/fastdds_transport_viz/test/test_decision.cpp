@@ -3500,19 +3500,19 @@ TEST(OthersDiscovered, AnotherLiveParticipantIs)
   EXPECT_TRUE(others_discovered({prefix(3)}, {}));
 }
 
-// min_observation_seconds() (#405): a one-shot run with static peers observes for one
+// min_observation_seconds() (#405): a one-shot run with initial peers observes for one
 // announcement period and a margin before it may stop on quiet.
 
-TEST(MinObservationSeconds, StaticPeersHoldAOneShotRun)
+TEST(MinObservationSeconds, InitialPeersHoldAOneShotRun)
 {
-  EXPECT_DOUBLE_EQ(min_observation_seconds(true, false), kStaticPeersMinObservationSeconds);
-  EXPECT_DOUBLE_EQ(kStaticPeersMinObservationSeconds, 3.5);
+  EXPECT_DOUBLE_EQ(min_observation_seconds(true, false), kInitialPeersMinObservationSeconds);
+  EXPECT_DOUBLE_EQ(kInitialPeersMinObservationSeconds, 3.5);
   // the default --timeout is above it
   EXPECT_DOUBLE_EQ(kDefaultTimeoutSeconds, 6.0);
-  EXPECT_GT(kDefaultTimeoutSeconds, kStaticPeersMinObservationSeconds);
+  EXPECT_GT(kDefaultTimeoutSeconds, kInitialPeersMinObservationSeconds);
 }
 
-TEST(MinObservationSeconds, NoFloorWithoutStaticPeersOrWithWatch)
+TEST(MinObservationSeconds, NoFloorWithoutInitialPeersOrWithWatch)
 {
   EXPECT_DOUBLE_EQ(min_observation_seconds(false, false), 0.0);
   EXPECT_DOUBLE_EQ(min_observation_seconds(true, true), 0.0);

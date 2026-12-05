@@ -1398,6 +1398,11 @@
           "minimum": 0,
           "description": "live participants none of whose endpoints was discovered, the tool's own, Discovery Servers and another instance's observer aside; complete is false when above 0. Absent from documents written before it was added (read as 0)"
         },
+        "min_observation_seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "the floor applied to the quiet stop (#405): a one-shot run stops on --quiet no earlier than the larger of --quiet and this value. 3.5 (one SPDP announcement period and a margin) for a one-shot run whose observer participant had initial peers - ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST, or static peers under SUBNET - and 0 otherwise (no floor). Absent from documents written before it was added (read as 0)"
+        },
         "observer_protocol": {
           "enum": [
             "SIMPLE",

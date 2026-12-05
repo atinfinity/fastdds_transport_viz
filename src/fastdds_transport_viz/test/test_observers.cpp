@@ -413,25 +413,25 @@ TEST(DiscoveryOptions, APeerThatDoesNotResolveThrowsAndChangesNothing)
   }
 }
 
-TEST(DiscoveryOptions, StaticPeersAppliedOnlyWhereTheRangeReadsThem)
+TEST(DiscoveryOptions, InitialPeersAppliedOnlyWhereTheRangeGivesThem)
 {
   using Peers = std::vector<std::string>;
-  // #405: the ranges apply_discovery_options() gives the peers to, and only with a peer
-  for (const auto range :
-    {RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST, RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET})
-  {
-    SCOPED_TRACE("range " + std::to_string(range));
-    EXPECT_TRUE(static_peers_applied(DiscoveryOptions(range, {"192.0.2.7"}).options));
-    EXPECT_FALSE(static_peers_applied(DiscoveryOptions(range, Peers{}).options));
-  }
+  // #405: the ranges apply_discovery_options() gives initial peers to: LOCALHOST always
+  // (the loopback peer), SUBNET only with a static peer
+  const auto localhost = RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST;
+  EXPECT_TRUE(initial_peers_applied(DiscoveryOptions(localhost, {"192.0.2.7"}).options));
+  EXPECT_TRUE(initial_peers_applied(DiscoveryOptions(localhost, Peers{}).options));
+  const auto subnet = RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET;
+  EXPECT_TRUE(initial_peers_applied(DiscoveryOptions(subnet, {"192.0.2.7"}).options));
+  EXPECT_FALSE(initial_peers_applied(DiscoveryOptions(subnet, Peers{}).options));
   for (const int range : std::vector<int>{
     RMW_AUTOMATIC_DISCOVERY_RANGE_SYSTEM_DEFAULT, RMW_AUTOMATIC_DISCOVERY_RANGE_OFF,
     RMW_AUTOMATIC_DISCOVERY_RANGE_NOT_SET, 99})
   {
     SCOPED_TRACE("range " + std::to_string(range));
     const auto r = static_cast<rmw_automatic_discovery_range_t>(range);
-    EXPECT_FALSE(static_peers_applied(DiscoveryOptions(r, {"192.0.2.7"}).options));
-    EXPECT_FALSE(static_peers_applied(DiscoveryOptions(r, Peers{}).options));
+    EXPECT_FALSE(initial_peers_applied(DiscoveryOptions(r, {"192.0.2.7"}).options));
+    EXPECT_FALSE(initial_peers_applied(DiscoveryOptions(r, Peers{}).options));
   }
 }
 

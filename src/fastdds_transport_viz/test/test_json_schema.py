@@ -164,6 +164,21 @@ def test_participants_without_endpoints_is_optional():
         assert list(validator.iter_errors(broken)), bad
 
 
+def test_min_observation_seconds_is_optional():
+    """discovery.min_observation_seconds (#405): absent before it existed, 0 or the floor."""
+    validator = VALIDATOR(load(SCHEMA))
+    doc = load(OVERFLOW)
+    discovery = {k: v for k, v in doc['discovery'].items()
+                 if k != 'min_observation_seconds'}
+    validator.validate({**doc, 'discovery': discovery})
+    for value in (0, 3.5):
+        validator.validate(
+            {**doc, 'discovery': {**discovery, 'min_observation_seconds': value}})
+    for bad in (-1, '3.5', None):
+        broken = {**doc, 'discovery': {**discovery, 'min_observation_seconds': bad}}
+        assert list(validator.iter_errors(broken)), bad
+
+
 def test_the_whitelist_of_the_profile_is_optional_and_nullable():
     """host.profile.whitelist_* (#252): absent in earlier documents, null, or entries."""
     schema = load(SCHEMA)
