@@ -924,7 +924,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **見えないもの。** 別ホストの participant (そのインターフェースはここでは分かりません)。ネットワーク名前空間が
   別のコンテナ (その先が何であれインターフェースは仮想です)。IPv6。participant の initial peers (アナウンス
   されません)。無線インターフェースを含まないホワイトリストを使う participant は別のアドレスにバインドされるので
-  付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant も、マルチキャストポートにソケットを
+  付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant だけのときも、マルチキャストポートにソケットを
   開かないので付きません。待ち受けているソケットは participant に結び付いていません。既定の participant の隣では
   `LOCALHOST` の participant も条件を満たし、`LOCALHOST` のノードだけのときに別のプロセスのただの UDP ソケットを
   マルチキャストポートに置くとコードが付きました。誤った報告です ([測定](pitfalls.ja.md#when-discovery-is-the-load))。
@@ -946,7 +946,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   別のホストへは何も送っておらず、リンクでは何も測っていません。その後の Wi-Fi だけの
   ホストでの実行と、同じ Wi-Fi ネットワークの 2 台のホストでの実行は、
   [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。待ち受けているソケットの持ち主、
-  設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に確認しました (よくある落とし穴の同じ節にまとめています)。
+  設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
   まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
   有線と無線のインターフェースが両方立ち上がっているホスト、ホスト間で動く IPv6 の discovery、別の
   ネットワーク名前空間にある同じ host id、`config/unicast_discovery.xml` の見落としです。`portBase` や

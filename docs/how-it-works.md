@@ -1022,7 +1022,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   behind it; IPv6; and the initial peers of a participant, which are not announced. A
   participant with an interface whitelist that leaves the wireless interface out is bound
   elsewhere and does not have the code, and neither has one with
-  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, which opens no socket on the multicast port.
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` alone, which opens no socket on the multicast port.
   The listening socket is not tied to a participant: next to a default participant a
   `LOCALHOST` one meets the conditions as well, and with only `LOCALHOST` nodes a plain UDP
   socket of another process on the multicast port gave the code, a false report
@@ -1052,7 +1052,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Later runs on a Wi-Fi-only host and between two hosts on one Wi-Fi network are
   [summarised with the remedies](pitfalls.md#when-discovery-is-the-load).
   Whose socket listens, a host with mixed settings, several interfaces and IPv6 were checked
-  on 2026-12-05 (summarised in the same section of the pitfalls). Still open in
+  on 2026-12-05 ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)). Still open in
   [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
   and wireless interfaces are both up, IPv6 discovery that works between hosts, the same host
   id in another network namespace, and the blind spot of `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`

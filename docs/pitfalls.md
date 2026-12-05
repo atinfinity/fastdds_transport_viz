@@ -759,7 +759,7 @@ unless a count is given, and nothing was measured on the wireless link):
 - **A mixed host**, the talker with `unicast_discovery.xml` and the listener with the
   defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
   it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
-  another.
+  another; the runs of 2026-12-05 below show that it does.
 - **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
   Wi-Fi). The rule looks at port 7400 + 250 x domain. A participant whose profile changes
   `portBase` or `domainIDGain` listens on another port and does not get the code when nothing
@@ -775,10 +775,11 @@ unless a count is given, and nothing was measured on the wireless link):
   did not see a `LOCALHOST` listener next to a default talker (3 of 3), and
   `unicast_discovery.xml` without `ROS_STATIC_PEERS` found no other participant on the same
   host at all.
-- **Several interfaces** (Jazzy and Lyrical, the dev host with its Wi-Fi interface and the
+- **Several interfaces** (the defaults on Jazzy and Lyrical, the whitelists on Jazzy only, the dev host with its Wi-Fi interface and the
   Docker bridge up; its wired interface was down during these runs). With the defaults a
   participant announced the addresses of both interfaces and the code was said (6 of 6). With an
-  interface whitelist that keeps only the bridge the code went away (3 of 3), with one that keeps
+  interface whitelist that keeps only the bridge the code went away (3 of 3), as the
+  participant was no longer on Wi-Fi at all and did not find the other host's nodes; with one that keeps
   only the Wi-Fi interface it stayed (3 of 3). A whitelisted participant binds the multicast
   port to its address and to `239.255.0.1`; the second socket is the listener the rule sees.
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
