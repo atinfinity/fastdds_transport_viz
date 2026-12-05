@@ -320,19 +320,23 @@ peer をポート付きで書くか、プロファイルで UDP トランスポ�
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
 
-観測用 participant に initial peer を適用したとき (range `LOCALHOST` なら static peer の有無によらず、`SUBNET` なら
-static peer があるとき。Jazzy では rcl が `ROS_LOCALHOST_ONLY=1` を `LOCALHOST` に読み替えるので、これも数えます)、1 回きりの実行は少なくとも 3.5 秒観測してから quiet で止まります。
-`--timeout` の既定の 6 秒はこれより長くしてあります ([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405))。
-このとき JSON の `discovery.min_observation_seconds` は 3.5 で、下限が無ければ 0 です。
-participant は新しい participant にすぐ応答するので、通常はすべてが 1 秒足らずで発見されます。しかし
-`LOCALHOST` と別ホストの static peer を使った実行で、リモートのノードは見えてもローカルのノードが見えないまま、
-約 1.2 秒で quiet で止まることがありました。static peer の無い `LOCALHOST` でも、90 回中 2 回で同じように
-ローカルのノードを見逃しました (loopback の initial peer も同じユニキャストの経路です)。Fast DDS は participant を最初の 0.5 秒で 6 回通知し、その後は
-3 秒ごとに通知します (2.6、2.14、3.6 で同じ既定値で、`rmw_fastrtps` も変えません)。そのため、ツールとの最初の
-やり取りを逃した participant も 3 秒以内に次の通知を initial peer に送ります。3 秒に余裕の 0.5 秒を足した値です。
-プロファイルで通知の周期を延ばすと、この待ち時間も延びます。この下限はツールが peer を適用したとき (Jazzy 以降で
-range が `LOCALHOST`、または `ROS_STATIC_PEERS` のある `SUBNET`) だけで、Humble、プロファイルだけの
-initial peer、Discovery Server には (`ROS_STATIC_PEERS` も設定していない限り) かかりません。
+1 回きりの実行は、discovery の range、static peer、ディストリビューション (Humble を含む) によらず、少なくとも
+3.5 秒観測してから quiet で止まります。`--timeout` の既定の 6 秒はこれより長くしてあります
+([#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)、
+[#433](https://github.com/atinfinity/fastdds_transport_viz/issues/433))。
+このとき JSON の `discovery.min_observation_seconds` は 3.5 で、下限の無い `--watch` では 0 です。
+participant は新しい participant にすぐ応答するので、通常はすべてが 1 秒足らずで発見されます。しかし、
+この最初のやり取りを逃すことがあります。`LOCALHOST` と別ホストの static peer を使った実行で、リモートのノードは
+見えてもローカルのノードが見えないまま、約 1.2 秒で quiet で止まることがあり、static peer の無い `LOCALHOST` でも、
+90 回中 2 回で同じようにローカルのノードを見逃しました。既定の設定の 1 ホストでも、Jazzy では 100 回中 2 回で
+ツールと同じホストのノードを見逃し、約 1.15 秒で止まったうえで discovery が完了したと報告しました。Lyrical では
+200 回中 0 回でした。Fast DDS は participant を最初の 0.5 秒で 6 回通知し、その後は 3 秒ごとに通知します (2.6、
+2.14、3.6 で同じ既定値で、`rmw_fastrtps` も変えません)。そのため、ツールとの最初のやり取りを逃した participant も
+3 秒以内に次の通知を送りますが、その位相は実行からはわかりません。1 周期まるごと待たないと拾えないので、3 秒に
+余裕の 0.5 秒を足した値にしています。早く止めたいときは 3.5 秒より短い `--timeout` を指定してください。`--quiet` を
+長くしても待ちが長くなるだけです。プロファイルで通知の周期を延ばしたときは、`--quiet` か `--timeout` も延ばして
+ください。ホスト同士がまったく互いを発見しない場合、この下限は役に立ちません。届かないものは長く観測しても
+見つかりません。
 
 transport ごとの注意点 (いずれも launch テストかマルチコンテナのシナリオで確認済み。
 [verification-log.md](verification-log.md#verification-results) を参照):

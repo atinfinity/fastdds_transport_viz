@@ -3583,23 +3583,21 @@ TEST(OthersDiscovered, AnotherLiveParticipantIs)
   EXPECT_TRUE(others_discovered({prefix(3)}, {}));
 }
 
-// min_observation_seconds() (#405): a one-shot run with initial peers observes for one
-// announcement period and a margin before it may stop on quiet.
+// min_observation_seconds() (#405, #433): every one-shot run observes for one announcement
+// period and a margin before it may stop on quiet.
 
-TEST(MinObservationSeconds, InitialPeersHoldAOneShotRun)
+TEST(MinObservationSeconds, EveryOneShotRunIsHeld)
 {
-  EXPECT_DOUBLE_EQ(min_observation_seconds(true, false), kInitialPeersMinObservationSeconds);
-  EXPECT_DOUBLE_EQ(kInitialPeersMinObservationSeconds, 3.5);
+  EXPECT_DOUBLE_EQ(min_observation_seconds(false), kMinObservationSeconds);
+  EXPECT_DOUBLE_EQ(kMinObservationSeconds, 3.5);
   // the default --timeout is above it
   EXPECT_DOUBLE_EQ(kDefaultTimeoutSeconds, 6.0);
-  EXPECT_GT(kDefaultTimeoutSeconds, kInitialPeersMinObservationSeconds);
+  EXPECT_GT(kDefaultTimeoutSeconds, kMinObservationSeconds);
 }
 
-TEST(MinObservationSeconds, NoFloorWithoutInitialPeersOrWithWatch)
+TEST(MinObservationSeconds, NoFloorWithWatch)
 {
-  EXPECT_DOUBLE_EQ(min_observation_seconds(false, false), 0.0);
-  EXPECT_DOUBLE_EQ(min_observation_seconds(true, true), 0.0);
-  EXPECT_DOUBLE_EQ(min_observation_seconds(false, true), 0.0);
+  EXPECT_DOUBLE_EQ(min_observation_seconds(true), 0.0);
 }
 
 // ROS_DISCOVERY_SERVER parsed with Fast DDS's rules (#86)

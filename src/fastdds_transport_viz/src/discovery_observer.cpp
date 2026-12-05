@@ -499,14 +499,6 @@ void apply_discovery_options(
   }
 }
 
-bool initial_peers_applied(const rmw_discovery_options_t & options)
-{
-  const auto range = options.automatic_discovery_range;
-  // LOCALHOST always adds the loopback peer; SUBNET only the static peers there are
-  return range == RMW_AUTOMATIC_DISCOVERY_RANGE_LOCALHOST ||
-         (options.static_peers_count > 0 && range == RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET);
-}
-
 namespace
 {
 

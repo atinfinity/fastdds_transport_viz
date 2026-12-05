@@ -56,10 +56,6 @@ namespace fastdds_transport_viz
 void apply_discovery_options(
   eprosima::fastdds::dds::DomainParticipantQos & qos, const rmw_discovery_options_t & options);
 
-/// Whether apply_discovery_options() gives the participant initial peers for `options`: the
-/// range is LOCALHOST (the loopback peer, with or without static peers), or SUBNET with a
-/// static peer (#405). Discovery then runs over the same unicast path either way.
-bool initial_peers_applied(const rmw_discovery_options_t & options);
 #endif
 
 class DiscoveryObserver : public eprosima::fastdds::dds::DomainParticipantListener
