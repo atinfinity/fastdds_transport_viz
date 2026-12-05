@@ -517,7 +517,11 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   それを示します。この場合の数値はツールの環境のもので、ノードの環境のものではなく、ノードと
   このプロセスの間で SHM は使えません。ツール自身のポートは、プロセス内の全 participant
   (`DomainParticipantFactory::lookup_participants()`) のポートと、プロセスが開いたまま保持している
-  ポートロック (`/proc/self/fd`) なので、ツール自身のロックをノードのものと取り違えません。送信側は
+  ポートロック (`/proc/self/fd` と `/proc/self/fdinfo` の `lock:` 行) なので、ツール自身のロックを
+  ノードのものと取り違えません。ロックを取らずに開いているだけのロックファイルは数えません:
+  Fast DDS は書き込み先のポートがゾンビかどうかを確かめるため、そのロックファイルを一瞬開きます。
+  その瞬間に読んだノードのポートは、ツール自身のものに見えてしまいます
+  ([#416](https://github.com/atinfinity/fastdds_transport_viz/issues/416))。送信側は
   書き込み先のポートをロックしないため、ホスト id がツールと同じで IPC 名前空間だけが別
   (`ipc: host` の無い `network_mode: host`) のノードも検出されます。
   そのようなノード同士でも Fast DDS は SHM を選びます (ホスト id が同じ) が、ポートは別々の

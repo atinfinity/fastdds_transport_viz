@@ -560,8 +560,12 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   says so: the figures then describe the tool's environment, not the nodes', and SHM
   between the nodes and this process is impossible. The tool's own ports are those of
   every participant in its process (`DomainParticipantFactory::lookup_participants()`)
-  plus the port locks the process holds open (`/proc/self/fd`), so its own lock is never
-  taken for a node's. A sender does not lock the port it writes to, so nodes with the
+  plus the port locks the process holds open and locked (`/proc/self/fd`, with the `lock:`
+  lines of `/proc/self/fdinfo`), so its own lock is never taken for a node's. A lock file
+  open without its lock does not count: Fast DDS opens the lock of a port it writes to for
+  a moment to test whether the port is a zombie, and a node's port caught that way would
+  look like the tool's own ([#416](https://github.com/atinfinity/fastdds_transport_viz/issues/416)).
+  A sender does not lock the port it writes to, so nodes with the
   tool's host id in a separate IPC namespace (`network_mode: host` without `ipc: host`)
   are reported as well.
   Between two such nodes Fast DDS still picks SHM (same host id), but their ports are in

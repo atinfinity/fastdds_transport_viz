@@ -69,9 +69,15 @@ ShmVisibility participant_shm_visibility(
   const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port);
 
 /// SHM ports whose `fastrtps_port<N>_el` / `fastdds_port<N>_el` lock file this process
-/// holds open, from the fd links in `fd_dir`: the ports the tool's own participants
-/// listen on, including those no discovered endpoint announces. nullopt without procfs.
-std::optional<std::set<uint32_t>> held_port_locks(const std::string & fd_dir = "/proc/self/fd");
+/// holds open and flock()ed, from the fd links in `fd_dir` and the `lock:` lines of
+/// `fdinfo_dir`: the ports the tool's own participants listen on, including those no
+/// discovered endpoint announces. Fast DDS opens the lock of every port it writes to for a
+/// moment (its zombie test), without getting it when the listener lives, so an open lock
+/// file without a lock is not ours (#416). A lock file whose fdinfo cannot be read counts.
+/// nullopt without procfs.
+std::optional<std::set<uint32_t>> held_port_locks(
+  const std::string & fd_dir = "/proc/self/fd",
+  const std::string & fdinfo_dir = "/proc/self/fdinfo");
 
 /// Adds `shm-nearly-full` from total/used/free (90 % used or less than 16 MiB free), or when
 /// less is free than `segment_bytes`, one SHM segment of the profile (0: not checked).

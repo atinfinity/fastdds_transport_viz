@@ -2,6 +2,16 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* A pair in one IPC namespace is no longer reported as ``NONE`` / ``certain`` with
+  ``shm-ipc-namespace-split`` and ``shm-reader-port-not-visible`` when its samples arrive
+  (#416). Fast DDS opens the lock file of every SHM port it writes to for a moment, to test
+  whether the port is a zombie; when the tool listed its own open port locks at that moment,
+  the reader's port was taken for the tool's own and so for missing. The tool's own ports
+  are now only the lock files its process holds locked (the ``lock:`` lines of
+  ``/proc/self/fdinfo``).
+
 2.3.0 (2026-12-05)
 ------------------
 * A one-shot run no longer stops on quiet while a discovered participant has no endpoint
