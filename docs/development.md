@@ -1018,9 +1018,12 @@ by hand, later versions by release-please
    settings (Package settings → Change visibility).
 9. **Foxglove extension.** Check that the release has the asset
    `atinfinity.fastdds-transport-viz-foxglove-X.Y.Z.foxe`, from the `Foxglove extension` job of
-   the same run. The job fails when `foxglove/package.json` does not have the version of the
-   tag; the same `gh workflow run release.yml -f tag=vX.Y.Z` builds it again and replaces the
-   asset.
+   the same run. On a pushed tag the job fails when `foxglove/package.json` does not have the
+   version of the tag; that is fixed only by a new release. Running
+   `gh workflow run release.yml -f tag=vX.Y.Z` again helps only when the release was missing or
+   the upload failed: it builds the `.foxe` and replaces the asset. Run by hand for an older tag
+   whose `foxglove/package.json` has another version, or none, the job skips the extension with
+   a notice.
 
 ### When release-please fails
 

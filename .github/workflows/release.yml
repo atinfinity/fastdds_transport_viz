@@ -191,8 +191,9 @@ jobs:
 
   # The .foxe of foxglove/ at the tag, as an asset of the GitHub release of that tag, which
   # release-please creates before it pushes the tag. Its version is the release's:
-  # release-please writes it into foxglove/package.json (release-please-config.json), and a
-  # package of another version fails the job. A tag without foxglove/ is skipped.
+  # release-please writes it into foxglove/package.json (release-please-config.json), and on a
+  # pushed tag a package of another version fails the job. A tag without foxglove/, or run by
+  # hand with another version in foxglove/package.json (a tag from before #313), is skipped.
   # Only this job can write the repository's contents, with GITHUB_TOKEN; it has no environment
   # and no secret. No npm cache: the job writes to the release.
   foxglove:
@@ -210,6 +211,7 @@ jobs:
       - id: check
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          EVENT: ${{ github.event_name }}
         run: |
           if [[ ! -f foxglove/package.json ]]; then
             echo "::notice::the tag has no foxglove/: no extension to attach"
@@ -217,6 +219,11 @@ jobs:
           fi
           have=$(jq -er .version foxglove/package.json)
           if [[ "$have" != "$VERSION" ]]; then
+            # a release-please tag always matches; an older tag run by hand may not
+            if [[ "$EVENT" == workflow_dispatch ]]; then
+              echo "::notice::foxglove/package.json has version $have, the tag $VERSION: no extension to attach"
+              exit 0
+            fi
             echo "::error::foxglove/package.json has version $have, the tag $VERSION"; exit 1
           fi
           echo "foxe=atinfinity.fastdds-transport-viz-foxglove-$VERSION.foxe" >> "$GITHUB_OUTPUT"
