@@ -95,6 +95,27 @@ LockState probe_lock(const std::string & lock_path)
   return st;
 }
 
+/// Does the open file description of an fd hold a flock()? From the `lock:` lines the
+/// kernel lists in its fdinfo (Linux 4.x+); true when the fdinfo cannot be read, so that
+/// an environment without it keeps counting every open lock file.
+bool fd_holds_flock(const std::string & fdinfo_path)
+{
+  FILE * f = std::fopen(fdinfo_path.c_str(), "r");
+  if (f == nullptr) {
+    return true;
+  }
+  bool held = false;
+  char line[256];
+  while (std::fgets(line, sizeof(line), f) != nullptr) {
+    if (std::strncmp(line, "lock:", 5) == 0 && std::strstr(line, "FLOCK") != nullptr) {
+      held = true;
+      break;
+    }
+  }
+  std::fclose(f);
+  return held;
+}
+
 }  // namespace
 
 std::string datasharing_segment_name(const std::array<uint8_t, 16> & g)
@@ -249,7 +270,8 @@ ShmVisibility participant_shm_visibility(
   return all_held && proven ? ShmVisibility::Visible : ShmVisibility::Unprobed;
 }
 
-std::optional<std::set<uint32_t>> held_port_locks(const std::string & fd_dir)
+std::optional<std::set<uint32_t>> held_port_locks(
+  const std::string & fd_dir, const std::string & fdinfo_dir)
 {
   DIR * dir = ::opendir(fd_dir.c_str());
   if (dir == nullptr) {
@@ -268,7 +290,7 @@ std::optional<std::set<uint32_t>> held_port_locks(const std::string & fd_dir)
     if (prefix == nullptr || !ends_with(name, kLockSuffix)) {continue;}
     const size_t begin = std::strlen(prefix);
     const std::string port = name.substr(begin, name.size() - begin - std::strlen(kLockSuffix));
-    if (is_digits(port)) {
+    if (is_digits(port) && fd_holds_flock(fdinfo_dir + "/" + ent->d_name)) {
       ports.insert(static_cast<uint32_t>(std::strtoul(port.c_str(), nullptr, 10)));
     }
   }

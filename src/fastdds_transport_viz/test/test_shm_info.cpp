@@ -288,6 +288,59 @@ TEST_F(FakeShmDir, HeldPortLocksOfThisProcess)
   EXPECT_EQ(held->count(7421), 1u);
 }
 
+TEST_F(FakeShmDir, PortLockOpenWithoutTheLockIsNotOurs)
+{
+  // Fast DDS's zombie test opens the lock of a port it writes to for a moment and fails to
+  // take it while the listener lives: a reader's port then looked like the tool's own and
+  // the pair like an IPC split (#416).
+  file("fastdds_port7423_el", 0);
+  const int probe = ::open((dir + "/fastdds_port7423_el").c_str(), O_RDONLY);
+  ASSERT_GE(probe, 0);
+  locked("fastdds_port7425");
+  const auto held = held_port_locks();
+  ::close(probe);
+  ASSERT_TRUE(held.has_value());
+  EXPECT_EQ(held->count(7423), 0u);
+  EXPECT_EQ(held->count(7425), 1u);
+}
+
+TEST(HeldPortLocks, OnlyFlockedFdsWhereFdinfoIsThere)
+{
+  char fd_tmpl[] = "/tmp/ftv_fd_XXXXXX";
+  char info_tmpl[] = "/tmp/ftv_fdinfo_XXXXXX";
+  ASSERT_NE(::mkdtemp(fd_tmpl), nullptr);
+  ASSERT_NE(::mkdtemp(info_tmpl), nullptr);
+  const std::string fd_dir = fd_tmpl;
+  const std::string info_dir = info_tmpl;
+  const std::vector<std::pair<std::string, std::string>> links = {
+    {"3", "/dev/shm/fastdds_port7411_el"},   // locked
+    {"4", "/dev/shm/fastdds_port7413_el"},   // open for a zombie test
+    {"5", "/dev/shm/fastdds_port7415_el"},   // no fdinfo: counted
+  };
+  const std::map<std::string, std::string> fdinfo = {
+    {"3", "pos:\t0\nflags:\t0100000\nmnt_id:\t1\nino:\t2\n"
+      "lock:\t1: FLOCK  ADVISORY  WRITE 42 00:8a:2 0 EOF\n"},
+    {"4", "pos:\t0\nflags:\t0100000\nmnt_id:\t1\nino:\t3\n"},
+  };
+  for (const auto & [fd, target] : links) {
+    ASSERT_EQ(::symlink(target.c_str(), (fd_dir + "/" + fd).c_str()), 0);
+  }
+  for (const auto & [fd, text] : fdinfo) {
+    std::ofstream(info_dir + "/" + fd) << text;
+  }
+  const auto held = held_port_locks(fd_dir, info_dir);
+  for (const auto & l : links) {
+    ::unlink((fd_dir + "/" + l.first).c_str());
+  }
+  for (const auto & kv : fdinfo) {
+    ::unlink((info_dir + "/" + kv.first).c_str());
+  }
+  ::rmdir(fd_dir.c_str());
+  ::rmdir(info_dir.c_str());
+  ASSERT_TRUE(held.has_value());
+  EXPECT_EQ(*held, (std::set<uint32_t>{7411, 7415}));
+}
+
 TEST(HeldPortLocks, OnlyPortLockFiles)
 {
   char tmpl[] = "/tmp/ftv_fd_XXXXXX";
@@ -305,7 +358,7 @@ TEST(HeldPortLocks, OnlyPortLockFiles)
   for (const auto & [fd, target] : links) {
     ASSERT_EQ(::symlink(target.c_str(), (dir + "/" + fd).c_str()), 0);
   }
-  const auto held = held_port_locks(dir);
+  const auto held = held_port_locks(dir, dir + "/no-fdinfo");   // every lock file counts
   for (const auto & l : links) {
     ::unlink((dir + "/" + l.first).c_str());
   }
