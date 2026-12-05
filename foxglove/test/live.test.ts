@@ -101,28 +101,41 @@ describe("openLiveSource", () => {
   it("an error the browser retries, then one it gave up on: the panel retries", () => {
     const h = harness();
     const first = h.sources[0]!;
+    // nothing listens: Chrome stays CONNECTING and retries by itself
     first.readyState = 0;
     first.emit("error");
-    assert.deepEqual(h.states.at(-1), { state: "error", retrying: false });
+    assert.deepEqual(h.states.at(-1), { state: "error", retrying: false, wasOpen: false });
     assert.equal(first.closed, false);
     assert.equal(h.timers.size, 0);
+    // open, then lost
+    first.emit("open");
+    first.readyState = 0;
+    first.emit("error");
+    assert.deepEqual(h.states.at(-1), { state: "error", retrying: false, wasOpen: true });
 
     first.readyState = 2;
     first.emit("error");
-    assert.deepEqual(h.states.at(-1), { state: "error", retrying: true });
+    assert.deepEqual(h.states.at(-1), { state: "error", retrying: true, wasOpen: true });
     assert.equal(first.closed, true);
     assert.deepEqual([...h.timers.values()].map(t => t.ms), [RETRY_MS]);
 
     h.runTimers();
     assert.equal(h.sources.length, 2);
     assert.deepEqual(h.states.at(-1), { state: "connecting" });
-    // the old stream is no longer heard
+    // a new stream that never opens has not "lost" its connection
+    h.sources[1]!.readyState = 2;
+    h.sources[1]!.emit("error");
+    assert.deepEqual(h.states.at(-1), { state: "error", retrying: true, wasOpen: false });
+    h.runTimers();
+    assert.equal(h.sources.length, 3);
+    // the old streams are no longer heard
     first.emit("document", "{}");
-    assert.deepEqual(h.documents, []);
     h.sources[1]!.emit("document", "{}");
+    assert.deepEqual(h.documents, []);
+    h.sources[2]!.emit("document", "{}");
     assert.deepEqual(h.documents, ["{}"]);
     h.close();
-    assert.equal(h.sources[1]!.closed, true);
+    assert.equal(h.sources[2]!.closed, true);
   });
 
   it("closing cancels a pending retry", () => {

@@ -41,8 +41,13 @@ export function eventsUrl(input: string): { ok: true; url: string } | { ok: fals
 export type LiveState =
   | { state: "connecting" }
   | { state: "live" }
-  /** `retrying`: the panel opens the stream again in RETRY_MS; otherwise the browser does. */
-  | { state: "error"; retrying: boolean }
+  /**
+   * `retrying`: the browser gave up (as on a refused CORS check) and the panel opens the stream
+   * again in RETRY_MS; otherwise the browser reconnects by itself, as it does while nothing
+   * listens. `wasOpen`: the stream was open before, so the connection was lost rather than
+   * never made.
+   */
+  | { state: "error"; retrying: boolean; wasOpen: boolean }
   /**
    * The server's "status" event: transport_viz exited, with the server's message. The stream
    * is closed and not opened again: the server stops too.
@@ -83,11 +88,15 @@ export function openLiveSource(url: string, options: LiveOptions): () => void {
     options.onState({ state: "connecting" });
     const es = new options.EventSource(url);
     source = es;
+    let wasOpen = false;
     es.addEventListener("open", () => {
-      if (source === es) options.onState({ state: "live" });
+      if (source !== es) return;
+      wasOpen = true;
+      options.onState({ state: "live" });
     });
     es.addEventListener("document", event => {
       if (source !== es || typeof event.data !== "string") return;
+      wasOpen = true;
       options.onState({ state: "live" });
       options.onDocument(event.data);
     });
@@ -107,17 +116,18 @@ export function openLiveSource(url: string, options: LiveOptions): () => void {
     });
     es.addEventListener("error", () => {
       if (source !== es) return;
-      // CONNECTING: the browser reconnects by itself (the server asks for 1 s). CLOSED: it gave
-      // up, as it does on a refused CORS check; the panel opens a new stream after a while.
+      // CONNECTING: the browser reconnects by itself (after 1 s once the server asked for it),
+      // as Chrome does while nothing listens. CLOSED: it gave up, as it does on a refused CORS
+      // check; the panel opens a new stream after a while.
       if (es.readyState === CLOSED) {
         es.close();
         source = undefined;
         retry = setTimer(() => {
           if (!closed) open();
         }, RETRY_MS);
-        options.onState({ state: "error", retrying: true });
+        options.onState({ state: "error", retrying: true, wasOpen });
       } else {
-        options.onState({ state: "error", retrying: false });
+        options.onState({ state: "error", retrying: false, wasOpen });
       }
     });
   };

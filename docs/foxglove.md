@@ -84,7 +84,8 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
   `localhost` or `127.0.0.1` is the exception browsers make, so the web app reads a server on
   the same computer, or one forwarded to it (`ssh -L 8765:localhost:8765 HOST`, with
   `http://localhost:8765` as the URL). For a server on another host, use the desktop app, or
-  use a topic through foxglove_bridge.
+  use a topic through foxglove_bridge. A newer browser may also ask the user to allow an
+  https page to reach `localhost` or the local network before it lets the page connect.
 - **The URL** is `http://` or `https://` only, with no user name, query or fragment; a path is
   kept (`http://HOST/viz` reads `http://HOST/viz/events`). Another value is refused, and the
   panel says why instead of connecting.
@@ -95,8 +96,9 @@ The state of the stream is in the bar:
 |---|---|
 | `connecting to URL` | the panel opened the stream and waits for the server |
 | `live` | the stream is open; the table is its latest document |
-| `connection lost, reconnecting` | the connection broke; the browser opens it again after a second, as the server asks |
-| `cannot read URL; retrying in 5 s` | the browser gave up, as it does when there is no server or the server does not allow the origin; the panel opens the stream again every 5 s |
+| `not connected to URL, retrying` | the stream has not opened yet, as while nothing listens at the URL; the browser keeps trying every few seconds |
+| `connection lost, reconnecting` | the open stream broke; the browser opens it again after a second, as the server asks |
+| `cannot read URL; retrying in 5 s` | the browser gave up, as it does when the server does not allow the origin; the panel opens the stream again every 5 s |
 | `the stream ended: …` | `transport_viz` exited and the server stopped; change the source or the URL to connect again |
 
 ## Install

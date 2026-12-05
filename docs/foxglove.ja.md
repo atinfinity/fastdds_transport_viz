@@ -80,7 +80,8 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
   サーバーが何を許可しても、ブラウザが混在コンテンツとしてブロックします。`localhost` と `127.0.0.1` の
   サーバーはブラウザの例外なので、web アプリは同じコンピュータのサーバー、またはそこへ転送したサーバー
   (`ssh -L 8765:localhost:8765 HOST` で、URL は `http://localhost:8765`) を読めます。別ホストのサーバーには、
-  デスクトップアプリを使うか、foxglove_bridge 経由のトピックを使ってください。
+  デスクトップアプリを使うか、foxglove_bridge 経由のトピックを使ってください。新しいブラウザでは、https の
+  ページが `localhost` やローカルネットワークに接続する前に、ユーザーに許可を求めることもあります。
 - **URL** は `http://` か `https://` だけで、ユーザー名、クエリ、フラグメントは付けられません。パスは残ります
   (`http://HOST/viz` は `http://HOST/viz/events` を読みます)。それ以外の値は拒否され、パネルは接続せずに
   その理由を表示します。
@@ -91,8 +92,9 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 |---|---|
 | `connecting to URL` | パネルがストリームを開き、サーバーを待っています |
 | `live` | ストリームが開いています。表はその最新の文書です |
-| `connection lost, reconnecting` | 接続が切れました。サーバーの指定どおり、ブラウザが 1 秒後に開き直します |
-| `cannot read URL; retrying in 5 s` | ブラウザが諦めました。サーバーがないときや、サーバーがオリジンを許可していないときです。パネルが 5 秒ごとにストリームを開き直します |
+| `not connected to URL, retrying` | ストリームがまだ開いていません。URL で何も待ち受けていないときなどです。ブラウザが数秒ごとに試し続けます |
+| `connection lost, reconnecting` | 開いていたストリームが切れました。サーバーの指定どおり、ブラウザが 1 秒後に開き直します |
+| `cannot read URL; retrying in 5 s` | ブラウザが諦めました。サーバーがオリジンを許可していないときです。パネルが 5 秒ごとにストリームを開き直します |
 | `the stream ended: …` | `transport_viz` が終了し、サーバーが止まりました。接続し直すにはソースか URL を変えてください |
 
 ## インストール {#install}

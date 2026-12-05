@@ -17,6 +17,9 @@ import type {
 import { adaptDocumentMessage, DOCUMENT_TOPIC, type AdaptResult, type PairRow } from "./adapter";
 import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS } from "./live";
 
+/** How long the panel waits after an edit of the server URL before it connects. */
+const URL_DEBOUNCE_MS = 500;
+
 /** Where the documents come from: a topic of the data source, or a transport_viz_web server. */
 type Source = "topic" | "live";
 
@@ -56,7 +59,9 @@ function liveStateText(live: LiveState, events: string): string {
     case "live":
       return "live";
     case "error": {
-      if (!live.retrying) return "connection lost, reconnecting";
+      if (!live.retrying) {
+        return live.wasOpen ? "connection lost, reconnecting" : `not connected to ${events}, retrying. Is transport_viz_web running?`;
+      }
       const origin = pageOrigin();
       return `cannot read ${events}; retrying in ${RETRY_MS / 1000} s. Is transport_viz_web running` +
         (origin != undefined ? `, with --allow-origin ${origin}?` : "?");
@@ -148,6 +153,12 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
   let liveEvents = "";
   let urlError: string | undefined;
   let closeLive: (() => void) | undefined;
+  // a URL edit waiting URL_DEBOUNCE_MS for the next one
+  let urlTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelUrlTimer = (): void => {
+    if (urlTimer !== undefined) clearTimeout(urlTimer);
+    urlTimer = undefined;
+  };
 
   const root = el("div", "tv-root");
   const style = el("style");
@@ -317,10 +328,21 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
         const value: unknown = action.payload.value;
         if (field === "source" && (value === "topic" || value === "live") && value !== state.source) {
           state.source = value;
+          cancelUrlTimer();
           startSource();
         } else if (field === "url" && typeof value === "string" && value !== state.url) {
           state.url = value;
-          if (state.source === "live") startSource();
+          // the field updates on every keystroke: connect once the typing stops, not to every
+          // half-typed host
+          if (state.source === "live") {
+            cancelUrlTimer();
+            urlTimer = setTimeout(() => {
+              urlTimer = undefined;
+              startSource();
+              updateSettings();
+              draw();
+            }, URL_DEBOUNCE_MS);
+          }
         } else if (field === "topic" && typeof value === "string" && value !== "" && value !== state.topic) {
           state.topic = value;
           if (state.source === "topic") startSource();
@@ -388,6 +410,7 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
   draw();
 
   return () => {
+    cancelUrlTimer();
     closeLive?.();
     closeLive = undefined;
     context.onRender = undefined;
