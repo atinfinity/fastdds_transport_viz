@@ -19,9 +19,9 @@ Forthcoming
   colour legend are one row of toggle chips with a pair count each. On the graph an edge label
   is the topic and a transport badge, and selecting a pair dims the rest. The details pane has
   a pair title, a verdict card, **How to fix** right under it on a warning, a **Measured** grid,
-  one row per reason with a short summary (warnings first and open), and the two endpoints; it
-  has a close button and a width that can be dragged or set by keys and is kept in
-  ``localStorage``. The page follows the system's dark scheme. The JSON document and the
+  one row per reason with a short summary (warnings first, and open in Detailed), and the two
+  endpoints; it has a close button and a width that can be dragged or set by keys and is kept
+  in ``localStorage``. The page follows the system's dark scheme. The JSON document and the
   verdicts are unchanged.
 
 2.5.0 (2026-12-05)
