@@ -196,7 +196,7 @@
 
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 14, colGap: 34, maxRows: 8, top: 40, left: 30 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30 };
 
   // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
   // Only a process of several nodes takes room for its frame (processTop for the label above,
