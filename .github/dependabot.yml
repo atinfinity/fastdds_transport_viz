@@ -1,6 +1,6 @@
 # Dependabot keeps the pinned GitHub Actions of .github/workflows current (#79), and the npm
-# packages of foxglove/ (#313). Nothing else: the docs workflow installs its pip packages inline and docker/Dockerfile pulls
-# ros:${ROS_DISTRO}, a variable tag Dependabot cannot follow.
+# packages of foxglove/ (#313). Nothing else: the docs workflow installs its pip packages
+# inline and docker/Dockerfile pulls ros:${ROS_DISTRO}, a variable tag Dependabot cannot follow.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -130,7 +130,8 @@ install(DIRECTORY include/ DESTINATION include)
 set(WEB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../web)
 if(EXISTS ${WEB_DIR}/index.html)
   install(DIRECTORY ${WEB_DIR}/ DESTINATION share/${PROJECT_NAME}/web
-    PATTERN "serve.py" EXCLUDE PATTERN "README.md" EXCLUDE PATTERN "test" EXCLUDE)
+    PATTERN "serve.py" EXCLUDE PATTERN "README.md" EXCLUDE PATTERN "test" EXCLUDE
+    PATTERN "*.d.ts" EXCLUDE)
   install(PROGRAMS ${WEB_DIR}/serve.py RENAME transport_viz_web DESTINATION lib/${PROJECT_NAME})
 else()
   message(WARNING "web/ not found next to the package; transport_viz_web will not be installed")

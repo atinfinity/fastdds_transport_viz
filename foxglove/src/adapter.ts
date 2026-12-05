@@ -85,7 +85,20 @@ export function adaptDocumentMessage(message: unknown): AdaptResult {
   const error = documentError(doc);
   if (error != undefined) return { ok: false, error: `not a transport_viz document: ${error}` };
 
-  const document = Model.normalizeDocument(doc as Record<string, unknown>);
+  // documentError checks the shape model.js walks, not every field: a pair whose GUID matches
+  // no endpoint, or a null endpoint, still throws inside model.js. That is a bad document too.
+  try {
+    return adaptDocument(doc as Record<string, unknown>);
+  } catch (err) {
+    return {
+      ok: false,
+      error: `not a transport_viz document: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+function adaptDocument(doc: Record<string, unknown>): AdaptResult {
+  const document = Model.normalizeDocument(doc);
   const rows = Model.buildModel(document).pairs.map((mp): PairRow => {
     const { pair, topic } = mp;
     const verdict = Model.pairVerdict(pair, document);

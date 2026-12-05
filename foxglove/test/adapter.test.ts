@@ -75,6 +75,16 @@ test("malformed input: a clear error, never a throw", () => {
   assert.match(error({ data: "{}" }), /no "topics" array/);
   assert.match(error({ data: '{"topics": [null]}' }), /topics\[0\] is not an object/);
   assert.match(error({ data: '{"topics": [{"writers": [], "readers": []}]}' }), /topics\[0\] has no "pairs" array/);
+  // the shape is right, but model.js cannot read the contents
+  const pair = { writer_guid: "w", reader_guid: "r", transport: "SHM" };
+  assert.match(
+    error({ data: JSON.stringify({ topics: [{ topic: "/t", writers: [], readers: [], pairs: [pair], unmatched_reasons: [] }] }) }),
+    /^not a transport_viz document: /,
+  );
+  assert.match(
+    error({ data: JSON.stringify({ topics: [{ topic: "/t", writers: [null], readers: [], pairs: [], unmatched_reasons: [] }] }) }),
+    /^not a transport_viz document: /,
+  );
 });
 
 test("an empty document has no rows", () => {
