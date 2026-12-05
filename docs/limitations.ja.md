@@ -60,6 +60,15 @@
   削除されるためです。負荷をかけた Lyrical (3.6.2) で 3600 回中 1 回起きました。Fast DDS 3.6.3 は先にスレッドを
   止めます。Lyrical と Rolling は 3.6.3 を配布しているので、`apt` で更新してください。3.6.3 では 3591 回中
   0 回でした ([#215](https://github.com/atinfinity/fastdds_transport_viz/issues/215))。
+- **`/dev/shm` が満杯になったときの起動時のハング。** `/dev/shm` が満杯のとき、Fast DDS は中身の無い SHM の
+  ポートのファイルを残すことがあり、後からそのポートを使う participant は、ツールのものもノードのものも、
+  永久に待ち続けます。Docker の既定の 64 MB は、ツールを 12 本同時に起動すると満杯になりました。600 回中
+  13 回止まり、`--shm-size=1g` では 0 回でした。コンテナには大きめの `--shm-size` (Compose では
+  `shm_size`) を指定してください。起動できたツールは、`/dev/shm` が満杯に近いと `shm-nearly-full` で
+  警告します。ただし、起動の途中で止まったときは何も出力しません。ポートを空けるには、中身の無い
+  `fastdds_port*` のファイルを削除してください。修正は upstream の
+  [eProsima/Fast-DDS#6575](https://github.com/eProsima/Fast-DDS/pull/6575) で提案されています
+  ([#459](https://github.com/atinfinity/fastdds_transport_viz/issues/459))。
 - **native buffer のコンパニオン。** Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]`
   フィールドを持つ型のサンプルをコンパニオントピック `<topic>/_buf_cpu` で送ります。ツールは
   コンパニオンのカウンタを親のペアに加算し (`buffer-companion-folded`)、コンパニオンのトピックは
