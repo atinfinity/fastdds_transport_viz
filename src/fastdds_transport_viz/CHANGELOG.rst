@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The graph of the web viewer frames only a process with several nodes (#442), in the style of
+  #436: a thin frame in the rail colour with a faint fill, and its pid label once above it, with
+  no pid line on the nodes inside. A process with one node has no frame, and its pid (or
+  ``process <bytes>``) is on the second line of the node. The legend shows "process" only when
+  the graph has such a frame. Nodes in one column are 20 px apart, columns and zones 34 px.
 * On a terminal, the detailed view of the table (``-v``, ``--view detailed``) shows the state of
   the transport and the problems, one line to a row (#445): a one-line header, the pair rows
   under the columns of the topic rows, and in ``REASON`` only the errors, the warnings and the

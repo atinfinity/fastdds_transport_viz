@@ -196,11 +196,13 @@
 
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 34, maxRows: 8, top: 40, left: 30 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30 };
 
-  // the boxes inside a host column (#254): a process box lives in the gap between two nodes,
-  // so it does not make a column longer; a zone adds its header
-  const B = { processTop: 16, processPad: 5, zonePad: 8, zoneHead: 38, zoneGap: 22 };
+  // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
+  // Only a process of several nodes takes room for its frame (processTop for the label above,
+  // processPad below, processGap between its own nodes); a lone node's box is just padding
+  // around it. A zone adds its header.
+  const B = { processTop: 16, processPad: 5, processGap: 8, zonePad: 8, zoneHead: 24, zoneGap: 22 };
   const ZONES = ['tool', 'other', 'unknown'];
 
   /**
@@ -250,23 +252,38 @@
       const left = x + L.hostPad, top = L.top + L.hostPad + 30;
       let zx = left, zy = top, right = left, bottom = top;
       for (const z of zones) {
-        const w = pad * 2 + z.cols * L.nodeW + (z.cols - 1) * L.nodeGap;
-        const hgt = head + pad + z.rows * L.nodeH + (z.rows - 1) * L.nodeGap;
+        const w = pad * 2 + z.cols * L.nodeW + (z.cols - 1) * L.colGap;
+        const size = new Map();
+        for (const { n } of z.cells) if (n.process_key) size.set(n.process_key, (size.get(n.process_key) || 0) + 1);
+        const multi = n => n.process_key && size.get(n.process_key) > 1;
         const byProcess = new Map();
-        for (const { n, c, r } of z.cells) {
-          const p = { x: zx + pad + c * (L.nodeW + L.nodeGap), y: zy + head + r * (L.nodeH + L.nodeGap), w: L.nodeW, h: L.nodeH };
-          pos.set(n.id, p);
-          if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
+        let colEnd = zy + head;
+        for (let c = 0; c < z.cols; c++) {
+          const col = z.cells.filter(x => x.c === c).sort((p, q) => p.r - q.r);
+          let y = zy + head, prev = null;
+          for (const { n } of col) {
+            if (!prev) y += multi(n) ? B.processTop : 0;
+            else if (multi(n) && multi(prev) && n.process_key === prev.process_key) y += B.processGap;
+            else y += L.nodeGap + (multi(prev) ? B.processPad : 0) + (multi(n) ? B.processTop : 0);
+            const p = { x: zx + pad + c * (L.nodeW + L.colGap), y, w: L.nodeW, h: L.nodeH };
+            pos.set(n.id, p);
+            if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
+            y += L.nodeH;
+            prev = n;
+          }
+          colEnd = Math.max(colEnd, y + (prev && multi(prev) ? B.processPad : 0));
         }
+        const hgt = colEnd - zy + pad;
         for (const [key, ps] of byProcess) {
-          const x0 = Math.min(...ps.map(p => p.x)) - B.processPad, y0 = Math.min(...ps.map(p => p.y)) - B.processTop;
+          const top = size.get(key) > 1 ? B.processTop : B.processPad;
+          const x0 = Math.min(...ps.map(p => p.x)) - B.processPad, y0 = Math.min(...ps.map(p => p.y)) - top;
           processBoxes.push({ id: `${h.label}|${key}`, process: model.processes.get(key), x: x0, y: y0, nodes: ps.length,
             w: Math.max(...ps.map(p => p.x + p.w)) + B.processPad - x0, h: Math.max(...ps.map(p => p.y + p.h)) + B.processPad - y0 });
         }
         if (framed) zoneBoxes.push({ id: `${h.label}|${z.ipc}`, host: h, ipc: z.ipc, nodes: z.nodes, x: zx, y: zy, w, h: hgt });
         right = Math.max(right, zx + w);
         bottom = Math.max(bottom, zy + hgt);
-        if (stacked) zy += hgt + B.zoneGap; else zx += w + L.nodeGap;
+        if (stacked) zy += hgt + B.zoneGap; else zx += w + L.colGap;
       }
       hostBoxes.push({ host: h, x, y: L.top, w: right - x + L.hostPad, h: bottom - L.top + L.hostPad });
       x = right + L.hostPad + L.hostGap;
@@ -348,5 +365,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, B, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
