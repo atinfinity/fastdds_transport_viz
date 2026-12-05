@@ -70,9 +70,11 @@ what to know when reading its output.
   empty SHM port file behind, and every later participant that takes that port waits for it
   forever, the tool's and any node's alike. Docker's default 64 MB filled up with 12 copies of
   the tool starting at once: 13 of 600 runs hung, and none with `--shm-size=1g`. Give containers a
-  larger `--shm-size` (`shm_size` in Compose). The tool warns with `shm-nearly-full` before
-  `/dev/shm` fills; delete the empty `fastdds_port*` file to free the port. A fix is proposed upstream
-  in [eProsima/Fast-DDS#6575](https://github.com/eProsima/Fast-DDS/pull/6575) ([#459](https://github.com/atinfinity/fastdds_transport_viz/issues/459)).
+  larger `--shm-size` (`shm_size` in Compose). A run of the tool that starts warns with
+  `shm-nearly-full` when `/dev/shm` is close to full, but a stuck start prints nothing. Delete
+  the empty `fastdds_port*` file to free the port. A fix is proposed upstream in
+  [eProsima/Fast-DDS#6575](https://github.com/eProsima/Fast-DDS/pull/6575)
+  ([#459](https://github.com/atinfinity/fastdds_transport_viz/issues/459)).
 - **Native-buffer companions.** On Lyrical and later `rmw_fastrtps_cpp` sends the samples
   of types with an unbounded `uint8[]` field over a companion topic `<topic>/_buf_cpu`. The
   tool adds the companion's counters to the parent pair (`buffer-companion-folded`) and shows
