@@ -64,7 +64,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 - **Selection.** Selecting an arrow or a pair row (or a ghost) dims the rest of the graph; the selected one and its two
   nodes stay at full strength. Selecting a node does not dim anything.
 - **Details pane.** On the right, under a title (the pair, the node or the problem) and a **×** button that closes
-  it. For a pair it shows a **verdict card**; **How to fix**, the remedies of its warnings; the **Measured** grid,
+  it. For a pair it shows a **verdict card**: the badge and the verdict, then one sentence on why the pair
+  got it, in place of a description line; **How to fix**, the remedies of its warnings; the **Measured** grid,
   six cells, a dash for what was not measured; **Why**, one folded row for each reason or warning, with the
   one-line title and the code, opening to the description and a `tip` (the remedy of a code that no warning
   already named); and **Endpoints**, the writer and the reader. Drag the bar on its left edge to resize it

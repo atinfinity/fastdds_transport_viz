@@ -14,6 +14,7 @@ const path = require('node:path');
 
 const M = require('../model.js');
 const S = require('../scene.js');
+const VW = require('../verdict_why.js');
 const cdp = require('./cdp.js');
 const staticServer = require('./static_server.js');
 
@@ -1357,6 +1358,34 @@ test('simple: the panel says what is wrong and how to fix it, Details has the re
   assert.equal(await page.evaluate('document.activeElement === document.querySelector("#panel details.reason summary")'), true);
 }));
 
+test('verdict card: a sentence of why under the badge, the same in Simple and Detailed (#441)', opts, withSimple('?src=sample/sample.json', async (page) => {
+  const doc = load('sample.json');
+  const pick = async (id) => {
+    await page.click('[data-view=table]');
+    await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(id)}).node().click(); return true; })()`);
+  };
+  const want = (id) => {
+    const vp = M.buildModel(doc).pairs.find(x => x.id === id);
+    return VW.whyOf(vp.pair, M.pairVerdict(vp.pair, doc), doc.reason_code_descriptions).text;
+  };
+  const okId = 'rt/chatter#1';
+  const warnId = 'rt/chatter#0';
+  await pick(okId);
+  const okSimple = await page.text('#panel .vcard .vwhy');
+  assert.equal(okSimple, want(okId));
+  assert.ok(okSimple.length > 0);
+  assert.equal(await page.count('#panel .vcard .vwhy'), 1);
+  await page.click('#detail [data-detail=detailed]');
+  await pick(okId);
+  assert.equal(await page.text('#panel .vcard .vwhy'), okSimple);
+  await pick(warnId);
+  const warn = await page.text('#panel .vcard .vwhy');
+  assert.equal(warn, want(warnId));
+  assert.notEqual(warn, okSimple);
+  assert.equal(await page.evaluate('document.querySelector("#panel .vcard").nextElementSibling.classList.contains("fixcard")'), true);
+  assert.equal(await page.evaluate('document.querySelector("#panel .vcard .vhead").nextElementSibling.classList.contains("vwhy")'), true);
+}));
+
 test('simple: an arrow has its verdict as a tooltip and in the panel; none in the detailed view', opts, withSimple('?src=sample/shm_split.json', async (page) => {
   const split = load('shm_split.json');
   const titles = await page.evaluate('d3.selectAll("#graph g.edge").nodes().map(g => [d3.select(g).datum().id, g.querySelector("title").textContent])');
@@ -1478,6 +1507,7 @@ test('simple: the strings of a document are text', opts, withSimple('?src=sample
   await page.click('[data-view=table]');
   await page.evaluate('(() => { const r = d3.selectAll("#pairs-body tr").filter(d => !d.group && d.pair.problem_codes.some(c => c.includes("pwned"))).node(); r.click(); return true; })()');
   assert.ok((await page.text('#panel .finding')).includes(evil));
+  assert.ok((await page.text('#panel .vwhy')).includes(evil), 'the fallback sentence is the description, as text');
   assert.ok((await page.text('#pairs-body')).includes(evil));
   assert.equal(await page.count('#panel img, #pairs-body img'), 0);
   assert.equal(await page.evaluate('window.pwned === undefined'), true);
