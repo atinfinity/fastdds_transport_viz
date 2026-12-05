@@ -137,7 +137,7 @@
     for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
-    edgesAll.select('path.main').attr('stroke', d => d.client ? '#8b949e' : COLORS[d.transport])
+    edgesAll.select('path.main').attr('stroke', d => d.client ? 'var(--c-none)' : COLORS[d.transport])
       .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client ? 'NONE' : d.transport})`)
       .style('stroke-width', lineWidth);
     edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
@@ -793,7 +793,7 @@
     }
     d3.select('#legend').html(
       TRANSPORTS.map(t => `<span class="item"><span class="sw" style="border-top-color:${COLORS[t]}"></span>${t}</span>`).join('') +
-      '<span class="item"><span class="sw dashed" style="border-top-color:#8b949e"></span>likely</span>' +
+      '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
       (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
