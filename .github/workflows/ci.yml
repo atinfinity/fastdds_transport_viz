@@ -74,7 +74,7 @@ jobs:
               - '{docker/**,.dockerignore,scripts/image_smoke_test.sh,.github/workflows/release.yml}'
             # the extension, the files of web/ it bundles or reads in its tests, and this job
             foxglove:
-              - '{foxglove/**,web/model.js,web/model.d.ts,web/verdicts.js,web/sample/*.json,.github/workflows/ci.yml}'
+              - '{foxglove/**,web/model.js,web/model.d.ts,web/verdicts.js,web/sample/*.json,web/test/cdp.js,.github/workflows/ci.yml}'
 
   build-and-test:
     name: colcon build & test (ROS 2 ${{ matrix.distro }}, ${{ matrix.arch }}, ${{ matrix.rmw }})
@@ -487,9 +487,10 @@ jobs:
           FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
           FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
 
-  # The Foxglove extension (#313): type check, the tests of its adapter on web/sample, and the
-  # .foxe, which is kept as an artifact for a manual install. The tests run after the package,
-  # so that the one of the bundle cannot skip itself.
+  # The Foxglove extension (#313): type check, the tests of its adapter on web/sample and of
+  # its panel in headless Chrome (web/test/cdp.js, as web-unit-tests), and the .foxe, which is
+  # kept as an artifact for a manual install. The tests run after the package, so that the ones
+  # of the bundle cannot skip themselves.
   foxglove:
     name: Foxglove extension
     needs: changes
@@ -511,9 +512,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run package
+      - run: google-chrome --version
       - run: npm test
         env:
           FOXGLOVE_REQUIRE_BUNDLE: '1'    # a missing dist/extension.js must fail, never skip
+          FTV_REQUIRE_BROWSER: '1'        # a missing browser must fail, never skip
+          FTV_CHROME_NO_SANDBOX: '1'      # the runner image forbids unprivileged user namespaces
       - uses: actions/upload-artifact@v7
         with:
           name: foxglove-extension
