@@ -328,6 +328,7 @@
    * collapsed topic keeps its header only. Header numbers are the document's `topics[]`
    * aggregates, so they never change with the filters.
    */
+  const CUT_COLUMNS = ['type', 'writer', 'reader', 'measured', 'reasons', 'verdict'];
   function renderTable(scene) {
     const hasChanges = !!(state.changes || state.hold);
     const all = simple() ? SIMPLE_COLUMNS : COLUMNS;
@@ -364,8 +365,8 @@
     const td = trAll.selectAll('td').data(d => columns.map(c => ({ c, v: d })));
     td.exit().remove();
     td.enter().append('td').merge(td)
-      .attr('class', ({ c, v }) => (c.key === 'topic' ? (v.group ? 'topic-name' : 'indent') : null))
-      .attr('title', ({ c, v }) => ((v.group ? c.groupTitle && c.groupTitle(v.group) : c.title && c.title(v)) || null))
+      .attr('class', ({ c, v }) => `c-${c.key}${c.key === 'topic' ? (v.group ? ' topic-name' : ' indent') : ''}`)
+      .attr('title', ({ c, v }) => ((v.group ? c.groupTitle && c.groupTitle(v.group) : c.title && c.title(v)) || cutText(c, v) || null))
       .html(({ c, v }) => {
         if (v.group) return topicCell(c, v);
         if (c.key === 'mark') return markHtml(v.mark || ' ');
@@ -377,6 +378,14 @@
         if (v.ghost && !v.pair.transport && ['confidence', 'latency', 'rate', 'loss', 'measured', 'reasons'].includes(c.key)) return '';
         return escapeHtml(c.get(v));
       });
+  }
+
+  /** The plain text of a cell the table cuts with an ellipsis (#443), for its title; '' for the others. */
+  function cutText(c, v) {
+    if (!CUT_COLUMNS.includes(c.key)) return '';
+    if (v.group) return String(c.group(v.group) || '');
+    if (v.ghost && c.key !== 'type' && !v.pair.transport) return '';
+    return String(c.get(v) || '');
   }
 
   /** A topic header row's cell: the chevron and name, a badge per transport, or the aggregate text. */
