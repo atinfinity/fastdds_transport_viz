@@ -1237,12 +1237,14 @@ TEST(RenderTableParts, TogetherTheyAreTheTable)   // #282
       EXPECT_EQ(all, render_table(snap, opt));
       // -v: the pair cells too (#284)
       const bool pairs = opt.verbose && !snap.topics.empty();
+      // a terminal without --explain has one heading for the topic rows and the pair rows
+      const bool reduced = opt.fit_width > 0 && !opt.explain;
       // no header over no row (#366); the ghost of --watch is one
       const bool rows = !snap.topics.empty() || opt.watch != nullptr;
-      ASSERT_EQ(parts.head.size(), !rows ? 0u : pairs ? 2u : 1u);
+      ASSERT_EQ(parts.head.size(), !rows ? 0u : pairs && !reduced ? 2u : 1u);
       EXPECT_EQ(parts.body.empty(), !rows);
       if (rows) {EXPECT_NE(parts.head[0].find("TOPIC"), std::string::npos);}
-      if (pairs && opt.max_width == 0) {
+      if (pairs && !reduced && opt.max_width == 0) {
         EXPECT_EQ(parts.head[1].find(opt.watch != nullptr ? "       WRITER" : "    WRITER"), 0u);
       }
       EXPECT_EQ(parts.legend.empty(), !opt.explain);
@@ -1295,6 +1297,7 @@ TEST(RenderTableParts, AnchorsNameTheBlocksOfTheBody)
   EXPECT_NE(parts.body[5].find("/gone"), std::string::npos);
 
   opt.fit_width = opt.max_width = 80;
+  opt.explain = true;   // the whole table on a terminal
   parts = render_table_parts(snap, opt);
   ASSERT_EQ(parts.anchors.size(), 3u);
   EXPECT_EQ(parts.anchors[1].line, 3u);     // /chatter, its pair and the codes: line
@@ -1470,6 +1473,7 @@ TEST(RenderReason, ATopicRowCountsTheCodesItHasNoRoomFor)
 {
   const auto s = split_snapshot();
   RenderOptions opt;
+  opt.explain = true;   // the codes of every row; without it a terminal has only the problems
   const std::string full = lines_of(render_table(s, opt))[1];
   const size_t start = full.find(kKept);
   ASSERT_NE(start, std::string::npos);
@@ -1497,6 +1501,7 @@ TEST(RenderReason, APairRowMovesItsPlainCodesToLinesBelow)
 {
   auto s = split_snapshot();
   RenderOptions opt;
+  opt.explain = true;
   opt.verbose = opt.locators = opt.advise = true;
   only_pair(s).verdict.transport = Transport::SHM;   // a locator to show
   only_pair(s).verdict.locator = Locator{LocatorKind::SHM, "", 7411};
@@ -1532,6 +1537,7 @@ TEST(RenderReason, APairRowMovesItsPlainCodesToLinesBelow)
 TEST(RenderReason, APairRowWithPlainCodesOnlyEndsBeforeReason)
 {
   RenderOptions opt;
+  opt.explain = true;
   opt.verbose = true;
   opt.fit_width = 60;
   const auto lines = lines_of(render_table(snapshot(), opt));
@@ -1546,6 +1552,7 @@ TEST(RenderReason, AWidthThatIsEnoughChangesNothing)
 {
   for (const auto & snap : {snapshot(), split_snapshot(), service_snapshot()}) {
     RenderOptions opt;
+    opt.explain = true;
     opt.verbose = opt.locators = true;
     const auto wide = render_table(snap, opt);
     opt.fit_width = 1000;
@@ -3201,7 +3208,7 @@ TEST(RenderPairGroup, TheCodesOfAGroupOnALineOfTheirOwnWhereTheyDoNotFit)
   // a terminal without --wide: the codes of the line of a group do not fit beside its cells
   const Snapshot s = many_readers_snapshot(2);
   RenderOptions opt;
-  opt.verbose = opt.group = true;
+  opt.verbose = opt.group = opt.explain = true;
   const auto wide = render_table_parts(s, opt);
   ASSERT_EQ(wide.body.size(), 8u) << wide.text();
   opt.fit_width = 100;
@@ -3735,4 +3742,291 @@ TEST(RenderTable, ABlankLineSeparatesGhostRowsFromTheFoot)   // #366
     out = render_table(s, opt);
     EXPECT_EQ(out.rfind(note + "\n", 0), 0u) << out;
   }
+}
+
+// ---- a terminal: the transport and its problems, in one set of columns (#445) ------------
+
+namespace
+{
+/// The tables of the documentation: /bounded by data sharing, /chatter by SHM to one reader
+/// and by UDP to another that has no SHM.
+Snapshot example_snapshot()
+{
+  Snapshot s;
+  s.local_host_id = {1, 2, 3, 4};
+  s.stats.enabled = true;
+  const auto add = [&s](
+    bool writer, const std::string & guid, const std::string & node, const std::string & topic,
+    const std::string & type, LocatorKind kind) {
+      auto e = ep(writer, guid, node, kind);
+      e.dds_topic = "rt" + topic;
+      e.ros_topic = topic;
+      e.ros_type = type;
+      e.participant_guid_prefix = "P-" + node;
+      s.endpoints.push_back(e);
+    };
+  add(true, "W1", "/bounded_pub", "/bounded", "std_msgs/msg/Int32", LocatorKind::SHM);
+  add(false, "R1", "/bounded_sub", "/bounded", "std_msgs/msg/Int32", LocatorKind::SHM);
+  add(true, "W2", "/talker", "/chatter", "std_msgs/msg/String", LocatorKind::SHM);
+  add(false, "R2", "/listener", "/chatter", "std_msgs/msg/String", LocatorKind::SHM);
+  add(false, "R3", "/listener_udp", "/chatter", "std_msgs/msg/String", LocatorKind::UDPv4);
+  s.topics = summarize(s.endpoints);
+  const auto measure = [](Pair & p, Transport t, double latency, double hz) {
+      p.verdict.transport = t;
+      p.verdict.confidence = Confidence::Certain;
+      p.verdict.reasons.clear();
+      p.verdict.warnings.clear();
+      p.measured.available = true;
+      p.measured.latency_available = true;
+      p.measured.latency = LatencyStat{};
+      p.measured.latency.add(latency);
+      p.measured.rate_available = true;
+      p.measured.delivered_per_s = hz;
+      p.measured.reliability.available = true;
+      p.measured.reliability.lost_available = true;
+    };
+  for (auto & t : s.topics) {
+    t.latency_available = t.reliability_available = t.lost_available = true;
+    for (auto & p : t.pairs) {
+      const std::string & reader = p.reader->node_name;
+      if (reader == "/bounded_sub") {
+        measure(p, Transport::DataSharing, 88.4e-6, 10.0);
+      } else if (reader == "/listener") {
+        measure(p, Transport::SHM, 273e-6, 1.0);
+      } else {
+        measure(p, Transport::UDPv4, 132e-6, 1.0);
+        p.verdict.reasons = {"reader-no-shm-locator"};
+      }
+      t.latency = std::max(t.latency, p.measured.latency.mean());
+    }
+  }
+  return s;
+}
+
+std::string table_text(const TableParts & parts)
+{
+  std::string out;
+  for (const auto * part : {&parts.head, &parts.body}) {
+    for (const auto & line : *part) {out += line + "\n";}
+  }
+  return out;
+}
+
+/// The column where `word` starts in `line`.
+size_t at(const std::string & line, const std::string & word)
+{
+  const auto i = line.find(word);
+  return i == std::string::npos ? std::string::npos : visible_width(line.substr(0, i));
+}
+}  // namespace
+
+TEST(RenderTerminal, FitsTheExampleAt155Columns)
+{
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  EXPECT_EQ(
+    table_text(render_table_parts(example_snapshot(), opt)),
+    "TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON\n"
+    "/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs        0\n"
+    "  /bounded_pub -> /bounded_sub             DATA_SHARING      88.4 µs  10.0  0\n"
+    "/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  273 µs         0     "
+    "reader-no-shm-locator\n"
+    "  /talker -> /listener                     SHM               273 µs   1.0   0\n"
+    "  /talker -> /listener_udp                 UDPv4             132 µs   1.0   0     "
+    "reader-no-shm-locator\n");
+}
+
+TEST(RenderTerminal, ShortensTheTypeAt100Columns)
+{
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 100;
+  EXPECT_EQ(
+    table_text(render_table_parts(example_snapshot(), opt)),
+    "TOPIC     TYPE             PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON\n"
+    "/bounded  std_msgs/Int32   1     1     DATA_SHARING x1   88.4 µs        0\n"
+    "  /bounded_pub -> /bounded_sub         DATA_SHARING      88.4 µs  10.0  0\n"
+    "/chatter  std_msgs/String  1     2     SHM x1, UDPv4 x1  273 µs         0     "
+    "reader-no-shm-locator\n"
+    "  /talker -> /listener                 SHM               273 µs   1.0   0\n"
+    "  /talker -> /listener_udp             UDPv4             132 µs   1.0   0     "
+    "reader-no-shm-locator\n");
+}
+
+TEST(RenderTerminal, NoPlainCodeNoMaxNoMeasuredColumn)
+{
+  auto s = example_snapshot();
+  s.topics[0].pairs[0].verdict.reasons = {"same-host-guid", "both-shm-locators"};
+  s.topics[0].pairs[0].measured.latency.add(0.01);   // a max
+  s.topics[0].pairs[0].measured.packets = 5;
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  const auto text = render_table(s, opt);
+  for (const char * word : {"codes", "same-host-guid", "(max ", "measured=", "MEASURED", "WRITER"}) {
+    EXPECT_EQ(text.find(word), std::string::npos) << word << "\n" << text;
+  }
+  // --explain, and no width, are the whole table
+  opt.explain = true;
+  EXPECT_NE(render_table(s, opt).find("MEASURED"), std::string::npos);
+  opt.explain = false;
+  opt.fit_width = 0;
+  EXPECT_NE(render_table(s, opt).find("(max "), std::string::npos);
+}
+
+TEST(RenderTerminal, TheColumnsOfEveryRowStartWhereTheHeadingSaysAtAnyWidth)
+{
+  for (const size_t width : {155u, 120u, 100u, 80u, 60u}) {
+    RenderOptions opt;
+    opt.verbose = true;
+    opt.fit_width = width;
+    const auto parts = render_table_parts(example_snapshot(), opt);
+    ASSERT_EQ(parts.head.size(), 1u);
+    for (const auto & line : parts.body) {
+      EXPECT_LE(visible_width(line), width) << line;
+    }
+    for (const auto & line : parts.head) {EXPECT_LE(visible_width(line), width) << line;}
+    // the cells of a row that is cut at the right are not under the heading any more; the
+    // widths that fit without that must keep them there
+    if (width >= 100) {
+      const size_t transport = at(parts.head[0], "TRANSPORT");
+      for (const auto & line : parts.body) {
+        const auto cell = line.find("DATA_SHARING") != std::string::npos ? "DATA_SHARING" :
+          line.find("SHM") != std::string::npos ? "SHM" : "UDPv4";
+        EXPECT_EQ(at(line, cell), transport) << line;
+      }
+    }
+    // a code is whole while the rows fit without a cut at the right
+    if (width >= 98) {
+      EXPECT_NE(table_text(parts).find("reader-no-shm-locator"), std::string::npos);
+    }
+  }
+}
+
+TEST(RenderTerminal, TheStepsCutTypeThenNamesThenTheRowsAtTheRight)
+{
+  RenderOptions opt;
+  opt.verbose = true;
+  const auto s = example_snapshot();
+  const auto rendered = [&](size_t width) {
+      opt.fit_width = width;
+      const auto parts = render_table_parts(s, opt);
+      for (const auto * part : {&parts.head, &parts.body}) {
+        for (const auto & line : *part) {EXPECT_LE(visible_width(line), width) << line;}
+      }
+      return table_text(parts);
+    };
+  // S0 takes 103 columns, S1 the "/msg/" of a type off for 100
+  EXPECT_NE(rendered(103).find("std_msgs/msg/Int32"), std::string::npos);
+  auto text = rendered(102);
+  EXPECT_NE(text.find("std_msgs/Int32"), std::string::npos) << text;
+  EXPECT_EQ(text.find("\u2026"), std::string::npos) << text;
+  // S2: the type is cut, from 12 columns on, and the codes stay whole
+  text = rendered(98);
+  EXPECT_NE(text.find("std_msgs/Stri\u2026"), std::string::npos) << text;
+  EXPECT_NE(text.find("reader-no-shm-locator"), std::string::npos) << text;
+  // S3: the rows that still do not fit end in an ellipsis
+  text = rendered(70);
+  EXPECT_NE(text.find("\u2026"), std::string::npos) << text;
+}
+
+TEST(RenderTerminal, WithoutStatisticsThereAreNoMeasuredColumns)
+{
+  auto s = example_snapshot();
+  s.stats.enabled = false;
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  const auto parts = render_table_parts(s, opt);
+  ASSERT_EQ(parts.head.size(), 1u);
+  for (const char * word : {"LATENCY", "HZ", "LOSS"}) {
+    EXPECT_EQ(parts.head[0].find(word), std::string::npos) << word;
+  }
+  const auto reason = at(parts.head[0], "REASON");
+  EXPECT_EQ(at(parts.body[4], "reader-no-shm-locator"), reason) << table_text(parts);
+  EXPECT_EQ(at(parts.body[2], "reader-no-shm-locator"), reason) << table_text(parts);
+}
+
+TEST(RenderTerminal, TheHostAndThePidOnlyWhereTheyTellTwoEndpointsApart)
+{
+  auto s = example_snapshot();
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  EXPECT_EQ(table_text(render_table_parts(s, opt)).find('@'), std::string::npos);
+  // a second host: every label has its host
+  s.endpoints = example_snapshot().endpoints;
+  s.endpoints[4].host_id = {9, 9, 9, 9};
+  s.topics = summarize(s.endpoints);
+  auto text = table_text(render_table_parts(s, opt));
+  EXPECT_NE(text.find("/talker@local -> /listener@local"), std::string::npos) << text;
+  EXPECT_NE(text.find("/listener_udp@host:09090909"), std::string::npos) << text;
+  EXPECT_EQ(text.find('('), std::string::npos) << text;
+  // two participants of one name: the pid of each
+  s = example_snapshot();
+  s.endpoints[3].node_name = "/talker";
+  s.endpoints[3].process = "222";
+  s.endpoints[2].process = "111";
+  s.topics = summarize(s.endpoints);
+  text = table_text(render_table_parts(s, opt));
+  EXPECT_NE(text.find("/talker(111) -> /talker(222)"), std::string::npos) << text;
+}
+
+TEST(RenderTerminal, AMeasuredTransportThatIsNotTheForecastIsNamedInTheTransportCell)
+{
+  auto s = example_snapshot();
+  auto & pair = s.topics[1].pairs[0];
+  pair.measured.transports = {Transport::UDPv4};
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.fit_width = 155;
+  EXPECT_EQ(render_table(s, opt).find("(measured"), std::string::npos);
+  pair.verdict.warnings = {"measured-transport-mismatch"};
+  opt.color = true;
+  const auto text = render_table(s, opt);
+  EXPECT_NE(text.find("SHM\033[0m \033[33m(measured UDPv4)\033[0m"), std::string::npos) << text;
+  // the code stays whole and painted
+  EXPECT_NE(text.find("\033[33m!measured-transport-mismatch\033[0m"), std::string::npos) << text;
+}
+
+TEST(RenderTerminal, WatchAndGroupKeepTheColumns)
+{
+  auto s = example_snapshot();
+  WatchDecorations w;
+  w.marks[pair_key(s.topics[1], s.topics[1].pairs[0])] = '+';
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/chatter", "W2", "R9"}, "std_msgs/msg/String", "/talker@local",
+      "/old_listener@local", "UDPv4"});
+  w.ghosts.push_back(
+    GhostPair{PairKey{"/gone", "W5", "R5"}, "std_msgs/msg/Int32", "/a@local", "/b@local", "SHM"});
+  RenderOptions opt;
+  opt.verbose = true;
+  opt.watch = &w;
+  opt.fit_width = opt.max_width = 155;
+  const auto parts = render_table_parts(s, opt);
+  ASSERT_EQ(parts.head.size(), 1u);
+  const size_t transport = at(parts.head[0], "TRANSPORT");
+  size_t ghosts = 0;
+  for (const auto & line : parts.body) {
+    EXPECT_LE(visible_width(line), 155u) << line;
+    if (line.find("(removed)") != std::string::npos) {++ghosts;}
+    if (line.find("old_listener") != std::string::npos) {
+      EXPECT_EQ(at(line, "UDPv4"), transport) << line;
+    }
+  }
+  EXPECT_EQ(ghosts, 2u) << table_text(parts);
+
+  // --group: the line of a group is a label, its transport and its latency, no hosts on one host
+  auto many = many_readers_snapshot(2);
+  RenderOptions grouped;
+  grouped.verbose = grouped.group = true;
+  grouped.fit_width = 155;
+  const auto body = render_table_parts(many, grouped);
+  ASSERT_EQ(body.head.size(), 1u);
+  const auto text = table_text(body);
+  // two hosts here, so the group names them
+  EXPECT_NE(text.find("  3 pairs, local -> local  "), std::string::npos) << text;
+  EXPECT_NE(text.find("2 pairs, local -> host:09090909"), std::string::npos) << text;
+  EXPECT_EQ(text.find("(max "), std::string::npos) << text;
 }

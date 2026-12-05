@@ -69,7 +69,9 @@ struct RenderOptions
   bool csv_no_header{false};   // CSV: rows only (the frames after the first of --watch --csv)
   bool color{false};       // ANSI colors for transports, warnings and marks
   size_t max_width{0};     // truncate table lines to this many visible columns (0 = never)
-  size_t fit_width{0};     // shorten REASON so that rows fit this many columns (0 = never)
+  size_t fit_width{0};     // a terminal (#445): the detailed table shows the transport and its
+                           // problems, narrowed to this many columns (0, as with a pipe or
+                           // --wide, keeps it whole; so does explain)
   const WatchDecorations * watch{nullptr};   // marks / ghosts / summary (nullptr = plain table)
   /// A line of the foot that says what --problems, --transport and --code left (#283),
   /// "filter: --problems: 3 of 57 pairs"; with it an empty table is not "no endpoints".

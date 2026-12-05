@@ -982,7 +982,7 @@ bool reports_rate(const StatsData & stats, const Endpoint & reader)
 /// First the pairs that stand on their own, then the groups in the order of their first pair;
 /// a group of one is its pair. `max` pairs of a group are listed (0: all of them). The ghosts
 /// of --watch stay last.
-PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
+PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell, bool plain = false)
 {
   PairBlock out;
   for (const bool problem : {true, false}) {   // then the pairs that only have a mark
@@ -1016,12 +1016,12 @@ PairBlock grouped(const PairBlock & block, size_t max, size_t label_cell)
     }
     const std::string & label = head.cells[label_cell];
     head.cells[label_cell] = label.substr(0, label.find_first_not_of(' ')) +
-      (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs, " +
-      head.hosts;
+      (head.member.empty() ? "" : head.member + " ") + std::to_string(g.size()) + " pairs" +
+      (head.hosts.empty() ? "" : ", " + head.hosts);
     // TRANSPORT stays; LATENCY is the range of the means of the pairs and the highest of their
     // maxima, with how many of the pairs that is where not all of them are measured; their
     // other cells are their own
-    head.cells[label_cell + 2] = measured == 0 ? "-" :
+    head.cells[label_cell + 2] = measured == 0 ? "-" : plain ? latency_range(low, high) :
       latency_range(low, high) + " (max " + human_seconds(worst) +
       (measured < g.size() ?
       ", " + std::to_string(measured) + " of " + std::to_string(g.size()) : "") + ")";
@@ -1967,7 +1967,10 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   TableParts parts;
   const bool color = opt.color;
   const WatchDecorations * watch = opt.watch;
-  const std::string indent = watch ? "     " : "    ";
+  // On a terminal the table shows the state of the transport and its problems (#445); --wide
+  // (no fit_width) and --explain keep the whole table.
+  const bool reduced = opt.fit_width > 0 && !opt.explain;
+  const std::string indent = reduced ? (watch ? "   " : "  ") : (watch ? "     " : "    ");
   // A pair label starts after the mark column (1 wide + 2 separator) in --watch mode, or
   // at the plain indent otherwise; the locator line sits four columns further in.
   const std::string locator_indent =
@@ -2022,6 +2025,14 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   // ghosts whose topic disappeared entirely get a topic row of their own
   const auto orphans = orphan_ghosts(snap, watch);
   for (const auto * g : orphans) {
+    if (reduced) {
+      rows.push_back(
+        {
+          mark_cell('-', color), paint(printable(g->key.topic), DIM, color),
+          paint(printable(g->type), DIM, color), "-", "-", paint(g->transport_label, DIM, color),
+          "", "", "", paint("(removed)", DIM, color)});
+      continue;
+    }
     rows.push_back(
       {
         mark_cell('-', color), paint(printable(g->key.topic), DIM, color),
@@ -2038,7 +2049,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           mark_cell('-', color),
           paint(indent.substr(1) + g.writer_label + " -> " + g.reader_label, DIM, color),
           paint(g.transport_label, DIM, color), "-", "", "-"};   // latency, rate, loss
-        if (snap.stats.enabled) {row.push_back("");}
+        if (snap.stats.enabled && !reduced) {row.push_back("");}
         row.push_back(paint("(removed)", DIM, color));
         out.push_back(row);
       }
@@ -2046,13 +2057,50 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     };
 
   // Widths are computed over the topic rows only so the header stays aligned.
-  const auto widths = column_widths(rows);
+  auto widths = column_widths(rows);
   for (size_t i = 0; i < row_codes.size(); ++i) {
-    rows[i + 1].back() = opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
+    rows[i + 1].back() = reduced ? codes_cell(row_codes[i], kept_codes(row_codes[i]), color) :
+      opt.fit_width == 0 ? codes_cell(row_codes[i], color) :
       fitted_cell(row_codes[i], room_for_last(widths, opt.fit_width), color);
   }
-  // no header over no row, as in the simple view
-  if (rows.size() > 1) {emit_row(parts.head, rows[0], widths, opt.max_width);}
+
+  // Reduced: the host and the pid of a label only where they tell two endpoints apart,
+  // for the whole table.
+  bool show_host = false, show_pid = false;
+  if (reduced && opt.verbose) {
+    std::set<std::string> hosts;
+    std::vector<std::pair<std::string, std::string>> owners;   // "name host", participant
+    const auto see = [&](const Endpoint & e) {
+        const std::string h = host_label(snap, e, opt);
+        hosts.insert(h);
+        owners.push_back(
+          {(e.node_name.empty() ? e.guid : e.node_name) + "\n" + h, e.participant_guid_prefix});
+      };
+    for (const auto & r : drows) {
+      if (r.topic != nullptr) {
+        for (const auto & p : r.topic->pairs) {see(*p.writer); see(*p.reader);}
+      } else {
+        for (const auto * dir : {&r.to_server, &r.to_client}) {
+          for (const auto & m : *dir) {see(*m.second->writer); see(*m.second->reader);}
+        }
+      }
+    }
+    show_host = hosts.size() > 1;
+    std::map<std::string, std::set<std::string>> by_label;
+    for (const auto & o : owners) {
+      const auto key = show_host ? o.first : o.first.substr(0, o.first.find('\n'));
+      by_label[key].insert(o.second);
+    }
+    for (const auto & b : by_label) {show_pid = show_pid || b.second.size() > 1;}
+  }
+  const auto label_of = [&](const Endpoint & e) {
+      if (!reduced) {return endpoint_label(snap, e, opt);}
+      std::string label = printable(
+        e.node_name.empty() ? ("guid:" + e.guid.substr(0, 11) + "..") : e.node_name);
+      if (show_host) {label += "@" + printable(host_label(snap, e, opt));}
+      if (show_pid && !e.process.empty()) {label += "(" + printable(e.process) + ")";}
+      return label;
+    };
 
   // The pair rows of -v, per row of the table. They are built before the first one is
   // printed: their cells stand under one heading (#284), so all of them share its widths.
@@ -2074,13 +2122,21 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         line.member = printable(member_label(t));
         row.push_back(
           indent.substr(watch ? 1 : 0) + (line.member.empty() ? "" : line.member + " ") +
-          endpoint_label(snap, *p.writer, opt) + " -> " +
-          endpoint_label(snap, *p.reader, opt));
+          label_of(*p.writer) + " -> " + label_of(*p.reader));
         row.push_back(transport_label(p.verdict, color, has_error(p.verdict)));
+        if (reduced && snap.stats.enabled && !p.measured.transports.empty() &&
+          std::find(
+            p.verdict.warnings.begin(), p.verdict.warnings.end(),
+            "measured-transport-mismatch") != p.verdict.warnings.end())
+        {
+          std::vector<std::string> seen;
+          for (auto t : p.measured.transports) {seen.push_back(to_string(t));}
+          row.back() += " " + paint("(measured " + join(seen, "+") + ")", YELLOW, color);
+        }
         row.push_back(
           latency_label(
             snap.stats.enabled && p.measured.latency_available,
-            p.measured.latency.mean(), p.measured.latency.max, true));
+            p.measured.latency.mean(), p.measured.latency.max, !reduced));
         row.push_back(
           rate_label(
             snap.stats.enabled && p.measured.rate_available, p.measured.delivered_per_s,
@@ -2090,7 +2146,7 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             snap.stats.enabled && p.measured.reliability.available,
             p.measured.reliability.lost_available, p.measured.reliability.lost_packets,
             p.measured.reliability.resent));
-        if (snap.stats.enabled) {
+        if (snap.stats.enabled && !reduced) {
           row.push_back("measured=" + measured_label(p));
         }
         row.push_back("");   // REASON, below
@@ -2116,7 +2172,8 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
             measured_problem;
           line.own = line.problem || mark != ' ';
           line.latency_max = m.latency.max;
-          line.hosts = printable(host_label(snap, *p.writer, opt)) + " -> " +
+          line.hosts = reduced && !show_host ? std::string() :
+            printable(host_label(snap, *p.writer, opt)) + " -> " +
             printable(host_label(snap, *p.reader, opt));
           line.latency_available = snap.stats.enabled && p.measured.latency_available;
           line.latency = p.measured.latency.mean();
@@ -2164,9 +2221,162 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
           line.own = true;
         }
       }
-      block = grouped(block, opt.group_max, watch ? 1 : 0);
+      block = grouped(block, opt.group_max, watch ? 1 : 0, reduced);
     }
   }
+  // Reduced: the pair rows stand in the columns of the topic rows. Their label takes the place
+  // of TOPIC to SUBS, and one heading serves both. The table is narrowed in steps, the same
+  // for every row so that the columns stay aligned: S0 as it is, S1 "/msg/" -> "/" in TYPE,
+  // S2 TOPIC, TYPE and the labels cut to 12 columns at the least, S3 the rows that still
+  // do not fit are cut at the right.
+  size_t row_cut = opt.max_width;
+  std::vector<size_t> pair_widths;
+  if (reduced) {
+    const size_t off = watch ? 1 : 0;
+    const bool stats = snap.stats.enabled;
+    const auto rows0 = rows;
+    const auto blocks0 = blocks;
+    const auto pad_to = [](const std::string & text, size_t width) {
+        return text + std::string(width - std::min(width, visible_width(text)), ' ');
+      };
+    // `cap`: the widths TOPIC, TYPE and the labels are cut to (0: not cut)
+    const auto cut_cell = [](std::string & cell, size_t cap) {
+        if (cap == 0 || visible_width(cell) <= cap) {return;}
+        const bool painted = cell.find('\033') != std::string::npos;
+        cell = truncate_visible(cell, cap);
+        if (!painted) {cell.resize(cell.rfind('\033'));}
+      };
+    const auto compose = [&](int stage, size_t cap_topic, size_t cap_type, size_t cap_label) {
+        rows = rows0;
+        blocks = blocks0;
+        for (size_t i = 1; i < rows.size(); ++i) {
+          auto & type = rows[i][off + 1];
+          if (stage >= 1) {
+            for (const char * kind : {"/msg/", "/srv/", "/action/"}) {
+              for (size_t at = type.find(kind); at != std::string::npos; at = type.find(kind, at)) {
+                type.replace(at, std::string(kind).size(), "/");
+              }
+            }
+          }
+          cut_cell(rows[i][off], cap_topic);
+          cut_cell(type, cap_type);
+        }
+        for (auto & block : blocks) {
+          for (auto & line : block) {
+            cut_cell(line.cells[off], cap_label);
+          }
+        }
+      };
+    // the four cells of the left block of a row, and the label of a pair under them
+    const auto left_widths = [&]() {
+        std::vector<size_t> w(4, 0);
+        for (const auto & r : rows) {
+          for (size_t k = 0; k < 4; ++k) {w[k] = std::max(w[k], visible_width(r[off + k]));}
+        }
+        return w;
+      };
+    const auto label_width = [&]() {
+        size_t w = 0;
+        for (const auto & block : blocks) {
+          for (const auto & line : block) {w = std::max(w, visible_width(line.cells[off]));}
+        }
+        return w;
+      };
+    // rows and pair lines in their reduced columns; false: a row is wider than fit_width
+    const auto reduce = [&]() {
+        const auto lw = left_widths();
+        const size_t left_block = lw[0] + lw[1] + lw[2] + lw[3] + 6;
+        const size_t left = std::max(left_block, label_width());
+        for (auto & r : rows) {
+          std::vector<std::string> out;
+          if (watch) {out.push_back(r[0]);}
+          out.push_back(
+            pad_to(r[off], lw[0]) + "  " + pad_to(r[off + 1], lw[1]) + "  " +
+            pad_to(r[off + 2], lw[2]) + "  " + r[off + 3]);
+          out.push_back(r[off + 4]);
+          if (stats) {out.insert(out.end(), {r[off + 5], r[off + 6], r[off + 7]});}
+          out.push_back(r[off + 8]);
+          r = out;
+        }
+        for (auto & block : blocks) {
+          for (auto & line : block) {
+            if (line.reason) {
+              line.cells.back() = codes_cell(line.codes, kept_codes(line.codes), color);
+            }
+            if (!stats) {
+              auto & c = line.cells;
+              c.erase(
+                c.begin() + std::min(c.size(), off + 2), c.begin() + std::min(c.size(), off + 5));
+            }
+          }
+        }
+        // the left cell is padded to the same width in every row
+        std::vector<std::vector<std::string>> all = rows;
+        for (const auto & block : blocks) {
+          for (const auto & line : block) {all.push_back(line.cells);}
+        }
+        widths = column_widths(all);
+        widths[off] = std::max(widths[off], left);
+        size_t longest = 0;
+        for (const auto & r : all) {
+          std::vector<std::string> one;
+          emit_row(one, r, widths, 0);
+          std::string text = one.front();
+          while (!text.empty() && text.back() == ' ') {text.pop_back();}
+          longest = std::max(longest, visible_width(text));
+        }
+        return longest;
+      };
+    size_t longest = 0;
+    int stage = 0;
+    size_t cap_topic = 0, cap_type = 0, cap_label = 0;
+    for (; stage <= 3; ++stage) {
+      if (stage == 2) {
+        compose(1, 0, 0, 0);
+        const auto lw = left_widths();
+        size_t wt = lw[0], wy = lw[1], wl = label_width();
+        const size_t rest = lw[2] + lw[3] + 6;
+        const size_t excess = longest - opt.fit_width;
+        const size_t now = std::max(wt + wy + rest, wl);
+        const size_t target = now > excess ? now - excess : 0;
+        const size_t kMin = 12;
+        while (std::max(wt + wy + rest, wl) > target) {
+          if (wt + wy + rest >= wl) {
+            if (wt > kMin && (wt >= wy || wy <= kMin)) {
+              --wt;
+            } else if (wy > kMin) {
+              --wy;
+            } else {
+              break;
+            }
+          } else if (wl > kMin) {
+            --wl;
+          } else {
+            break;
+          }
+        }
+        cap_topic = wt < lw[0] ? wt : 0;
+        cap_type = wy < lw[1] ? wy : 0;
+        cap_label = wl < label_width() ? wl : 0;
+      }
+      compose(stage == 0 ? 0 : 1, cap_topic, cap_type, cap_label);
+      longest = reduce();
+      if (longest <= opt.fit_width) {break;}
+    }
+    if (stage > 3) {row_cut = opt.max_width == 0 ? opt.fit_width : std::min(opt.max_width, opt.fit_width);}
+    pair_widths = widths;
+  }
+  // no header over no row, as in the simple view
+  if (rows.size() > 1) {
+    emit_row(parts.head, rows[0], widths, reduced ? 0 : row_cut);
+    if (reduced) {
+      while (!parts.head.back().empty() && parts.head.back().back() == ' ') {
+        parts.head.back().pop_back();
+      }
+      parts.head.back() = truncate_visible(parts.head.back(), row_cut);
+    }
+  }
+
   // "    WRITER -> READER  TRANSPORT  LATENCY  HZ  LOSS  MEASURED  REASON", indented as the
   // rows under it. A table without a pair row has no such line.
   std::vector<std::string> pair_header;
@@ -2175,26 +2385,34 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
   pair_header.insert(pair_header.end(), {"TRANSPORT", "LATENCY", "HZ", "LOSS"});
   if (snap.stats.enabled) {pair_header.push_back("MEASURED");}
   pair_header.push_back("REASON");
-  std::vector<size_t> pair_widths(pair_header.size(), 0);
+  if (!reduced) {pair_widths.assign(pair_header.size(), 0);}
   bool any_pair = false;
   const auto widen = [&pair_widths](const std::vector<std::string> & row) {
       for (size_t i = 0; i < row.size() && i < pair_widths.size(); ++i) {
         pair_widths[i] = std::max(pair_widths[i], visible_width(row[i]));
       }
     };
-  widen(pair_header);
+  if (!reduced) {widen(pair_header);}
   for (const auto & block : blocks) {
     for (const auto & line : block) {
-      widen(line.cells);
+      if (!reduced) {widen(line.cells);}
       any_pair = true;
     }
   }
-  if (any_pair) {emit_row(parts.head, pair_header, pair_widths, opt.max_width);}
+  if (any_pair && !reduced) {emit_row(parts.head, pair_header, pair_widths, opt.max_width);}
 
   const auto emit_body_row = [&](
     const std::vector<std::string> & row, const std::vector<size_t> & row_widths) {
       if (watch && row[0] != mark_cell(' ', color)) {parts.marked.push_back(parts.body.size());}
-      emit_row(parts.body, row, row_widths, opt.max_width);
+      if (!reduced) {
+        emit_row(parts.body, row, row_widths, opt.max_width);
+        return;
+      }
+      // no blanks at the end of a row; one that is still too wide is cut (the last step)
+      std::vector<std::string> one;
+      emit_row(one, row, row_widths, 0);
+      while (!one.front().empty() && one.front().back() == ' ') {one.front().pop_back();}
+      parts.body.push_back(truncate_visible(one.front(), row_cut));
     };
   size_t idx = 1;
   KindHeadings headings(drows, opt);
@@ -2209,9 +2427,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
         std::vector<std::string> code_lines;
         if (line.reason) {
           const auto & codes = line.codes;
-          const bool fits = opt.fit_width == 0 || visible_width(codes_cell(codes, false)) <=
-            room_for_last(pair_widths, opt.fit_width);
-          const size_t shown = fits ? codes.size() : kept_codes(codes);
+          const bool fits = reduced || opt.fit_width == 0 ||
+            visible_width(codes_cell(codes, false)) <= room_for_last(pair_widths, opt.fit_width);
+          const size_t shown = fits && !reduced ? codes.size() : kept_codes(codes);
           line.cells.back() = codes_cell(codes, shown, color);
           if (!fits) {
             code_lines = codes_lines(codes, locator_indent, opt.fit_width);
