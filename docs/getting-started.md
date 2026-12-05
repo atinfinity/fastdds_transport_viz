@@ -151,9 +151,8 @@ ros2 transport list -v --explain --topic '^/chatter$'
 
 ```
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT  LATENCY  HZ  LOSS  REASON
-    WRITER -> READER                  TRANSPORT  LATENCY  HZ  LOSS  REASON
-/chatter  std_msgs/msg/String  1     1     SHM x1     -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
-    /talker@local -> /listener@local  SHM        -            -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+/chatter  std_msgs/msg/String  1     1     SHM x1     -        -   -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
+  /talker -> /listener                   SHM        -        -   -     same-host-guid,datasharing-disabled-writer,type-unbounded,both-shm-locators
 
 shared memory: /dev/shm 2.62 MB used of 67.1 MB (64.5 MB free) | Fast DDS 2.56 MB in 4 segment(s), 7 port(s), 0 data-sharing histories
 host: this network namespace over 1.2 s: UDP receive-buffer drops 0 (IPv6 0), send-buffer errors 0 (IPv6 0), failed IP reassemblies 0 (IPv6 0) | net.core.rmem_max 4194304 | sockets of 2 of 2 participant(s) checked
@@ -167,8 +166,8 @@ What you are looking at:
 
 - one row per topic, then (with `-v`) one row per writer → reader pair with the
   predicted transport and the reason codes that led to it (`--explain` prints their
-  descriptions; `ros2 transport codes` lists every code). In a terminal too narrow for them the
-  codes that are not a problem go to a `codes:` line below the pair ([cli.md](cli.md#the-reason-column));
+  descriptions; `ros2 transport codes` lists every code). Without `--explain`, a terminal shows only
+  the codes that are a problem ([cli.md](cli.md#the-reason-column));
 - the `shared memory:` line describes the `/dev/shm` of the environment the tool runs
   in ([how-it-works.md](how-it-works.md#shared-memory-of-the-environment));
 - the `host:` line is what the kernel of this machine counted while the tool observed
@@ -222,10 +221,10 @@ ros2 run demo_nodes_cpp listener &
 ros2 transport list -v --stats
 ```
 
-The pair row now carries `measured=SHM 47pkt 3.20 kB`, `LATENCY` the write-to-notification
-latency of the pair (mean and max), `HZ` the samples per second that reached the reader
+The pair row now has `LATENCY`, the write-to-notification
+latency of the pair (the mean; `--wide` adds the max and the measured packets, `measured=SHM 47pkt 3.20 kB`), `HZ` the samples per second that reached the reader
 (`≥` when part of the statistics was lost and the value is a lower bound), `LOSS` lost and
-resent packets, and hosts are shown by name with process ids. The profile file
+resent packets. A host id and process ids are shown only where they are needed to tell nodes apart. The profile file
 lifts a resource limit of the statistics writers; [statistics.md](statistics.md) explains
 the topics and the pitfall it avoids.
 

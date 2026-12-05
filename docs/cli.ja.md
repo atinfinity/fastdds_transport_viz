@@ -149,10 +149,39 @@ detailed 表示 (このページの以下の説明) は、すべてのトピッ�
 `--view detailed` のほか、`-v`、`--explain`、`--locators`、`--advise`、`--group` でも detailed 表示になります。
 `TRANSPORT_VIZ_VIEW=detailed` は既定を変えます (`--view` が優先)。`--watch` ではキー `d` で切り替えます。`diff` と
 `whatif` にも両方の表示があります。`--json`、`--csv`、`doctor`、`check`、`advise` に表示の区別はなく、影響はありません。
-表の文字列を読むスクリプトでは、どちらの表示かを明示してください。
+表の文字列を読むスクリプトでは、どちらの表示かを明示してください。detailed 表示は、端末では下に示す短い形、パイプやファイルでは全文の形で出るので、`--wide` も付けてください。
+
+端末の detailed 表示は、transport の状態と問題を 1 行ずつ示します。トピックごと、`-v` ではペアごとに、
+transport、latency、rate、loss を出し、理由コードは問題のあるときだけ出します。
 
 ```
 $ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+2 topics, 3 pairs: UDPv4 1, SHM 1, DATA_SHARING 1 | 0 errors, 1 warning | 1 host, 5 nodes
+UDPv4 █████████████  SHM █████████████  DATA_SHARING █████████████
+
+TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ    LOSS  REASON
+/bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   143 µs         0
+  /bounded_pub -> /bounded_sub             DATA_SHARING      143 µs   10.0  0
+/chatter  std_msgs/msg/String  1     2     SHM x1, UDPv4 x1  299 µs         0     reader-no-shm-locator
+  /talker -> /listener                     SHM               299 µs   1.0   0
+  /talker -> /listener_udp                 UDPv4             266 µs   1.0   0     reader-no-shm-locator
+
+discovery: 7 participants (SIMPLE) in 6 processes on 2 hosts, 42 pairs, 150 endpoints
+
+more: --wide (every reason code, host ids, pids, max latency, measured packets, counters) | --explain (the codes of each pair and what they mean)
+```
+
+これは 155 桁の端末での出力です。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
+
+![colored table](images/example-table.svg)
+
+`--wide` はすべてを出します。ペアの行は全文で、ノードごとのホスト ID とプロセス id、最大 latency、実測のパケット、
+理由コードがあり、ヘッダは 2 行になり、表の下にマシンのカウンタと `discovery:` の全文が付きます。
+パイプやファイルは、このオプションなしで同じ形です。`--explain` は端末の表のまま、すべての行の理由コードと
+その意味を足します。
+
+```
+$ ros2 transport list -v --stats --wide --topic '^/(chatter|bounded)$'
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
     WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
 /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
@@ -174,11 +203,6 @@ discovery: 5 participants (SIMPLE) in 5 processes on 1 host, 20 pairs, 150 endpo
 ヘッダの 2 行目はペアの行のセルの見出しで、どのトピックのペアの行もその下に揃います。rate の
 ないペアは `HZ` の下が空白です。ペアの行がない表にこの行はありません。
 
-これは 155 桁の端末での出力です。warning は必ず行に残るので、warning のあるペアの行はそれより長く
-(170 桁) なっています。同じキャプチャを色付きで示します (既定の `--color auto` では、stdout が端末なら色が付きます):
-
-![colored table](images/example-table.svg)
-
 同じ構成のノードの別の実行結果を [web viewer](web-viewer.ja.md) で開いたところ (テーブルビュー):
 
 ![table view](images/web-viewer-table.jpg)
@@ -197,7 +221,7 @@ writer が 1 つで reader が 30 あるトピックは、`-v` でペアの行�
 予測に実測は無く、行頭には印のための空白が 3 つ増えます。
 
 ```
-$ ros2 transport whatif sample.json --set datasharing=off --group --topic parameter_events
+$ ros2 transport whatif sample.json --set datasharing=off --group --wide --topic parameter_events
        WRITER -> READER                                                    TRANSPORT  LATENCY  HZ  LOSS  REASON
    /parameter_events  rcl_interfaces/msg/ParameterEvent  5     5     SHM x16, UDPv4 x9  -            -     ...
        /bounded_sub@6dfc8fe8f981(198) -> /listener_udp@6dfc8fe8f981(200)   UDPv4      -            -     reader-no-shm-locator,same-host-guid,...
@@ -338,12 +362,23 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 `*-but-delivered` のコードが否定するエラーは数えません。色付きの出力では、`!` の有無によらずエラーは赤、警告は黄で、
 `NONE` はペアにエラーがあれば赤です。
 
-端末では、この列は端末の幅に合わせて省略されます。エラー、警告、`!` 付きのコードは必ず残ります。
-残りのコードは、トピックやサービスの行では省略されてその数が付き (`,+2 codes`)、ペアの行 (`-v`) では下の
-`codes:` の行に移ります。端末より長い行になるのは、残すものが収まらないときだけで、
-`--watch` ではその行は右端で切れます。列見出し、ペアの下の `locators:` と `fix` の行、表の下の行
-(`shared memory:` など) は省略されません。`--wide` は行を省略せずに表示し、端末でないとき
-(パイプ、ファイル。`--watch` では stdin も) は常に省略しません。`--json` と `--csv` はすべてのコードを含み、この順には並びません。
+端末では、この列は問題だけです。エラー、警告、`!` 付きのコードを全文で出します。`REASON` が空なら問題はありません。
+そのほかのコード (その transport を選んだ理由) は出しません。`--explain` で戻り (行に `,+2 codes`、ペアの下に
+`codes:` の行、そして凡例)、`--wide`、パイプ、ファイルでも出ます。ペアの下の `locators:` と `fix` の行と、
+表の下の問題の行は省略されません。`--json` と `--csv` はすべてのコードを含み、この順には並びません。
+
+端末では、detailed 表のほかの部分も短くなります。
+
+- ホスト ID (`@host`) は、表示中のエンドポイントが 2 ホスト以上にあるときだけ付きます。プロセス id (`(pid)`) は、
+  そのままでは 2 つのノードのラベルが同じになるときだけ付きます。
+- `MEASURED` 列はありません。実測の transport が予測と違うペアは、`TRANSPORT` の後ろに ` (measured X)` が
+  警告の色で付きます。
+- `LATENCY` は平均です。最大は `--wide` と `--json` にあります。
+- 表の下には、問題があるときのマシンの `!` の行 (`! shared memory: …`、`! host: …`、`! statistics: …`)、
+  `discovery:` の行の最初の部分、`--wide` と `--explain` を示す淡色の `more:` の行が出ます。
+- 端末より長い行は、表全体で 3 段階で縮めます。型の `/msg/` を `/` にする、トピック、型、ペアのラベルを `…` で切る、
+  最後の列を切る、の順です。最後の段階に至るまで、エラーと警告は全文のままです。`--watch` では、端末の幅に
+  合わせてフレームごとに段階が変わります。
 
 ### 制御文字を含む名前 {#names-with-control-characters}
 
@@ -408,7 +443,7 @@ range `SUBNET` なら `ROS_STATIC_PEERS` があるとき。Jazzy 以降。Jazzy 
 
 | オプション | 効果 |
 |---|---|
-| `-v` | 各トピックの下に writer → reader のペアを展開し (セルの見出しはヘッダの 2 行目: `WRITER -> READER`、`TRANSPORT`、`LATENCY`、`HZ`、`LOSS`、`--stats` のとき `MEASURED`、`REASON`)、ノードのサービスを畳まない (`--all` を参照) |
+| `-v` | 各トピックの下に writer → reader のペアを展開し (セルは各トピックの行と同じ列の下。`--wide` やパイプではヘッダの 2 行目の下: `WRITER -> READER`、`TRANSPORT`、`LATENCY`、`HZ`、`LOSS`、`--stats` のとき `MEASURED`、`REASON`)、ノードのサービスを畳まない (`--all` を参照) |
 | `--explain` | 使われている理由コードの凡例を末尾に付ける |
 | `--locators` | ツールが選んだ locator と、実際にパケットを運んだ locator をペアごとに 1 行追加する (`-v` を暗黙に有効化。`--json` では無視され、JSON は常に同じ情報を持つ) |
 | `--advise` | ペアごとに、対処のある理由コードについて `fix <code>: …` 行を追加し、凡例の各コードの下にも対処を出す (`-v` と `--explain` を暗黙に有効化。`--json` では無視され、JSON は常に `reason_code_remedies` を持つ) |
@@ -434,7 +469,7 @@ range `SUBNET` なら `ROS_STATIC_PEERS` があるとき。Jazzy 以降。Jazzy 
 | `--publish` | `--watch` と併用: 各フレームを `--watch --json` の文書として `/transport_viz/document` にも publish する (`ros2 bag record` 用)。[`--watch --publish`](#--watch---publish-the-documents-as-a-topic) を参照 |
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
-| `--wide` | 端末でも表の行を省略せずに表示する ([`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
+| `--wide` | 端末でも detailed 表をパイプと同じ全文で表示する ([detailed 表示](#simple-and-detailed) と [`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
 
 ## ペアの絞り込み {#filtering-the-pairs}
 
