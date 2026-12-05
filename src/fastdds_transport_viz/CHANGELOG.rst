@@ -2,6 +2,11 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The why sentence of a pair without SHM on one side names the cause, as with
+  ``FASTDDS_BUILTIN_TRANSPORTS`` or a profile without SHM (#455).
+
 2.7.0 (2026-12-05)
 ------------------
 * Every one-shot run observes for at least 3.5 s before it stops on quiet, whatever the

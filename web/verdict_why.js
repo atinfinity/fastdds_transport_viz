@@ -40,7 +40,7 @@
     'qos-incompatible-ownership': 'The two sides use different ownership kinds, so they never match.',
     'qos-incompatible-partition': 'The two sides share no partition name, so they never match.',
     'qos-incompatible-reliability': 'The reader requires RELIABLE and the writer offers only BEST_EFFORT, so they never match.',
-    'reader-no-shm-locator': 'The data takes {transport} on one host because the reader has no shared memory transport.',
+    'reader-no-shm-locator': 'The reader\'s participant runs without SHM, as with FASTDDS_BUILTIN_TRANSPORTS=UDPv4 or a profile without it.',
     'rtps-packets-lost': 'The link between the two participants dropped packets, so samples may arrive late or never.',
     'rtps-sent-absent': 'Some traffic counters did not arrive in time, so the packets of this pair may be missing.',
     'shm-ipc-namespace-split': 'Both sides chose shared memory, but each sees its own /dev/shm, so nothing arrives.',
@@ -60,7 +60,7 @@
     'type-name-mismatch-but-delivered': 'The type names differ, yet samples arrived, so the tool is probably wrong.',
     'udp-fragmentation-heavy': 'Large samples leave in many IP fragments, and one lost fragment costs the whole sample.',
     'udp-receive-buffer-overflow': 'A UDP receive buffer was full, so the reader\'s socket dropped datagrams.',
-    'writer-no-shm-locator': 'The data takes {transport} on one host because the writer has no shared memory transport.',
+    'writer-no-shm-locator': 'The writer\'s participant runs without SHM, as with FASTDDS_BUILTIN_TRANSPORTS=UDPv4 or a profile without it.',
     'discovery-participants-high': 'So many participants discover each other that discovery traffic grows with the square of them.',
   };
 
@@ -81,6 +81,7 @@
     rule(['DATA_SHARING'], ['datasharing-ambiguous-participant-traffic'], 'Both sides enable data sharing on one host, but other traffic hides whether it was used.'),
     rule(['SHM'], ['both-shm-locators'], 'Both are on the same host and both offer shared memory.'),
     rule(NET, ['different-host'], 'The two are on different hosts, so the data goes over the network ({transport}).'),
+    // reached by legacy documents (no severities) or by documents that lower the code to info
     rule(NET, ['writer-no-shm-locator', 'reader-no-shm-locator'], 'Same host, but neither side offers shared memory, so {transport} is used.'),
     rule(NET, ['writer-no-shm-locator'], 'Same host, but the writer does not offer shared memory, so {transport} is used.'),
     rule(NET, ['reader-no-shm-locator'], 'Same host, but the reader does not offer shared memory, so {transport} is used.'),
