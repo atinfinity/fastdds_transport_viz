@@ -39,7 +39,7 @@ pairs; the simple one, the default, says less about each of them
 
 | | Simple | Detailed |
 |---|---|---|
-| Details pane | the verdict of each pair in words, its problems with their fixes, the latency and the loss; everything else under **Details** | everything, with the reason codes |
+| Details pane | the verdict of each pair in words, its problems with their fixes, the latency and the loss; the measured grid and the reasons, always shown; the endpoints' details and the decision path only in Detailed (the **Show everything** button switches to it) | everything, with the reason codes |
 | Arrow | a tooltip with the verdict, the first problem of a single pair included | no tooltip |
 | **Table** tab | topic, publishers, subscriptions, transport, latency and loss when measured, verdict | all columns |
 | Toolbar | the topic filter and "hide ROS internal topics"; the other filters and controls and the legend of the boxes under **More**, except those that are not at their default | all filters and controls |
@@ -48,7 +48,7 @@ pairs; the simple one, the default, says less about each of them
 The **Simple** / **Detailed** switch in the header selects one. The browser remembers the choice, the
 address carries it: `?view=simple` or `?view=detailed` wins over what was remembered.
 The sections below describe the detailed view, and so do the other pages of this documentation:
-most of what they say is on the card of a pair or an endpoint is under **Details** in the simple one.
+most of what they say about the card of a pair or an endpoint (the host and GUID of an endpoint, the decision path) is only in the detailed one.
 
 ## The page
 
@@ -59,10 +59,10 @@ most of what they say is on the card of a pair or an endpoint is under **Details
 - **Transport chips.** The toolbar has one chip per transport, with the number of pairs on it; the chips are the
   legend of the colors and the filter at once: a click hides or shows the transport (a hidden chip is dimmed).
 - **Legend.** An overlay at the bottom left of the graph names the boxes and the line widths the document has.
-- **Arrow label.** A pill with the topic and the transport in its color; `?` follows the transport when the
+- **Arrow label.** The topic in quiet text, then the transport in a pill of its color; `?` follows the transport when the
   confidence is `likely`.
-- **Selection.** Selecting an arrow, a node or a row dims the rest of the graph; the selected one and what it is
-  connected to stay at full strength.
+- **Selection.** Selecting an arrow or a pair row (or a ghost) dims the rest of the graph; the selected one and its two
+  nodes stay at full strength. Selecting a node does not dim anything.
 - **Details pane.** On the right, under a title (the pair, the node or the problem) and a **×** button that closes
   it. For a pair it shows a **verdict card**; **How to fix**, the remedies of its warnings; the **Measured** grid,
   six cells, a dash for what was not measured; **Why**, one folded row for each reason or warning, with the

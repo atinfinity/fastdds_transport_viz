@@ -1510,9 +1510,7 @@ test('pane: the divider resizes by drag and by keys, and the width survives a re
 }));
 
 test('pane: a localStorage that refuses is no error (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
-  await page.evaluate(`Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new DOMException('denied', 'SecurityError'); }`);
-  await page.goto(url('?src=sample/sample.json'));
-  // goto drops the patch with the document; patch before the page's own scripts through a new-document script
+  // a patch made after load is lost with the document; patch before the page's own scripts through a new-document script
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Storage.prototype.getItem = Storage.prototype.setItem = function () { throw new DOMException('denied', 'SecurityError'); };` });
   await page.goto(url('?src=sample/sample.json'));
   assert.equal(await page.evaluate(PANEL_W), 440);
@@ -1531,6 +1529,8 @@ test('chips: the counts add up to the pairs, a switch filters and leaves the URL
   await page.waitForRender(before, 'the transport filter');
   assert.equal(await page.evaluate('document.getElementById("filter-transports").classList.contains("kept")'), true);
   assert.equal(await page.evaluate('location.search'), search);
+  const after = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
+  assert.deepEqual(after, counts, 'a filter does not change the counts');
 }));
 
 test('menu: the items behind the dots work (#436)', opts, () => browser.withPage(url(''), async (page) => {
@@ -1564,6 +1564,9 @@ test('graph: a selection dims the rest, clearing it brings it back (#436)', opts
   await clickEdge(page, edge.id);
   await page.waitForRender(before, 'the edge panel');
   assert.equal(await page.count('.root.dim'), 1);
+  assert.equal(await page.count('.node.focus'), 2, 'both ends keep their look');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus)")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus")).opacity'), '1');
   const before2 = await page.render();
   await page.click('#graph');
   await page.waitForRender(before2, 'the cleared selection');

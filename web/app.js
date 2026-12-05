@@ -114,7 +114,7 @@
     const i = full.lastIndexOf(` · ${tp}`);
     if (i < 0) return [{ cls: 'topic', text: full }];
     return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
-      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic', text: full.slice(i + 3 + tp.length) }];
+      { cls: ['UDPv6', 'DATA_SHARING', 'NONE'].includes(d.transport) ? 'tp lightfg' : 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic', text: full.slice(i + 3 + tp.length) }];
   }
 
   /**
@@ -948,7 +948,7 @@
     d3.select('#shm').html(!warns(d.shm) ? '' : shmText(d.shm, d.reason_code_descriptions, d.reason_code_remedies, d.host && d.host.profile));
     d3.select('#host').html(!warns(d.host) ? '' : hostText(d.host, d.reason_code_descriptions, d.reason_code_remedies));
     d3.select('#discovery').html(!warns(d.discovery_load) ? '' : discoveryHtml(d, d.reason_code_descriptions, d.reason_code_remedies));
-    // the machine's lines fold into one chip; it is open while one of them warns, unless the reader chose
+    // the machine's lines fold into one chip; it is closed by default, also while one of them warns (the chip turns amber); the reader's choice is kept
     const anyWarn = warned(d.shm) || warned(d.host) || warned(d.discovery_load);
     const status = document.getElementById('status');
     status.classList.toggle('warn', anyWarn);
@@ -1711,7 +1711,8 @@
     let w = 440;
     try { const v = Number(localStorage.getItem(KEY)); if (v > 0) w = v; } catch { /* default */ }
     w = clamp(w); apply(w);
-    bar.setAttribute('aria-valuemax', String(Math.round(window.innerWidth * 0.6)));
+    const setMax = () => bar.setAttribute('aria-valuemax', String(Math.round(window.innerWidth * 0.6)));
+    setMax(); window.addEventListener('resize', setMax);
     bar.addEventListener('pointerdown', (ev) => {
       ev.preventDefault(); bar.setPointerCapture(ev.pointerId); bar.classList.add('drag');
       const move = (m) => { w = clamp(main.getBoundingClientRect().right - m.clientX); apply(w); };

@@ -253,6 +253,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .overlay { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; max-width: calc(100% - 24px); pointer-events: none; }
 .overlay .legend { padding: 5px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; opacity: .95; pointer-events: auto; }
 .overlay .legend:empty { display: none; }
+.edge text .tp.lightfg { fill: #0d1117; }
 .edge text .tp { fill: var(--pill-fg); font-size: 12px; font-weight: 700; stroke-width: 11px; stroke-linejoin: round; paint-order: stroke; }
 .edge.removed text .topic { fill: var(--muted); }
 .edge text .topic { fill: var(--muted); }
