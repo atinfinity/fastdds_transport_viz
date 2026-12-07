@@ -6,9 +6,9 @@ Forthcoming
 -----------
 * ``host-id-match-but-ip-differs`` no longer calls itself typical of containers (#477): a
   container with a network namespace of its own normally gets a host id of its own. The
-  explanation names the two causes, addresses other than those the host id is made from (one
+  explanation names the two causes: addresses other than those the host id is made from (one
   host, where SHM can work) and a 16-bit host id collision (possibly different hosts, where it
-  cannot), and the remedy disables SHM and data-sharing on one side for nodes on different
+  cannot). The remedy says to disable SHM and data-sharing on one side for nodes on different
   machines.
 * ``discovery-traffic-dominant`` knows the discovery multicast by the tool's own port (#476): with
   a custom ``portBase`` or ``domainIDGain`` in the tool's profile, as in the nodes', a send to

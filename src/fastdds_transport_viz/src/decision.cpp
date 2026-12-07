@@ -2690,8 +2690,8 @@ const std::map<std::string, CodeInfo> & explanations()
     {"host-id-match-but-ip-differs", {
         "The endpoints share a host id but announce no common IP address. Either they announce "
         "addresses other than those the host id is made from (an interface whitelist on each, or "
-        "a UDPv6-only transport), so they can be on one host where SHM can work, or their host "
-        "ids collide (a 16-bit hash), so they can be on different hosts where SHM cannot work. "
+        "a UDPv6-only transport), so they can be on one host, where SHM can work, or their host "
+        "ids collide (a 16-bit hash), so they can be on different hosts, where SHM cannot work. "
         "The pair gets shm-ipc-namespace-split when the tool can tell that they do not share "
         "/dev/shm.",
         "Check whether the two nodes run on one machine. If they do and are in containers, share "
