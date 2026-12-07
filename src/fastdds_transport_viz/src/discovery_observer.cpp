@@ -8,9 +8,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -23,7 +25,9 @@
 
 #include "fastdds_transport_viz/fastdds_compat.hpp"
 #include "fastdds_transport_viz/fastdds_util.hpp"
+#include "fastdds_transport_viz/rmw_check.hpp"
 #include "fastdds_transport_viz/ros_names.hpp"
+#include "fastdds_transport_viz/type_bounds.hpp"
 
 #if FTV_FASTDDS_3
 #include <fastdds/LibrarySettings.hpp>
@@ -270,22 +274,54 @@ bool default_profile_finds_by_unicast()
   return profile_finds_by_unicast(factory->get_default_participant_qos());
 }
 
+#if FTV_FASTDDS_3
+namespace
+{
+
+// The version of the rmw_fastrtps_cpp of this environment's ament index (AMENT_PREFIX_PATH),
+// from its package.xml; std::nullopt when it is not installed or the file has no version.
+// Read at run time, not at build time: apt can upgrade the rmw without rebuilding the tool.
+std::optional<PackageVersion> installed_rmw_fastrtps_version()
+{
+  const std::string share = ament_share_directory("rmw_fastrtps_cpp");
+  if (share.empty()) {
+    return std::nullopt;
+  }
+  std::ifstream in(share + "/package.xml");
+  if (!in) {
+    return std::nullopt;
+  }
+  std::ostringstream text;
+  text << in.rdbuf();
+  return parse_package_version(text.str());
+}
+
+}  // namespace
+#endif
+
 void disable_intraprocess_delivery()
 {
 #if FTV_FASTDDS_3
   auto factory = dds::DomainParticipantFactory::get_instance();
-  // rmw_fastrtps on Fast DDS 3.x loads FASTRTPS_DEFAULT_PROFILES_FILE and then calls
-  // load_profiles(), which takes the default participant profile and runs once only; the one
-  // here comes first, so that file is loaded here, in the same order (Rolling's rmw ignores the
-  // variable after 9.6.2, ros2/rmw_fastrtps#986, and there the tool and the nodes differ: #329).
-  // The variable is then dropped: Fast DDS skips a file it already parsed only if that file had
-  // profiles, so a file with just a <library_settings> would be parsed again by the rmw and
-  // turn the delivery back on.
+  // rmw_fastrtps on Fast DDS 3.x before 9.6.3 loads FASTRTPS_DEFAULT_PROFILES_FILE and then
+  // calls load_profiles(), which takes the default participant profile and runs once only; the
+  // one here comes first, so that file is loaded here, in the same order. From 9.6.3 the rmw
+  // ignores the variable (ros2/rmw_fastrtps#986), and so does the tool (#329).
+  // The variable is then dropped either way: Fast DDS skips a file it already parsed only if
+  // that file had profiles, so a file with just a <library_settings> would be parsed again by
+  // the rmw and turn the delivery back on.
   const char * legacy = std::getenv("FASTRTPS_DEFAULT_PROFILES_FILE");
   if (legacy != nullptr && *legacy != '\0') {
-    std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is used for participant "
-      "configuration, but it is deprecated; use FASTDDS_DEFAULT_PROFILES_FILE instead\n";
-    factory->load_XML_profiles_file(legacy);
+    const auto rmw = installed_rmw_fastrtps_version();
+    if (rmw_has_legacy_profiles_fallback(rmw)) {
+      std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is used for participant "
+        "configuration, but it is deprecated; use FASTDDS_DEFAULT_PROFILES_FILE instead\n";
+      factory->load_XML_profiles_file(legacy);
+    } else {
+      std::cerr << "warning: FASTRTPS_DEFAULT_PROFILES_FILE is set, but rmw_fastrtps_cpp " <<
+        to_string(*rmw) << " ignores it (ros2/rmw_fastrtps#986); transport_viz ignores it "
+        "too. Use FASTDDS_DEFAULT_PROFILES_FILE.\n";
+    }
     ::unsetenv("FASTRTPS_DEFAULT_PROFILES_FILE");
   }
   factory->load_profiles();
@@ -521,7 +557,7 @@ DiscoveryObserver::DiscoveryObserver(int domain_id, const rmw_discovery_options_
 // The factory default honours the default participant profile of the profiles file
 // (FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, and
 // the FASTRTPS_ one, which disable_intraprocess_delivery() loads first as rmw_fastrtps does
-// before ros2/rmw_fastrtps#986, #329; PARTICIPANT_QOS_DEFAULT is the built-in constant).
+// before 9.6.3, ros2/rmw_fastrtps#986, #329; PARTICIPANT_QOS_DEFAULT is the built-in constant).
 // rmw_fastrtps starts a node's participant from the same QoS and then applies the discovery
 // options of the context to it (ROS_AUTOMATIC_DISCOVERY_RANGE, ROS_STATIC_PEERS; Iron and
 // later). Only the constructor that takes those options does the same: with the profile

@@ -53,3 +53,77 @@ TEST(RmwCheck, UnloadableRmwIsRejectedWithTheRmwError)
     rmw_verdict(std::nullopt, "", "").message,
     "cannot load the RMW named by RMW_IMPLEMENTATION=(unset)");
 }
+
+namespace
+{
+
+std::string package_xml(const std::string & version_element)
+{
+  return "<?xml version=\"1.0\"?>\n"
+         "<?xml-model href=\"http://download.ros.org/schema/package_format3.xsd\"?>\n"
+         "<package format=\"3\">\n  <name>rmw_fastrtps_cpp</name>\n  " + version_element +
+         "\n  <description>x</description>\n</package>\n";
+}
+
+// The fallback of rmw_fastrtps_cpp that loads FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 3.x
+// (ros2/rmw_fastrtps#986, #329), for the <version> element of its package.xml.
+bool fallback(const std::string & version_element)
+{
+  return fastdds_transport_viz::rmw_has_legacy_profiles_fallback(
+    fastdds_transport_viz::parse_package_version(package_xml(version_element)));
+}
+
+}  // namespace
+
+TEST(RmwCheck, PackageVersionIsParsed)
+{
+  using fastdds_transport_viz::PackageVersion;
+  using fastdds_transport_viz::parse_package_version;
+  EXPECT_EQ(
+    parse_package_version(package_xml("<version>9.6.3</version>")), (PackageVersion{9, 6, 3}));
+  EXPECT_EQ(
+    parse_package_version(package_xml("<version> 10.0.12 </version>")),
+    (PackageVersion{10, 0, 12}));
+  // format 3 allows a compatibility attribute
+  EXPECT_EQ(
+    parse_package_version(package_xml("<version compatibility=\"9.6.0\">9.6.3</version>")),
+    (PackageVersion{9, 6, 3}));
+  EXPECT_EQ(fastdds_transport_viz::to_string(PackageVersion{9, 10, 0}), "9.10.0");
+}
+
+TEST(RmwCheck, NoOrUnparsablePackageVersionIsUnknown)
+{
+  using fastdds_transport_viz::parse_package_version;
+  EXPECT_EQ(parse_package_version(""), std::nullopt);
+  EXPECT_EQ(parse_package_version("garbage"), std::nullopt);
+  // the XML declaration's version="1.0" is not the package version
+  EXPECT_EQ(parse_package_version(package_xml("")), std::nullopt);
+  EXPECT_EQ(parse_package_version(package_xml("<version></version>")), std::nullopt);
+  EXPECT_EQ(parse_package_version(package_xml("<version>9.6</version>")), std::nullopt);
+  EXPECT_EQ(parse_package_version(package_xml("<version>9.6.x</version>")), std::nullopt);
+  EXPECT_EQ(parse_package_version(package_xml("<version>9.6.3.1</version>")), std::nullopt);
+  EXPECT_EQ(
+    parse_package_version(package_xml("<version>99999999999.0.0</version>")), std::nullopt);
+}
+
+TEST(RmwCheck, LegacyProfilesFallbackBefore963)
+{
+  EXPECT_TRUE(fallback("<version>9.6.2</version>"));
+  EXPECT_TRUE(fallback("<version>8.4.4</version>"));    // Jazzy
+  EXPECT_TRUE(fallback("<version>9.4.10</version>"));   // Lyrical
+  EXPECT_TRUE(fallback("<version>6.2.11</version>"));   // Humble
+  EXPECT_FALSE(fallback("<version>9.6.3</version>"));
+  EXPECT_FALSE(fallback("<version>9.6.10</version>"));
+  EXPECT_FALSE(fallback("<version>9.10.0</version>"));
+  EXPECT_FALSE(fallback("<version>10.0.0</version>"));
+}
+
+TEST(RmwCheck, UnknownVersionKeepsLegacyProfilesFallback)
+{
+  // not installed, or no version to read: today's behaviour, the file is loaded
+  EXPECT_TRUE(fastdds_transport_viz::rmw_has_legacy_profiles_fallback(std::nullopt));
+  EXPECT_TRUE(fallback(""));
+  EXPECT_TRUE(fallback("<version>garbage</version>"));
+  const auto garbage = fastdds_transport_viz::parse_package_version("garbage");
+  EXPECT_TRUE(fastdds_transport_viz::rmw_has_legacy_profiles_fallback(garbage));
+}

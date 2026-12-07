@@ -41,6 +41,10 @@ std::optional<std::pair<std::string, std::string>> type_description_file(
 TypeBounds analyze_type_description(
   const std::string & text, const std::string & ros_type, const std::string & type_hash);
 
+/// The share directory of `package` in the ament index (AMENT_PREFIX_PATH); "" when it is not
+/// installed or there is no index.
+std::string ament_share_directory(const std::string & package);
+
 /// The bounds of the types of the observed endpoints, out of the installed packages. Nothing
 /// is loaded or executed, only JSON files are read.
 class TypeBoundsCache

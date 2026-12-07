@@ -7,6 +7,7 @@
 #ifndef FASTDDS_TRANSPORT_VIZ__RMW_CHECK_HPP_
 #define FASTDDS_TRANSPORT_VIZ__RMW_CHECK_HPP_
 
+#include <array>
 #include <optional>
 #include <string>
 
@@ -41,6 +42,24 @@ struct RmwVerdict
 RmwVerdict rmw_verdict(
   const std::optional<std::string> & identifier, const std::string & requested,
   const std::string & load_error);
+
+/// major.minor.patch of a ROS package.
+using PackageVersion = std::array<int, 3>;
+
+/// The first <version>X.Y.Z</version> of a package.xml text; std::nullopt when there is none.
+std::optional<PackageVersion> parse_package_version(const std::string & package_xml);
+
+/// The first rmw_fastrtps_cpp without the fallback that loads FASTRTPS_DEFAULT_PROFILES_FILE
+/// on Fast DDS 3.x (ros2/rmw_fastrtps#986, #329).
+constexpr PackageVersion kRmwWithoutLegacyProfilesFallback{9, 6, 3};
+
+/// Does an rmw_fastrtps_cpp of this version, on Fast DDS 3.x, still load
+/// FASTRTPS_DEFAULT_PROFILES_FILE? An unknown version (std::nullopt) is taken as yes, the
+/// behaviour of every release before 9.6.3.
+bool rmw_has_legacy_profiles_fallback(const std::optional<PackageVersion> & version);
+
+/// "9.6.3"
+std::string to_string(const PackageVersion & version);
 
 }  // namespace fastdds_transport_viz
 

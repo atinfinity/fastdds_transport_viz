@@ -329,7 +329,10 @@ process's copy (it drops `FASTDDS_STATISTICS` and, under `ROS_DISCOVERY_SERVER`,
 `ROS_SUPER_CLIENT`, see below): run it in the
 same shell environment as the nodes you observe — same `FASTDDS_BUILTIN_TRANSPORTS`,
 `FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE` (the observer
-participant takes the default participant profile from it, like the nodes),
+participant takes the default participant profile from it, like the nodes; on Fast DDS 3.x
+it reads the old `FASTRTPS_` name only while the installed rmw_fastrtps_cpp is older than
+9.6.3, as the nodes do, and otherwise warns that it ignores it,
+[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986)),
 `ROS_DISCOVERY_SERVER`, `ROS2_EASY_MODE`, `ROS_AUTOMATIC_DISCOVERY_RANGE`,
 `ROS_STATIC_PEERS`, and the same network and IPC namespace (for containers:
 `network_mode` / `ipc`). On Jazzy and later the observer participant gets the range and the
@@ -744,7 +747,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   that is stopped or too busy to answer discovery before the tool starts is not discovered.
 - **`socket-buffer-too-small`** (warning): the default participant profile of the tool's
   environment (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy (Fast DDS 2.x),
-  `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x); Jazzy's 2.14 ignores the
+  `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x), where the old name is
+  also read only while rmw_fastrtps_cpp is older than 9.6.3; Jazzy's 2.14 ignores the
   `FASTDDS_` name), read
   through Fast DDS, asks for a UDP socket buffer larger than the kernel allows: the
   `receiveBufferSize` of a UDP transport descriptor (of the built-in UDPv4 transport,

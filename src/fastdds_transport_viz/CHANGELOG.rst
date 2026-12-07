@@ -16,6 +16,12 @@ Forthcoming
   on the same port; the pair of two nodes in one container was then ``NONE`` / ``certain`` with
   ``shm-reader-port-not-visible`` while the samples arrived. The tool looks at
   ``/proc/<pid>/fd`` of the processes it may read, only when a node port is not held by name.
+* On Fast DDS 3.x the tool loads ``FASTRTPS_DEFAULT_PROFILES_FILE`` only while the installed
+  rmw_fastrtps_cpp is older than 9.6.3, the first release that ignores it
+  (ros2/rmw_fastrtps#986, #329). With a newer one it prints a warning, does not load the file,
+  and so takes the same default participant profile as the nodes. The version comes from the
+  ``package.xml`` of rmw_fastrtps_cpp; when it cannot be read, the file is loaded as before.
+  The text of ``socket-buffer-too-small`` and the schema say so.
 
 2.7.1 (2026-12-05)
 ------------------
