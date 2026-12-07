@@ -204,9 +204,9 @@ struct WirelessHost
 /// discovery-multicast-over-wifi. Fast DDS binds the sockets of a participant without an
 /// interface whitelist to 0.0.0.0 and sends multicast out of every interface; with a
 /// whitelist it binds them to the addresses of the whitelist. It binds a unicast port without
-/// address reuse, so a participant of this namespace never shares its port with the tool: a
-/// port only the tool holds is left out, and a participant announced on it with this host id
-/// is in another network namespace (#387). Also the ports on which a socket of another
+/// address reuse, so a participant of this namespace never has its port in a socket of the
+/// tool's: a port only the tool holds is left out, and a participant announced on it with this
+/// host id is not in this namespace (#387). Also the ports on which a socket of another
 /// process can receive multicast (bound to 0.0.0.0 or to a group address, 224.0.0.0/4): a
 /// participant that listens for the announcements of the others has one on
 /// 7400 + 250 x domain, which it does not announce by default. The same of IPv6 (#387), from

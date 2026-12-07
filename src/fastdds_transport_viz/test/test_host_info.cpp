@@ -1812,7 +1812,7 @@ TEST(Wireless, TheToolsOwnSocketsAreLeftOut)   // #387
   using Interfaces = std::vector<LocalInterface>;
   const LocalInterface wlan6{"wlan0", "2001:db8::7", true, true, true, false, true};
   // a port only the tool holds is gone: a participant announced on it with this host id is
-  // in another network namespace, as Fast DDS does not share a unicast port here
+  // not in this namespace, as Fast DDS binds a unicast port without address reuse
   auto sample = sockets();
   sample.udp6 = std::vector<UdpSocket>{{7400, 11, 0, "::"}, {7420, 18, 0, "::"}};
   sample.own_inodes = std::set<uint64_t>{8, 9, 18};
@@ -1821,7 +1821,9 @@ TEST(Wireless, TheToolsOwnSocketsAreLeftOut)   // #387
   EXPECT_EQ(here->udp_ports.count(7420), 0u);
   EXPECT_EQ(here->udp_ports.count(7650), 0u);
   EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400}));
-  // a port with a socket of the tool and one of another process stays, of either family
+  // a port with a socket of the tool and one of another process stays, of either family (a
+  // synthetic pair: without address reuse the kernel refuses it next to the tool's socket on
+  // every address, 0.0.0.0 or ::)
   sample.udp->push_back({7420, 19, 0, "192.168.7.7"});
   sample.udp6->push_back({7420, 20, 0, "::"});
   here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
