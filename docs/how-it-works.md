@@ -1055,8 +1055,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Whose socket listens, a host with mixed settings, several interfaces and IPv6 were checked
   on 2026-12-05 ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)). Still open in
   [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
-  and wireless interfaces are both up, IPv6 discovery that works between hosts, the same host
-  id in another network namespace, and the blind spot of `config/unicast_discovery.xml`. A participant with a custom `portBase` or `domainIDGain`
+  and wireless interfaces are both up, and the same host id in another network namespace.
+  IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
+  checked on 2026-12-07 (same section). A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
   the host listens on the port the rule reads.
 

@@ -734,8 +734,10 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
 有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、
-別のネットワーク名前空間にある同じ host id の participant、`unicast_discovery.xml` で誰がグループ宛てに送っているか
-(次の段落の見落としで、確認にはキャプチャが必要です) です。
+別のネットワーク名前空間にある同じ host id の participant です。次の段落の見落としは 2026-12-07 に 2 台のホストの間で、
+キャプチャなしで確かめました (Lyrical、1 回)。talker と listener に `unicast_discovery.xml` と両方のホストのピアを設定すると、
+どちらもマルチキャストポートで待ち受けず、コードは付かず、listener は talker を受信しました。一方、もう 1 台のホストで
+Wi-Fi インターフェースでグループに参加したソケットは、30 秒で 2 つのノードそれぞれから 14 個のアナウンスを受け取りました。
 Wi-Fi が立ち上がっているホストでは、ツールをそのホストのネットワークで動かすと、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
 何も変わりません。
 
