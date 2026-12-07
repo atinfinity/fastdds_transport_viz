@@ -1008,11 +1008,11 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Wi-Fi, multicast is commonly sent at a low rate and without retransmission, and some
   access points do not forward it, so discovery between hosts can be slow or incomplete there.
 - **What has to be true**, all of it, for one participant that is not the tool's own: it
-  announces `SIMPLE`; its host id is the tool's; a UDP socket on its unicast discovery port
-  is bound to the IPv4 address of a wireless interface, or to every address (`0.0.0.0`, the
-  default of Fast DDS) while a wireless interface exists; and a socket that is not one of
-  the tool's own listens on the multicast port of discovery, 7400 + 250 x domain, bound to
-  every address or to a group address (or the participant announces a UDPv4 multicast
+  announces `SIMPLE`; its host id is the tool's; a UDP socket that is not the tool's own, on
+  its unicast discovery port, is bound to the IPv4 address of a wireless interface, or to
+  every address (`0.0.0.0`, the default of Fast DDS) while a wireless interface exists; and a
+  socket that is not one of the tool's own listens on the multicast port of discovery,
+  7400 + 250 x domain, bound to every address or to a group address (or the participant announces a UDPv4 multicast
   locator for discovery, which Fast DDS does not do by default). The sockets are those of
   `/proc/net/udp`. An interface counts when it is up and running, is not loopback, has the
   `MULTICAST` flag and an IPv4 address, and the kernel calls it wireless:
@@ -1020,6 +1020,12 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   UDPv6 unicast locator, each family with its own sockets and addresses: the sockets of
   `/proc/net/udp6`, every address `::`, a group address in `ff00::/8`, a UDPv6 multicast
   locator, and an interface with an IPv6 address.
+- **Why not the tool's own sockets.** Fast DDS binds a unicast port without address reuse, so
+  a participant of the tool's network namespace never shares its unicast discovery port with
+  the tool. A participant with the tool's host id announced on a port that only the tool
+  holds is in another network namespace (Fast DDS may rewrite its address to `127.0.0.1`),
+  and its socket cannot be read here. What remains: when another process of this namespace
+  holds the same port number, the participant still matches.
 - **It sees who listens, not who sends.** A participant with the default settings both
   sends its announcements to the group and listens there, and one with
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` does neither, so the listening socket stands
