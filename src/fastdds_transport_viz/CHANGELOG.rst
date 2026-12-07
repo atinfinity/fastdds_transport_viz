@@ -10,6 +10,12 @@ Forthcoming
   interfaces, each family with its own sockets. Before, only ``/proc/net/udp`` was read, and a
   two-host run with UDPv6 only on Wi-Fi did not get the code although the multicast port was
   bound to ``::``. A ``/proc/net/udp6`` that cannot be read is no IPv6; the JSON is unchanged.
+* A node's SHM port whose lock file is gone from ``/dev/shm`` counts as held when another
+  process there still holds the lock on the removed file (#461). Fast DDS removes a lock file by
+  name just after it releases it, and can so remove the lock another participant has just taken
+  on the same port; the pair of two nodes in one container was then ``NONE`` / ``certain`` with
+  ``shm-reader-port-not-visible`` while the samples arrived. The tool looks at
+  ``/proc/<pid>/fd`` of the processes it may read, only when a node port is not held by name.
 
 2.7.1 (2026-12-05)
 ------------------

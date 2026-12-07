@@ -579,6 +579,13 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   open without its lock does not count: Fast DDS opens the lock of a port it writes to for
   a moment to test whether the port is a zombie, and a node's port caught that way would
   look like the tool's own ([#416](https://github.com/atinfinity/fastdds_transport_viz/issues/416)).
+  A port whose lock file is gone still counts as held when another process of this
+  `/dev/shm` holds a lock on its removed file (a `… (deleted)` link under `/proc/<pid>/fd`
+  with a `lock:` line): Fast DDS removes a lock file by name just after it releases it, and
+  can so remove the lock another participant has just taken on the same port. That node
+  goes on listening here, and the tool's own participant may then take the same number
+  ([#461](https://github.com/atinfinity/fastdds_transport_viz/issues/461)). Processes of
+  another user are not looked at.
   A sender does not lock the port it writes to, so nodes with the
   tool's host id in a separate IPC namespace (`network_mode: host` without `ipc: host`)
   are reported as well.
