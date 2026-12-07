@@ -1099,7 +1099,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   gets the code when the tool runs with the same port parameters, which it needs to discover
   the participant by multicast; this was checked on 2026-12-08 ([verification
   log](verification-log.md#verification-results)). A participant found only through initial
-  peers, with other port parameters than the tool's, is not covered.
+  peers, with other port parameters than the tool's, is not covered: it gets the code only
+  when something else on the host listens on the tool's port, or when it announces a
+  multicast locator for discovery.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
