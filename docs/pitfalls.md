@@ -784,13 +784,16 @@ unless a count is given, and nothing was measured on the wireless link):
   port to its address and to `239.255.0.1`; the second socket is the listener the rule sees.
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
   did not find each other (3 of 3), and the code was not said: the rule reads only
-  `/proc/net/udp`, so a participant that uses IPv6 only is never reported.
+  `/proc/net/udp`, so a participant that uses IPv6 only is never reported. IPv6 multicast
+  did not cross that Wi-Fi network while IPv6 unicast did. With both hosts' IPv6 addresses
+  in `initialPeersList` (Lyrical, 3 of 3) the nodes connected, the tool saw the pair over
+  `UDPv6`, and the code was still not said, although a socket on the multicast port was
+  bound to `::` in `/proc/net/udp6`.
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
-whose wired and wireless interfaces are both up, with a whitelist of the wired one; IPv6
-discovery that works between hosts; a participant with the same host id in another network
-namespace; and who sends to the group with `unicast_discovery.xml` (the blind spot of the
-next paragraph, which needs a capture). Every
+whose wired and wireless interfaces are both up, with a whitelist of the wired one; a
+participant with the same host id in another network namespace; and who sends to the group
+with `unicast_discovery.xml` (the blind spot of the next paragraph, which needs a capture). Every
 system with the default settings has this code on a host whose Wi-Fi is up when the tool runs in that host's network, and it changes
 nothing when discovery works.
 
