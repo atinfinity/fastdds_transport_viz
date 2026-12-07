@@ -791,9 +791,13 @@ unless a count is given, and nothing was measured on the wireless link):
   bound to `::` in `/proc/net/udp6`.
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
-whose wired and wireless interfaces are both up, with a whitelist of the wired one; a
-participant with the same host id in another network namespace; and who sends to the group
-with `unicast_discovery.xml` (the blind spot of the next paragraph, which needs a capture). Every
+whose wired and wireless interfaces are both up, with a whitelist of the wired one; and a
+participant with the same host id in another network namespace. The blind spot of the next
+paragraph was checked between the two hosts on 2026-12-07 without a capture (Lyrical, one
+run): with `unicast_discovery.xml` and both hosts as peers on the talker and the listener,
+neither bound the multicast port, the code was not said and the listener heard the talker,
+while a socket on the other host that joined the group on its Wi-Fi interface received 14
+announcements from each of the two nodes in 30 s. Every
 system with the default settings has this code on a host whose Wi-Fi is up when the tool runs in that host's network, and it changes
 nothing when discovery works.
 
