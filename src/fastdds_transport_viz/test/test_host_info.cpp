@@ -1678,10 +1678,11 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
 {
   using Interfaces = std::vector<LocalInterface>;
   // every address with a Wi-Fi that is up, and the address of the Wi-Fi itself; not a
-  // socket of another interface, of loopback, of the multicast group, or of unknown address
+  // socket of another interface, of loopback, of the multicast group, of unknown address, or
+  // of the tool (7420 and 7650, #387)
   auto here = wireless_sockets(sockets(), wireless_host(Interfaces{kLo, kEth, kEth6, kWlan}));
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
   EXPECT_EQ(
     here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5", "192.168.7.7"}));
   // who can receive multicast: bound to every address or to a group, and not the tool
@@ -1735,7 +1736,7 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
     };
   here = wireless_sockets(sockets(), unknown);
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
 }
 
 TEST(Wireless, TheSocketsOfIpv6)   // #387
@@ -1757,7 +1758,7 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
   ASSERT_TRUE(here);
   EXPECT_TRUE(here->udp_ports.empty());
   EXPECT_TRUE(here->multicast_ports.empty());
-  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412}));
   EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
   // the addresses without their scope, apart from those of IPv4
   EXPECT_EQ(
@@ -1766,12 +1767,12 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
   // the link-local address alone is enough for a socket on "::"
   here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan6}));
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7420}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410}));
   // both families on the Wi-Fi
   here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
-  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412}));
   // a Wi-Fi with an IPv4 address only: the IPv6 sockets are not on it
   here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, eth6, kWlan}));
   ASSERT_TRUE(here);
@@ -1783,7 +1784,7 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
   no_udp6.udp6.reset();
   here = wireless_sockets(no_udp6, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
   EXPECT_TRUE(here->udp6_ports.empty());
   // the kernel does not say whether an interface with IPv6 addresses only is wireless: no
   // IPv6 port, and IPv4 is still said, as before #387
@@ -1794,7 +1795,7 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
     };
   here = wireless_sockets(sample, unknown);
   ASSERT_TRUE(here);
-  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
   EXPECT_TRUE(here->udp6_ports.empty());
   EXPECT_TRUE(here->multicast6_ports.empty());
   // ... and of an interface with an IPv4 address too: unknown, also when its IPv6 row comes
@@ -1804,6 +1805,32 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
       return name == "wlan0" ? std::nullopt : std::optional<bool>(false);
     };
   EXPECT_FALSE(wireless_sockets(sample, unknown));
+}
+
+TEST(Wireless, TheToolsOwnSocketsAreLeftOut)   // #387
+{
+  using Interfaces = std::vector<LocalInterface>;
+  const LocalInterface wlan6{"wlan0", "2001:db8::7", true, true, true, false, true};
+  // a port only the tool holds is gone: a participant announced on it with this host id is
+  // in another network namespace, as Fast DDS does not share a unicast port here
+  auto sample = sockets();
+  sample.udp6 = std::vector<UdpSocket>{{7400, 11, 0, "::"}, {7420, 18, 0, "::"}};
+  sample.own_inodes = std::set<uint64_t>{8, 9, 18};
+  auto here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports.count(7420), 0u);
+  EXPECT_EQ(here->udp_ports.count(7650), 0u);
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400}));
+  // a port with a socket of the tool and one of another process stays, of either family
+  sample.udp->push_back({7420, 19, 0, "192.168.7.7"});
+  sample.udp6->push_back({7420, 20, 0, "::"});
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7420}));
+  // the multicast ports have the other process's socket only when it is on every address
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7420}));
 }
 
 /// What /sys says: "wlan0" and "eth0" only, and nothing of any other name.
@@ -1827,7 +1854,7 @@ TEST(Wireless, AnAliasIsTheInterfaceOfItsLabel)   // #253
   here.wireless = only_the_interfaces;
   auto found = wireless_sockets(sample, here);
   ASSERT_TRUE(found);
-  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7420, 7430, 7650}));
+  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7430}));
   EXPECT_EQ(found->local_addresses.count("192.168.9.9"), 1u);
   // the alias of an Ethernet is known not to be: the host is not silenced, and has no port
   here = wireless_host(Interfaces{kLo, kEth, eth_alias});
@@ -1840,7 +1867,7 @@ TEST(Wireless, AnAliasIsTheInterfaceOfItsLabel)   // #253
   here.wireless = only_the_interfaces;
   found = wireless_sockets(sample, here);
   ASSERT_TRUE(found);
-  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7430, 7650}));
+  EXPECT_EQ(found->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7430}));
 }
 
 TEST(Wireless, TheSocketsOfThisHost)   // #253

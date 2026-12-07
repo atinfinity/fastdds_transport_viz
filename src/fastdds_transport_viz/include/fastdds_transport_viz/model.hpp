@@ -842,8 +842,9 @@ struct DiscoveryLoadInputs
   struct Wireless
   {
     std::set<std::string> local_addresses;   // every IPv4 address of an interface here
-    /// UDPv4 ports with a socket bound to an address of a wireless interface that is up and
-    /// carries multicast, or to every address while there is such an interface
+    /// UDPv4 ports with a socket that is not the tool's own, bound to an address of a wireless
+    /// interface that is up and carries multicast, or to every address while there is such an
+    /// interface
     std::set<uint32_t> udp_ports;
     /// UDPv4 ports with a socket that is not the tool's own and receives multicast: bound to
     /// every address or to a group address, while there is such an interface
