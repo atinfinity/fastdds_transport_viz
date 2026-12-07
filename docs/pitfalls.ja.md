@@ -729,8 +729,8 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   (3 回中 3 回)、コードも付きませんでした。ルールが読むのは `/proc/net/udp` だけなので、IPv6 だけを使う
   participant は決して報告されません。その Wi-Fi ネットワークでは IPv6 のユニキャストは通り、マルチキャストは
   通りませんでした。両方のホストの IPv6 アドレスを `initialPeersList` に入れると (Lyrical、3 回中 3 回)
-  ノードはつながり、ツールはペアを `UDPv6` と判定しましたが、すべてのノードが `/proc/net/udp6` で
-  マルチキャストポートを待ち受けていても、コードは付きませんでした。
+  ノードはつながり、ツールはペアを `UDPv6` と判定しましたが、`/proc/net/udp6` でマルチキャストポートの
+  ソケットが `::` に bind されていても、コードは付きませんでした。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
 有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、
