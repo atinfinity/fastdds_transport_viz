@@ -466,10 +466,14 @@ Without `--stats`, hosts are shown as `local` (same host id as the tool) or
 statistics `PHYSICAL_DATA` topic: the table then labels every endpoint
 `node@host(pid)`, and `--json` carries `host_name` (reported as
 `<hostname>:<numeric host id>`) and `process` per endpoint, plus the raw
-`stats.physical` table (host, user and process per participant). Containers with
-separate network namespaces on one machine can share a host id while announcing
-different IP addresses; this is reported as the warning
-`host-id-match-but-ip-differs`.
+`stats.physical` table (host, user and process per participant). Fast DDS (2.14.6
+and 3.6.2 at least) derives the host id from the IPv4 addresses of the running interfaces
+(a 16-bit hash), so a container with a network namespace of its own normally gets a host id
+of its own. When two participants share a host id but announce no IP address in common (a
+hash collision, or participants that announce addresses other than those the host id is
+made from, for example each with an interface whitelist of its own, or one with a UDPv6-only
+transport),
+the warning `host-id-match-but-ip-differs` says so.
 
 The addresses themselves are not a table column - the table shows the transport kind and
 the reason codes - but `--locators` adds a line under each pair of the verbose table with
@@ -1072,9 +1076,14 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)): there the code
   was missed, as the rule read `/proc/net/udp` only. With the UDPv6 part, added after that
   run, the same setup gave the code. A host whose wired and Wi-Fi interfaces are both up was
-  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)). Still open in
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): the same host id in
-  another network namespace.
+  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)), and so
+  was a participant in another network namespace with a host id of its own ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)): Fast DDS 2.14.6 and 3.6.2 derive
+  the host id from the IPv4 addresses of the running interfaces other than loopback (127.1
+  when there are none), so a participant in another namespace has the tool's host id only when its namespace
+  has the same addresses, which was not tried. A talker on the default Docker bridge got
+  another host id on Jazzy and on Lyrical, announced its bridge address on Lyrical, and the
+  code was not said
+  ([verification log](verification-log.md#verification-results)).
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
   checked on 2026-12-07 ([same section](pitfalls.md#when-discovery-is-the-load)). A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
