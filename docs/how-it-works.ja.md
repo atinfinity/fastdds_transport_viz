@@ -956,8 +956,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。待ち受けているソケットの持ち主、
   設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に、ホスト間で動く IPv6 の discovery は
   2026-12-07 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
-  そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。UDPv6 の部分はその後に加えたもので、
-  ユニットテストでだけ確認しています。
+  そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。その後に加えた UDPv6 の部分では、
+  同じ構成でコードが付きました。
   まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
   有線と無線のインターフェースが両方立ち上がっているホストと、別のネットワーク名前空間にある同じ host id です。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や

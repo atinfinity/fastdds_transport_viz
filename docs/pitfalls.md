@@ -790,8 +790,8 @@ unless a count is given, and nothing was measured on the wireless link):
   `UDPv6`, and the code was still not said, although a socket on the multicast port was
   bound to `::` in `/proc/net/udp6`. Since then the rule reads `/proc/net/udp6` too and
   applies the same conditions to a `SIMPLE` participant that announces a UDPv6 locator
-  ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); that is checked
-  with the unit tests only, not yet in a run on Wi-Fi.
+  ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); with the same
+  two hosts and profiles and a build of that change the code was said (Lyrical, 3 of 3).
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
 whose wired and wireless interfaces are both up, with a whitelist of the wired one; and a
