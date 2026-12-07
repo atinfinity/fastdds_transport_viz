@@ -91,6 +91,10 @@ public:
   /// Host id (first 4 bytes of our GUID prefix) - "local" for display purposes.
   HostId local_host_id() const;
 
+  /// The UDP port the observer's participant receives SPDP multicast on: the port parameters
+  /// of its QoS (portBase + domainIDGain x domain + offsetd0), custom ones included (#387).
+  uint32_t spdp_multicast_port() const;
+
   /// The underlying participant (used by StatsObserver to add readers).
   eprosima::fastdds::dds::DomainParticipant * participant() const {return participant_;}
 

@@ -5190,6 +5190,17 @@ TEST(DiscoveryLoad, SaysWhenSimpleParticipantsAreBoundToAWirelessInterface)   //
   EXPECT_TRUE(discovery_load(s).warnings.empty());
   s.discovery_inputs.wireless->multicast_ports = {7650};
   EXPECT_EQ(discovery_load(s).warnings, wifi);
+  // the tool's own SPDP port, from custom port parameters, and not the default (8150 in
+  // domain 3); unset (a document read back), the default (#387)
+  s = system();
+  s.domain = 3;
+  s.discovery_inputs.spdp_port = 9300;
+  s.discovery_inputs.wireless->multicast_ports = {9300};
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
+  s.discovery_inputs.wireless->multicast_ports = {8150};
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  s.discovery_inputs.spdp_port.reset();
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
   // ... unless the participant announces a multicast locator for discovery; a unicast
   // address in that list, or an IPv6 group, is not one
   EXPECT_EQ(
@@ -5319,6 +5330,16 @@ TEST(DiscoveryLoad, SaysItOfParticipantsThatUseUdpv6)   // #387
   s = system();
   s.discovery_inputs.wireless->udp6_ports.clear();
   EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // the tool's own SPDP port over UDPv6 too: 9300 in domain 3, not the default 8150
+  s = system();
+  s.domain = 3;
+  s.discovery_inputs.spdp_port = 9300;
+  s.discovery_inputs.wireless->multicast6_ports = {9300};
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
+  s.discovery_inputs.wireless->multicast6_ports = {8150};
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  s.discovery_inputs.spdp_port.reset();
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
 }
 
 TEST(DiscoveryLoad, SumsWhatWasSentDuringTheObservation)

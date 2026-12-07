@@ -585,6 +585,12 @@ DiscoveryObserver::DiscoveryObserver(int domain_id, dds::DomainParticipantQos qo
   }
 }
 
+uint32_t DiscoveryObserver::spdp_multicast_port() const
+{
+  return participant_->get_qos().wire_protocol().port.getMulticastPort(
+    static_cast<uint32_t>(participant_->get_domain_id()));
+}
+
 DiscoveryObserver::~DiscoveryObserver()
 {
   if (participant_ != nullptr) {

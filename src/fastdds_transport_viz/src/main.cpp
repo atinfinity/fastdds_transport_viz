@@ -1426,6 +1426,7 @@ Snapshot collect(
     fastdds_transport_viz::set_multicast(snap.host, multicast);
     fastdds_transport_viz::set_host_warnings(snap.host);
     discovery_inputs.own_udp_ports = fastdds_transport_viz::own_udp_ports(end);
+    discovery_inputs.spdp_port = observer.spdp_multicast_port();
     // The sockets here that are bound to a wireless interface (#253): unset when the kernel
     // does not say, and discovery-multicast-over-wifi is then not said either.
     fastdds_transport_viz::WirelessHost wireless;
