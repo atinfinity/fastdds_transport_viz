@@ -1051,8 +1051,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **A sign, not a proof, and not a measurement.** Nothing is measured on the wireless link,
   and a Wi-Fi network on which multicast discovery works well keeps the code. On a host
   with another interface up besides the Wi-Fi one, a participant with the default settings
-  announces the addresses of both and has the code (measured with the Docker bridge as the
-  other interface; a wired interface that is up has not been tried).
+  announces the addresses of both and has the code (measured with the Docker bridge and with
+  a wired interface as the other one).
 - **Every system with the default settings has it on a host whose Wi-Fi is up,** when the tool runs in that host's network. That is
   what the conditions come to: the default sockets are bound to every address, and the
   default participant listens on the multicast port. The code then says where discovery
@@ -1071,9 +1071,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   on 2026-12-05, and IPv6 discovery that works between hosts on 2026-12-07
   ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)): there the code
   was missed, as the rule read `/proc/net/udp` only. With the UDPv6 part, added after that
-  run, the same setup gave the code. Still open in
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
-  and wireless interfaces are both up, and the same host id in another network namespace.
+  run, the same setup gave the code. A host whose wired and Wi-Fi interfaces are both up was
+  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)). Still open in
+  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): the same host id in
+  another network namespace.
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
   checked on 2026-12-07 ([same section](pitfalls.md#when-discovery-is-the-load)). A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
