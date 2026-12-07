@@ -727,10 +727,13 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   ルールが待ち受けとして見るのは 2 つ目のソケットです。
 - **IPv6** (Jazzy。両方のホストのすべての participant で UDPv6 だけ)。2 台のホストのノードは互いを見つけられず
   (3 回中 3 回)、コードも付きませんでした。ルールが読むのは `/proc/net/udp` だけなので、IPv6 だけを使う
-  participant は決して報告されません。
+  participant は決して報告されません。その Wi-Fi ネットワークでは IPv6 のユニキャストは通り、マルチキャストは
+  通りませんでした。両方のホストの IPv6 アドレスを `initialPeersList` に入れると (Lyrical、3 回中 3 回)
+  ノードはつながり、ツールはペアを `UDPv6` と判定しましたが、すべてのノードが `/proc/net/udp6` で
+  マルチキャストポートを待ち受けていても、コードは付きませんでした。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
-有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、ホスト間で動く IPv6 の discovery、
+有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、
 別のネットワーク名前空間にある同じ host id の participant、`unicast_discovery.xml` で誰がグループ宛てに送っているか
 (次の段落の見落としで、確認にはキャプチャが必要です) です。
 Wi-Fi が立ち上がっているホストでは、ツールをそのホストのネットワークで動かすと、既定の設定のシステムすべてにこのコードが付きます。discovery が動いているなら
