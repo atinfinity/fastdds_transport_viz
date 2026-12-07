@@ -1017,12 +1017,12 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   every address (`0.0.0.0`, the default of Fast DDS) while a wireless interface exists; and a
   socket that is not one of the tool's own listens on the multicast port of discovery,
   7400 + 250 x domain, bound to every address or to a group address (or the participant
-  announces a UDPv4 multicast locator for discovery, which Fast DDS does not do by default). The sockets are those of
-  `/proc/net/udp`. An interface counts when it is up and running, is not loopback, has the
-  `MULTICAST` flag and an IPv4 address, and the kernel calls it wireless:
-  `/sys/class/net/<interface>/wireless` or `phy80211` exists. The same is checked for a
-  UDPv6 unicast locator, each family with its own sockets and addresses: the sockets of
-  `/proc/net/udp6`, every address `::`, a group address in `ff00::/8`, a UDPv6 multicast
+  announces a UDPv4 multicast locator for discovery, which Fast DDS does not do by default).
+  The sockets are those of `/proc/net/udp`. An interface counts when it is up and running,
+  is not loopback, has the `MULTICAST` flag and an IPv4 address, and the kernel calls it
+  wireless: `/sys/class/net/<interface>/wireless` or `phy80211` exists. The same is checked
+  for a UDPv6 unicast locator, each family with its own sockets and addresses: the sockets
+  of `/proc/net/udp6`, every address `::`, a group address in `ff00::/8`, a UDPv6 multicast
   locator, and an interface with an IPv6 address.
 - **Why not the tool's own sockets.** Fast DDS binds a unicast port without address reuse, so
   a participant of the tool's network namespace never has its unicast discovery port in a
@@ -1030,10 +1030,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   addresses, each in a socket of its own, and the participant's still counts). A participant
   with the tool's host id announced on a port that only the tool holds is not in this
   namespace: it is in another network namespace with the same IPv4 addresses, or on a host
-  whose host id collides with the tool's ([Hosts and addresses](#hosts-and-addresses)). Its announced
-  address cannot tell, as Fast DDS may rewrite it to `127.0.0.1`, and its socket cannot be
-  read here. What remains: when another process of this namespace
-  holds the same port number, the participant still matches.
+  whose host id collides with the tool's ([Hosts and addresses](#hosts-and-addresses)). Its
+  announced address does not tell which, as Fast DDS may rewrite it to `127.0.0.1`, and its
+  socket cannot be read here. What remains: when another process of this namespace holds the
+  same port number, the participant still matches.
 - **It sees who listens, not who sends.** A participant with the default settings both
   sends its announcements to the group and listens there, and one with
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` does neither, so the listening socket stands
