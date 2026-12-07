@@ -1018,12 +1018,28 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   a socket that is not the tool's listens on the tool's own multicast port of discovery
   (from its port parameters; 7400 + 250 x domain by default), bound to every address or to a
   group address (or the participant announces a UDPv4 multicast locator for discovery, which
-  Fast DDS does not do by default). The sockets are those of `/proc/net/udp`. An interface
+  Fast DDS does not do by default); a socket bound to every address is not counted when the
+  group check below vetoes it. The sockets are those of `/proc/net/udp`. An interface
   counts when it is up and running, is not loopback, has the `MULTICAST` flag and an IPv4
   address, and the kernel calls it wireless: `/sys/class/net/<interface>/wireless` or
   `phy80211` exists. The same is checked for a UDPv6 unicast locator, each family with its
   own sockets and addresses: the sockets of `/proc/net/udp6`, every address `::`, a group
   address in `ff00::/8`, a UDPv6 multicast locator, and an interface with an IPv6 address.
+- **The group check is a veto.** A socket bound to every address need not be in the group
+  (a plain UDP socket, or a participant that only listens by unicast and is bound there).
+  When `/proc/net/igmp` (`/proc/net/igmp6` for UDPv6) can be read and parsed, lists every
+  wireless interface counted above, and none of them has joined `239.255.0.1`
+  (`ff1e::ffff:efff:1`), such a socket is not counted. The check can only take the code
+  away: a socket bound to a group address and an announced multicast locator count as
+  before, and a table that cannot be read or parsed, or lacks one of the interfaces, changes
+  nothing. The table says which groups an interface has joined, not which socket joined
+  them, so the tool's own memberships count too: the check works only when the tool has not
+  joined the group on the Wi-Fi interface, with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`
+  (Jazzy and later; on Jazzy also `ROS_LOCALHOST_ONLY=1`) or a profile whose interface
+  whitelist leaves that interface out. In a default run the tool's own two participants have
+  joined there, and the check changes nothing. The tool does not subtract its own
+  memberships: the table has no socket owner, and subtracting by a count could take away a
+  true code.
 - **Why not the tool's own sockets.** Fast DDS binds a unicast port without address reuse, so
   a participant of the tool's network namespace never has its unicast discovery port in a
   socket of the tool's (with interface whitelists both may hold the same number on different
