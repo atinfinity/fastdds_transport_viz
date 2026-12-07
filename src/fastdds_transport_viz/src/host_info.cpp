@@ -235,7 +235,7 @@ std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text
 
 std::optional<MulticastMemberships> parse_igmp(const std::string & text)
 {
-  // Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter
+  // Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter
   // 2\twlan0     :     3      V3
   // \t\t\t\t010000E0     1 0:00000000\t\t0
   std::istringstream in(text);

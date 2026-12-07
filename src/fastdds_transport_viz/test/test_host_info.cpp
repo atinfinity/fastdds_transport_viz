@@ -186,7 +186,7 @@ TEST_F(FakeProc, ReadsTheGroupsOfEachInterface)   // #387
   auto s = sample_host(root);
   EXPECT_FALSE(s.igmp);
   EXPECT_FALSE(s.igmp6);
-  write("/proc/net/igmp", "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n");
+  write("/proc/net/igmp", "Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter\n");
   write(
     "/proc/net/igmp6", "3    wlan0           ff1e0000000000000000ffffefff0001     1 00000004 0\n");
   s = sample_host(root);
@@ -1870,7 +1870,7 @@ std::string igmp_hex(const char * group)
 /// /proc/net/igmp with these interfaces, each with 224.0.0.1 and the groups given.
 std::string igmp(const std::vector<std::pair<std::string, std::vector<const char *>>> & rows)
 {
-  std::string out = "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n";
+  std::string out = "Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter\n";
   int index = 1;
   for (const auto & row : rows) {
     char head[64] = {};
@@ -1893,7 +1893,7 @@ TEST(Wireless, TheGroupsOfIgmp)   // #387
 {
   // as a little-endian host prints them: the bytes of the address reversed
   const std::string little =
-    "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n"
+    "Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter\n"
     "1\tlo        :     1      V3\n"
     "\t\t\t\t010000E0     1 0:00000000\t\t0\n"
     "2\twlan0     :     3      V3\n"
@@ -1919,7 +1919,7 @@ TEST(Wireless, TheGroupsOfIgmp)   // #387
       {"wlan0", {"224.0.0.1", "239.255.0.1"}}}));
   // no interface; a line that cannot be parsed leaves the whole table unset
   EXPECT_EQ(
-    parse_igmp("Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n"),
+    parse_igmp("Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter\n"),
     MulticastMemberships{});
   EXPECT_FALSE(parse_igmp(""));
   EXPECT_FALSE(parse_igmp("2\twlan0     :     3      V3\n"));   // no header
