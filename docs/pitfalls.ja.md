@@ -742,8 +742,10 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。同じ 2 台のホストとプロファイルで、
   この変更のビルドではコードが付きました (Lyrical、3 回中 3 回)。
 
-[#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
-別のネットワーク名前空間にある同じ host id の participant です。次の段落の見落としは 2026-12-07 に 2 台のホストの間で、
+2026-12-08 には、Docker の既定のブリッジに置いた talker が別の host id になり、コードが付かないことも確かめました
+([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。別のネットワーク名前空間の participant がツールと同じ host id に
+なるのは、その名前空間に同じ IPv4 アドレスがあるときだけです。Fast DDS は host id をそのアドレスから作るからです
+(ソースで読んだもので、試してはいません)。次の段落の見落としは 2026-12-07 に 2 台のホストの間で、
 キャプチャなしで確かめました (Lyrical、1 回)。talker と listener に `unicast_discovery.xml` と両方のホストのピアを設定すると、
 どちらもマルチキャストポートで待ち受けず、コードは付かず、listener は talker を受信しました。一方、もう 1 台のホストで
 Wi-Fi インターフェースでグループに参加したソケットは、30 秒で 2 つのノードそれぞれから 14 個のアナウンスを受け取りました。
