@@ -2216,26 +2216,35 @@ DiscoveryLoad discovery_load(const Snapshot & snapshot)
   // tool's on the multicast port of SPDP, which Fast DDS does not announce by default. Fast
   // DDS rewrites the addresses of a participant of this host to loopback in what the tool
   // receives, so the address only says "of this host".
-  if (const auto & here = snapshot.discovery_inputs.wireless; here && !here->udp_ports.empty()) {
+  // UDPv4 and UDPv6 alike, each with the sockets and addresses of its own family (#387).
+  if (const auto & here = snapshot.discovery_inputs.wireless;
+    here && (!here->udp_ports.empty() || !here->udp6_ports.empty()))
+  {
     const uint32_t spdp = 7400U + 250U * static_cast<uint32_t>(snapshot.domain);
-    const bool somebody_listens = here->multicast_ports.count(spdp) > 0;
-    const auto over_wifi = [&](const Participant & p) {
-        if (p.own || p.discovery_protocol != "SIMPLE" || p.host_id != snapshot.local_host_id) {
-          return false;
-        }
+    const auto over_wifi_by = [&](const Participant & p, LocatorKind kind) {
+        const bool v6 = kind == LocatorKind::UDPv6;
+        const auto & ports = v6 ? here->udp6_ports : here->udp_ports;
+        const auto & addresses = v6 ? here->local_addresses6 : here->local_addresses;
         const auto & multicast = p.metatraffic_multicast_locators;
-        const bool listens = somebody_listens || std::any_of(
-          multicast.begin(), multicast.end(), [](const Locator & l) {
-            return l.kind == LocatorKind::UDPv4 && is_multicast(l);
+        const bool listens = (v6 ? here->multicast6_ports : here->multicast_ports).count(spdp) >
+          0 || std::any_of(
+          multicast.begin(), multicast.end(), [&](const Locator & l) {
+            return l.kind == kind && is_multicast(l);
           });
         return listens && std::any_of(
           p.metatraffic_locators.begin(), p.metatraffic_locators.end(),
           [&](const Locator & l) {
-            if (l.kind != LocatorKind::UDPv4 || here->udp_ports.count(l.port) == 0) {
+            if (l.kind != kind || ports.count(l.port) == 0) {
               return false;
             }
-            return is_loopback(l.address) || here->local_addresses.count(l.address) > 0;
+            return is_loopback(l.address) || addresses.count(l.address) > 0;
           });
+      };
+    const auto over_wifi = [&](const Participant & p) {
+        if (p.own || p.discovery_protocol != "SIMPLE" || p.host_id != snapshot.local_host_id) {
+          return false;
+        }
+        return over_wifi_by(p, LocatorKind::UDPv4) || over_wifi_by(p, LocatorKind::UDPv6);
       };
     if (std::any_of(snapshot.participants.begin(), snapshot.participants.end(), over_wifi)) {
       load.warnings.push_back("discovery-multicast-over-wifi");
@@ -3160,7 +3169,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "every address while there is such an interface, and a process of this host other "
         "than the tool listens on the multicast port of discovery (7400 + 250 x domain; or "
         "the participant announces a multicast locator). Fast DDS sends the announcements of "
-        "a participant with the default settings (SPDP) to 239.255.0.1 out of every interface "
+        "a participant with the default settings (SPDP) to 239.255.0.1 (ff1e::ffff:efff:1 over "
+        "UDPv6) out of every interface "
         "it uses, so they go out over Wi-Fi, also when every node is on this host. On Wi-Fi "
         "multicast is commonly sent at a low rate and without retransmission, and some access "
         "points do not forward it: discovery between hosts can be slow or incomplete there. A "
@@ -3168,7 +3178,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "what is seen is who listens and not who sends, and the listening socket is not tied "
         "to a participant. Wireless is what the kernel says of the interface "
         "(/sys/class/net/<interface>/wireless or phy80211); the sockets are those of "
-        "/proc/net/udp. Only IPv4, and only participants of the tool's host and network "
+        "/proc/net/udp, and /proc/net/udp6 for a participant that announces a UDPv6 locator. "
+        "Only participants of the tool's host and network "
         "namespace: the interfaces of another host are unknown, and a container with its own "
         "network sees a virtual interface, not the Wi-Fi behind it. Never said when the "
         "interfaces, /sys, /proc/net/udp or the tool's own sockets cannot be read. No "

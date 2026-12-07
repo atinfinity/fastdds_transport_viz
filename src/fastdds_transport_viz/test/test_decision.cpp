@@ -5262,6 +5262,65 @@ TEST(DiscoveryLoad, SaysWhenSimpleParticipantsAreBoundToAWirelessInterface)   //
   EXPECT_EQ(report.problems[0].severity, Severity::Info);
 }
 
+TEST(DiscoveryLoad, SaysItOfParticipantsThatUseUdpv6)   // #387
+{
+  const std::vector<std::string> wifi{"discovery-multicast-over-wifi"};
+  // A, B and B2 with a UDPv6 transport only: the unicast locator rewritten to ::1. The kernel
+  // says the sockets on 7410 (A) and 7400 are bound to "::" in /proc/net/udp6 while a
+  // wireless interface has an IPv6 address, and that another process listens on 7400 there.
+  const auto system = [] {
+      auto s = load_snapshot();
+      s.stats.enabled = false;
+      for (auto & p : s.participants) {
+        p.metatraffic_locators = {udp6("::1", p.metatraffic_locators.at(0).port)};
+      }
+      auto & here = s.discovery_inputs.wireless.emplace();
+      here.local_addresses = {"127.0.0.1"};
+      here.local_addresses6 = {"::1", "2001:db8::7"};
+      here.udp6_ports = {7400, 7410};
+      here.multicast6_ports = {7400};
+      return s;
+    };
+  EXPECT_EQ(discovery_load(system()).warnings, wifi);
+
+  // the same ports in /proc/net/udp only: an IPv4 socket is not that of a UDPv6 locator
+  auto s = system();
+  auto & here = *s.discovery_inputs.wireless;
+  here.udp_ports = here.udp6_ports;
+  here.multicast_ports = here.multicast6_ports;
+  here.udp6_ports.clear();
+  here.multicast6_ports.clear();
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // the unicast socket over IPv6 and the listener over IPv4 only: nobody listens on IPv6
+  s = system();
+  s.discovery_inputs.wireless->multicast6_ports.clear();
+  s.discovery_inputs.wireless->multicast_ports = {7400};
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+  // ... unless the participant announces an IPv6 multicast locator for discovery
+  Locator group;
+  group.kind = LocatorKind::UDPv6;
+  group.address = "ff1e::ffff:efff:1";
+  group.port = 7400;
+  s.participants[0].metatraffic_multicast_locators = {group};
+  EXPECT_EQ(discovery_load(s).warnings, wifi);
+  // an address of this host that Fast DDS did not rewrite; one that is not of this host
+  const auto only_a = [&](const std::string & address) {
+      auto one = system();
+      for (auto & p : one.participants) {
+        if (p.guid_prefix != LOAD_A) {p.metatraffic_locators.clear();}
+      }
+      one.participants[0].metatraffic_locators = {udp6(address, 7410)};
+      return discovery_load(one).warnings;
+    };
+  EXPECT_EQ(only_a("::1"), wifi);
+  EXPECT_EQ(only_a("2001:db8::7"), wifi);
+  EXPECT_TRUE(only_a("2001:db8::99").empty());
+  // no IPv6 port at all and no IPv4 port: read, and nothing to say
+  s = system();
+  s.discovery_inputs.wireless->udp6_ports.clear();
+  EXPECT_TRUE(discovery_load(s).warnings.empty());
+}
+
 TEST(DiscoveryLoad, SumsWhatWasSentDuringTheObservation)
 {
   auto s = load_snapshot();
