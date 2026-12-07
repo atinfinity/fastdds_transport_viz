@@ -197,17 +197,21 @@ struct WirelessHost
   std::function<std::optional<bool>(const std::string &)> wireless;   // is_wireless_interface
 };
 
-/// The UDPv4 ports of this network namespace with a socket bound to an IPv4 address of a
-/// wireless interface that is up and running, not loopback and has IFF_MULTICAST, or to every
-/// address (0.0.0.0) while there is such an interface, and the IPv4 addresses of every
-/// interface (#253): what discovery_load() needs for discovery-multicast-over-wifi. Fast DDS
-/// binds the sockets of a participant without an interface whitelist to 0.0.0.0 and sends
-/// multicast out of every interface; with a whitelist it binds them to the addresses of the
-/// whitelist. Also the ports on which a socket of another process can receive multicast (bound
-/// to 0.0.0.0 or to a group address, 224.0.0.0/4): a participant that listens for the
-/// announcements of the others has one on 7400 + 250 x domain, which it does not announce by
-/// default. The same of IPv6 (#387), from /proc/net/udp6 and the IPv6 addresses of the
-/// interfaces (without their scope): every address is "::", a group address is in ff00::/8.
+/// The UDPv4 ports of this network namespace with a socket, not one of the tool's own, bound
+/// to an IPv4 address of a wireless interface that is up and running, not loopback and has
+/// IFF_MULTICAST, or to every address (0.0.0.0) while there is such an interface, and the IPv4
+/// addresses of every interface (#253): what discovery_load() needs for
+/// discovery-multicast-over-wifi. Fast DDS binds the sockets of a participant without an
+/// interface whitelist to 0.0.0.0 and sends multicast out of every interface; with a
+/// whitelist it binds them to the addresses of the whitelist. It binds a unicast port without
+/// address reuse, so a participant of this namespace never has its port in a socket of the
+/// tool's: a port only the tool holds is left out, and a participant announced on it with this
+/// host id is not in this namespace (#387). Also the ports on which a socket of another
+/// process can receive multicast (bound to 0.0.0.0 or to a group address, 224.0.0.0/4): a
+/// participant that listens for the announcements of the others has one on
+/// 7400 + 250 x domain, which it does not announce by default. The same of IPv6 (#387), from
+/// /proc/net/udp6 and the IPv6 addresses of the interfaces (without their scope): every
+/// address is "::", a group address is in ff00::/8.
 /// No port when no interface is wireless. Unset, and the code never said, when the
 /// interfaces, /proc/net/udp or the tool's own sockets could not be read, or the kernel did
 /// not say of an interface that could carry the multicast whether it is wireless; a
