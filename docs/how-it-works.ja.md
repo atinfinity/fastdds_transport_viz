@@ -302,7 +302,10 @@ GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付�
 下記参照)。観測したいノードと同じシェル環境で
 実行してください。`FASTDDS_BUILTIN_TRANSPORTS`、`FASTDDS_DEFAULT_PROFILES_FILE` /
 `FASTRTPS_DEFAULT_PROFILES_FILE` (観測用
-participant もノードと同様に既定の participant プロファイルをここから取ります)、
+participant もノードと同様に既定の participant プロファイルをここから取ります。Fast DDS 3.x では、
+ノードと同じく、古い `FASTRTPS_` の名前はインストールされた rmw_fastrtps_cpp が 9.6.3 より古いときだけ
+読み、それ以外ではそれを無視すると警告します。
+[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986))、
 `ROS_DISCOVERY_SERVER`、`ROS2_EASY_MODE`、`ROS_AUTOMATIC_DISCOVERY_RANGE`、`ROS_STATIC_PEERS` を揃え、ネットワークと
 IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。Jazzy 以降では、観測用 participant にも
 range と static peer を、`rmw_fastrtps` がノードの participant に与えるのと同じ方法でプロファイルの上に適用します。
@@ -687,7 +690,8 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   忙しすぎて discovery に応答できなかったりするプロセスは、発見されません。
 - **`socket-buffer-too-small`** (warning): ツールの環境の既定の participant プロファイル
   (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降 (Fast DDS 3.x)
-  では `FASTDDS_DEFAULT_PROFILES_FILE`。Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
+  では `FASTDDS_DEFAULT_PROFILES_FILE` で、古い名前も rmw_fastrtps_cpp が 9.6.3 より古いあいだは読みます。
+  Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
   カーネルの許すより大きな UDP ソケットバッファを求めています: UDP の transport descriptor の
   `receiveBufferSize` (組み込みの UDPv4 transport では `listen_socket_buffer_size`) が
   `net.core.rmem_max` より大きい、またはその `sendBufferSize` (`send_socket_buffer_size`) が
