@@ -237,6 +237,60 @@ TEST_F(FakeShmDir, FreeLockIsUndecided)
   EXPECT_EQ(participant_shm_visibility({7417}, {7417}, info, {}), ShmVisibility::Unprobed);
 }
 
+TEST_F(FakeShmDir, LockWhoseNameWasRemovedStillHoldsThePort)
+{
+  // Fast DDS removes a port's lock file by name right after it releases it; a listener that
+  // took the lock of the same port in between keeps a lock nobody can see by name. The tool
+  // then took /listener_xml's port for one of another IPC namespace (#461).
+  file("fastdds_port7431", 10);
+  locked("fastdds_port7431");
+  ASSERT_EQ(::unlink((dir + "/fastdds_port7431_el").c_str()), 0);
+  files.erase(std::find(files.begin(), files.end(), "fastdds_port7431_el"));
+  // removed too, but open without the lock (a zombie test): not a listener
+  file("fastdds_port7433", 10);
+  file("fastdds_port7433_el", 0);
+  const int probe = ::open((dir + "/fastdds_port7433_el").c_str(), O_RDONLY);
+  ASSERT_GE(probe, 0);
+  held.push_back(probe);
+  ASSERT_EQ(::unlink((dir + "/fastdds_port7433_el").c_str()), 0);
+  files.erase(std::find(files.begin(), files.end(), "fastdds_port7433_el"));
+
+  ShmScanInput in;
+  in.node_ports = {7431, 7433};
+  // without procfs: the signature of #461
+  auto info = scan_shm(dir, in);
+  EXPECT_EQ(info.missing_ports, (std::vector<uint32_t>{7431, 7433}));
+  EXPECT_TRUE(info.unknown_ports.empty());
+  EXPECT_EQ(info.port_locks.at(7431), PortLock::Absent);
+  EXPECT_EQ(participant_shm_visibility({7431}, {7431}, info, {}), ShmVisibility::NotVisible);
+
+  // this test process stands for the listener: it holds the removed lock
+  in.proc_dir = "/proc";
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.missing_ports, (std::vector<uint32_t>{7433}));
+  EXPECT_EQ(info.port_locks.at(7431), PortLock::Held);
+  EXPECT_EQ(info.port_locks.at(7433), PortLock::Absent);
+  EXPECT_EQ(participant_shm_visibility({7431}, {7431}, info, {}), ShmVisibility::Visible);
+
+  // with the name gone the tool's participant may take the number too: still held here
+  in.own_ports = {7431};
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.port_locks.at(7431), PortLock::Held);
+  EXPECT_EQ(participant_shm_visibility({7431}, {7431}, info, {}), ShmVisibility::Visible);
+
+  // the tool's own process is left out: its ports are `own_ports`
+  in.self_pid = static_cast<int>(::getpid());
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.port_locks.at(7431), PortLock::Own);
+  EXPECT_EQ(participant_shm_visibility({7431}, {7431}, info, {}), ShmVisibility::NotVisible);
+
+  EXPECT_EQ(unlinked_port_locks(dir, "/proc", 0).count(7431), 1u);
+  EXPECT_EQ(unlinked_port_locks(dir, "/proc", 0).count(7433), 0u);
+  // a lock on another file system is another /dev/shm's
+  EXPECT_EQ(unlinked_port_locks("/proc", "/proc", 0).count(7431), 0u);
+  EXPECT_TRUE(unlinked_port_locks(dir, dir + "/no-proc", 0).empty());
+}
+
 TEST(ParticipantShmVisibility, FromTheScanResult)
 {
   ShmInfo info;

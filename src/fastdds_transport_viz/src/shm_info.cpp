@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
+#include <set>
 #include <string>
 
 namespace fastdds_transport_viz
@@ -96,13 +98,14 @@ LockState probe_lock(const std::string & lock_path)
 }
 
 /// Does the open file description of an fd hold a flock()? From the `lock:` lines the
-/// kernel lists in its fdinfo (Linux 4.x+); true when the fdinfo cannot be read, so that
-/// an environment without it keeps counting every open lock file.
-bool fd_holds_flock(const std::string & fdinfo_path)
+/// kernel lists in its fdinfo (Linux 4.x+); `unreadable` when the fdinfo cannot be read
+/// (true for the tool's own fds, so that an environment without it keeps counting every
+/// open lock file).
+bool fd_holds_flock(const std::string & fdinfo_path, bool unreadable = true)
 {
   FILE * f = std::fopen(fdinfo_path.c_str(), "r");
   if (f == nullptr) {
-    return true;
+    return unreadable;
   }
   bool held = false;
   char line[256];
@@ -114,6 +117,17 @@ bool fd_holds_flock(const std::string & fdinfo_path)
   }
   std::fclose(f);
   return held;
+}
+
+/// The port number of a port lock file name (`fastdds_port7411_el`), or nullopt.
+std::optional<uint32_t> port_of_lock(const std::string & name)
+{
+  const char * prefix = prefix_of(name, kPortPrefixes);
+  if (prefix == nullptr || !ends_with(name, kLockSuffix)) {return std::nullopt;}
+  const size_t begin = std::strlen(prefix);
+  const std::string port = name.substr(begin, name.size() - begin - std::strlen(kLockSuffix));
+  if (!is_digits(port)) {return std::nullopt;}
+  return static_cast<uint32_t>(std::strtoul(port.c_str(), nullptr, 10));
 }
 
 }  // namespace
@@ -204,9 +218,21 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
   // its port file; a port nobody holds here, a port that collides with the tool's own
   // (same number in another network namespace) or a participant with another host id
   // means the node uses another /dev/shm, and this scan says nothing about its memory.
+  // A lock whose name a Fast DDS release removed while another process held it still says
+  // that process listens here (#461). With the name gone, the tool's participant may have
+  // taken the same number, so it counts over `own_ports` too. Looked up once, and only for
+  // a node port not held here by name.
+  std::optional<std::set<uint32_t>> unlinked;
   for (uint32_t port : in.node_ports) {
     info.checked_ports.push_back(port);
-    if (in.own_ports.count(port) || !ports_held.count(std::to_string(port))) {
+    const bool not_held =
+      in.own_ports.count(port) > 0 || ports_held.count(std::to_string(port)) == 0;
+    bool held_unlinked = false;
+    if (not_held && !in.proc_dir.empty()) {
+      if (!unlinked) {unlinked = unlinked_port_locks(path, in.proc_dir, in.self_pid);}
+      held_unlinked = unlinked->count(port) > 0;
+    }
+    if (not_held && !held_unlinked) {
       info.missing_ports.push_back(port);
       if (!in.own_ports.count(port) && ports_undecided.count(std::to_string(port))) {
         info.unknown_ports.push_back(port);
@@ -214,7 +240,9 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
     }
     // the same probe, kept per port for the JSON `participants` (#125)
     PortLock lock = PortLock::Absent;
-    if (in.own_ports.count(port)) {
+    if (held_unlinked) {
+      lock = PortLock::Held;
+    } else if (in.own_ports.count(port)) {
       lock = PortLock::Own;
     } else if (auto st = port_states.find(std::to_string(port)); st != port_states.end()) {
       lock = st->second == LockState::Held ? PortLock::Held :
@@ -286,15 +314,56 @@ std::optional<std::set<uint32_t>> held_port_locks(
     target[n] = '\0';
     std::string name(target);
     name = name.substr(name.rfind('/') + 1);   // a removed file reads "... (deleted)"
-    const char * prefix = prefix_of(name, kPortPrefixes);
-    if (prefix == nullptr || !ends_with(name, kLockSuffix)) {continue;}
-    const size_t begin = std::strlen(prefix);
-    const std::string port = name.substr(begin, name.size() - begin - std::strlen(kLockSuffix));
-    if (is_digits(port) && fd_holds_flock(fdinfo_dir + "/" + ent->d_name)) {
-      ports.insert(static_cast<uint32_t>(std::strtoul(port.c_str(), nullptr, 10)));
+    const auto port = port_of_lock(name);
+    if (port && fd_holds_flock(fdinfo_dir + "/" + ent->d_name)) {
+      ports.insert(*port);
     }
   }
   ::closedir(dir);
+  return ports;
+}
+
+std::set<uint32_t> unlinked_port_locks(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid)
+{
+  std::set<uint32_t> ports;
+  struct stat shm {};
+  if (::stat(shm_dir.c_str(), &shm) != 0) {
+    return ports;
+  }
+  DIR * procs = ::opendir(proc_dir.c_str());
+  if (procs == nullptr) {
+    return ports;
+  }
+  const std::string deleted = " (deleted)";
+  const std::string self = std::to_string(self_pid);
+  while (struct dirent * proc = ::readdir(procs)) {
+    const std::string pid = proc->d_name;
+    if (!is_digits(pid) || pid == self) {continue;}
+    const std::string fd_dir = proc_dir + "/" + pid + "/fd";
+    DIR * fds = ::opendir(fd_dir.c_str());
+    if (fds == nullptr) {continue;}   // gone, or another user's
+    while (struct dirent * fd = ::readdir(fds)) {
+      const std::string link = fd_dir + "/" + fd->d_name;
+      char target[PATH_MAX];
+      const ssize_t n = ::readlink(link.c_str(), target, sizeof(target) - 1);
+      if (n <= 0) {continue;}
+      target[n] = '\0';
+      std::string name(target);
+      if (!ends_with(name, deleted.c_str())) {continue;}
+      name.resize(name.size() - deleted.size());
+      const auto port = port_of_lock(name.substr(name.rfind('/') + 1));
+      if (!port) {continue;}
+      // on the file system of this /dev/shm, not a /dev/shm of another mount namespace
+      struct stat st {};
+      if (::stat(link.c_str(), &st) != 0 || st.st_dev != shm.st_dev) {continue;}
+      if (fd_holds_flock(proc_dir + "/" + pid + "/fdinfo/" + fd->d_name, false)) {
+        ports.insert(*port);
+      }
+    }
+    ::closedir(fds);
+  }
+  ::closedir(procs);
   return ports;
 }
 

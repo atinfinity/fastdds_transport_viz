@@ -1314,6 +1314,8 @@ Snapshot collect(
     if (profile && profile->shm_segment_bytes) {
       shm_in.profile_segment_bytes = *profile->shm_segment_bytes;
     }
+    shm_in.proc_dir = "/proc";   // port locks whose name Fast DDS removed (#461)
+    shm_in.self_pid = static_cast<int>(::getpid());
     snap.shm = fastdds_transport_viz::scan_shm(fastdds_transport_viz::kDefaultShmDir, shm_in);
     std::map<uint32_t, size_t> participants_per_port;
     for (const auto & kv : shm_ports_by_participant) {
