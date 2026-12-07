@@ -672,6 +672,7 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
   if (!interfaces) {return std::nullopt;}
   DiscoveryLoadInputs::Wireless out;
   std::set<std::string> wireless, wireless6;
+  bool ipv6_known = true;
   for (const auto & i : *interfaces) {
     // an IPv6 address may carry its scope, "fe80::1%wlan0"; a locator and udp6 do not
     const std::string address = i.ipv6 ? without_scope(i.address) : i.address;
@@ -679,7 +680,13 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
     if (!i.up || !i.running || i.loopback || !i.multicast) {continue;}
     // an IPv4 alias has the label "wlan0:1", and /sys has the interface only: "wlan0"
     const auto is = here.wireless(i.name.substr(0, i.name.find(':')));
-    if (!is) {return std::nullopt;}   // unknown: nothing is said about any of them
+    // unknown: nothing is said about any of them; of an IPv6 address (a veth with a
+    // link-local address only, gone before /sys was read) nothing of IPv6, and IPv4 as before
+    if (!is && !i.ipv6) {return std::nullopt;}
+    if (!is) {
+      ipv6_known = false;
+      continue;
+    }
     if (*is) {(i.ipv6 ? wireless6 : wireless).insert(address);}
   }
   const auto is_group = [](const std::string & address) {   // 224.0.0.0/4
@@ -709,7 +716,7 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
     add(*sample.udp, wireless, "0.0.0.0", is_group, out.udp_ports, out.multicast_ports);
   }
   // a missing /proc/net/udp6 is no IPv6 here
-  if (!wireless6.empty() && sample.udp6) {
+  if (ipv6_known && !wireless6.empty() && sample.udp6) {
     add(*sample.udp6, wireless6, "::", is_group6, out.udp6_ports, out.multicast6_ports);
   }
   return out;

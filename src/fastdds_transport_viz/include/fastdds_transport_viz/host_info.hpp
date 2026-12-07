@@ -211,7 +211,9 @@ struct WirelessHost
 /// No port when no interface is wireless. Unset, and the code never said, when the
 /// interfaces, /proc/net/udp or the tool's own sockets could not be read, or the kernel did
 /// not say of an interface that could carry the multicast whether it is wireless; a
-/// /proc/net/udp6 that cannot be read is no IPv6, and gives no IPv6 port.
+/// /proc/net/udp6 that cannot be read is no IPv6, and gives no IPv6 port, and so does an
+/// unknown answer of /sys asked of an IPv6 address only: what was said of IPv4 before #387
+/// stays said.
 std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
   const HostSample & sample, const WirelessHost & here);
 

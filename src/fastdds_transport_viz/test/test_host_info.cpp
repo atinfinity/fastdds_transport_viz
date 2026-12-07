@@ -1697,7 +1697,7 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
   ASSERT_TRUE(here);
   EXPECT_TRUE(here->udp_ports.empty());
   EXPECT_EQ(here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5"}));
-  // a Wi-Fi that is not associated, is down, or has no IPv4 address (only that is looked at)
+  // a Wi-Fi that is not associated, is down, or has no IPv4 address (no IPv4 port)
   auto off = kWlan;
   off.up = false;
   off.running = false;
@@ -1785,8 +1785,21 @@ TEST(Wireless, TheSocketsOfIpv6)   // #387
   ASSERT_TRUE(here);
   EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
   EXPECT_TRUE(here->udp6_ports.empty());
-  // the kernel does not say whether the interface of an IPv6 address is wireless: unknown
-  auto unknown = wireless_host(Interfaces{kLo, kEth, wlan6});
+  // the kernel does not say whether an interface with IPv6 addresses only is wireless: no
+  // IPv6 port, and IPv4 is still said, as before #387
+  const LocalInterface veth6{"veth1", "fe80::9%veth1", true, true, true, false, true};
+  auto unknown = wireless_host(Interfaces{kLo, kEth, kWlan, wlan6, veth6});
+  unknown.wireless = [](const std::string & name) {
+      return name == "veth1" ? std::nullopt : std::optional<bool>(name == "wlan0");
+    };
+  here = wireless_sockets(sample, unknown);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_TRUE(here->udp6_ports.empty());
+  EXPECT_TRUE(here->multicast6_ports.empty());
+  // ... and of an interface with an IPv4 address too: unknown, also when its IPv6 row comes
+  // first
+  unknown = wireless_host(Interfaces{kLo, kEth, wlan6, kWlan});
   unknown.wireless = [](const std::string & name) {
       return name == "wlan0" ? std::nullopt : std::optional<bool>(false);
     };
