@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.8.0 (2026-12-07)
+------------------
 * ``host-id-match-but-ip-differs`` no longer calls itself typical of containers (#477): a
   container with a network namespace of its own normally gets a host id of its own. The
   explanation names the two causes: addresses other than those the host id is made from (one
