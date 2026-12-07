@@ -261,8 +261,8 @@ void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
 /// A packet is metatraffic when its destination is a metatraffic locator announced by a
 /// participant the sender can mean, or 239.255.0.1 at the tool's own SPDP multicast port
 /// (`discovery_inputs.spdp_port`, else 7400 + 250 x domain), and not also a locator of user
-/// data; which participant it was is never said, as several can announce one locator. `warnings` gets
-/// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants,
+/// data; which participant it was is never said, as several can announce one locator.
+/// `warnings` gets discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants,
 /// discovery-multicast-over-wifi when a SIMPLE participant of the tool's host announces a
 /// UDPv4 unicast locator for its metatraffic, at an address of this host, whose port is among
 /// the `udp_ports` of `discovery_inputs.wireless`, and the tool's SPDP multicast port
