@@ -924,7 +924,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   ツールと同じ。そのユニキャストの discovery ポートの UDP ソケットが、無線インターフェースの IPv4 アドレスに
   バインドされているか、無線インターフェースがある状態ですべてのアドレス (`0.0.0.0`、Fast DDS の既定) に
   バインドされている。そして、ツール自身のものではないソケットが、discovery のマルチキャストポート
-  (7400 + 250 x ドメイン) で、すべてのアドレスかグループアドレスにバインドされて待ち受けている (または participant が
+  (ツール自身のポートパラメータによるもの。既定では 7400 + 250 x ドメイン) で、すべてのアドレスかグループアドレスにバインドされて待ち受けている (または participant が
   discovery 用の UDPv4 マルチキャストロケータをアナウンスしている。Fast DDS は既定ではアナウンスしません)。
   ソケットは `/proc/net/udp` のものです。インターフェースは、立ち上がって動作中で、ループバックではなく、
   `MULTICAST` フラグと IPv4 アドレスがあり、カーネルが無線としているもの
@@ -979,7 +979,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Jazzy でも Lyrical でも別の host id になり、Lyrical ではブリッジのアドレスを知らせ、コードは付きませんでした
   ([検証ログ](verification-log.md#verification-results))。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
-  `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません
+  `domainIDGain` を変えた participant は、ツールを同じポートパラメータで動かすとコードが付きます。マルチキャストで
+  その participant を見つけるには、ツールにも同じパラメータが要ります。これは 2026-12-08 に確認しました
+  ([検証ログ](verification-log.md#verification-results))。ツールと別のポートパラメータを使い、initial peers でだけ
+  見つかる participant は対象外です
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
