@@ -43,6 +43,11 @@ struct UdpSocket
 /// Name -> value: "Udp.RcvbufErrors" (/proc/net/snmp), "Udp6RcvbufErrors" (/proc/net/snmp6).
 using KernelCounters = std::map<std::string, uint64_t>;
 
+/// /proc/net/igmp or /proc/net/igmp6: interface name -> the multicast groups joined on it, each
+/// as inet_ntop writes it ("239.255.0.1", "ff1e::ffff:efff:1") (#387). The kernel does not say
+/// which socket joined a group.
+using MulticastMemberships = std::map<std::string, std::set<std::string>>;
+
 struct HostSample
 {
   std::chrono::steady_clock::time_point at;
@@ -52,6 +57,8 @@ struct HostSample
   KernelCounters after;
   std::optional<std::vector<UdpSocket>> udp;    // unset: the file could not be read
   std::optional<std::vector<UdpSocket>> udp6;
+  std::optional<MulticastMemberships> igmp;    // unset: the file could not be read or parsed
+  std::optional<MulticastMemberships> igmp6;
   std::optional<std::set<uint64_t>> own_inodes;   // the tool's own sockets; unset: unknown
   std::optional<uint64_t> rmem_max, rmem_default, wmem_max, wmem_default;
 };
@@ -64,6 +71,12 @@ HostSample sample_host(const std::string & root = "");
 KernelCounters parse_snmp(const std::string & text);
 KernelCounters parse_snmp6(const std::string & text);
 std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text);
+/// /proc/net/igmp: an interface line "2\twlan0     :     3      V3", then a line per group
+/// whose first column is the network-order address printed as a u32 of this host with %08X
+/// (224.0.0.1 is 010000E0 on little endian). /proc/net/igmp6: "3    wlan0           <32 hex
+/// digits> users flags timer" per group. Unset when a line cannot be parsed.
+std::optional<MulticastMemberships> parse_igmp(const std::string & text);
+std::optional<MulticastMemberships> parse_igmp6(const std::string & text);
 
 /// The UDP ports sockets of the tool's process are bound to; unset when a file of the sample
 /// could not be read (a missing udp6 is no IPv6).
@@ -212,6 +225,13 @@ struct WirelessHost
 /// 7400 + 250 x domain, which it does not announce by default. The same of IPv6 (#387), from
 /// /proc/net/udp6 and the IPv6 addresses of the interfaces (without their scope): every
 /// address is "::", a group address is in ff00::/8.
+/// A veto on a socket bound to every address (#387): it is not counted as listening for
+/// multicast when /proc/net/igmp (igmp6) was read and parsed, has every wireless interface
+/// counted here, and none of them has joined 239.255.0.1 (ff1e::ffff:efff:1), the group of
+/// SPDP. Fast DDS joins it when it listens for multicast discovery; a socket bound to every
+/// address need not be in any group. The table says no socket: the tool's own participants
+/// join the group too, so the veto works only when the tool has not joined it on the
+/// wireless interfaces. A socket bound to a group address is counted as before.
 /// No port when no interface is wireless. Unset, and the code never said, when the
 /// interfaces, /proc/net/udp or the tool's own sockets could not be read, or the kernel did
 /// not say of an interface that could carry the multicast whether it is wireless; a
