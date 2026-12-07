@@ -704,8 +704,8 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
     std::set<uint32_t> & udp_ports, std::set<uint32_t> & multicast_ports) {
       for (const auto & socket : sockets) {
         // the tool's own sockets are left out: Fast DDS binds a unicast port without address
-        // reuse, so a participant of this namespace never shares its port with the tool, and
-        // one announced on a port only the tool holds is in another network namespace
+        // reuse, so a participant of this namespace never has its port in a socket of the tool's,
+        // and one announced on a port only the tool holds is not in this namespace
         if (sample.own_inodes->count(socket.inode) > 0) {continue;}
         const bool any = socket.local == any_address;
         if (any || bound.count(socket.local) > 0) {

@@ -1821,7 +1821,8 @@ TEST(Wireless, TheToolsOwnSocketsAreLeftOut)   // #387
   EXPECT_EQ(here->udp_ports.count(7420), 0u);
   EXPECT_EQ(here->udp_ports.count(7650), 0u);
   EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400}));
-  // a port with a socket of the tool and one of another process stays, of either family
+  // a port with a socket of the tool and one of another process stays, of either family (a
+  // synthetic pair: without address reuse the kernel refuses it next to the tool's 0.0.0.0)
   sample.udp->push_back({7420, 19, 0, "192.168.7.7"});
   sample.udp6->push_back({7420, 20, 0, "::"});
   here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
