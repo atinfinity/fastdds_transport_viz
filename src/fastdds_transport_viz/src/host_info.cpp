@@ -233,6 +233,69 @@ std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text
   return out;
 }
 
+std::optional<MulticastMemberships> parse_igmp(const std::string & text)
+{
+  // Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter
+  // 2\twlan0     :     3      V3
+  // \t\t\t\t010000E0     1 0:00000000\t\t0
+  std::istringstream in(text);
+  std::string line;
+  if (!std::getline(in, line) || line.rfind("Idx", 0) != 0) {return std::nullopt;}
+  MulticastMemberships out;
+  std::set<std::string> * groups = nullptr;
+  while (std::getline(in, line)) {
+    if (line.find_first_not_of(" \t") == std::string::npos) {continue;}
+    if (line[0] != ' ' && line[0] != '\t') {
+      // an interface: no name has a ':' or white space
+      const auto tab = line.find('\t');
+      const auto colon = line.find(':');
+      if (tab == std::string::npos || colon == std::string::npos || colon < tab ||
+        !number(line.substr(0, tab)))
+      {
+        return std::nullopt;
+      }
+      const auto name = words(line.substr(tab + 1, colon - tab - 1));
+      if (name.size() != 1) {return std::nullopt;}
+      groups = &out[name[0]];
+      continue;
+    }
+    const auto w = words(line);
+    if (groups == nullptr || w[0].size() != 8) {return std::nullopt;}
+    const auto value = number(w[0], 16);
+    if (!value) {return std::nullopt;}
+    // the __be32 printed as a u32 of this host: its value is the s_addr of this host
+    struct in_addr address;
+    address.s_addr = static_cast<in_addr_t>(*value);
+    char buf[INET_ADDRSTRLEN] = {};
+    if (::inet_ntop(AF_INET, &address, buf, sizeof(buf)) == nullptr) {return std::nullopt;}
+    groups->insert(buf);
+  }
+  return out;
+}
+
+std::optional<MulticastMemberships> parse_igmp6(const std::string & text)
+{
+  // 3    wlan0           ff1e0000000000000000ffffefff0001     1 00000004 0
+  std::istringstream in(text);
+  std::string line;
+  MulticastMemberships out;
+  while (std::getline(in, line)) {
+    const auto w = words(line);
+    if (w.empty()) {continue;}
+    if (w.size() < 3 || !number(w[0]) || w[2].size() != 32 || !number(w[2], 16)) {
+      return std::nullopt;
+    }
+    struct in6_addr address;
+    for (size_t k = 0; k < 16; ++k) {
+      address.s6_addr[k] = static_cast<uint8_t>(*number(w[2].substr(2 * k, 2), 16));
+    }
+    char buf[INET6_ADDRSTRLEN] = {};
+    if (::inet_ntop(AF_INET6, &address, buf, sizeof(buf)) == nullptr) {return std::nullopt;}
+    out[w[1]].insert(buf);
+  }
+  return out;
+}
+
 HostSample sample_host(const std::string & root)
 {
   HostSample s;
@@ -240,6 +303,8 @@ HostSample sample_host(const std::string & root)
   s.before = read_counters(root);
   s.udp = read_sockets(root + "/proc/net/udp");
   s.udp6 = read_sockets(root + "/proc/net/udp6");
+  if (const auto text = read_file(root + "/proc/net/igmp")) {s.igmp = parse_igmp(*text);}
+  if (const auto text = read_file(root + "/proc/net/igmp6")) {s.igmp6 = parse_igmp6(*text);}
   s.after = read_counters(root);
   s.own_inodes = read_own_inodes(root + "/proc/self/fd");
   const std::string core = root + "/proc/sys/net/core/";
@@ -672,6 +737,7 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
   if (!interfaces) {return std::nullopt;}
   DiscoveryLoadInputs::Wireless out;
   std::set<std::string> wireless, wireless6;
+  std::set<std::string> wireless_names, wireless6_names;   // without an alias suffix
   bool ipv6_known = true;
   for (const auto & i : *interfaces) {
     // an IPv6 address may carry its scope, "fe80::1%wlan0"; a locator and udp6 do not
@@ -679,7 +745,8 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
     (i.ipv6 ? out.local_addresses6 : out.local_addresses).insert(address);
     if (!i.up || !i.running || i.loopback || !i.multicast) {continue;}
     // an IPv4 alias has the label "wlan0:1", and /sys has the interface only: "wlan0"
-    const auto is = here.wireless(i.name.substr(0, i.name.find(':')));
+    const std::string name = i.name.substr(0, i.name.find(':'));
+    const auto is = here.wireless(name);
     // unknown: nothing is said about any of them; of an IPv6 address (a veth with a
     // link-local address only, gone before /sys was read) nothing of IPv6, and IPv4 as before
     if (!is && !i.ipv6) {return std::nullopt;}
@@ -687,7 +754,10 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
       ipv6_known = false;
       continue;
     }
-    if (*is) {(i.ipv6 ? wireless6 : wireless).insert(address);}
+    if (*is) {
+      (i.ipv6 ? wireless6 : wireless).insert(address);
+      (i.ipv6 ? wireless6_names : wireless_names).insert(name);
+    }
   }
   const auto is_group = [](const std::string & address) {   // 224.0.0.0/4
       in_addr in{};
@@ -698,10 +768,33 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
       in6_addr in{};
       return ::inet_pton(AF_INET6, address.c_str(), &in) == 1 && in.s6_addr[0] == 0xff;
     };
+  // The veto on a socket bound to every address: the table of the family was read and
+  // parsed, has every wireless interface, and none of them has joined the group of SPDP.
+  // By the address: "ff1e::ffff:efff:1" may be written otherwise.
+  const auto vetoed = [](
+    const std::optional<MulticastMemberships> & table, const std::set<std::string> & names,
+    int family, const char * spdp_group) {
+      if (!table) {return false;}
+      in6_addr want{};
+      if (::inet_pton(family, spdp_group, &want) != 1) {return false;}
+      for (const auto & name : names) {
+        const auto it = table->find(name);
+        if (it == table->end()) {return false;}
+        for (const auto & joined : it->second) {
+          in6_addr have{};
+          if (::inet_pton(family, joined.c_str(), &have) == 1 &&
+            std::memcmp(&have, &want, sizeof(have)) == 0)
+          {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
   const auto add = [&](
     const std::vector<UdpSocket> & sockets, const std::set<std::string> & bound,
     const std::string & any_address, const std::function<bool(const std::string &)> & group,
-    std::set<uint32_t> & udp_ports, std::set<uint32_t> & multicast_ports) {
+    bool any_vetoed, std::set<uint32_t> & udp_ports, std::set<uint32_t> & multicast_ports) {
       for (const auto & socket : sockets) {
         // the tool's own sockets are left out: Fast DDS binds a unicast port without address
         // reuse, so a participant of this namespace never has its port in a socket of the tool's,
@@ -711,17 +804,23 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
         if (any || bound.count(socket.local) > 0) {
           udp_ports.insert(socket.port);
         }
-        if (any || group(socket.local)) {
+        if ((any && !any_vetoed) || group(socket.local)) {
           multicast_ports.insert(socket.port);
         }
       }
     };
   if (!wireless.empty()) {
-    add(*sample.udp, wireless, "0.0.0.0", is_group, out.udp_ports, out.multicast_ports);
+    add(
+      *sample.udp, wireless, "0.0.0.0", is_group,
+      vetoed(sample.igmp, wireless_names, AF_INET, "239.255.0.1"), out.udp_ports,
+      out.multicast_ports);
   }
   // a missing /proc/net/udp6 is no IPv6 here
   if (ipv6_known && !wireless6.empty() && sample.udp6) {
-    add(*sample.udp6, wireless6, "::", is_group6, out.udp6_ports, out.multicast6_ports);
+    add(
+      *sample.udp6, wireless6, "::", is_group6,
+      vetoed(sample.igmp6, wireless6_names, AF_INET6, "ff1e::ffff:efff:1"), out.udp6_ports,
+      out.multicast6_ports);
   }
   return out;
 }

@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <arpa/inet.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -177,6 +178,23 @@ TEST_F(FakeProc, ReadsEveryFile)
   EXPECT_EQ(*s.own_inodes, std::set<uint64_t>{77});
   EXPECT_EQ(s.rmem_max, 212992u);
   EXPECT_FALSE(s.rmem_default);   // absent here: not 0
+}
+
+TEST_F(FakeProc, ReadsTheGroupsOfEachInterface)   // #387
+{
+  // absent (no IPv6, or no multicast in the kernel): unset
+  auto s = sample_host(root);
+  EXPECT_FALSE(s.igmp);
+  EXPECT_FALSE(s.igmp6);
+  write("/proc/net/igmp", "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n");
+  write(
+    "/proc/net/igmp6", "3    wlan0           ff1e0000000000000000ffffefff0001     1 00000004 0\n");
+  s = sample_host(root);
+  EXPECT_EQ(s.igmp, MulticastMemberships{});
+  EXPECT_EQ(s.igmp6, (MulticastMemberships{{"wlan0", {"ff1e::ffff:efff:1"}}}));
+  // a line that cannot be parsed: unset
+  write("/proc/net/igmp6", "3    wlan0\n");
+  EXPECT_FALSE(sample_host(root).igmp6);
 }
 
 TEST_F(FakeProc, CountsTheChangeAndWarnsOnlyForAFailedReassembly)
@@ -1833,6 +1851,194 @@ TEST(Wireless, TheToolsOwnSocketsAreLeftOut)   // #387
   // the multicast ports have the other process's socket only when it is on every address
   EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
   EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7420}));
+}
+
+namespace
+{
+
+/// A group as /proc/net/igmp prints it on this host: the network-order address as a u32 of
+/// this host, %08X.
+std::string igmp_hex(const char * group)
+{
+  in_addr in{};
+  EXPECT_EQ(::inet_pton(AF_INET, group, &in), 1) << group;
+  char buf[9] = {};
+  std::snprintf(buf, sizeof(buf), "%08X", static_cast<unsigned>(in.s_addr));
+  return buf;
+}
+
+/// /proc/net/igmp with these interfaces, each with 224.0.0.1 and the groups given.
+std::string igmp(const std::vector<std::pair<std::string, std::vector<const char *>>> & rows)
+{
+  std::string out = "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n";
+  int index = 1;
+  for (const auto & row : rows) {
+    char head[64] = {};
+    std::snprintf(
+      head, sizeof(head), "%d\t%-10s: %5zu %7s\n", index++, row.first.c_str(),
+      row.second.size() + 1, "V3");
+    out += head;
+    std::vector<const char *> groups{"224.0.0.1"};
+    groups.insert(groups.end(), row.second.begin(), row.second.end());
+    for (const char * g : groups) {
+      out += "\t\t\t\t" + igmp_hex(g) + "     1 0:00000000\t\t0\n";
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(Wireless, TheGroupsOfIgmp)   // #387
+{
+  // as a little-endian host prints them: the bytes of the address reversed
+  const std::string little =
+    "Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n"
+    "1\tlo        :     1      V3\n"
+    "\t\t\t\t010000E0     1 0:00000000\t\t0\n"
+    "2\twlan0     :     3      V3\n"
+    "\t\t\t\t0100FFEF     2 0:00000000\t\t0\n"
+    "\t\t\t\tFB0000E0     1 0:00000000\t\t0\n"
+    "\t\t\t\t010000E0     1 0:00000000\t\t0\n"
+    "3\tlongname15chars:     1      V3\n"
+    "\t\t\t\t010000E0     1 0:00000000\t\t0\n";
+  if (htonl(1) != 1) {
+    EXPECT_EQ(igmp_hex("239.255.0.1"), "0100FFEF");
+    const auto table = parse_igmp(little);
+    ASSERT_TRUE(table);
+    EXPECT_EQ(
+      *table, (MulticastMemberships{{"lo", {"224.0.0.1"}},
+        {"wlan0", {"239.255.0.1", "224.0.0.251", "224.0.0.1"}},
+        {"longname15chars", {"224.0.0.1"}}}));
+  }
+  // as this host prints them, whatever its byte order
+  const auto table = parse_igmp(igmp({{"eth0", {}}, {"wlan0", {"239.255.0.1"}}}));
+  ASSERT_TRUE(table);
+  EXPECT_EQ(
+    *table, (MulticastMemberships{{"eth0", {"224.0.0.1"}},
+      {"wlan0", {"224.0.0.1", "239.255.0.1"}}}));
+  // no interface; a line that cannot be parsed leaves the whole table unset
+  EXPECT_EQ(
+    parse_igmp("Idx\tDevice    :  Count Querier\tGroup    Users Timer\tReporter\n"),
+    MulticastMemberships{});
+  EXPECT_FALSE(parse_igmp(""));
+  EXPECT_FALSE(parse_igmp("2\twlan0     :     3      V3\n"));   // no header
+  // a group of no interface, of 7 digits, not hexadecimal; an interface without an index, a
+  // tab or a colon
+  const std::vector<std::string> unparsed{
+    "\t\t\t\t010000E0     1 0:00000000\t\t0\n",
+    "2\twlan0     :     3      V3\n\t\t\t\t10000E0     1 0:0\t\t0\n",
+    "2\twlan0     :     3      V3\n\t\t\t\tG10000E0     1 0:0\t\t0\n",
+    "x\twlan0     :     3      V3\n",
+    "2 wlan0     :     3      V3\n",
+    "2\twlan0          3      V3\n"};
+  for (const auto & bad : unparsed) {
+    EXPECT_FALSE(parse_igmp(little.substr(0, little.find('\n') + 1) + bad)) << bad;
+  }
+}
+
+TEST(Wireless, TheGroupsOfIgmp6)   // #387
+{
+  const auto table = parse_igmp6(
+    "1    lo              ff020000000000000000000000000001     1 0000000C 0\n"
+    "3    wlan0           ff1e0000000000000000ffffefff0001     1 00000004 0\n"
+    "3    wlan0           ff020000000000000000000000000001     1 0000000C 0\n");
+  ASSERT_TRUE(table);
+  EXPECT_EQ(
+    *table, (MulticastMemberships{{"lo", {"ff02::1"}},
+      {"wlan0", {"ff1e::ffff:efff:1", "ff02::1"}}}));
+  EXPECT_EQ(parse_igmp6(""), MulticastMemberships{});
+  const std::vector<std::string> unparsed{
+    "3    wlan0           ff1e0000000000000000ffffefff001     1 00000004 0\n",
+    "3    wlan0           ff1e0000000000000000ffffefff000g     1 00000004 0\n",
+    "x    wlan0           ff1e0000000000000000ffffefff0001     1 00000004 0\n",
+    "3    wlan0\n"};
+  for (const auto & bad : unparsed) {
+    EXPECT_FALSE(parse_igmp6(bad)) << bad;
+  }
+}
+
+TEST(Wireless, NoGroupOnTheWifiVetoesASocketOnEveryAddress)   // #387
+{
+  using Interfaces = std::vector<LocalInterface>;
+  const LocalInterface wlan6{"wlan0", "2001:db8::7", true, true, true, false, true};
+  const LocalInterface eth6{"eth0", "2001:db8::5", true, true, true, false, true};
+  auto sample = sockets();
+  sample.udp6 = std::vector<UdpSocket>{
+    {7400, 11, 0, "::"}, {7410, 12, 0, "::"}, {7400, 16, 0, "ff1e::ffff:efff:1"}};
+  const auto host = wireless_host(Interfaces{kLo, kEth, eth6, kWlan, wlan6});
+  // the group on the Wi-Fi: as without the table
+  sample.igmp = parse_igmp(igmp({{"lo", {}}, {"eth0", {}}, {"wlan0", {"239.255.0.1"}}}));
+  sample.igmp6 = MulticastMemberships{
+    {"lo", {"ff02::1"}}, {"eth0", {"ff02::1"}}, {"wlan0", {"ff02::1", "ff1e::ffff:efff:1"}}};
+  ASSERT_TRUE(sample.igmp);
+  auto here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
+  // ... written otherwise, the same address
+  sample.igmp6 = MulticastMemberships{{"wlan0", {"ff1e:0::ffff:efff:0001"}}};
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
+  // the group on the Ethernet only: a socket on every address is not counted, one on the
+  // group is; the unicast ports stay
+  sample.igmp = parse_igmp(igmp({{"lo", {}}, {"eth0", {"239.255.0.1"}}, {"wlan0", {}}}));
+  sample.igmp6 = MulticastMemberships{
+    {"eth0", {"ff02::1", "ff1e::ffff:efff:1"}}, {"wlan0", {"ff02::1"}}};
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400}));   // the socket on the group
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400}));
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410}));
+  // each family by its own table: the IPv4 group joined, the IPv6 one not
+  sample.igmp = parse_igmp(igmp({{"wlan0", {"239.255.0.1"}}}));
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400}));
+  // another group on the Wi-Fi is not the one of SPDP
+  sample.igmp = parse_igmp(igmp({{"wlan0", {"239.255.0.2", "224.0.0.251"}}}));
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400}));
+  // an alias is its interface
+  const LocalInterface wlan_alias{"wlan0:1", "192.168.9.9", false, true, true, false, true};
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, wlan_alias}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400}));
+
+  // no veto: a table that cannot be read or parsed, or without a wireless interface
+  sample.igmp.reset();
+  sample.igmp6.reset();
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
+  sample.igmp = parse_igmp(igmp({{"lo", {}}, {"eth0", {}}}) + "\t\t\t\tbad\n");
+  EXPECT_FALSE(sample.igmp);
+  sample.igmp = parse_igmp(igmp({{"lo", {}}, {"eth0", {"239.255.0.1"}}}));
+  sample.igmp6 = MulticastMemberships{{"eth0", {"ff1e::ffff:efff:1"}}};
+  here = wireless_sockets(sample, host);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
+  // one of two Wi-Fis missing from the table is enough
+  const LocalInterface wlan2{"wlan2", "192.168.10.10", false, true, true, false, true};
+  sample.igmp = parse_igmp(igmp({{"wlan0", {}}}));
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan2}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
+  sample.igmp = parse_igmp(igmp({{"wlan0", {}}, {"wlan2", {}}}));
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan2}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400}));
+  // the group on one of the two Wi-Fis: no veto
+  sample.igmp = parse_igmp(igmp({{"wlan0", {}}, {"wlan2", {"239.255.0.1"}}}));
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan2}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->multicast_ports, (std::set<uint32_t>{7400, 7410}));
 }
 
 /// What /sys says: "wlan0" and "eth0" only, and nothing of any other name.
