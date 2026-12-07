@@ -782,6 +782,14 @@ unless a count is given, and nothing was measured on the wireless link):
   participant was no longer on Wi-Fi at all and did not find the other host's nodes; with one that keeps
   only the Wi-Fi interface it stayed (3 of 3). A whitelisted participant binds the multicast
   port to its address and to `239.255.0.1`; the second socket is the listener the rule sees.
+- **Wired and Wi-Fi both up** (2026-12-08; the defaults on Jazzy and Lyrical, the whitelist on
+  Jazzy only; the dev host with its wired and Wi-Fi interfaces up on two different subnets,
+  the other host on the Wi-Fi one only). With the defaults a participant bound its sockets to
+  `0.0.0.0`, announced the addresses of both interfaces, reached the other host over
+  `UDPv4`, and the code was said (6 of 6). With an interface whitelist that keeps only the
+  wired interface the code went away (3 of 3): the sockets were on the wired address and
+  `239.255.0.1`, the participant announced the wired address only, and it did not find the
+  other host's nodes, which are not on that network.
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
   did not find each other (3 of 3), and the code was not said: the rule then read only
   `/proc/net/udp`, so a participant that used IPv6 only was never reported. IPv6 multicast
@@ -793,8 +801,7 @@ unless a count is given, and nothing was measured on the wireless link):
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); with the same
   two hosts and profiles and a build of that change the code was said (Lyrical, 3 of 3).
 
-Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
-whose wired and wireless interfaces are both up, with a whitelist of the wired one; and a
+Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a
 participant with the same host id in another network namespace. The blind spot of the next
 paragraph was checked between the two hosts on 2026-12-07 without a capture (Lyrical, one
 run): with `unicast_discovery.xml` and both hosts as peers on the talker and the listener,
