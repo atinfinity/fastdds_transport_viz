@@ -305,7 +305,7 @@ GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付�
 participant もノードと同様に既定の participant プロファイルをここから取ります。Fast DDS 3.x では、
 ノードと同じく、古い `FASTRTPS_` の名前はインストールされた rmw_fastrtps_cpp が 9.6.3 より古いときだけ
 読み、それ以外ではそれを無視すると警告します。
-[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986))、
+[ros2/rmw_fastrtps#986](https://github.com/ros2/rmw_fastrtps/pull/986) 参照)、
 `ROS_DISCOVERY_SERVER`、`ROS2_EASY_MODE`、`ROS_AUTOMATIC_DISCOVERY_RANGE`、`ROS_STATIC_PEERS` を揃え、ネットワークと
 IPC の名前空間も同じにします (コンテナなら `network_mode` / `ipc`)。Jazzy 以降では、観測用 participant にも
 range と static peer を、`rmw_fastrtps` がノードの participant に与えるのと同じ方法でプロファイルの上に適用します。
