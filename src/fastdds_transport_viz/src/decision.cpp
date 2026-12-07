@@ -2217,10 +2217,12 @@ DiscoveryLoad discovery_load(const Snapshot & snapshot)
   // DDS rewrites the addresses of a participant of this host to loopback in what the tool
   // receives, so the address only says "of this host".
   // UDPv4 and UDPv6 alike, each with the sockets and addresses of its own family (#387).
+  // The multicast port is the tool's own: a participant found by multicast uses the same.
   if (const auto & here = snapshot.discovery_inputs.wireless;
     here && (!here->udp_ports.empty() || !here->udp6_ports.empty()))
   {
-    const uint32_t spdp = 7400U + 250U * static_cast<uint32_t>(snapshot.domain);
+    const uint32_t spdp = snapshot.discovery_inputs.spdp_port.value_or(
+      7400U + 250U * static_cast<uint32_t>(snapshot.domain));
     const auto over_wifi_by = [&](const Participant & p, LocatorKind kind) {
         const bool v6 = kind == LocatorKind::UDPv6;
         const auto & ports = v6 ? here->udp6_ports : here->udp_ports;
@@ -3168,8 +3170,9 @@ const std::map<std::string, CodeInfo> & explanations()
         "A participant of this host uses SIMPLE discovery, the socket of its discovery traffic "
         "is bound to a wireless interface of this host that is up and carries multicast, or to "
         "every address while there is such an interface, and a process of this host other "
-        "than the tool listens on the multicast port of discovery (7400 + 250 x domain; or "
-        "the participant announces a multicast locator). Fast DDS sends the announcements of "
+        "than the tool listens on the multicast port of discovery (the tool's own, from its "
+        "port parameters: 7400 + 250 x domain by default; or the participant announces a "
+        "multicast locator). Fast DDS sends the announcements of "
         "a participant with the default settings (SPDP) to 239.255.0.1 (ff1e::ffff:efff:1 over "
         "UDPv6) out of every interface "
         "it uses, so they go out over Wi-Fi, also when every node is on this host. On Wi-Fi "
