@@ -173,6 +173,8 @@ private:
   std::vector<std::string> members_;
 };
 
+}  // namespace
+
 std::string ament_share_directory(const std::string & package)
 {
   try {
@@ -185,8 +187,6 @@ std::string ament_share_directory(const std::string & package)
     return "";   // not installed here, or no index (AMENT_PREFIX_PATH is not set)
   }
 }
-
-}  // namespace
 
 std::optional<std::pair<std::string, std::string>> type_description_file(
   const std::string & ros_type)

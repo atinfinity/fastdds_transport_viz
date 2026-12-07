@@ -3085,7 +3085,8 @@ const std::map<std::string, CodeInfo> & explanations()
         Severity::Info}},
     {"socket-buffer-too-small", {
         "The default participant profile of the tool's environment (FASTRTPS_DEFAULT_PROFILES_FILE "
-        "on Fast DDS 2.x, FASTDDS_DEFAULT_PROFILES_FILE on 3.x) asks for a UDP socket buffer "
+        "on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, where the old name is also read "
+        "only while rmw_fastrtps_cpp is older than 9.6.3) asks for a UDP socket buffer "
         "larger than this host allows: a receiveBufferSize of a UDP "
         "transport descriptor (listen_socket_buffer_size for the built-in transports) above "
         "net.core.rmem_max, or a sendBufferSize (send_socket_buffer_size) above "
