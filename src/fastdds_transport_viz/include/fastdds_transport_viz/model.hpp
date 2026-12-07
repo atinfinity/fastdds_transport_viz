@@ -848,6 +848,11 @@ struct DiscoveryLoadInputs
     /// UDPv4 ports with a socket that is not the tool's own and receives multicast: bound to
     /// every address or to a group address, while there is such an interface
     std::set<uint32_t> multicast_ports;
+    /// The same of IPv6 (#387): the IPv6 addresses without their scope, and the UDPv6 ports
+    /// of /proc/net/udp6 ("::" is every address, a group address is in ff00::/8)
+    std::set<std::string> local_addresses6;
+    std::set<uint32_t> udp6_ports;
+    std::set<uint32_t> multicast6_ports;
   };
   /// Unset: could not be read, and the code is never said.
   std::optional<Wireless> wireless;

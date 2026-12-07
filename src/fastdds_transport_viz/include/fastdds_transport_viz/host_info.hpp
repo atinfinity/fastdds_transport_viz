@@ -34,8 +34,9 @@ struct UdpSocket
   uint32_t port{0};
   uint64_t inode{0};
   uint64_t drops{0};   // sk_drops: receive-buffer overflows, and checksum / filter / memory drops
-  /// The IPv4 address it is bound to, "0.0.0.0" for every address (#253); "" for a row of
-  /// /proc/net/udp6, or when the column is not the 8 hex digits of an IPv4 address.
+  /// The address it is bound to: of /proc/net/udp the IPv4 address, "0.0.0.0" for every
+  /// address (#253); of /proc/net/udp6 the IPv6 address as inet_ntop writes it, "::" for every
+  /// address (#387). "" when the column is neither 8 nor 32 hex digits.
   std::string local;
 };
 
@@ -203,11 +204,16 @@ struct WirelessHost
 /// binds the sockets of a participant without an interface whitelist to 0.0.0.0 and sends
 /// multicast out of every interface; with a whitelist it binds them to the addresses of the
 /// whitelist. Also the ports on which a socket of another process can receive multicast (bound
-/// to 0.0.0.0 or to a group address): a participant that listens for the announcements of the
-/// others has one on 7400 + 250 x domain, which it does not announce by default. No port when
-/// no interface is wireless. Unset, and the code never said, when the interfaces,
-/// /proc/net/udp or the tool's own sockets could not be read, or the kernel did not say of an
-/// interface that could carry the multicast whether it is wireless.
+/// to 0.0.0.0 or to a group address, 224.0.0.0/4): a participant that listens for the
+/// announcements of the others has one on 7400 + 250 x domain, which it does not announce by
+/// default. The same of IPv6 (#387), from /proc/net/udp6 and the IPv6 addresses of the
+/// interfaces (without their scope): every address is "::", a group address is in ff00::/8.
+/// No port when no interface is wireless. Unset, and the code never said, when the
+/// interfaces, /proc/net/udp or the tool's own sockets could not be read, or the kernel did
+/// not say of an interface that could carry the multicast whether it is wireless; a
+/// /proc/net/udp6 that cannot be read is no IPv6, and gives no IPv6 port, and so does an
+/// unknown answer of /sys asked of an IPv6 address only: what was said of IPv4 before #387
+/// stays said.
 std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
   const HostSample & sample, const WirelessHost & here);
 

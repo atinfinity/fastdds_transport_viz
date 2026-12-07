@@ -302,6 +302,42 @@ TEST(HostParsers, DamagedTablesAreUnknown)
   EXPECT_TRUE(parse_snmp6("Udp6RcvbufErrors many\n").empty());
 }
 
+TEST(HostParsers, TheAddressOfAnIpv6Socket)   // #387
+{
+  // /proc/net/udp6 prints the 4 32-bit words of the address, each as the value of its bytes
+  // on this host (little-endian here): ::, ::1, ff1e::ffff:efff:1, 2001:db8::7
+  const std::string table =
+    "  sl  local_address                         remote_address                        st "
+    "tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops\n"
+    "  1: 00000000000000000000000000000000:1CE8 00000000000000000000000000000000:0000 07 "
+    "00000000:00000000 00:00000000 00000000  1000        0 101 2 0000000000000000 0\n"
+    "  2: 00000000000000000000000001000000:1CF2 00000000000000000000000000000000:0000 07 "
+    "00000000:00000000 00:00000000 00000000  1000        0 102 2 0000000000000000 0\n"
+    "  3: 00001EFF00000000FFFF00000100FFEF:1CE8 00000000000000000000000000000000:0000 07 "
+    "00000000:00000000 00:00000000 00000000  1000        0 103 2 0000000000000000 0\n"
+    "  4: B80D0120000000000000000007000000:1CF4 00000000000000000000000000000000:0000 07 "
+    "00000000:00000000 00:00000000 00000000  1000        0 104 2 0000000000000000 3\n";
+  const auto sockets = parse_udp_sockets(table);
+  ASSERT_TRUE(sockets);
+  ASSERT_EQ(sockets->size(), 4u);
+  const uint32_t one = 1;
+  if (reinterpret_cast<const unsigned char *>(&one)[0] == 1) {   // the kernel's byte order
+    EXPECT_EQ((*sockets)[0].local, "::");
+    EXPECT_EQ((*sockets)[1].local, "::1");
+    EXPECT_EQ((*sockets)[2].local, "ff1e::ffff:efff:1");
+    EXPECT_EQ((*sockets)[3].local, "2001:db8::7");
+  }
+  EXPECT_EQ((*sockets)[1].port, 7410u);
+  EXPECT_EQ((*sockets)[3].drops, 3u);
+  // an address that is no hex is no address, and the row is still read
+  std::string bad = table;
+  bad.replace(bad.find("B80D0120"), 8, "B80D012X");
+  const auto read = parse_udp_sockets(bad);
+  ASSERT_TRUE(read);
+  EXPECT_EQ((*read)[3].local, "");
+  EXPECT_EQ((*read)[3].port, 7412u);
+}
+
 TEST(HostDelta, ABackwardsCounterIsUnknown)
 {
   const auto base = sample(0, 0, 10, 10);
@@ -1661,7 +1697,7 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
   ASSERT_TRUE(here);
   EXPECT_TRUE(here->udp_ports.empty());
   EXPECT_EQ(here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5"}));
-  // a Wi-Fi that is not associated, is down, or has no IPv4 address (only that is looked at)
+  // a Wi-Fi that is not associated, is down, or has no IPv4 address (no IPv4 port)
   auto off = kWlan;
   off.up = false;
   off.running = false;
@@ -1700,6 +1736,74 @@ TEST(Wireless, TheSocketsBoundToAWirelessInterface)   // #253
   here = wireless_sockets(sockets(), unknown);
   ASSERT_TRUE(here);
   EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+}
+
+TEST(Wireless, TheSocketsOfIpv6)   // #387
+{
+  using Interfaces = std::vector<LocalInterface>;
+  const LocalInterface wlan6{"wlan0", "2001:db8::7", true, true, true, false, true};
+  const LocalInterface eth6{"eth0", "2001:db8::5", true, true, true, false, true};
+  // /proc/net/udp6 as participants with a UDPv6 transport only bind it: 7400 and 7410 to
+  // every address, a whitelisted one to the Wi-Fi (7412), to the Ethernet (7414), to
+  // loopback (7416) and to the group (7400); 7420 is the tool's own
+  auto sample = sockets();
+  sample.udp6 = std::vector<UdpSocket>{
+    {7400, 11, 0, "::"}, {7410, 12, 0, "::"}, {7412, 13, 0, "2001:db8::7"},
+    {7414, 14, 0, "2001:db8::5"}, {7416, 15, 0, "::1"}, {7400, 16, 0, "ff1e::ffff:efff:1"},
+    {7418, 17, 0, ""}, {7420, 18, 0, "::"}};
+  sample.own_inodes = std::set<uint64_t>{8, 9, 18};
+  // a Wi-Fi with IPv6 addresses only: no IPv4 port, the IPv6 ones by the same rules
+  auto here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, eth6, kWlan6, wlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_TRUE(here->udp_ports.empty());
+  EXPECT_TRUE(here->multicast_ports.empty());
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420}));
+  EXPECT_EQ(here->multicast6_ports, (std::set<uint32_t>{7400, 7410}));
+  // the addresses without their scope, apart from those of IPv4
+  EXPECT_EQ(
+    here->local_addresses6, (std::set<std::string>{"2001:db8::5", "2001:db8::7", "fe80::7"}));
+  EXPECT_EQ(here->local_addresses, (std::set<std::string>{"127.0.0.1", "192.168.1.5"}));
+  // the link-local address alone is enough for a socket on "::"
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7420}));
+  // both families on the Wi-Fi
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_EQ(here->udp6_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420}));
+  // a Wi-Fi with an IPv4 address only: the IPv6 sockets are not on it
+  here = wireless_sockets(sample, wireless_host(Interfaces{kLo, kEth, eth6, kWlan}));
+  ASSERT_TRUE(here);
+  EXPECT_FALSE(here->udp_ports.empty());
+  EXPECT_TRUE(here->udp6_ports.empty());
+  EXPECT_TRUE(here->multicast6_ports.empty());
+  // /proc/net/udp6 cannot be read: no IPv6 here, and IPv4 is still said
+  auto no_udp6 = sample;
+  no_udp6.udp6.reset();
+  here = wireless_sockets(no_udp6, wireless_host(Interfaces{kLo, kEth, kWlan, wlan6}));
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_TRUE(here->udp6_ports.empty());
+  // the kernel does not say whether an interface with IPv6 addresses only is wireless: no
+  // IPv6 port, and IPv4 is still said, as before #387
+  const LocalInterface veth6{"veth1", "fe80::9%veth1", true, true, true, false, true};
+  auto unknown = wireless_host(Interfaces{kLo, kEth, kWlan, wlan6, veth6});
+  unknown.wireless = [](const std::string & name) {
+      return name == "veth1" ? std::nullopt : std::optional<bool>(name == "wlan0");
+    };
+  here = wireless_sockets(sample, unknown);
+  ASSERT_TRUE(here);
+  EXPECT_EQ(here->udp_ports, (std::set<uint32_t>{7400, 7410, 7412, 7420, 7650}));
+  EXPECT_TRUE(here->udp6_ports.empty());
+  EXPECT_TRUE(here->multicast6_ports.empty());
+  // ... and of an interface with an IPv4 address too: unknown, also when its IPv6 row comes
+  // first
+  unknown = wireless_host(Interfaces{kLo, kEth, wlan6, kWlan});
+  unknown.wireless = [](const std::string & name) {
+      return name == "wlan0" ? std::nullopt : std::optional<bool>(false);
+    };
+  EXPECT_FALSE(wireless_sockets(sample, unknown));
 }
 
 /// What /sys says: "wlan0" and "eth0" only, and nothing of any other name.

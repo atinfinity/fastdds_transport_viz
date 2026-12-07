@@ -783,12 +783,15 @@ unless a count is given, and nothing was measured on the wireless link):
   only the Wi-Fi interface it stayed (3 of 3). A whitelisted participant binds the multicast
   port to its address and to `239.255.0.1`; the second socket is the listener the rule sees.
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
-  did not find each other (3 of 3), and the code was not said: the rule reads only
-  `/proc/net/udp`, so a participant that uses IPv6 only is never reported. IPv6 multicast
+  did not find each other (3 of 3), and the code was not said: the rule then read only
+  `/proc/net/udp`, so a participant that used IPv6 only was never reported. IPv6 multicast
   did not cross that Wi-Fi network while IPv6 unicast did. With both hosts' IPv6 addresses
   in `initialPeersList` (Lyrical, 3 of 3) the nodes connected, the tool saw the pair over
   `UDPv6`, and the code was still not said, although a socket on the multicast port was
-  bound to `::` in `/proc/net/udp6`.
+  bound to `::` in `/proc/net/udp6`. Since then the rule reads `/proc/net/udp6` too and
+  applies the same conditions to a `SIMPLE` participant that announces a UDPv6 locator
+  ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); with the same
+  two hosts and profiles and a build of that change the code was said (Lyrical, 3 of 3).
 
 Still open in [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host
 whose wired and wireless interfaces are both up, with a whitelist of the wired one; and a

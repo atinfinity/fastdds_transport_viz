@@ -726,11 +726,14 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   ホワイトリストを使う participant は、マルチキャストポートを自分のアドレスと `239.255.0.1` の 2 つにバインドします。
   ルールが待ち受けとして見るのは 2 つ目のソケットです。
 - **IPv6** (Jazzy。両方のホストのすべての participant で UDPv6 だけ)。2 台のホストのノードは互いを見つけられず
-  (3 回中 3 回)、コードも付きませんでした。ルールが読むのは `/proc/net/udp` だけなので、IPv6 だけを使う
-  participant は決して報告されません。その Wi-Fi ネットワークでは IPv6 のユニキャストは通り、マルチキャストは
+  (3 回中 3 回)、コードも付きませんでした。当時のルールは `/proc/net/udp` しか読まなかったので、IPv6 だけを使う
+  participant は報告されませんでした。その Wi-Fi ネットワークでは IPv6 のユニキャストは通り、マルチキャストは
   通りませんでした。両方のホストの IPv6 アドレスを `initialPeersList` に入れると (Lyrical、3 回中 3 回)
   ノードはつながり、ツールはペアを `UDPv6` と判定しましたが、`/proc/net/udp6` でマルチキャストポートの
-  ソケットが `::` に bind されていても、コードは付きませんでした。
+  ソケットが `::` に bind されていても、コードは付きませんでした。その後、ルールは `/proc/net/udp6` も読み、
+  UDPv6 のロケータを知らせる `SIMPLE` の participant にも同じ条件を当てるようになりました
+  ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。同じ 2 台のホストとプロファイルで、
+  この変更のビルドではコードが付きました (Lyrical、3 回中 3 回)。
 
 [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) でまだ確認していないのは、
 有線と無線のインターフェースが両方立ち上がっているホストと有線のホワイトリスト、

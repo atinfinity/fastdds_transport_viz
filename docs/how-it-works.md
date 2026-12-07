@@ -1005,7 +1005,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   locator for discovery, which Fast DDS does not do by default). The sockets are those of
   `/proc/net/udp`. An interface counts when it is up and running, is not loopback, has the
   `MULTICAST` flag and an IPv4 address, and the kernel calls it wireless:
-  `/sys/class/net/<interface>/wireless` or `phy80211` exists.
+  `/sys/class/net/<interface>/wireless` or `phy80211` exists. The same is checked for a
+  UDPv6 unicast locator, each family with its own sockets and addresses: the sockets of
+  `/proc/net/udp6`, every address `::`, a group address in `ff00::/8`, a UDPv6 multicast
+  locator, and an interface with an IPv6 address.
 - **It sees who listens, not who sends.** A participant with the default settings both
   sends its announcements to the group and listens there, and one with
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` does neither, so the listening socket stands
@@ -1016,19 +1019,20 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   announced address cannot be compared with the address of the interface. The port can.
 - **It never guesses.** When the interfaces, `/sys`, `/proc/net/udp` or the tool's own
   sockets cannot be read, or the kernel does not say whether one of the interfaces is
-  wireless, the code is not said.
+  wireless, the code is not said. A `/proc/net/udp6` that cannot be read is taken as no
+  IPv6 on the host, and the kernel not saying it of an interface with IPv6 addresses only
+  leaves IPv6 unknown: only the UDPv6 part is then not said.
   `--json` has no field for it besides the code, and no interface is named.
 - **What it does not see.** Participants of other hosts (their interfaces are unknown here);
   a container with its own network namespace, where the interface is virtual whatever is
-  behind it; IPv6; and the initial peers of a participant, which are not announced. A
+  behind it; and the initial peers of a participant, which are not announced. A
   participant with an interface whitelist that leaves the wireless interface out is bound
   elsewhere and does not have the code, and neither has one with
   `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` alone, which opens no socket on the multicast port.
   The listening socket is not tied to a participant: next to a default participant a
   `LOCALHOST` one meets the conditions as well, and with only `LOCALHOST` nodes a plain UDP
   socket of another process on the multicast port gave the code, a false report
-  ([measured](pitfalls.md#when-discovery-is-the-load)). A participant that uses UDPv6 only
-  is not seen, as only `/proc/net/udp` is read.
+  ([measured](pitfalls.md#when-discovery-is-the-load)).
   **The shipped `config/unicast_discovery.xml` is a blind spot**: its participants do not
   listen on that port either, so the code goes away, while with the default range they still
   send their announcements to the group
@@ -1053,7 +1057,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Later runs on a Wi-Fi-only host and between two hosts on one Wi-Fi network are
   [summarised with the remedies](pitfalls.md#when-discovery-is-the-load).
   Whose socket listens, a host with mixed settings, several interfaces and IPv6 were checked
-  on 2026-12-05 ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)). Still open in
+  on 2026-12-05, and IPv6 discovery that works between hosts on 2026-12-07
+  ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)): there the code
+  was missed, as the rule read `/proc/net/udp` only. With the UDPv6 part, added after that
+  run, the same setup gave the code. Still open in
   [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
   and wireless interfaces are both up, and the same host id in another network namespace.
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were

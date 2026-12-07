@@ -266,7 +266,8 @@ void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
 /// UDPv4 unicast locator for its metatraffic, at an address of this host, whose port is among
 /// the `udp_ports` of `discovery_inputs.wireless`, and 7400 + 250 x domain is among its
 /// `multicast_ports` or the participant announces a UDPv4 multicast locator for its
-/// metatraffic (never when `wireless` is unset), and
+/// metatraffic; or the same of UDPv6 with `local_addresses6`, `udp6_ports` and
+/// `multicast6_ports` (#387) (never when `wireless` is unset), and
 /// discovery-traffic-dominant when the metatraffic measured, that to the tool aside, is
 /// kDiscoveryTrafficDominantMinBytesPerSecond or more and more than everything else the
 /// participants sent; never when the numbers are a lower bound. Pure function.

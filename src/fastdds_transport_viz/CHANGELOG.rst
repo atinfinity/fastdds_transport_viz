@@ -2,6 +2,15 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* ``discovery-multicast-over-wifi`` covers IPv6 (#387): a ``SIMPLE`` participant that announces a
+  UDPv6 unicast locator for discovery is judged by the sockets of ``/proc/net/udp6`` (``::`` for
+  every address, a group address in ``ff00::/8``) and the IPv6 addresses of the wireless
+  interfaces, each family with its own sockets. Before, only ``/proc/net/udp`` was read, and a
+  two-host run with UDPv6 only on Wi-Fi did not get the code although the multicast port was
+  bound to ``::``. A ``/proc/net/udp6`` that cannot be read is no IPv6; the JSON is unchanged.
+
 2.7.1 (2026-12-05)
 ------------------
 * The why sentence of a pair without SHM on one side names the cause, as with

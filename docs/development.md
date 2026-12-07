@@ -310,7 +310,9 @@ run starts the longest first
   `discovery-multicast-over-wifi` for a `SIMPLE` participant of this host whose discovery
   port is among the sockets on a wireless interface while somebody but the tool listens on
   the multicast port of the domain, and not without one of these, for another host, or when
-  the sockets are unknown; `test_host_info`
+  the sockets are unknown; `DiscoveryLoad.SaysItOfParticipantsThatUseUdpv6` has the same
+  for a participant with a UDPv6 locator and the sockets of `/proc/net/udp6` (#387), and not
+  with IPv4 sockets on those ports; `test_host_info`
   (`Wireless.*`) reads a fake `/sys` and saved socket tables. No test has a wireless
   interface; one live run on a host with Wi-Fi up is in the
   [verification log](verification-log.md#verification-results).

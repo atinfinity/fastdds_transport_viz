@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -210,6 +211,22 @@ std::optional<std::vector<UdpSocket>> parse_udp_sockets(const std::string & text
       in.s_addr = static_cast<in_addr_t>(*address);
       char buf[INET_ADDRSTRLEN] = {};
       if (::inet_ntop(AF_INET, &in, buf, sizeof(buf)) != nullptr) {socket.local = buf;}
+    }
+    // /proc/net/udp6: the 4 32-bit words of the in6_addr, each as %08X of its value on this
+    // host (#387)
+    if (colon == 32) {
+      struct in6_addr in6;
+      bool read = true;
+      for (size_t k = 0; k < 4 && read; ++k) {
+        const auto word = number(w[1].substr(8 * k, 8), 16);
+        read = word && *word <= 0xffffffffu;
+        if (read) {
+          const auto value = static_cast<uint32_t>(*word);
+          std::memcpy(&in6.s6_addr[4 * k], &value, sizeof(value));
+        }
+      }
+      char buf[INET6_ADDRSTRLEN] = {};
+      if (read && ::inet_ntop(AF_INET6, &in6, buf, sizeof(buf)) != nullptr) {socket.local = buf;}
     }
     out.push_back(std::move(socket));
   }
@@ -654,30 +671,53 @@ std::optional<DiscoveryLoadInputs::Wireless> wireless_sockets(
   const auto interfaces = here.interfaces();
   if (!interfaces) {return std::nullopt;}
   DiscoveryLoadInputs::Wireless out;
-  std::set<std::string> wireless;
+  std::set<std::string> wireless, wireless6;
+  bool ipv6_known = true;
   for (const auto & i : *interfaces) {
-    if (i.ipv6) {continue;}
-    out.local_addresses.insert(i.address);
+    // an IPv6 address may carry its scope, "fe80::1%wlan0"; a locator and udp6 do not
+    const std::string address = i.ipv6 ? without_scope(i.address) : i.address;
+    (i.ipv6 ? out.local_addresses6 : out.local_addresses).insert(address);
     if (!i.up || !i.running || i.loopback || !i.multicast) {continue;}
     // an IPv4 alias has the label "wlan0:1", and /sys has the interface only: "wlan0"
     const auto is = here.wireless(i.name.substr(0, i.name.find(':')));
-    if (!is) {return std::nullopt;}   // unknown: nothing is said about any of them
-    if (*is) {wireless.insert(i.address);}
+    // unknown: nothing is said about any of them; of an IPv6 address (a veth with a
+    // link-local address only, gone before /sys was read) nothing of IPv6, and IPv4 as before
+    if (!is && !i.ipv6) {return std::nullopt;}
+    if (!is) {
+      ipv6_known = false;
+      continue;
+    }
+    if (*is) {(i.ipv6 ? wireless6 : wireless).insert(address);}
   }
-  if (wireless.empty()) {return out;}
   const auto is_group = [](const std::string & address) {   // 224.0.0.0/4
       in_addr in{};
       return ::inet_pton(AF_INET, address.c_str(), &in) == 1 &&
              (ntohl(in.s_addr) >> 28) == 0xEU;
     };
-  for (const auto & socket : *sample.udp) {
-    const bool any = socket.local == "0.0.0.0";
-    if (any || wireless.count(socket.local) > 0) {
-      out.udp_ports.insert(socket.port);
-    }
-    if ((any || is_group(socket.local)) && sample.own_inodes->count(socket.inode) == 0) {
-      out.multicast_ports.insert(socket.port);
-    }
+  const auto is_group6 = [](const std::string & address) {   // ff00::/8
+      in6_addr in{};
+      return ::inet_pton(AF_INET6, address.c_str(), &in) == 1 && in.s6_addr[0] == 0xff;
+    };
+  const auto add = [&](
+    const std::vector<UdpSocket> & sockets, const std::set<std::string> & bound,
+    const std::string & any_address, const std::function<bool(const std::string &)> & group,
+    std::set<uint32_t> & udp_ports, std::set<uint32_t> & multicast_ports) {
+      for (const auto & socket : sockets) {
+        const bool any = socket.local == any_address;
+        if (any || bound.count(socket.local) > 0) {
+          udp_ports.insert(socket.port);
+        }
+        if ((any || group(socket.local)) && sample.own_inodes->count(socket.inode) == 0) {
+          multicast_ports.insert(socket.port);
+        }
+      }
+    };
+  if (!wireless.empty()) {
+    add(*sample.udp, wireless, "0.0.0.0", is_group, out.udp_ports, out.multicast_ports);
+  }
+  // a missing /proc/net/udp6 is no IPv6 here
+  if (ipv6_known && !wireless6.empty() && sample.udp6) {
+    add(*sample.udp6, wireless6, "::", is_group6, out.udp6_ports, out.multicast6_ports);
   }
   return out;
 }
