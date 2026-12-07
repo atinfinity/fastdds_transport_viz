@@ -837,6 +837,10 @@ struct DiscoveryLoadInputs
   /// UDP ports the tool's process is bound to; unset when that could not be read. The
   /// discovery participant is told by them: it never discovers itself.
   std::optional<std::set<std::pair<LocatorKind, uint32_t>>> own_udp_ports;
+  /// The SPDP multicast port of the tool's own participant, from its port parameters (#387):
+  /// a participant found by multicast uses the same one. Unset (a document read back, a test
+  /// snapshot): the default, 7400 + 250 x domain.
+  std::optional<uint32_t> spdp_port;
   /// What the kernel of this host says for discovery-multicast-over-wifi (host_info.hpp,
   /// wireless_sockets()).
   struct Wireless
