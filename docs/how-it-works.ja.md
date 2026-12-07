@@ -953,7 +953,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
   まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
   有線と無線のインターフェースが両方立ち上がっているホストと、別のネットワーク名前空間にある同じ host id です。
-  ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました (同じ節)。`portBase` や
+  ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
   `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は

@@ -1057,7 +1057,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): a host whose wired
   and wireless interfaces are both up, and the same host id in another network namespace.
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
-  checked on 2026-12-07 (same section). A participant with a custom `portBase` or `domainIDGain`
+  checked on 2026-12-07 ([same section](pitfalls.md#when-discovery-is-the-load)). A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
   the host listens on the port the rule reads.
 
