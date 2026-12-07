@@ -914,7 +914,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   discovery 用の UDPv4 マルチキャストロケータをアナウンスしている。Fast DDS は既定ではアナウンスしません)。
   ソケットは `/proc/net/udp` のものです。インターフェースは、立ち上がって動作中で、ループバックではなく、
   `MULTICAST` フラグと IPv4 アドレスがあり、カーネルが無線としているもの
-  (`/sys/class/net/<interface>/wireless` か `phy80211` がある) を数えます
+  (`/sys/class/net/<interface>/wireless` か `phy80211` がある) を数えます。UDPv6 のユニキャストロケータについても、
+  それぞれのファミリーのソケットとアドレスで同じことを調べます。ソケットは `/proc/net/udp6` のもの、すべての
+  アドレスは `::`、グループアドレスは `ff00::/8`、UDPv6 のマルチキャストロケータ、IPv6 アドレスのあるインターフェースです
 - **見ているのは誰が待ち受けているかで、誰が送っているかではありません。** 既定の設定の participant は、アナウンスを
   グループ宛てに送り、同じグループで待ち受けます。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant は
   どちらもしません。そのため、待ち受けているソケットを送信の代わりに見ています。このソケットは participant に
@@ -923,16 +925,17 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   アドレスを、ツールが受け取る時点で `127.0.0.1` に書き換えます。そのためアナウンスされたアドレスを
   インターフェースのアドレスと比べることはできません。ポートは比べられます
 - **推測では付けません。** インターフェース、`/sys`、`/proc/net/udp`、ツール自身のソケットが読めないとき、
-  またはインターフェースの 1 つが無線かどうかをカーネルが示さないときは、コードは付きません。`--json` にはコード以外のフィールドは無く、
+  またはインターフェースの 1 つが無線かどうかをカーネルが示さないときは、コードは付きません。`/proc/net/udp6` が
+  読めないときはホストに IPv6 が無いものとし、UDPv6 の部分だけが付かなくなります。`--json` にはコード以外のフィールドは無く、
   インターフェース名も出しません
 - **見えないもの。** 別ホストの participant (そのインターフェースはここでは分かりません)。ネットワーク名前空間が
-  別のコンテナ (その先が何であれインターフェースは仮想です)。IPv6。participant の initial peers (アナウンス
+  別のコンテナ (その先が何であれインターフェースは仮想です)。participant の initial peers (アナウンス
   されません)。無線インターフェースを含まないホワイトリストを使う participant は別のアドレスにバインドされるので
   付きません。`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` の participant だけのときも、マルチキャストポートにソケットを
   開かないので付きません。待ち受けているソケットは participant に結び付いていません。既定の participant の隣では
   `LOCALHOST` の participant も条件を満たし、`LOCALHOST` のノードだけのときに別のプロセスのただの UDP ソケットを
   マルチキャストポートに置くとコードが付きました。誤った報告です ([測定](pitfalls.ja.md#when-discovery-is-the-load))。
-  読むのは `/proc/net/udp` だけなので、UDPv6 だけを使う participant は見えません。**同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
+  **同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
   待ち受けないのでコードは消えますが、range が既定のままならアナウンスはグループ宛てに送られ続けます
   ([測定](pitfalls.ja.md#when-discovery-is-the-load))
 - **兆候であって証明ではなく、測定でもありません。** 無線リンクでは何も測っていません。マルチキャストの discovery が
@@ -950,7 +953,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   別のホストへは何も送っておらず、リンクでは何も測っていません。その後の Wi-Fi だけの
   ホストでの実行と、同じ Wi-Fi ネットワークの 2 台のホストでの実行は、
   [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。待ち受けているソケットの持ち主、
-  設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
+  設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に、ホスト間で動く IPv6 の discovery は
+  2026-12-07 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
+  そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。UDPv6 の部分はその後に加えたもので、
+  ユニットテストでだけ確認しています。
   まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
   有線と無線のインターフェースが両方立ち上がっているホストと、別のネットワーク名前空間にある同じ host id です。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
