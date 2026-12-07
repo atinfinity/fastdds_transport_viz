@@ -259,8 +259,9 @@ void judge_measured(Verdict & verdict, const MeasuredFacts & facts);
 /// How much there is to discover and, with statistics, what it costs (#253): the counts are of
 /// the discovered participants that are not the tool's own, the traffic is their RTPS_SENT.
 /// A packet is metatraffic when its destination is a metatraffic locator announced by a
-/// participant the sender can mean, and not also a locator of user data; which participant
-/// it was is never said, as several can announce one locator. `warnings` gets
+/// participant the sender can mean, or 239.255.0.1 at the tool's own SPDP multicast port
+/// (`discovery_inputs.spdp_port`, else 7400 + 250 x domain), and not also a locator of user
+/// data; which participant it was is never said, as several can announce one locator. `warnings` gets
 /// discovery-participants-high at kDiscoveryParticipantsHigh SIMPLE participants,
 /// discovery-multicast-over-wifi when a SIMPLE participant of the tool's host announces a
 /// UDPv4 unicast locator for its metatraffic, at an address of this host, whose port is among
