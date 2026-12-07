@@ -470,8 +470,9 @@ statistics `PHYSICAL_DATA` topic: the table then labels every endpoint
 and 3.6.2 at least) derives the host id from the IPv4 addresses of the running interfaces
 (a 16-bit hash), so a container with a network namespace of its own normally gets a host id
 of its own. When two participants share a host id but announce no IP address in common (a
-hash collision, or participants that announce other addresses than the IPv4 addresses the
-host id is made from, for example with an interface whitelist or a UDPv6-only transport),
+hash collision, or participants that announce addresses other than those the host id is
+made from, for example each with an interface whitelist of its own, or one with a UDPv6-only
+transport),
 the warning `host-id-match-but-ip-differs` says so.
 
 The addresses themselves are not a table column - the table shows the transport kind and
