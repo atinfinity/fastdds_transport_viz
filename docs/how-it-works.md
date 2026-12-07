@@ -1068,11 +1068,11 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   Later runs on a Wi-Fi-only host and between two hosts on one Wi-Fi network are
   [summarised with the remedies](pitfalls.md#when-discovery-is-the-load).
   Whose socket listens, a host with mixed settings, several interfaces and IPv6 were checked
-  on 2026-12-05, IPv6 discovery that works between hosts on 2026-12-07, and a host whose
-  wired and Wi-Fi interfaces are both up on 2026-12-08
+  on 2026-12-05, and IPv6 discovery that works between hosts on 2026-12-07
   ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)): there the code
   was missed, as the rule read `/proc/net/udp` only. With the UDPv6 part, added after that
-  run, the same setup gave the code. Still open in
+  run, the same setup gave the code. A host whose wired and Wi-Fi interfaces are both up was
+  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)). Still open in
   [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): the same host id in
   another network namespace.
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were

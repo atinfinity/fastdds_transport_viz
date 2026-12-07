@@ -735,7 +735,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 
 **In the last three rows the tool saw no pair**, so that the code is missing there is no
 evidence that the setting takes it away; only the missing socket on 21650 was seen. Later
-runs say more (Lyrical, Fast DDS 3.6.2, on real Wi-Fi unless said otherwise; the rows of 2026-12-04 and 2026-12-05
+runs say more (Lyrical, Fast DDS 3.6.2, on real Wi-Fi unless said otherwise; the rows of 2026-12-04 to 2026-12-08
 on #387 in the [verification log](verification-log.md#verification-results); single runs
 unless a count is given, and nothing was measured on the wireless link):
 
@@ -789,7 +789,7 @@ unless a count is given, and nothing was measured on the wireless link):
   `UDPv4`, and the code was said (6 of 6). With an interface whitelist that keeps only the
   wired interface the code went away (3 of 3): the sockets were on the wired address and
   `239.255.0.1`, the participant announced the wired address only, and it did not find the
-  other host's nodes, which are not on that network.
+  other host's nodes, which are not on that network (nor did they find it).
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
   did not find each other (3 of 3), and the code was not said: the rule then read only
   `/proc/net/udp`, so a participant that used IPv6 only was never reported. IPv6 multicast

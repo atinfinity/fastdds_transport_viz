@@ -966,9 +966,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   ホストでの実行と、同じ Wi-Fi ネットワークの 2 台のホストでの実行は、
   [対処と合わせてまとめています](pitfalls.ja.md#when-discovery-is-the-load)。待ち受けているソケットの持ち主、
   設定が混在するホスト、インターフェースが複数あるホスト、IPv6 は 2026-12-05 に、ホスト間で動く IPv6 の discovery は
-  2026-12-07 に、有線と Wi-Fi のインターフェースが両方立ち上がっているホストは 2026-12-08 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
+  2026-12-07 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
   そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。その後に加えた UDPv6 の部分では、
-  同じ構成でコードが付きました。
+  同じ構成でコードが付きました。有線と Wi-Fi のインターフェースが両方立ち上がっているホストは 2026-12-08 に
+  確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。
   まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
   別のネットワーク名前空間にある同じ host id です。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
