@@ -34,7 +34,8 @@ struct ShmScanInput
   /// SHM locator ports announced by observed endpoints with the tool's host id. Such a
   /// port is "visible" when its `fastrtps_port<N>_el` lock is held by a living process
   /// (the port's listener holds it; senders do not) and it is not one of the tool's own
-  /// ports (then the lock is the tool's: the same port number in another IPC namespace).
+  /// ports (then the lock is the tool's: the same port number in another IPC namespace),
+  /// or when another process holds its lock file after the name was removed (`proc_dir`).
   std::set<uint32_t> node_ports;
   /// SHM ports of the tool's own participants.
   std::set<uint32_t> own_ports;
@@ -50,6 +51,11 @@ struct ShmScanInput
   /// segment_size of the SHM transport the profile of the tool's environment asks for (#252);
   /// 0: none, or Fast DDS's default.
   uint64_t profile_segment_bytes{0};
+  /// procfs to look for port locks whose name was removed while their listener holds them
+  /// (#461, see unlinked_port_locks()), for node ports not held here; empty: not looked for.
+  std::string proc_dir;
+  /// the tool's own pid, left out of that search (its ports are `own_ports`); 0: none.
+  int self_pid{0};
 };
 
 /// Scan `path` (statvfs + directory listing + lock probes).
@@ -78,6 +84,16 @@ ShmVisibility participant_shm_visibility(
 std::optional<std::set<uint32_t>> held_port_locks(
   const std::string & fd_dir = "/proc/self/fd",
   const std::string & fdinfo_dir = "/proc/self/fdinfo");
+
+/// SHM ports whose `fastrtps_port<N>_el` / `fastdds_port<N>_el` lock a living process other
+/// than `self_pid` holds flock()ed on the file system of `shm_dir` after the file's name was
+/// removed, from the `(deleted)` fd links and `lock:` lines under `proc_dir`. Fast DDS
+/// removes a lock file by name right after it releases it, without a check that it is still
+/// the file it held, so a release can remove the lock a listener has just taken on the same
+/// port: the listener goes on listening in this namespace, but `scan_shm` finds no lock
+/// file (#461). Processes whose fds cannot be read are not counted.
+std::set<uint32_t> unlinked_port_locks(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid);
 
 /// Adds `shm-nearly-full` from total/used/free (90 % used or less than 16 MiB free), or when
 /// less is free than `segment_bytes`, one SHM segment of the profile (0: not checked).
