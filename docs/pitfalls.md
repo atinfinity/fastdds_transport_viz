@@ -789,7 +789,7 @@ unless a count is given, and nothing was measured on the wireless link):
   in `initialPeersList` (Lyrical, 3 of 3) the nodes connected, the tool saw the pair over
   `UDPv6`, and the code was still not said, although a socket on the multicast port was
   bound to `::` in `/proc/net/udp6`. Since then the rule reads `/proc/net/udp6` too and
-  says the code for a `SIMPLE` participant that announces a UDPv6 locator
+  applies the same conditions to a `SIMPLE` participant that announces a UDPv6 locator
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); that is checked
   with the unit tests only, not yet in a run on Wi-Fi.
 

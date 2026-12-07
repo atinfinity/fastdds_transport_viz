@@ -1020,7 +1020,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **It never guesses.** When the interfaces, `/sys`, `/proc/net/udp` or the tool's own
   sockets cannot be read, or the kernel does not say whether one of the interfaces is
   wireless, the code is not said. A `/proc/net/udp6` that cannot be read is taken as no
-  IPv6 on the host: only the UDPv6 part is then not said.
+  IPv6 on the host, and the kernel not saying it of an interface with IPv6 addresses only
+  leaves IPv6 unknown: only the UDPv6 part is then not said.
   `--json` has no field for it besides the code, and no interface is named.
 - **What it does not see.** Participants of other hosts (their interfaces are unknown here);
   a container with its own network namespace, where the interface is virtual whatever is

@@ -731,7 +731,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   通りませんでした。両方のホストの IPv6 アドレスを `initialPeersList` に入れると (Lyrical、3 回中 3 回)
   ノードはつながり、ツールはペアを `UDPv6` と判定しましたが、`/proc/net/udp6` でマルチキャストポートの
   ソケットが `::` に bind されていても、コードは付きませんでした。その後、ルールは `/proc/net/udp6` も読み、
-  UDPv6 のロケータを知らせる `SIMPLE` の participant にもコードを付けるようになりました
+  UDPv6 のロケータを知らせる `SIMPLE` の participant にも同じ条件を当てるようになりました
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。これはユニットテストでだけ確認していて、
   Wi-Fi での実行ではまだ確認していません。
 
