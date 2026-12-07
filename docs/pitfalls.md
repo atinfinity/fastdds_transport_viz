@@ -788,8 +788,8 @@ unless a count is given, and nothing was measured on the wireless link):
   `0.0.0.0`, announced the addresses of both interfaces, reached the other host over
   `UDPv4`, and the code was said (6 of 6). With an interface whitelist that keeps only the
   wired interface the code went away (3 of 3): the sockets were on the wired address and
-  `239.255.0.1`, the participant announced the wired address only, and it did not find the
-  other host's nodes, which are not on that network (nor did they find it).
+  `239.255.0.1`, the participant announced the wired address only, and it and the other host's nodes,
+  which are not on that network, did not find each other.
 - **IPv6** (Jazzy, UDPv6 only on every participant of both hosts). The nodes of the two hosts
   did not find each other (3 of 3), and the code was not said: the rule then read only
   `/proc/net/udp`, so a participant that used IPv6 only was never reported. IPv6 multicast
