@@ -9,7 +9,7 @@ Forthcoming
   lists every wireless interface and none of them has joined ``239.255.0.1``
   (``ff1e::ffff:efff:1``). Only a veto: a table that cannot be read or lacks an interface changes
   nothing. The table names no socket, so in a default run, where the tool's own participants have
-  joined the group there, the check changes nothing.
+  joined ``239.255.0.1`` there, the check changes nothing for UDPv4.
 * ``discovery-multicast-over-wifi`` covers IPv6 (#387): a ``SIMPLE`` participant that announces a
   UDPv6 unicast locator for discovery is judged by the sockets of ``/proc/net/udp6`` (``::`` for
   every address, a group address in ``ff00::/8``) and the IPv6 addresses of the wireless

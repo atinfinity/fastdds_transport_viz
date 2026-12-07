@@ -1033,13 +1033,15 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   away: a socket bound to a group address and an announced multicast locator count as
   before, and a table that cannot be read or parsed, or lacks one of the interfaces, changes
   nothing. The table says which groups an interface has joined, not which socket joined
-  them, so the tool's own memberships count too: the check works only when the tool has not
-  joined the group on the Wi-Fi interface, with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`
-  (Jazzy and later; on Jazzy also `ROS_LOCALHOST_ONLY=1`) or a profile whose interface
-  whitelist leaves that interface out. In a default run the tool's own two participants have
-  joined there, and the check changes nothing. The tool does not subtract its own
-  memberships: the table has no socket owner, and subtracting by a count could take away a
-  true code.
+  them, so the tool's own memberships count too: for UDPv4 the check works only when the tool
+  has not joined the group on the Wi-Fi interface, such as with
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (Jazzy and later; on Jazzy also
+  `ROS_LOCALHOST_ONLY=1`), a profile whose interface whitelist leaves that interface out, or
+  a profile without a multicast locator for discovery (`config/unicast_discovery.xml`). In a
+  default run the tool's own two participants have joined `239.255.0.1` there, and for UDPv4
+  the check changes nothing; they do not use UDPv6 by default, so for UDPv6 it applies. The
+  tool does not subtract its own memberships: the table has no socket owner, and subtracting
+  by a count could take away a true code.
 - **Why not the tool's own sockets.** Fast DDS binds a unicast port without address reuse, so
   a participant of the tool's network namespace never has its unicast discovery port in a
   socket of the tool's (with interface whitelists both may hold the same number on different
@@ -1073,7 +1075,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   The listening socket is not tied to a participant: next to a default participant a
   `LOCALHOST` one meets the conditions as well, and with only `LOCALHOST` nodes a plain UDP
   socket of another process on the multicast port gave the code, a false report
-  ([measured](pitfalls.md#when-discovery-is-the-load)).
+  ([measured](pitfalls.md#when-discovery-is-the-load)); the group check above takes it away
+  when the tool runs with `LOCALHOST` too.
   **The shipped `config/unicast_discovery.xml` is a blind spot**: its participants do not
   listen on that port either, so the code goes away, while with the default range they still
   send their announcements to the group
@@ -1088,9 +1091,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   default participant listens on the multicast port. The code then says where discovery
   goes, not that something is wrong, and it changes nothing when discovery works: `doctor`
   ends as it would without it.
-- **How it was checked.** With saved socket tables and a fake `/sys` in the unit tests. The
-  bound addresses and the multicast port the rule relies on were read in containers that
-  have only `lo`
+- **How it was checked.** With saved socket and group tables and a fake `/sys` in the unit
+  tests. The bound addresses and the multicast port the rule relies on were read in
+  containers that have only `lo`
   ([verification log](verification-log.md#verification-results)). One run on a host whose
   Wi-Fi interface was up had the code: the demo talker and listener with the default
   settings, on Jazzy with the host's network (the row of 2026-12-04 in the log). It was a
