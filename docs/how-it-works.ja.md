@@ -982,7 +982,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   `domainIDGain` を変えた participant は、ツールを同じポートパラメータで動かすとコードが付きます。マルチキャストで
   その participant を見つけるには、ツールにも同じパラメータが要ります。これは 2026-12-08 に確認しました
   ([検証ログ](verification-log.md#verification-results))。ツールと別のポートパラメータを使い、initial peers でだけ
-  見つかる participant は対象外です
+  見つかる participant は対象外です (ホストでほかにツールのポートで待ち受けるものがあるときだけコードが付きます)
 
 `diff` はこの行を比較しません (上の 2 行と同じく、2 つ目の文書の行を表示するだけです)。`/metrics` には出ません。対処は
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。

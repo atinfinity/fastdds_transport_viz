@@ -240,6 +240,8 @@ TEST(DiscoveryObserver, ValidDomainStartsEmpty)
   ASSERT_NE(obs.participant(), nullptr);
   EXPECT_EQ(obs.event_count(), 0u);
   EXPECT_TRUE(obs.snapshot().empty());
+  // The default port parameters (#387): 7400 + 250 x domain.
+  EXPECT_EQ(obs.spdp_multicast_port(), 7400u + 250u * 200u);
   const auto id = obs.local_host_id();
   EXPECT_EQ(id[0], obs.participant()->guid().guidPrefix.value[0]);
   EXPECT_EQ(id[3], obs.participant()->guid().guidPrefix.value[3]);

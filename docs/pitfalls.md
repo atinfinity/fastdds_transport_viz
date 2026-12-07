@@ -760,12 +760,12 @@ unless a count is given, and nothing was measured on the wireless link):
   defaults: the code was said in all thirteen runs, with 0 pairs. In the eight runs that recorded
   it, the tool never saw the talker, so the runs do not say whether the socket of one process leads to a report about
   another; the runs of 2026-12-05 below show that it does.
-- **Custom ports** (Humble, Jazzy and Lyrical, in containers that have only `lo`, so not on
-  Wi-Fi). The rule looked at port 7400 + 250 x domain, so a participant whose profile changes
+- **Custom ports** (Humble, Jazzy and Lyrical in containers that have only `lo`; on 2026-12-08
+  Jazzy and Lyrical on a host with Wi-Fi up). The rule looked at port 7400 + 250 x domain, so a participant whose profile changes
   `portBase` or `domainIDGain` listened on another port and did not get the code. The rule
   now reads the tool's own multicast port: with the same profile for the talker and the
-  tool, the code was said on Wi-Fi on 2026-12-08 (Jazzy and Lyrical, 2 of 2 each), where a
-  build without the change said nothing (Jazzy 2 of 2, Lyrical 1 of 1).
+  tool, the code was said on Wi-Fi on 2026-12-08 (Jazzy and Lyrical, 2 of 2 each), where the
+  build before it (2abe7c7) said nothing (Jazzy 2 of 2, Lyrical 1 of 1).
 - **Whose socket listens, and a mixed host** (Jazzy, Fast DDS 2.14.6, 3 runs per case).
   Every participant, `LOCALHOST` and `unicast_discovery.xml` ones included, binds its
   unicast discovery port to `0.0.0.0`; only a default participant has a socket on the

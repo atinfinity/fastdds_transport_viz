@@ -707,11 +707,11 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 - **設定が混在するホスト** (talker は `unicast_discovery.xml`、listener は既定の設定)。13 回の実行すべてで、
   ペアは 0 のままコードが付きました。記録した 8 回では、ツールには talker が一度も見えなかったので、あるプロセスのソケットが別の
   プロセスについての報告につながるかどうかは、この実行からは分かりません。下の 2026-12-05 の実行で、つながることが分かりました。
-- **ポートの変更** (Humble、Jazzy、Lyrical。`lo` だけのコンテナでの実行で、Wi-Fi ではありません)。このルールは
+- **ポートの変更** (Humble、Jazzy、Lyrical を `lo` だけのコンテナで。2026-12-08 には Jazzy と Lyrical を Wi-Fi が立ち上がっているホストで)。このルールは
   ポート 7400 + 250 x domain を見ていたので、プロファイルで `portBase` や `domainIDGain` を変えた participant は
   別のポートで待ち受け、コードが付きませんでした。いまはツール自身のマルチキャストポートを読みます。talker とツールに
   同じプロファイルを使うと、2026-12-08 に Wi-Fi でコードが付きました (Jazzy と Lyrical、それぞれ 2 回中 2 回)。
-  この変更の無いビルドでは付きませんでした (Jazzy 2 回中 2 回、Lyrical 1 回中 1 回)。
+  変更前のビルド (2abe7c7) では付きませんでした (Jazzy 2 回中 2 回、Lyrical 1 回中 1 回)。
 - **待ち受けているソケットの持ち主と、設定が混在するホスト** (Jazzy、Fast DDS 2.14.6、各ケース 3 回)。
   `LOCALHOST` や `unicast_discovery.xml` の participant も含めて、どの participant もユニキャストの discovery
   ポートを `0.0.0.0` にバインドします。マルチキャストポートにソケットを持つのは既定の設定の participant だけです。
