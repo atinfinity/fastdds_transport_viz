@@ -903,9 +903,9 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   locators during the observation, divided by its length, so statistics must be
   [enabled on the nodes](statistics.md#enabling-statistics-on-the-observed-nodes). What
   arrived is not measured: a multicast packet counts once whoever receives it. Metatraffic
-  locators are those the participants announce and `239.255.0.1` at port 7400 + 250 x domain,
-  the RTPS default, which Fast DDS does not announce by default. The multicast part also
-  reaches the tool.
+  locators are those the participants announce and `239.255.0.1` at the tool's own
+  multicast port of discovery (from its port parameters; 7400 + 250 x domain by default),
+  which Fast DDS does not announce by default. The multicast part also reaches the tool.
 - **to this tool** is metatraffic sent by unicast to the tool's own participants. It is there
   because the tool runs, with one exception: with `LOCALHOST`, static or initial peers the nodes
   announce themselves to a fixed row of ports, and those of the tool may be among them whether

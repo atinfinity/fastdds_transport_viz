@@ -2026,12 +2026,15 @@ HostId sender_host(const Participant & p, const Snapshot & snap)
   return addresses > 0 && local == addresses ? snap.local_host_id : p.host_id;
 }
 
-/// The RTPS default of the discovery multicast. Fast DDS does not announce it unless
+/// The multicast of SPDP, 239.255.0.1. Fast DDS does not announce it unless
 /// avoid_builtin_multicast is off, so it is known by its value; UDPv6 has none told here.
-bool is_default_discovery_multicast(const Locator & l, int domain)
+/// The port is the tool's own (from its port parameters; 7400 + 250 x domain when unknown):
+/// a participant found by multicast uses the same (#476).
+bool is_spdp_multicast(const Locator & l, const Snapshot & snap)
 {
-  return l.kind == LocatorKind::UDPv4 && l.address == "239.255.0.1" &&
-         l.port == 7400U + 250U * static_cast<uint32_t>(domain);
+  const uint32_t port = snap.discovery_inputs.spdp_port.value_or(
+    7400U + 250U * static_cast<uint32_t>(snap.domain));
+  return l.kind == LocatorKind::UDPv4 && l.address == "239.255.0.1" && l.port == port;
 }
 
 /// Tells what an RTPS_SENT destination is. Locators are indexed by kind and port.
@@ -2074,7 +2077,7 @@ public:
       }
     }
     if (is_multicast(dst)) {
-      others = others || is_default_discovery_multicast(dst, snap_.domain);
+      others = others || is_spdp_multicast(dst, snap_);
       return user ? (own || others ? What::Unknown : What::User) :
              own || others ? What::MetatrafficMulticast : What::Unknown;
     }

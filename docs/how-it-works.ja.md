@@ -827,7 +827,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   metatraffic locator に**送った**と報告した量 (`RTPS_SENT`) を観測時間で割ったものです。このため
   [ノードで statistics を有効にする](statistics.ja.md#観測対象ノードで-statistics-を有効にする)必要があります。届いた量は測っていません。
   マルチキャストのパケットは、受け手が何人いても 1 つと数えます。metatraffic locator とみなすのは、participant がアナウンスしたものと、
-  RTPS の既定値 `239.255.0.1` のポート 7400 + 250 × domain です (Fast DDS は既定ではこれをアナウンスしません)。マルチキャスト分はツールにも届きます。
+  `239.255.0.1` の、ツール自身の discovery のマルチキャストポート (ツールのポートパラメータによるもの。既定では
+  7400 + 250 × domain) です (Fast DDS は既定ではこれをアナウンスしません)。マルチキャスト分はツールにも届きます。
 - **to this tool** は、ツール自身の participant 宛てにユニキャストで送られた metatraffic です。ツールが動いているから
   発生しているものですが、例外が 1 つあります。`LOCALHOST` や static peer、initial peer では、ノードは決まった一連のポートに自分をアナウンスします。
   ツールのポートがそこに含まれていると、その分はツールが動いていなくても送られます。ツールのプロセスが待ち受けている UDP ポートで見分けます。
