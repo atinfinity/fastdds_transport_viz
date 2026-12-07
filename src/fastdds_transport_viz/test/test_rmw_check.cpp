@@ -124,6 +124,6 @@ TEST(RmwCheck, UnknownVersionKeepsLegacyProfilesFallback)
   EXPECT_TRUE(fastdds_transport_viz::rmw_has_legacy_profiles_fallback(std::nullopt));
   EXPECT_TRUE(fallback(""));
   EXPECT_TRUE(fallback("<version>garbage</version>"));
-  EXPECT_TRUE(fastdds_transport_viz::rmw_has_legacy_profiles_fallback(
-      fastdds_transport_viz::parse_package_version("garbage")));
+  const auto garbage = fastdds_transport_viz::parse_package_version("garbage");
+  EXPECT_TRUE(fastdds_transport_viz::rmw_has_legacy_profiles_fallback(garbage));
 }
