@@ -1014,16 +1014,16 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 - **What has to be true**, all of it, for one participant that is not the tool's own: it
   announces `SIMPLE`; its host id is the tool's; a UDP socket that is not the tool's own, on
   its unicast discovery port, is bound to the IPv4 address of a wireless interface, or to
-  every address (`0.0.0.0`, the default of Fast DDS) while a wireless interface exists; and a
-  socket that is not one of the tool's own listens on the multicast port of discovery,
-  7400 + 250 x domain, bound to every address or to a group address (or the participant
-  announces a UDPv4 multicast locator for discovery, which Fast DDS does not do by default).
-  The sockets are those of `/proc/net/udp`. An interface counts when it is up and running,
-  is not loopback, has the `MULTICAST` flag and an IPv4 address, and the kernel calls it
-  wireless: `/sys/class/net/<interface>/wireless` or `phy80211` exists. The same is checked
-  for a UDPv6 unicast locator, each family with its own sockets and addresses: the sockets
-  of `/proc/net/udp6`, every address `::`, a group address in `ff00::/8`, a UDPv6 multicast
-  locator, and an interface with an IPv6 address.
+  every address (`0.0.0.0`, the default of Fast DDS) while a wireless interface exists; and
+  a socket that is not the tool's listens on the tool's own multicast port of discovery
+  (from its port parameters; 7400 + 250 x domain by default), bound to every address or to a
+  group address (or the participant announces a UDPv4 multicast locator for discovery, which
+  Fast DDS does not do by default). The sockets are those of `/proc/net/udp`. An interface
+  counts when it is up and running, is not loopback, has the `MULTICAST` flag and an IPv4
+  address, and the kernel calls it wireless: `/sys/class/net/<interface>/wireless` or
+  `phy80211` exists. The same is checked for a UDPv6 unicast locator, each family with its
+  own sockets and addresses: the sockets of `/proc/net/udp6`, every address `::`, a group
+  address in `ff00::/8`, a UDPv6 multicast locator, and an interface with an IPv6 address.
 - **Why not the tool's own sockets.** Fast DDS binds a unicast port without address reuse, so
   a participant of the tool's network namespace never has its unicast discovery port in a
   socket of the tool's (with interface whitelists both may hold the same number on different
@@ -1096,8 +1096,10 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   ([verification log](verification-log.md#verification-results)).
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
   checked on 2026-12-07 ([same section](pitfalls.md#when-discovery-is-the-load)). A participant with a custom `portBase` or `domainIDGain`
-  listens on another port than the rule reads and does not get the code when nothing else on
-  the host listens on the port the rule reads.
+  gets the code when the tool runs with the same port parameters, which it needs to discover
+  the participant by multicast; this was checked on 2026-12-08 ([verification
+  log](verification-log.md#verification-results)). A participant found only through initial
+  peers, with other port parameters than the tool's, is not covered.
 
 `diff` does not compare the line (it shows the line of the second document, like the two lines above it)
 and `/metrics` does not have it. What can be done about it is in
