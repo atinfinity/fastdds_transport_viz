@@ -2688,11 +2688,15 @@ const std::map<std::string, CodeInfo> & explanations()
         "matching <transport_descriptor> entries in both XML participant profiles.",
         Severity::Error}},
     {"host-id-match-but-ip-differs", {
-        "The endpoints share a host id but announce no common IP address (typical for containers "
-        "with separate network namespaces on one machine). SHM works only if /dev/shm is shared "
-        "(the pair gets shm-ipc-namespace-split when the tool can tell that it is not).",
-        "Share /dev/shm between the containers (--ipc host on both, or --ipc container:<name>) so "
-        "that the SHM verdict holds; otherwise put them on one network for UDP.",
+        "The endpoints share a host id but announce no common IP address. Either they are on one "
+        "host and announce other addresses than those the host id is made from (an interface "
+        "whitelist on each, or a UDPv6-only transport), where SHM works, or they are on different "
+        "hosts whose host ids collide (a 16-bit hash), where it cannot. The pair gets "
+        "shm-ipc-namespace-split when the tool can tell that they do not share /dev/shm.",
+        "Check whether the two nodes run on one machine. If they do and are in containers, share "
+        "/dev/shm between them (--ipc host on both, or --ipc container:<name>). If they are on "
+        "different machines, turn SHM off on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast "
+        "DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, or an XML transport profile).",
         Severity::Warning}},
     {"same-host-locators-hidden", {
         "Fast DDS below 2.10 (ROS 2 Humble) announces only the SHM locator of a participant on the "

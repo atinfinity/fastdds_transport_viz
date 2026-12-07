@@ -21,7 +21,7 @@
     'discovery-multicast-over-wifi': 'Multicast discovery over Wi-Fi may be slow or incomplete, because some access points do not forward it.',
     'discovery-traffic-dominant': 'Most of what the nodes send is discovery, which is not a fault by itself.',
     'host-counters-unreadable': 'The kernel network counters could not be read, so some of the traffic figures are unknown.',
-    'host-id-match-but-ip-differs': 'Both sides share a host id but no IP address, so shared memory works only if /dev/shm is shared.',
+    'host-id-match-but-ip-differs': 'Both sides share a host id but no IP address, so they may be on two hosts, where shared memory cannot work.',
     'interface-whitelist-unknown': 'The profile lists an interface this host does not have, so that transport may have none left.',
     'ip-reassembly-failed': 'The kernel could not put IP fragments back together, so large samples may be lost on the way.',
     'latency-clock-skew-suspected': 'A sample seemed to arrive before it was sent, so the clocks of the two hosts probably differ.',

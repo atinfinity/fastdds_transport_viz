@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``host-id-match-but-ip-differs`` no longer calls itself typical of containers (#477): a
+  container with a network namespace of its own normally gets a host id of its own. The
+  explanation names the two causes, one host with other announced addresses (where SHM works)
+  and a 16-bit host id collision between hosts (where it cannot), and the remedy turns SHM off
+  on one side for nodes on different machines.
 * ``discovery-traffic-dominant`` knows the discovery multicast by the tool's own port (#476): with
   a custom ``portBase`` or ``domainIDGain`` in the tool's profile, as in the nodes', a send to
   ``239.255.0.1`` on that port counts as multicast metatraffic, as on ``7400 + 250 x domain`` by
