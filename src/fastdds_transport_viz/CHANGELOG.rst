@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``discovery-traffic-dominant`` knows the discovery multicast by the tool's own port (#476): with
+  a custom ``portBase`` or ``domainIDGain`` a send to ``239.255.0.1`` on that port counts as
+  multicast metatraffic, as on ``7400 + 250 x domain`` by default.
 * ``discovery-multicast-over-wifi`` checks the group (#387): a socket bound to every address on
   the multicast port of discovery no longer counts when ``/proc/net/igmp`` (``igmp6`` for UDPv6)
   lists every wireless interface and none of them has joined ``239.255.0.1``

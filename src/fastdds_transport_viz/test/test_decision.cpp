@@ -5074,6 +5074,25 @@ TEST(DiscoveryLoad, SaysWhenMetatrafficIsMostOfTheTraffic)   // #253
   sent(s, LOAD_A, udp4("127.0.0.1", 7414), 100000);
   EXPECT_EQ(discovery_load(s).warnings, dominant);
 
+  // the discovery multicast is on the tool's own port: with portBase 9000 and domainIDGain
+  // 100 it is 9000 + 100 x domain, and 7400 is no longer known by its value (#476)
+  const auto custom = [](uint32_t port) {
+      auto s = load_snapshot();
+      s.discovery_inputs.spdp_port = 9000U + 100U * static_cast<uint32_t>(s.domain);
+      sent(s, LOAD_A, udp4("239.255.0.1", port), 5000);
+      sent(s, LOAD_B, udp4("127.0.0.1", 7410), 3000);
+      sent(s, LOAD_B2, shm(7411), 7999);
+      return s;
+    };
+  load = discovery_load(custom(9000U + 100U * static_cast<uint32_t>(load_snapshot().domain)));
+  ASSERT_TRUE(load.traffic);
+  EXPECT_EQ(load.traffic->sent.multicast.bytes, 50000.0);
+  EXPECT_EQ(load.warnings, dominant);
+  load = discovery_load(custom(7400U + 250U * static_cast<uint32_t>(load_snapshot().domain)));
+  ASSERT_TRUE(load.traffic);
+  EXPECT_EQ(load.traffic->sent.multicast.bytes, 0.0);
+  EXPECT_TRUE(load.warnings.empty());
+
   // a lower bound does not say which side is the larger one: a participant that does not
   // report, a destination that cannot be told, statistics samples that were lost
   s = system(5000, 3000, 7999);
