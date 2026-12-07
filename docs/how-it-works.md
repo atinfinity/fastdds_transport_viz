@@ -584,8 +584,8 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   with a `lock:` line): Fast DDS removes a lock file by name just after it releases it, and
   can so remove the lock another participant has just taken on the same port. That node
   goes on listening here, and the tool's own participant may then take the same number
-  ([#461](https://github.com/atinfinity/fastdds_transport_viz/issues/461)). Processes of
-  another user are not looked at.
+  ([#461](https://github.com/atinfinity/fastdds_transport_viz/issues/461)). Processes whose
+  fds the tool may not read (another user's, unless it runs as root) are not looked at.
   A sender does not lock the port it writes to, so nodes with the
   tool's host id in a separate IPC namespace (`network_mode: host` without `ipc: host`)
   are reported as well.

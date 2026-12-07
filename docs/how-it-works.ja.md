@@ -540,8 +540,8 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   Fast DDS はロックを解放した直後にロックファイルを名前で削除するため、別の participant が同じ
   ポートで取ったばかりのロックを消してしまうことがあります。そのノードはここで受信を続け、
   ツール自身の participant が同じ番号を取ることもあります
-  ([#461](https://github.com/atinfinity/fastdds_transport_viz/issues/461))。別のユーザーの
-  プロセスは調べません。送信側は
+  ([#461](https://github.com/atinfinity/fastdds_transport_viz/issues/461))。fd を読めない
+  プロセス (root で動かしていなければ別のユーザーのもの) は調べません。送信側は
   書き込み先のポートをロックしないため、ホスト id がツールと同じで IPC 名前空間だけが別
   (`ipc: host` の無い `network_mode: host`) のノードも検出されます。
   そのようなノード同士でも Fast DDS は SHM を選びます (ホスト id が同じ) が、ポートは別々の
