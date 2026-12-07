@@ -969,9 +969,12 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   2026-12-07 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
   そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。その後に加えた UDPv6 の部分では、
   同じ構成でコードが付きました。有線と Wi-Fi のインターフェースが両方立ち上がっているホストは 2026-12-08 に
-  確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。
-  まだ確認していないことは [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387) にあります。
-  別のネットワーク名前空間にある同じ host id です。
+  確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。別のネットワーク名前空間の participant も
+  同じ日に確認しました ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。Fast DDS 2.14.6 と 3.6.2 は、ループバック以外の動いている
+  インターフェースの IPv4 アドレスから host id を作ります (1 つも無いときは 127.1)。そのため、そのような participant が
+  ツールと同じ host id になるのは、その名前空間に同じアドレスがあるときだけです。Docker の既定のブリッジに置いた talker は、
+  Jazzy でも Lyrical でも別の host id になり、ブリッジのアドレスを知らせ、コードは付きませんでした
+  ([検証ログ](verification-log.md#verification-results))。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
   `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません
 

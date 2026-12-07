@@ -1072,9 +1072,13 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   ([summarised in the same section](pitfalls.md#when-discovery-is-the-load)): there the code
   was missed, as the rule read `/proc/net/udp` only. With the UDPv6 part, added after that
   run, the same setup gave the code. A host whose wired and Wi-Fi interfaces are both up was
-  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)). Still open in
-  [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387): the same host id in
-  another network namespace.
+  checked on 2026-12-08 ([same section](pitfalls.md#when-discovery-is-the-load)), and so
+  was a participant in another network namespace ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)): Fast DDS 2.14.6 and 3.6.2 derive
+  the host id from the IPv4 addresses of the running interfaces other than loopback (127.1
+  when there is none), so such a participant has the tool's host id only when its namespace
+  has the same addresses. A talker on the default Docker bridge got another host id and
+  announced its bridge address, on Jazzy and on Lyrical, and the code was not said
+  ([verification log](verification-log.md#verification-results)).
   IPv6 discovery between hosts and the blind spot of `config/unicast_discovery.xml` were
   checked on 2026-12-07 ([same section](pitfalls.md#when-discovery-is-the-load)). A participant with a custom `portBase` or `domainIDGain`
   listens on another port than the rule reads and does not get the code when nothing else on
