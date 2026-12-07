@@ -1076,7 +1076,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   `LOCALHOST` one meets the conditions as well, and with only `LOCALHOST` nodes a plain UDP
   socket of another process on the multicast port gave the code, a false report
   ([measured](pitfalls.md#when-discovery-is-the-load)); the group check above takes it away
-  when the tool runs with `LOCALHOST` too.
+  when the tool runs with `LOCALHOST` too
+  ([measured](verification-log.md#verification-results), 2026-12-08).
   **The shipped `config/unicast_discovery.xml` is a blind spot**: its participants do not
   listen on that port either, so the code goes away, while with the default range they still
   send their announcements to the group

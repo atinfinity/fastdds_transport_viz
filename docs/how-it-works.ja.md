@@ -975,7 +975,8 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   開かないので付きません。待ち受けているソケットは participant に結び付いていません。既定の participant の隣では
   `LOCALHOST` の participant も条件を満たし、`LOCALHOST` のノードだけのときに別のプロセスのただの UDP ソケットを
   マルチキャストポートに置くとコードが付きました。誤った報告です ([測定](pitfalls.ja.md#when-discovery-is-the-load))。
-  ツールも `LOCALHOST` で動かすときは、上のグループの確認がこれを消します。
+  ツールも `LOCALHOST` で動かすときは、上のグループの確認がこれを消します
+  ([測定](verification-log.md#verification-results)、2026-12-08)。
   **同梱の `config/unicast_discovery.xml` は見落とします。** その participant もこのポートで
   待ち受けないのでコードは消えますが、range が既定のままならアナウンスはグループ宛てに送られ続けます
   ([測定](pitfalls.ja.md#when-discovery-is-the-load))
