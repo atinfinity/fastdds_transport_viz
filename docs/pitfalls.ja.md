@@ -742,7 +742,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。同じ 2 台のホストとプロファイルで、
   この変更のビルドではコードが付きました (Lyrical、3 回中 3 回)。
 
-別のネットワーク名前空間の participant がツールと同じ host id になるのは、その名前空間に同じ IPv4 アドレスがあるときだけです。
+2026-12-08 にはこれも確かめました。別のネットワーク名前空間の participant がツールと同じ host id になるのは、その名前空間に同じ IPv4 アドレスがあるときだけです。
 Fast DDS は host id をそのアドレスから作るからです。2026-12-08 には、Docker の既定のブリッジに置いた talker は別の host id になり、
 コードは付きませんでした ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。次の段落の見落としは 2026-12-07 に 2 台のホストの間で、
 キャプチャなしで確かめました (Lyrical、1 回)。talker と listener に `unicast_discovery.xml` と両方のホストのピアを設定すると、

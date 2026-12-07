@@ -430,9 +430,11 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
 されます。`--stats` 付きでは statistics の `PHYSICAL_DATA` トピックからホスト名とプロセス id を
 取ります。このときテーブルは各エンドポイントを `node@host(pid)` と表示し、`--json` にはエンド
 ポイントごとの `host_name` (`<ホスト名>:<数値のホスト id>` の形式) と `process`、および participant
-ごとの host / user / process を並べた `stats.physical` が入ります。1 台のマシン上でネットワーク
-名前空間の異なるコンテナは、ホスト id が同じなのに異なる IP アドレスを広告することがあり、警告
-`host-id-match-but-ip-differs` で報告されます。
+ごとの host / user / process を並べた `stats.physical` が入ります。Fast DDS はホスト id を
+動いているインターフェースの IPv4 アドレスから作る (16 ビットのハッシュ) ので、自分のネットワーク名前空間を
+持つコンテナは、ふつうは自分のホスト id になります。2 つの participant のホスト id が同じなのに共通の IP
+アドレスを広告していないとき (同じアドレスを持つ名前空間、またはハッシュの衝突) は、警告
+`host-id-match-but-ip-differs` がそれを示します。
 
 アドレスそのものはテーブルの列にはありません (テーブルは transport の種別と理由コードを示します)
 が、`--locators` を付けると verbose のテーブルのペア行の下に 1 行追加され、ツールが選んだ locator と、
@@ -969,11 +971,11 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   2026-12-07 に確認しました ([よくある落とし穴の同じ節にまとめています](pitfalls.ja.md#when-discovery-is-the-load))。
   そこではルールが `/proc/net/udp` しか読まなかったのでコードは付きませんでした。その後に加えた UDPv6 の部分では、
   同じ構成でコードが付きました。有線と Wi-Fi のインターフェースが両方立ち上がっているホストは 2026-12-08 に
-  確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。別のネットワーク名前空間の participant も
+  確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。自分の host id を持つ別のネットワーク名前空間の participant も
   同じ日に確認しました ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387))。Fast DDS 2.14.6 と 3.6.2 は、ループバック以外の動いている
   インターフェースの IPv4 アドレスから host id を作ります (1 つも無いときは 127.1)。そのため、そのような participant が
-  ツールと同じ host id になるのは、その名前空間に同じアドレスがあるときだけです。Docker の既定のブリッジに置いた talker は、
-  Jazzy でも Lyrical でも別の host id になり、ブリッジのアドレスを知らせ、コードは付きませんでした
+  ツールと同じ host id になるのは、その名前空間に同じアドレスがあるときだけです (この構成は試していません)。Docker の既定のブリッジに置いた talker は、
+  Jazzy でも Lyrical でも別の host id になり、Lyrical ではブリッジのアドレスを知らせ、コードは付きませんでした
   ([検証ログ](verification-log.md#verification-results))。
   ホスト間で動く IPv6 の discovery と `config/unicast_discovery.xml` の見落としは 2026-12-07 に確認しました ([同じ節](pitfalls.ja.md#when-discovery-is-the-load))。`portBase` や
   `domainIDGain` を変えた participant は、ルールが読むのとは別のポートで待ち受けるので、ホストでほかに誰もルールが読むポートで待ち受けていなければ、コードは付きません

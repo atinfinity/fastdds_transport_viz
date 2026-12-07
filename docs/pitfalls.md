@@ -801,7 +801,7 @@ unless a count is given, and nothing was measured on the wireless link):
   ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)); with the same
   two hosts and profiles and a build of that change the code was said (Lyrical, 3 of 3).
 
-A participant in another network namespace has the tool's host id only when its namespace
+Also checked on 2026-12-08: a participant in another network namespace has the tool's host id only when its namespace
 has the same IPv4 addresses, as Fast DDS derives the host id from them; a talker on the
 default Docker bridge got another host id and no code on 2026-12-08
 ([#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)). The blind spot of the next
