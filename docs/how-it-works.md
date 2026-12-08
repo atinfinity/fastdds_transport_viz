@@ -476,9 +476,8 @@ transport),
 the warning `host-id-match-but-ip-differs` says so. Participants of one host whose interface
 whitelists have no interface in common do not discover each other with multicast discovery:
 on 3.6.2, with default transports, the discovery locators are UDP only (SHM is only in
-the data locators), and each
-one's announcements presumably stay on its own interfaces. They never match, and no data
-flows in either direction, although the tool, whose default transports listen on every
+the data locators), and each one's announcements presumably stay on its own interfaces. They
+never match, and no data flows in either direction, although the tool, whose default transports listen on every
 interface, sees both and pairs them as SHM (#477: `lo` against `eth0` in a container and two
 real interfaces of a host, no data on Fast DDS 2.14.6 and 3.6.2; the missing discovery checked
 on 3.6.2). Give both whitelists a common interface.
