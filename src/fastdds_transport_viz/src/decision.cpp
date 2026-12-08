@@ -2688,17 +2688,23 @@ const std::map<std::string, CodeInfo> & explanations()
         "matching <transport_descriptor> entries in both XML participant profiles.",
         Severity::Error}},
     {"host-id-match-but-ip-differs", {
-        "The endpoints share a host id but announce no common IP address. Either they are on one "
-        "host and announce addresses other than those the host id is made from (interface "
-        "whitelists with no interface in common, or a UDPv6-only transport against UDPv4): then "
-        "multicast discovery does not reach the other, so with it they never match and no data "
-        "flows, although the tool sees both and pairs them. Or their host ids collide (a "
-        "16-bit hash) and they can be on different hosts, where SHM cannot work. The pair gets "
-        "shm-ipc-namespace-split when the tool can tell that they do not share /dev/shm.",
-        "Give both a common interface and IP family; in containers of one machine, share "
-        "/dev/shm (--ipc host on both, or --ipc container:<name>); on different machines, "
-        "disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS "
-        "2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, and data_sharing OFF).",
+        "The endpoints share a host id but announce no common IP address. Either their host ids "
+        "collide (a 16-bit hash) and they can be on different hosts, where SHM cannot work, or "
+        "they are on one host and announce addresses other than those the host id is made from. "
+        "With a UDPv6-only transport against UDPv4, they do not discover each other. With an "
+        "interface whitelist on one or both sides, they may or may not discover each other, and "
+        "the tool, which sees both, cannot tell: a side that shows 127.0.0.1 only has either no "
+        "whitelist (in the tests it then exchanged data over SHM with one limited to eth0) or is "
+        "limited to lo (then it did not); two whitelists with no interface in common do not "
+        "discover each other, even with initial peers. With statistics, measured-shm-traffic "
+        "shows that data flows, and no-traffic-observed on a topic that is published points to a "
+        "pair that never matched. "
+        "The pair gets shm-ipc-namespace-split when the tool can tell that they do not share "
+        "/dev/shm.",
+        "If no data flows, give both a common interface and IP family; in containers, share "
+        "/dev/shm (--ipc host on both, or --ipc container:<name>); on different machines, disable "
+        "SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, "
+        "2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, and data_sharing OFF).",
         Severity::Warning}},
     {"same-host-locators-hidden", {
         "Fast DDS below 2.10 (ROS 2 Humble) announces only the SHM locator of a participant on the "

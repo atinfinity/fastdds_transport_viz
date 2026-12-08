@@ -219,6 +219,20 @@ TEST(Decision, SameHostIdButDifferentIpWarns)
   auto v = decide(w, r);
   EXPECT_EQ(v.transport, Transport::SHM);
   EXPECT_TRUE(has(v.warnings, "host-id-match-but-ip-differs"));
+
+  // default transports or a lo whitelist on both sides: Fast DDS shows both at 127.0.0.1 only
+  auto lw = make(true, HOST_A, {udp4("127.0.0.1"), shm()});
+  auto lr = make(false, HOST_A, {udp4("127.0.0.1"), shm()});
+  auto lv = decide(lw, lr);
+  EXPECT_EQ(lv.transport, Transport::SHM);
+  EXPECT_FALSE(has(lv.warnings, "host-id-match-but-ip-differs"));
+
+  // 127.0.0.1 against another address still warns: the tool cannot tell a participant with
+  // default transports, which exchanges data with this one, from one limited to lo, which
+  // does not (#482)
+  auto ev = decide(lw, make(false, HOST_A, {udp4("172.17.0.2"), shm()}));
+  EXPECT_EQ(ev.transport, Transport::SHM);
+  EXPECT_TRUE(has(ev.warnings, "host-id-match-but-ip-differs"));
 }
 
 TEST(Decision, SameShmPortOnTwoParticipantsIsAnIpcSplit)

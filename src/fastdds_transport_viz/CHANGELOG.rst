@@ -5,11 +5,15 @@ Changelog for package fastdds_transport_viz
 Forthcoming
 -----------
 * ``host-id-match-but-ip-differs`` no longer says SHM can work for participants of one host
-  with interface whitelists of their own (#477): when the whitelists have no interface in
-  common, the participants do not discover each other with multicast discovery, so no data
-  flows between them, although the tool sees both and pairs them as SHM (the verdict is
-  unchanged). The remedy starts with giving both a common interface and IP family; it no
-  longer names the XML transport profile.
+  whose interface whitelists share no interface (#477, #482): such participants do not
+  discover each other, with or without initial peers, so no data flows between them,
+  although the tool sees both and pairs them as SHM. The explanation also says that a pair
+  with a whitelist on one side may still exchange data: a participant with no whitelist and
+  one limited to ``eth0`` exchange data over SHM and get the same warning, because a
+  participant of the tool's host with no whitelist shows ``127.0.0.1`` only, like one
+  limited to ``lo``; with statistics, ``measured-shm-traffic`` or ``no-traffic-observed``
+  tells the two apart. The verdict is unchanged. The remedy starts with giving both a common
+  interface and IP family if no data flows; it no longer names the XML transport profile.
 
 2.8.0 (2026-12-07)
 ------------------
