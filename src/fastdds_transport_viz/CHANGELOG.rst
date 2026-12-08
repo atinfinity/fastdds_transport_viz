@@ -2,6 +2,13 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* ``host-id-match-but-ip-differs`` no longer says SHM can work for participants of one host
+  with interface whitelists of their own (#477): when the whitelists have no interface in
+  common, the participants do not discover each other with multicast discovery, so no data
+  flows between them, although the tool sees both and pairs them.
+
 2.8.0 (2026-12-07)
 ------------------
 * ``host-id-match-but-ip-differs`` no longer calls itself typical of containers (#477): a

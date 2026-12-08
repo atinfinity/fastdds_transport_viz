@@ -473,7 +473,13 @@ of its own. When two participants share a host id but announce no IP address in 
 hash collision, or participants that announce addresses other than those the host id is
 made from, for example each with an interface whitelist of its own, or one with a UDPv6-only
 transport),
-the warning `host-id-match-but-ip-differs` says so.
+the warning `host-id-match-but-ip-differs` says so. Participants of one host whose interface
+whitelists have no interface in common do not discover each other with multicast discovery:
+their discovery locators are UDP only (SHM is only in the data locators), and each one's
+announcements stay on its own interfaces. They never match, and no data flows in either
+direction, although the tool, which listens on every interface, sees both and pairs them as
+SHM (#477: `lo` against `eth0` in a container and two real interfaces of a host, no data on
+Fast DDS 2.14.6 and 3.6.2; the missing discovery checked on 3.6.2).
 
 The addresses themselves are not a table column - the table shows the transport kind and
 the reason codes - but `--locators` adds a line under each pair of the verbose table with
