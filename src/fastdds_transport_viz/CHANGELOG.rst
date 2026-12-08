@@ -8,8 +8,8 @@ Forthcoming
   with interface whitelists of their own (#477): when the whitelists have no interface in
   common, the participants do not discover each other with multicast discovery, so no data
   flows between them, although the tool sees both and pairs them as SHM (the verdict is
-  unchanged). The remedy starts with giving both whitelists a common interface; it no longer
-  names the XML transport profile.
+  unchanged). The remedy starts with giving both a common interface and IP family; it no
+  longer names the XML transport profile.
 
 2.8.0 (2026-12-07)
 ------------------

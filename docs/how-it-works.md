@@ -475,7 +475,8 @@ made from, for example each with an interface whitelist of its own, or one with 
 transport),
 the warning `host-id-match-but-ip-differs` says so. Participants of one host whose interface
 whitelists have no interface in common do not discover each other with multicast discovery:
-on 3.6.2 their discovery locators are UDP only (SHM is only in the data locators), and each
+on 3.6.2, with default transports, the discovery locators are UDP only (SHM is only in
+the data locators), and each
 one's announcements presumably stay on its own interfaces. They never match, and no data
 flows in either direction, although the tool, whose default transports listen on every
 interface, sees both and pairs them as SHM (#477: `lo` against `eth0` in a container and two
