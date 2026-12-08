@@ -2688,18 +2688,17 @@ const std::map<std::string, CodeInfo> & explanations()
         "matching <transport_descriptor> entries in both XML participant profiles.",
         Severity::Error}},
     {"host-id-match-but-ip-differs", {
-        "The endpoints share a host id but announce no common IP address. Either they announce "
-        "addresses other than those the host id is made from (an interface whitelist on each, or "
-        "a UDPv6-only transport), and then, although on one host, they do not discover each other "
-        "with multicast discovery, so no data flows even though the tool pairs them; or their "
-        "host ids collide (a 16-bit hash), so they can be on different hosts, where SHM cannot "
-        "work. "
-        "The pair gets shm-ipc-namespace-split when the tool can tell that they do not share "
-        "/dev/shm.",
-        "In containers of one machine, share /dev/shm (--ipc host on both, or --ipc "
-        "container:<name>); on different machines, disable SHM and data-sharing on one side "
-        "(FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or "
-        "2.13+, or an XML transport profile, and data_sharing OFF in its QoS profile).",
+        "The endpoints share a host id but announce no common IP address. Either they are on one "
+        "host and announce addresses other than those the host id is made from (interface "
+        "whitelists with no interface in common, or a UDPv6-only transport against UDPv4): then "
+        "multicast discovery does not carry from one to the other, so they never match and no "
+        "data flows, although the tool sees both and pairs them. Or their host ids collide (a "
+        "16-bit hash) and they can be on different hosts, where SHM cannot work. The pair gets "
+        "shm-ipc-namespace-split when the tool can tell that they do not share /dev/shm.",
+        "Whitelist a common interface on both sides; in containers of one machine, share "
+        "/dev/shm (--ipc host on both, or --ipc container:<name>); on different machines, "
+        "disable SHM and data-sharing on one side (FASTDDS_BUILTIN_TRANSPORTS=UDPv4 on Fast DDS "
+        "2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+, and data_sharing OFF).",
         Severity::Warning}},
     {"same-host-locators-hidden", {
         "Fast DDS below 2.10 (ROS 2 Humble) announces only the SHM locator of a participant on the "
