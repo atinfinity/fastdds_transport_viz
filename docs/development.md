@@ -229,7 +229,7 @@ gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt`
 `test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
 above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
-`ros2transport` package, `test_observers` uses 200-205. CI runs the tests of the Python packages
+`fastdds_transport_viz_cli` package, `test_observers` uses 200-205. CI runs the tests of the Python packages
 beside the C++ package's, on domain 9, which no test of the C++ package uses. A new launch test is added with
 `ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
 nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with
@@ -473,20 +473,20 @@ run starts the longest first
   `/metrics` before and after the first document, without statistics and after the end
   (#83), and SIGTERM / SIGHUP reaping the `transport_viz` child (#195).
   `test_web_live.py` (real one): `/latest.json` and the first SSE document.
-- `ros2transport/test/test_cli.py` (pytest, fake `transport_viz`): argument translation of
+- `fastdds_transport_viz_cli/test/test_cli.py` (pytest, fake `transport_viz`): argument translation of
   `ros2 transport list`, `diff` and `whatif`, parity with the binary's `--help`, `codes`, missing
   binary and missing input files.
   `test_list_live.py`: `ros2 transport list --json` against real demo nodes.
-- `ros2transport/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
+- `fastdds_transport_viz_cli/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
   `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
   deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
-- `ros2transport/test/test_bag.py` (pytest): `ros2 transport bag`, its bags read back with rosbag2, the
+- `fastdds_transport_viz_cli/test/test_bag.py` (pytest): `ros2 transport bag`, its bags read back with rosbag2, the
   lines and arguments it refuses, stdin and a signal, what `--changes-only` writes, and the
   topics of `--numeric` with each storage that is installed; no DDS.
-- `ros2transport/test/test_unbag.py` (pytest): `ros2 transport unbag`, the recording that comes back
+- `fastdds_transport_viz_cli/test/test_unbag.py` (pytest): `ros2 transport unbag`, the recording that comes back
   from the bags of `bag` and from bags written with rosbag2, stdout and a reader that leaves, and
   the bags, topics and files it refuses; no DDS.
-- `ros2transport/test/test_graph.py` (pytest): `ros2 transport graph`, the Mermaid and DOT it writes,
+- `fastdds_transport_viz_cli/test/test_graph.py` (pytest): `ros2 transport graph`, the Mermaid and DOT it writes,
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.
 - `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
@@ -876,7 +876,7 @@ of the whole host. `--repeats`, `--window` and `--cells` make a shorter trial. T
 
 The three packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
 Windows 10): [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md),
-[`ros2transport`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/ros2transport/QUALITY_DECLARATION.md),
+[`fastdds_transport_viz_cli`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md),
 [`rqt_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_transport_viz/QUALITY_DECLARATION.md), and the
 [security policy](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md)
 ([#87](https://github.com/atinfinity/fastdds_transport_viz/issues/87),
@@ -1000,7 +1000,7 @@ by hand, later versions by release-please
 
 1. **CHANGELOGs.** Go through `git log vX.Y.Z..main` (the last tag) and add a `Forthcoming`
    entry for every user-visible change that lacks one, in the `CHANGELOG.rst` of
-   `src/fastdds_transport_viz`, `src/ros2transport` and `src/rqt_transport_viz`.
+   `src/fastdds_transport_viz`, `src/fastdds_transport_viz_cli` and `src/rqt_transport_viz`.
 2. **Version.** Check the version in the title of the release pull request against the
    `semver` rules of the
    [quality declaration](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md#api-stability-policy-1iv)
@@ -1057,7 +1057,7 @@ by hand, later versions by release-please
   push, or run the workflow again once it exists.
 - **Without release-please.** Make the release pull request by hand on a `release/X.Y.Z`
   branch:
-  - set the version in the three `src/*/package.xml`, in `src/ros2transport/setup.py` and
+  - set the version in the three `src/*/package.xml`, in `src/fastdds_transport_viz_cli/setup.py` and
     `src/rqt_transport_viz/setup.py`, in `foxglove/package.json` and the two `version` of
     `foxglove/package-lock.json`, and in `.release-please-manifest.json`, so that the next
     release is counted from this one;

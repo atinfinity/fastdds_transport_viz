@@ -53,6 +53,6 @@
 ソースと Issue: [github.com/atinfinity/fastdds_transport_viz](https://github.com/atinfinity/fastdds_transport_viz)
 (Apache-2.0)。品質宣言 (REP 2004、Level 3、英語):
 [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md)、
-[`ros2transport`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/ros2transport/QUALITY_DECLARATION.md)、
+[`fastdds_transport_viz_cli`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md)、
 [`rqt_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_transport_viz/QUALITY_DECLARATION.md)。脆弱性の報告:
 [SECURITY.md](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md)。

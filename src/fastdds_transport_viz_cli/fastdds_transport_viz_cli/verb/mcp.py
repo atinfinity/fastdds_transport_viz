@@ -5,8 +5,8 @@ from importlib.metadata import version
 import os
 import sys
 
-from ros2transport.mcp_server import serve
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.mcp_server import serve
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 class McpVerb(VerbExtension):
@@ -25,7 +25,7 @@ class McpVerb(VerbExtension):
                       file=sys.stderr)
                 return 2
         try:
-            package_version = version('ros2transport')
+            package_version = version('fastdds_transport_viz_cli')
         except PackageNotFoundError:
             package_version = 'unknown'
         return serve(args.allow_dir, package_version)

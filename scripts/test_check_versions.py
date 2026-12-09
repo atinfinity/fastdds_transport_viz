@@ -53,7 +53,7 @@ class CheckVersions(unittest.TestCase):
     def test_one_file_off_fails_and_is_named(self):
         version = check_versions.versions(self.root)[0][1]
         for path, old in (
-                ('src/ros2transport/package.xml', f'<version>{version}</version>'),
+                ('src/fastdds_transport_viz_cli/package.xml', f'<version>{version}</version>'),
                 ('src/rqt_transport_viz/setup.py', f"version='{version}'"),
                 ('src/rqt_transport_viz/CHANGELOG.rst', f'{version} ('),
                 ('.release-please-manifest.json', f'"{version}"'),
@@ -67,7 +67,7 @@ class CheckVersions(unittest.TestCase):
                 self.assertEqual(self.run_main(self.root)[0], 0)
 
     def test_forthcoming_above_the_dated_section_is_skipped(self):
-        path = 'src/ros2transport/CHANGELOG.rst'
+        path = 'src/fastdds_transport_viz_cli/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]
         self.edit(path, f'{version} (', f'Forthcoming\n-----------\n* x\n\n{version} (')
         self.assertEqual(self.run_main(self.root)[0], 0)
@@ -84,7 +84,7 @@ class CheckVersions(unittest.TestCase):
         self.assertIn(path, err)
 
     def test_the_underline_has_to_be_as_long_as_the_title_and_crlf_is_read(self):
-        path = 'src/ros2transport/CHANGELOG.rst'
+        path = 'src/fastdds_transport_viz_cli/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]
         self.edit(path, f'{version} (', 'Unreleased\n-\n* x\n\n' + f'{version} (')
         self.assertEqual(self.run_main(self.root)[0], 0)
@@ -97,7 +97,7 @@ class CheckVersions(unittest.TestCase):
         self.assertEqual((status, err), (0, ''))
         self.assertIn('all ', out)
     def test_an_undated_top_section_is_refused(self):
-        path = 'src/ros2transport/CHANGELOG.rst'
+        path = 'src/fastdds_transport_viz_cli/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]
         self.edit(path, f'{version} (', 'Unreleased\n----------\n* x\n\n' + f'{version} (')
         status, _, err = self.run_main(self.root)
@@ -105,10 +105,10 @@ class CheckVersions(unittest.TestCase):
         self.assertIn("the newest section is 'Unreleased'", err)
 
     def test_a_missing_file_is_a_usage_error(self):
-        os.remove(os.path.join(self.root, 'src/ros2transport/setup.py'))
+        os.remove(os.path.join(self.root, 'src/fastdds_transport_viz_cli/setup.py'))
         status, _, err = self.run_main(self.root)
         self.assertEqual(status, 2)
-        self.assertIn('src/ros2transport/setup.py', err)
+        self.assertIn('src/fastdds_transport_viz_cli/setup.py', err)
 
     def test_usage(self):
         self.assertEqual(self.run_main('--help')[0], 2)

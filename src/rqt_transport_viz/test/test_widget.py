@@ -4,6 +4,7 @@
 import json
 import sys
 
+from fastdds_transport_viz_cli.api import find_binary
 import need_qt as qt
 import pytest
 from python_qt_binding.QtCore import QObject
@@ -11,7 +12,6 @@ from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtCore import Signal
 from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QWidget
-from ros2transport.api import find_binary
 from rqt_transport_viz import model
 from rqt_transport_viz import plugin as plugin_module
 from rqt_transport_viz import runner

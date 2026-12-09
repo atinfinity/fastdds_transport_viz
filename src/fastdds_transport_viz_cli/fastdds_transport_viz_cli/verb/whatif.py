@@ -3,10 +3,10 @@
 import os
 import sys
 
-from ros2transport.api import add_whatif_arguments
-from ros2transport.api import exec_binary
-from ros2transport.api import whatif_argv
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.api import add_whatif_arguments
+from fastdds_transport_viz_cli.api import exec_binary
+from fastdds_transport_viz_cli.api import whatif_argv
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 class WhatIfVerb(VerbExtension):

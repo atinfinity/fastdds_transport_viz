@@ -3,10 +3,10 @@
 import argparse
 import re
 
-from ros2transport.graph import DEFAULT_MAX_EDGES
-from ros2transport.graph import FORMATS
-from ros2transport.graph import run
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.graph import DEFAULT_MAX_EDGES
+from fastdds_transport_viz_cli.graph import FORMATS
+from fastdds_transport_viz_cli.graph import run
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 def regex(value):

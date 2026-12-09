@@ -13,11 +13,11 @@ import subprocess
 import sys
 
 from ament_index_python import has_resource
+from fastdds_transport_viz_cli import unbag
+from fastdds_transport_viz_cli.verb.bag import BagVerb
+from fastdds_transport_viz_cli.verb.unbag import UnbagVerb
 import pytest
 from rclpy.serialization import serialize_message
-from ros2transport import unbag
-from ros2transport.verb.bag import BagVerb
-from ros2transport.verb.unbag import UnbagVerb
 import rosbag2_py
 from std_msgs.msg import String
 from std_msgs.msg import UInt32
@@ -119,7 +119,7 @@ def test_stdout(tmp_path, capsys):
 
 SCRIPT = """
 import argparse, sys
-from ros2transport.verb.unbag import UnbagVerb
+from fastdds_transport_viz_cli.verb.unbag import UnbagVerb
 parser = argparse.ArgumentParser()
 UnbagVerb().add_arguments(parser, 'ros2 transport')
 sys.exit(UnbagVerb().main(args=parser.parse_args([sys.argv[1], '-o', '-'])))

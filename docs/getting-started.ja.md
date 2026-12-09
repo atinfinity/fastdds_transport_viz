@@ -20,7 +20,7 @@ Kilted は 1.0.0 までの対応で、2026 年 12 月に EOL を迎えるため 
 ## 1. ビルド
 
 `src/` に 3 つのパッケージがあります: `fastdds_transport_viz` (C++ のツール本体)、
-`ros2transport` (`ros2 transport` コマンド) と `rqt_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
+`fastdds_transport_viz_cli` (`ros2 transport` コマンド) と `rqt_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
 ワークスペースでビルドします。
 
 ### ネイティブ環境 (推奨)
@@ -274,7 +274,7 @@ participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は
 
 | 症状 | 確認すること |
 |---|---|
-| `ros2: error: argument Call ... invalid choice: 'transport'` | このシェルで `source install/setup.bash` (Docker イメージでは `build/$ROS_DISTRO/install/setup.bash`) したか。`ros2transport` が同じワークスペースでビルドされているか。 |
+| `ros2: error: argument Call ... invalid choice: 'transport'` | このシェルで `source install/setup.bash` (Docker イメージでは `build/$ROS_DISTRO/install/setup.bash`) したか。`fastdds_transport_viz_cli` が同じワークスペースでビルドされているか。 |
 | `RMW is rmw_cyclonedds_cpp; this tool observes Fast DDS ...` (exit 1) | ツールは Fast DDS でしか動きません。ツールを実行するシェルで `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` (または `rmw_fastrtps_dynamic_cpp`) を設定する (既定が Fast DDS の distro なら未設定でもよい)。 |
 | トピックが 1 つも出ない | ノードと同じ `ROS_DOMAIN_ID` か。`ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` は各 participant を自分だけに限定する。Discovery Server 使用時はツールにも同じ `ROS_DISCOVERY_SERVER` が必要 (自動で SUPER_CLIENT になる)。 |
 | 別マシンのノードが出ない | 相手のマシンにマルチキャストで届くか、`ROS_STATIC_PEERS` に列挙するか、双方が Discovery Server を使う。[development.md](development.md#two-physical-hosts) (英語) 参照。 |

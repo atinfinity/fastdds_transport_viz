@@ -8,29 +8,29 @@ import re
 import stat
 import subprocess
 
+from fastdds_transport_viz_cli.api import add_advise_arguments
+from fastdds_transport_viz_cli.api import add_check_arguments
+from fastdds_transport_viz_cli.api import add_diff_arguments
+from fastdds_transport_viz_cli.api import add_doctor_arguments
+from fastdds_transport_viz_cli.api import add_list_arguments
+from fastdds_transport_viz_cli.api import add_whatif_arguments
+from fastdds_transport_viz_cli.api import advise_argv
+from fastdds_transport_viz_cli.api import BINARY_ENV
+from fastdds_transport_viz_cli.api import check_argv
+from fastdds_transport_viz_cli.api import diff_argv
+from fastdds_transport_viz_cli.api import doctor_argv
+from fastdds_transport_viz_cli.api import find_binary
+from fastdds_transport_viz_cli.api import list_argv
+from fastdds_transport_viz_cli.api import rmw_error
+from fastdds_transport_viz_cli.api import whatif_argv
+from fastdds_transport_viz_cli.verb.advise import AdviseVerb
+from fastdds_transport_viz_cli.verb.check import CheckVerb
+from fastdds_transport_viz_cli.verb.diff import DiffVerb
+from fastdds_transport_viz_cli.verb.doctor import DoctorVerb
+from fastdds_transport_viz_cli.verb.list import ListVerb
+from fastdds_transport_viz_cli.verb.whatif import WhatIfVerb
 import pytest
 
-from ros2transport.api import add_advise_arguments
-from ros2transport.api import add_check_arguments
-from ros2transport.api import add_diff_arguments
-from ros2transport.api import add_doctor_arguments
-from ros2transport.api import add_list_arguments
-from ros2transport.api import add_whatif_arguments
-from ros2transport.api import advise_argv
-from ros2transport.api import BINARY_ENV
-from ros2transport.api import check_argv
-from ros2transport.api import diff_argv
-from ros2transport.api import doctor_argv
-from ros2transport.api import find_binary
-from ros2transport.api import list_argv
-from ros2transport.api import rmw_error
-from ros2transport.api import whatif_argv
-from ros2transport.verb.advise import AdviseVerb
-from ros2transport.verb.check import CheckVerb
-from ros2transport.verb.diff import DiffVerb
-from ros2transport.verb.doctor import DoctorVerb
-from ros2transport.verb.list import ListVerb
-from ros2transport.verb.whatif import WhatIfVerb
 
 FAKE = """#!/usr/bin/env python3
 import json, sys

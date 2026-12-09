@@ -6,9 +6,9 @@ import pathlib
 import sys
 import time
 
+from fastdds_transport_viz_cli.api import find_binary
 import need_qt as qt
 import pytest
-from ros2transport.api import find_binary
 from rqt_transport_viz import model
 from rqt_transport_viz import runner as module
 from rqt_transport_viz.runner import arguments

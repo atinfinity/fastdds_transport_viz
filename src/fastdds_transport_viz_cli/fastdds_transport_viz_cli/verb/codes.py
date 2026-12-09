@@ -1,7 +1,7 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-from ros2transport.api import exec_binary
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.api import exec_binary
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 class CodesVerb(VerbExtension):

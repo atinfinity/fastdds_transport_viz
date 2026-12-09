@@ -209,7 +209,7 @@ class Main(unittest.TestCase):
         """
         sources = sorted(glob.glob(os.path.join(HERE, '..', 'src', '*', 'CHANGELOG.rst')))
         self.assertEqual([os.path.basename(os.path.dirname(source)) for source in sources],
-                         ['fastdds_transport_viz', 'ros2transport', 'rqt_transport_viz'])
+                         ['fastdds_transport_viz', 'fastdds_transport_viz_cli', 'rqt_transport_viz'])
         before = [self.read(source) for source in sources]
         expected = self.check_files(before)
         # the script has nothing to refuse in them: each is dated or gets `No changes`

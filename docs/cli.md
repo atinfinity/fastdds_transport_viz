@@ -95,7 +95,7 @@ ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--n
                      [--max-edges N]
 ```
 
-`ros2 transport` is a thin ros2cli extension (package `ros2transport`) that runs the
+`ros2 transport` is a thin ros2cli extension (package `fastdds_transport_viz_cli`) that runs the
 `transport_viz` binary of `fastdds_transport_viz`; the binary can also be run directly as
 `ros2 run fastdds_transport_viz transport_viz`, with the same options plus `--list-codes`
 (and `transport_viz diff` for `ros2 transport diff`). `mcp`, `bag`, `unbag` and `graph` are only in the extension:

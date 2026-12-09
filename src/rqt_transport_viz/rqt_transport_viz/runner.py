@@ -7,12 +7,12 @@ And ``transport_viz doctor`` on one of them, for its report.
 """
 import json
 
+from fastdds_transport_viz_cli.api import find_binary
+from fastdds_transport_viz_cli.api import rmw_error
 from python_qt_binding.QtCore import QObject
 from python_qt_binding.QtCore import QProcess
 from python_qt_binding.QtCore import QTimer
 from python_qt_binding.QtCore import Signal
-from ros2transport.api import find_binary
-from ros2transport.api import rmw_error
 
 MAX_LINE = 64 * 1024 * 1024     # bytes of one document
 MAX_STDERR = 2000               # bytes kept of what the binary said last

@@ -96,7 +96,7 @@ ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--n
                      [--max-edges N]
 ```
 
-`ros2 transport` は薄い ros2cli 拡張 (パッケージ `ros2transport`) で、`fastdds_transport_viz` の
+`ros2 transport` は薄い ros2cli 拡張 (パッケージ `fastdds_transport_viz_cli`) で、`fastdds_transport_viz` の
 `transport_viz` バイナリを実行します。バイナリは
 `ros2 run fastdds_transport_viz transport_viz` として直接実行することもでき、オプションは同じで
 `--list-codes` が加わります (`ros2 transport diff` は `transport_viz diff`)。`mcp`、`bag`、`unbag`、`graph` は拡張だけにあります。`mcp` は

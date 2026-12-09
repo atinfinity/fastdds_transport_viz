@@ -5,7 +5,7 @@
 the assistant can ask which transport the pairs of the running system use, why, what is wrong and
 what changed, and gets structured answers of a limited size instead of a whole document.
 
-It is part of the `ros2transport` package and needs nothing else. It speaks protocol revision
+It is part of the `fastdds_transport_viz_cli` package and needs nothing else. It speaks protocol revision
 2026-07-28, and the `initialize` handshake of 2025-11-25 and 2025-06-18.
 
 ## Configure a client
