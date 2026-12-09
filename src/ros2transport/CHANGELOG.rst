@@ -14,6 +14,9 @@ Changelog for package ros2transport
 ------------------
 * The help of ``--quiet`` says that a one-shot run never stops before 3.5 s and that
   ``--watch`` has no such floor (#433).
+* The help of ``--wide`` says what it prints in full on a terminal (the host ids, the measured
+  transport, the maximum latency and the ``codes:`` line) and that ``--explain`` adds the reason
+  codes (#445).
 
 2.6.0 (2026-12-05)
 ------------------

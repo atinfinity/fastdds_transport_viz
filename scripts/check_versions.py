@@ -20,7 +20,7 @@ SETUP_PY = ('ros2transport', 'rqt_transport_viz')
 SEMVER = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 PACKAGE_XML = re.compile(r'<version>\s*(' + SEMVER + r')\s*</version>')
 SETUP_VERSION = re.compile(r"^\s*version\s*=\s*'(" + SEMVER + r")'", re.M)
-SECTION = re.compile(r'^(?P<title>\S[^\n]*)\n-+[ \t]*$', re.M)
+SECTION = re.compile(r'^(?P<title>\S[^\r\n]*)\r?\n(?P<under>-+)[ \t]*\r?$', re.M)
 DATED = re.compile(r'^(' + SEMVER + r') \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)$')
 
 
@@ -47,6 +47,8 @@ def changelog_version(text, path):
     """The version of the newest section that is not `Forthcoming`; it has to be dated."""
     for found in SECTION.finditer(text):
         title = found.group('title').strip()
+        if len(found.group('under')) < len(title):
+            continue
         if title == 'Forthcoming':
             continue
         dated = DATED.match(title)

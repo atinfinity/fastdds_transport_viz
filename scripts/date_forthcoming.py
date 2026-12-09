@@ -18,9 +18,8 @@ top section is anything else (a newer version, another heading, none at all, a d
 without entries), or when it cannot be read. If one file is refused, or if no file has an entry
 of its own to date (a release without an entry anywhere), none is written. With
 GITHUB_ACTIONS=true the reasons are also printed as `::notice` and `::error` annotations.
-Exit status: 0 if at least
-one file is dated and none refused, 1 otherwise, 2 for a usage error, a VERSION that is not
-X.Y.Z or a DATE that is not a YYYY-MM-DD day.
+Exit status: 0 if at least one file is dated and none refused, 1 otherwise, 2 for a usage error,
+a VERSION that is not X.Y.Z or a DATE that is not a YYYY-MM-DD day.
 """
 import datetime
 import os

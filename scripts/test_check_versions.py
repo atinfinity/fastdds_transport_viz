@@ -83,6 +83,19 @@ class CheckVersions(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(path, err)
 
+    def test_the_underline_has_to_be_as_long_as_the_title_and_crlf_is_read(self):
+        path = 'src/ros2transport/CHANGELOG.rst'
+        version = check_versions.versions(self.root)[0][1]
+        self.edit(path, f'{version} (', 'Unreleased\n-\n* x\n\n' + f'{version} (')
+        self.assertEqual(self.run_main(self.root)[0], 0)
+        full = os.path.join(self.root, path)
+        with open(full, encoding='utf-8', newline='') as file:
+            text = file.read()
+        with open(full, 'w', encoding='utf-8', newline='') as file:
+            file.write(text.replace('\n', '\r\n'))
+        status, out, err = self.run_main(self.root)
+        self.assertEqual((status, err), (0, ''))
+        self.assertIn('all ', out)
     def test_an_undated_top_section_is_refused(self):
         path = 'src/ros2transport/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]

@@ -736,7 +736,8 @@ and the job dates it again, so the branch has what `main` has, a `Forthcoming` e
 since included. By default release-please rebuilds the branch only when the body of the pull
 request changes (a new `feat` or `fix`), and after a `docs` or `ci` merge the job would find
 the old branch dated already. The cost: each push to `main` pushes to the release pull request
-twice, release-please's commit and the dating commit, and starts its CI twice. The job uses
+twice, release-please's commit and the dating commit, and starts its CI twice; the first run,
+before the dating commit, fails `check_versions.py` as expected, and the second passes. The job uses
 the script of `main`, and finds the pull request by its branch, since the action reports it
 only when it has created or rebuilt it. A `CHANGELOG.rst` whose top section is an
 older version (no `Forthcoming`), or whose `Forthcoming` has no entries, belongs to a package
