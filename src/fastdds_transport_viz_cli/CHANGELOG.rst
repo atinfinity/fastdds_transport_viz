@@ -9,7 +9,9 @@ Forthcoming
   ``ros2cli`` extension point group (``fastdds_transport_viz_cli.verb``) and the
   ``exec_depend`` of ``rqt_transport_viz`` use the new name. A source build must remove
   ``build/ros2transport`` and ``install/ros2transport`` once, or the old package keeps
-  registering the ``transport`` command next to the new one (#486).
+  registering the ``transport`` command next to the new one (#486). The ``serverInfo.name`` of
+  the MCP server is now ``fastdds_transport_viz_cli``.
+
 2.8.0 (2026-12-07)
 ------------------
 * No changes.

@@ -2,6 +2,11 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The package now depends on ``fastdds_transport_viz_cli`` instead of ``ros2transport``. A
+  source build must remove ``build/ros2transport`` and ``install/ros2transport`` once (#486).
+
 2.8.0 (2026-12-07)
 ------------------
 * No changes.

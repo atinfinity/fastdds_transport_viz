@@ -21,6 +21,7 @@ Forthcoming
   ``exec_depend`` of ``rqt_transport_viz`` use the new name. A source build must remove
   ``build/ros2transport`` and ``install/ros2transport`` once, or the old package keeps
   registering the ``transport`` command next to the new one (#486).
+
 2.8.0 (2026-12-07)
 ------------------
 * ``host-id-match-but-ip-differs`` no longer calls itself typical of containers (#477): a
