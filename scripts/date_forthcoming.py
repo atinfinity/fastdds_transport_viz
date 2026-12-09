@@ -9,15 +9,17 @@ Running it again does nothing, and with another DATE it changes the date only: a
 that is already `VERSION (<a date>)` is taken for the dated one. The release-please workflow
 runs it in the release pull request, whose branch release-please rebuilds from main.
 
-A package without a change in this release is skipped: a file whose top section is an older
-version (`Forthcoming` is missing), or whose `Forthcoming` has no entries, is left as it is and
-named in a notice. A file is refused, with the reason, when VERSION has a section further down,
-when its top section is anything else (a newer version, another heading, none at all, a dated
-section without entries), or when it cannot be read. If one file is refused, or if every file
-is skipped (a release without an entry anywhere), none is written. With GITHUB_ACTIONS=true the
-reasons are also printed as `::notice` and `::error` annotations. Exit status: 0 if at least
-one file is dated and none refused, 1 otherwise, 2 for a usage error, a VERSION that is not
-X.Y.Z or a DATE that is not a YYYY-MM-DD day.
+A package without a change in this release (a file whose top section is an older version,
+or whose `Forthcoming` has no entries) gets a dated section of its own, `VERSION (DATE)` with
+the entry `* No changes.`, so that every package has a section for every release, as bloom
+reads them (#484); the older sections stay as they are. Running it again does nothing there
+either. A file is refused, with the reason, when VERSION has a section further down, when its
+top section is anything else (a newer version, another heading, none at all, a dated section
+without entries), or when it cannot be read. If one file is refused, or if no file has an entry
+of its own to date (a release without an entry anywhere), none is written. With
+GITHUB_ACTIONS=true the reasons are also printed as `::notice` and `::error` annotations.
+Exit status: 0 if at least one file is dated and none refused, 1 otherwise, 2 for a usage error,
+a VERSION that is not X.Y.Z or a DATE that is not a YYYY-MM-DD day.
 """
 import datetime
 import os
@@ -37,7 +39,7 @@ class Refused(Exception):
 
 
 class Skipped(Exception):
-    """Why a file is left as it is: its package has nothing in this release."""
+    """Why a file has nothing to date: its package has no entry in this release."""
 
 
 def split_eol(line):
@@ -96,6 +98,26 @@ def date_forthcoming(content, version, date):
     return b''.join(lines), done
 
 
+def no_changes(content, version, date):
+    """The content of a package without a change, with a section `version (date)` on top.
+
+    The top section is an older version (the new section goes above it) or an empty
+    `Forthcoming` (it becomes the new section). The section has one entry, `* No changes.`.
+    """
+    lines = content.splitlines(keepends=True)
+    top = sections(lines)[0]
+    eol = split_eol(lines[top])[1] or b'\n'
+    title = f'{version} ({date})'.encode()
+    new = [title + eol, b'-' * len(title) + eol, b'* No changes.' + eol]
+    if split_eol(lines[top])[0] == FORTHCOMING:
+        heads = sections(lines)
+        end = heads[1] if len(heads) > 1 else len(lines)
+        if end < len(lines):
+            new.append(eol)
+        return b''.join(lines[:top] + new + lines[end:])
+    return b''.join(lines[:top] + new + [eol] + lines[top:])
+
+
 def valid_date(text):
     if not DATE.match(text):
         return False
@@ -120,11 +142,13 @@ def main(argv):
     actions = os.environ.get('GITHUB_ACTIONS') == 'true'
     results = []
     skipped = []
+    readings = {}
     refused = 0
     for path in paths:
         try:
             with open(path, 'rb') as file:
                 content = file.read()
+            readings[path] = content
             results.append((path, content) + date_forthcoming(content, version, date))
         except Skipped as skip:
             skipped.append((path, str(skip)))
@@ -148,10 +172,11 @@ def main(argv):
             print(f'::error title=CHANGELOG not dated::{reason}')
         return 1
     for path, why in skipped:
-        print(f'{path}: skipped, left as it is: {why}')
+        content = readings[path]
+        results.append((path, content, no_changes(content, version, date), 'no changes'))
         if actions:
-            print(f'::notice file={path},title=CHANGELOG skipped::{path}: not dated as '
-                  f'{version}, left as it is: {why}')
+            print(f'::notice file={path},title=CHANGELOG no changes::{path}: {version} has no '
+                  f'entry here, dated as `No changes`: {why}')
     for path, content, new_content, done in results:
         if new_content != content:
             try:

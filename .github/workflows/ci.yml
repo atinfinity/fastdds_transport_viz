@@ -585,6 +585,9 @@ jobs:
       - run: python3 scripts/test_check_commit_subjects.py
       # the script of release-please.yml that dates `Forthcoming`: its tests need python3 only
       - run: python3 scripts/test_date_forthcoming.py
+      # the version of the three packages, their CHANGELOG.rst and the release files agree (#484)
+      - run: python3 scripts/test_check_versions.py
+      - run: python3 scripts/check_versions.py
       - if: github.event_name == 'pull_request'
         run: python3 scripts/check_commit_subjects.py 'HEAD^1..HEAD^2'
 
