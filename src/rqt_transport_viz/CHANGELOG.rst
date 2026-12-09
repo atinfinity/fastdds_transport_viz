@@ -2,6 +2,34 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.8.0 (2026-12-07)
+------------------
+* No changes.
+
+2.7.1 (2026-12-05)
+------------------
+* No changes.
+
+2.7.0 (2026-12-05)
+------------------
+* No changes.
+
+2.6.0 (2026-12-05)
+------------------
+* No changes.
+
+2.5.0 (2026-12-05)
+------------------
+* No changes.
+
+2.4.0 (2026-12-05)
+------------------
+* No changes.
+
+2.3.0 (2026-12-05)
+------------------
+* No changes.
+
 2.2.0 (2026-12-04)
 ------------------
 * New package: an rqt plugin that shows the transport of each writer -> reader pair from

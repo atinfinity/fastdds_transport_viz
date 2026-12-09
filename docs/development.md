@@ -740,8 +740,8 @@ twice, release-please's commit and the dating commit, and starts its CI twice. T
 the script of `main`, and finds the pull request by its branch, since the action reports it
 only when it has created or rebuilt it. A `CHANGELOG.rst` whose top section is an
 older version (no `Forthcoming`), or whose `Forthcoming` has no entries, belongs to a package
-without a change in this release: the file is left as it is, and a notice of the run names it.
-The job fails with an error, and dates no file, when none of the files has an entry to date,
+without a change in this release: it gets a dated section with the entry `* No changes.`, and a
+notice of the run names it. The job fails with an error, and dates no file, when none of the files has an entry to date,
 or when one is not as expected (the version has a section further down already, the top
 section is a newer version or another heading, the file cannot be read): correct it in a pull
 request to `main`: the run of its merge rebuilds the branch with the correction and dates it.
@@ -982,8 +982,8 @@ by hand, later versions by release-please
 - The job `date Forthcoming` of the same run adds a commit to that branch,
   `docs(changelog): date Forthcoming as X.Y.Z (YYYY-MM-DD)`, with the day of the run in UTC.
   A `CHANGELOG.rst` without a `Forthcoming` section, or with an empty one, belongs to a package
-  without a change of its own: it is skipped with a notice and gets no section for this
-  version. The job fails, and writes nothing, when no file has an entry or a file is not as
+  without a change of its own: it gets a section for this version with the entry
+  `* No changes.`, with a notice. The job fails, and writes nothing, when no file has an entry or a file is not as
   expected.
 - The branch is rebuilt from `main` on every push, so an edit made on it is lost. Everything
   goes into `main` by an ordinary pull request, and the next run rebuilds and dates the branch.

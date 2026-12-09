@@ -150,8 +150,9 @@ class Main(unittest.TestCase):
     def check_files(self, contents, version='99.0.0', date='2026-12-04'):
         """main() on copies of the contents does what date_forthcoming() says of each.
 
-        Whatever the state of the files: a skipped one is left as it is, a dated one differs in
-        its heading and underline only, and with one refused, or all skipped, none is written.
+        Whatever the state of the files: a skipped one gets a section `No changes` on top, a
+        dated one differs in its heading and underline only, and with one refused, or all
+        skipped, none is written.
         Returns what was expected of each: 'dated', 'skipped' or 'refused'.
         """
         new_title = f'{version} ({date})'.encode()
@@ -175,8 +176,10 @@ class Main(unittest.TestCase):
         for copy, old, new, done in zip(copies, contents, after, expected):
             with self.subTest(copy=copy, done=done):
                 if done == 'skipped':
-                    self.assertIn(f'{copy}: skipped, left as it is: ', out)
-                    self.assertEqual(new, old)
+                    self.assertIn(f'{copy}: no changes as {version} ({date})\n', out)
+                    self.assertEqual(new, date_forthcoming.no_changes(old, version, date))
+                    self.assertIn(new_title + (b'\r\n' if b'\r\n' in old else b'\n'), new)
+                    self.assertIn(b'* No changes.', new)
                     continue
                 self.assertEqual(done, 'dated')
                 self.assertIn(f'{copy}: dated as {version} ({date})\n', out)
@@ -194,8 +197,7 @@ class Main(unittest.TestCase):
         # again: nothing changes
         status, out, _ = self.run_main(version, date, *copies)
         self.assertEqual(status, 0)
-        self.assertEqual(out.count(': unchanged, '), expected.count('dated'))
-        self.assertEqual(out.count(': skipped, '), expected.count('skipped'))
+        self.assertEqual(out.count(': unchanged, '), len(copies))
         self.assertEqual([self.read(copy) for copy in copies], after)
         return expected
 
@@ -210,7 +212,7 @@ class Main(unittest.TestCase):
                          ['fastdds_transport_viz', 'ros2transport', 'rqt_transport_viz'])
         before = [self.read(source) for source in sources]
         expected = self.check_files(before)
-        # the script has nothing to refuse in them: each is dated or skipped
+        # the script has nothing to refuse in them: each is dated or gets `No changes`
         self.assertNotIn('refused', expected)
         self.assertEqual([self.read(source) for source in sources], before)   # not touched
 
@@ -252,36 +254,45 @@ class Main(unittest.TestCase):
         os.chmod(path, 0o444)
         self.assertEqual(self.run_main('2.2.0', '2026-12-04', path)[0], 0)
 
-    def test_a_package_without_a_change_is_skipped(self):
+    def test_a_package_without_a_change_gets_a_section_no_changes(self):
         good = self.write('good.rst', CHANGELOG)
         empty = self.write('empty.rst', self.EMPTY)
         released = self.write('released.rst', self.RELEASED)
         status, out, err = self.run_main('2.2.0', '2026-12-04', empty, good, released)
         self.assertEqual((status, err), (0, ''))
-        self.assertEqual(out, f'{empty}: skipped, left as it is: the `Forthcoming` section has '
-                              'no entries\n'
-                              f'{released}: skipped, left as it is: no `Forthcoming` section: '
-                              "the top section is '2.1.0 (2026-01-02)'\n"
-                              f'{good}: dated as 2.2.0 (2026-12-04)\n')
+        self.assertEqual(out, f'{good}: dated as 2.2.0 (2026-12-04)\n'
+                              f'{empty}: no changes as 2.2.0 (2026-12-04)\n'
+                              f'{released}: no changes as 2.2.0 (2026-12-04)\n')
+        section = b'2.2.0 (2026-12-04)\n------------------\n* No changes.\n\n'
         self.assertEqual(self.read(good), DATED)
-        self.assertEqual(self.read(empty), self.EMPTY)
-        self.assertEqual(self.read(released), self.RELEASED)
-        # again, and with another date: the skipped ones stay skipped
+        self.assertEqual(self.read(empty), self.EMPTY.replace(
+            b'Forthcoming\n-----------\n', section[:-1]))
+        self.assertEqual(self.read(released), section + self.RELEASED)
+        # again: nothing changes; with another date: the date only
+        status, out, _ = self.run_main('2.2.0', '2026-12-04', empty, good, released)
+        self.assertEqual((status, out.count(': unchanged, ')), (0, 3))
         status, out, _ = self.run_main('2.2.0', '2026-12-05', empty, good, released)
-        self.assertEqual(status, 0)
-        self.assertEqual(out.count('skipped'), 2)
-        self.assertIn(f'{good}: date updated as 2.2.0 (2026-12-05)', out)
-        self.assertEqual(self.read(empty), self.EMPTY)
-        self.assertEqual(self.read(released), self.RELEASED)
+        self.assertEqual((status, out.count(': date updated as ')), (0, 3))
+        self.assertEqual(self.read(released),
+                         (section + self.RELEASED).replace(b'2026-12-04', b'2026-12-05'))
+
+    def test_no_changes_without_a_final_newline_or_with_crlf(self):
+        content = b'Forthcoming\r\n-----------\r\n'
+        self.assertEqual(date_forthcoming.no_changes(content, '2.2.0', '2026-12-04'),
+                         b'2.2.0 (2026-12-04)\r\n------------------\r\n* No changes.\r\n')
+        content = b'Forthcoming\n-----------\n2.1.0 (2026-01-02)\n------------------\n* x\n'
+        self.assertEqual(date_forthcoming.no_changes(content, '2.2.0', '2026-12-04'),
+                         b'2.2.0 (2026-12-04)\n------------------\n* No changes.\n\n'
+                         b'2.1.0 (2026-01-02)\n------------------\n* x\n')
 
     def test_a_notice_annotation_in_github_actions(self):
         good = self.write('good.rst', CHANGELOG)
         released = self.write('released.rst', self.RELEASED)
         status, out, _ = self.run_main('2.2.0', '2026-12-04', good, released, actions=True)
         self.assertEqual(status, 0)
-        self.assertIn(f'::notice file={released},title=CHANGELOG skipped::{released}: not dated '
-                      'as 2.2.0, left as it is: no `Forthcoming` section: the top section is '
-                      "'2.1.0 (2026-01-02)'\n", out)
+        self.assertIn(f'::notice file={released},title=CHANGELOG no changes::{released}: 2.2.0 '
+                      'has no entry here, dated as `No changes`: no `Forthcoming` section: the '
+                      "top section is '2.1.0 (2026-01-02)'\n", out)
         self.assertNotIn('::error', out)
 
     def test_nothing_to_date_in_any_file_is_an_error(self):

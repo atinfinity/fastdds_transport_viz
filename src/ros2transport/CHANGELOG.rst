@@ -2,6 +2,31 @@
 Changelog for package ros2transport
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.8.0 (2026-12-07)
+------------------
+* No changes.
+
+2.7.1 (2026-12-05)
+------------------
+* No changes.
+
+2.7.0 (2026-12-05)
+------------------
+* The help of ``--quiet`` says that a one-shot run never stops before 3.5 s and that
+  ``--watch`` has no such floor (#433).
+
+2.6.0 (2026-12-05)
+------------------
+* No changes.
+
+2.5.0 (2026-12-05)
+------------------
+* No changes.
+
+2.4.0 (2026-12-05)
+------------------
+* No changes.
+
 2.3.0 (2026-12-05)
 ------------------
 * The help of ``--timeout``, the MCP argument ``timeout_s`` and the MCP instructions give the

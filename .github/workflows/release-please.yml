@@ -20,10 +20,12 @@ name: Release please
 # CI runs of it, for each push to main. On a branch that was not rebuilt all the same, the job
 # does nothing where the sections are dated already, or changes the date only.
 # A CHANGELOG.rst without `Forthcoming` (an older version at its top), or with an empty one, is
-# that of a package without a change in this release: it is left as it is, with a notice. The
-# job fails, and leaves the branch as it is, when no file has an entry to date, or when a file
-# is not as expected (the version further down already, another top section): correct it in a
-# pull request to main, and the run of its merge dates the branch.
+# that of a package without a change in this release: it gets a section `X.Y.Z (YYYY-MM-DD)`
+# with the entry `* No changes.`, so that the three CHANGELOG.rst and the three package.xml
+# carry the same version (scripts/check_versions.py, #484). The job fails, and leaves the branch
+# as it is, when no file has an entry to date, or when a file is not as expected (the version
+# further down already, another top section): correct it in a pull request to main, and the run
+# of its merge dates the branch.
 #
 # The workflow token has no permission at all. The writing is done with an installation token
 # of the release GitHub App, limited to this repository and to the three permissions
