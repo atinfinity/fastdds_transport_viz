@@ -196,7 +196,7 @@ Definitions, fixed in the script:
 ## Prediction accuracy (#500)
 
 How often the prediction matches the measurement ([#500](https://github.com/atinfinity/fastdds_transport_viz/issues/500)):
-`scripts/accuracy_collect.sh` ran 12 configurations once with `--stats` and once without
+`scripts/accuracy_collect.sh` ran 11 of 12 configurations once with `--stats` and once without
 (`docs/data/accuracy/<name>.viz.json.gz`, `<name>.nostats.viz.json.gz`), and
 `scripts/accuracy_report.py --baseline` compared the prediction rebuilt from each `--stats`
 document with its measurement. Definitions, the table per configuration, what unverifiable
@@ -209,7 +209,7 @@ python3 scripts/accuracy_report.py --baseline docs/data/accuracy/*.viz.json.gz
 
 | Date | Configurations | ROS (Fast DDS) | Host | Participant pairs (match / mismatch / unverifiable) | Pairs (match / mismatch / unverifiable) | Baseline |
 |---|---|---|---|---|---|---|
-| 2026-12-10 | 12 run, 10 with a verifiable participant pair | jazzy (2.14.x) | one x86_64 host | 159 / 0 / 68 (100 % of 159) | 649 / 0 / 1314 (100 % of 649) | no differences over 1547 keys |
+| 2026-12-10 | 11 of 12 run, 10 with a verifiable participant pair | jazzy (2.14.x) | one x86_64 host | 159 / 0 / 68 (100 % of 159) | 649 / 0 / 1314 (100 % of 649) | no differences over 1547 keys |
 
 - **Not run or empty:** `easy_mode_tcp` was skipped (Easy Mode needs Kilted or later);
   `hostnet_split_stats` has only `NONE` pairs (left out by design) and intra-process pairs, so

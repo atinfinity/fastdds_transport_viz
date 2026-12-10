@@ -225,9 +225,13 @@ cfg_whitelist() {
 }
 cfg_scale_split() {
   # scale_test.sh large_multi, small: processes 0-4 in scale_load_a, 5-9 in scale_load_b
-  export SCALE_PROCESSES=10 SCALE_TOPICS=100 SCALE_A_FIRST=0 SCALE_A_LAST=4 SCALE_B_FIRST=5 SCALE_B_LAST=9
-  dc --profile scale up -d scale_load_a scale_load_b; sleep 30
-  pair scale_split exec scale_load_a "--timeout 60"
+  # a subshell keeps SCALE_* out of the later configurations; "|| return" of the caller still sees its status
+  (
+    export SCALE_PROCESSES=10 SCALE_TOPICS=100 SCALE_A_FIRST=0 SCALE_A_LAST=4 SCALE_B_FIRST=5 SCALE_B_LAST=9
+    dc --profile scale up -d scale_load_a scale_load_b || exit 1
+    sleep 30
+    pair scale_split exec scale_load_a "--timeout 60"
+  )
 }
 cfg_nav2_tb3() {
   dc --profile scale build nav2_tb3 >/dev/null

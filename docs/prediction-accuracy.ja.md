@@ -3,7 +3,7 @@
 discovery から予測した transport が、実際にデータを運んだ transport とどのくらい一致するか
 ([#500](https://github.com/atinfinity/fastdds_transport_viz/issues/500))。ツールを `--stats` 付きで
 1 回実行し、その 1 つの文書から予測を復元して、文書内の実測 (`measured.transports`、
-[実測 transport](statistics.ja.md) を参照) と突き合わせます。以下の 12 構成を Jazzy で動かした結果、
+[実測 transport](statistics.ja.md) を参照) と突き合わせます。12 構成のうち実行した 11 構成 (`easy_mode_tcp` はスキップ) を Jazzy で動かした結果、
 **検証できた participant 対 159 件はすべて一致しました (159 / 159)**。この数字が何を表し、
 何を表さないかを、表のあとに書きます。
 
@@ -50,6 +50,7 @@ discovery から予測した transport が、実際にデータを運んだ tran
   (実測の判定がこの 1 つの場合だけ `transport` を上書きするので、レポートが元に戻します)。
 - **mismatch:** `measured-transport-mismatch`、`datasharing-not-used`、または実測の transport が予測を含まない。
 - **unverifiable:** 比較するものがない。[下記](#unverifiable-の意味)。
+予測が `NONE` のペアは除外するため、`NONE` の予測が外れたケース (例: `shm-ipc-namespace-split-but-delivered`、欠落すると予測したのにデータが届いた) は、このレポートでは測れません。
 
 見出しの単位は **participant 対** です。statistics は participant ごとに記録される
 ([粒度](statistics.ja.md#粒度)) ため、ある writer の participant とある reader の participant の間のペア

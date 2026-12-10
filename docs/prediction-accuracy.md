@@ -3,8 +3,8 @@
 How often the transport the tool predicts from discovery is the transport that carried the
 data ([#500](https://github.com/atinfinity/fastdds_transport_viz/issues/500)). The tool runs
 once with `--stats`; the prediction is rebuilt from that one document and compared with the
-measurement in it (`measured.transports`, see [Measured transports](statistics.md)). On the 12
-configurations below, on Jazzy, **all 159 participant pairs that could be checked agree: 159 of
+measurement in it (`measured.transports`, see [Measured transports](statistics.md)). On the 11 of
+the 12 configurations that ran (`easy_mode_tcp` was skipped), on Jazzy, **all 159 participant pairs that could be checked agree: 159 of
 159**. The sections after the table say what that number covers and what it does not.
 
 ## Result
@@ -54,6 +54,7 @@ predicted transport is not `NONE`:
 - **mismatch:** `measured-transport-mismatch`, `datasharing-not-used`, or measured transports
   that do not hold the prediction.
 - **unverifiable:** there is nothing to compare, see [below](#what-unverifiable-means).
+Pairs predicted `NONE` are left out, so a wrong `NONE` prediction (for example `shm-ipc-namespace-split-but-delivered`, where data was delivered although the pair was predicted missing) is not measured by this report.
 
 The headline unit is the **participant pair**: the statistics are kept per participant (see
 [Granularity](statistics.md#granularity)), so the pairs between one writer participant and one
