@@ -108,7 +108,7 @@
 
   /** The tooltip of an arrow in the simple view: the verdict first (#299). */
   function edgeTitle(d) {
-    const ends = `${d.source} → ${d.target}`;
+    const ends = d.names ? d.names.join(' → ') : `${d.source} → ${d.target}`;
     if (d.ghost) return `removed\n${ends}`;
     return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
   }
@@ -138,8 +138,9 @@
       return { edges: new Set(hit.map(e => e.id)), nodes: new Set([sel.id, ...hit.flatMap(e => [e.source, e.target])]) };
     }
     if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
-    const hit = edgesOf(scene).filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
-    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => [e.source, e.target])) } : null;
+    // a frame edge (#499) exists only among the drawn edges
+    const hit = [...edgesOf(scene), ...drawnOf(scene).filter(e => e.frame)].filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
+    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => (e.frame ? e.pairs.flatMap(vp => [vp.writerNode, vp.readerNode]) : [e.source, e.target]))) } : null;
   }
 
   function renderGraph(scene) {
@@ -150,7 +151,8 @@
     const dense = denseOf(scene);
     // what is drawn: the inside arrows of a summarised dense process are left out (#499)
     const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow });
-    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
+    // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()));
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
@@ -177,7 +179,16 @@
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id }); });
     // the label sits at the curve's half-length point computed from the control points:
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
-    for (const e of edges) { e.curve = edgeCurve(pos.get(e.source), pos.get(e.target), e.k); e.mid = edgeMidpoint(e.curve); }
+    // a frame edge (#499) ends at the side of the frame, at the height of the node at its other end
+    const frameBox = new Map(processBoxes.filter(b => b.nodes > 1).map(b => [b.process.key, b]));
+    const endRect = (id, other) => {
+      if (!id.startsWith('frame:')) return pos.get(id);
+      const box = frameBox.get(id.slice(6));
+      const o = other.startsWith('frame:') ? frameBox.get(other.slice(6)) : pos.get(other);
+      const mid = o.y + o.h / 2 - L.nodeH / 2;
+      return { x: box.x, w: box.w, h: L.nodeH, y: Math.max(box.y, Math.min(box.y + box.h - L.nodeH, mid)) };
+    };
+    for (const e of edges) { e.curve = edgeCurve(endRect(e.source, e.target), endRect(e.target, e.source), e.k); e.mid = edgeMidpoint(e.curve); }
     for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
@@ -886,14 +897,15 @@
       if (!p || !selectable(p)) { select(null); return; }
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
-      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id);
+      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id) ||
+        (sel.id.startsWith('frame|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
       if (!e) { select(null); return; }
       if (e.client) {
         const server = model.nodes.get(e.target);
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2 class="pairtitle">${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
+      panel.html(`<h2 class="pairtitle">${escapeHtml(e.names ? e.names[0] : e.source)} → ${escapeHtml(e.names ? e.names[1] : e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -1107,12 +1119,13 @@
     root.selectAll('g.node').attr('class', nodeClass);
   }
 
-  /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
-  function drawnIds() {
-    const scene = state.scene;
+  /** The edges drawn now: the bundles of a summarised dense process included (#499). */
+  function drawnOf(scene) {
     return drawnEdges(edgesOf(scene), scene.model, denseOf(scene),
-      { expanded: state.expanded, selection: state.selection, all: state.insideShow }).map(e => e.id).join('\n');
+      { expanded: state.expanded, selection: state.selection, all: state.insideShow });
   }
+  /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
+  function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }
 
   /** A selection change touches only the `selected` classes and the panel, not the graph (#136). */
   function select(sel) {
@@ -1570,7 +1583,7 @@
     const sel = state.selection;
     if (!sel || sel.kind !== 'edge' || !sel.follow) return;
     edgesOf(scene);
-    if (scene.edges.some(e => e.id === sel.id)) return;
+    if (sel.id.startsWith('frame|') || scene.edges.some(e => e.id === sel.id)) return;
     const e = scene.edges.find(x => !x.ghost && !x.client && edgeNodes(x.id) === edgeNodes(sel.id));
     if (e) sel.id = e.id;
   }

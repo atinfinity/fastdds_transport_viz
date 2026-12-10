@@ -927,7 +927,10 @@ test('dense: the inside arrows are summarised, only the arrows leaving the proce
   const inside = edges.filter(isInside), outside = edges.filter(e => !isInside(e));
   assert.ok(inside.length > 30 && outside.length > 0, 'the fixture is dense');
   await openDoc(page, doc, DENSE_READY);
-  assert.deepEqual(await page.evaluate(EDGE_IDS), outside.map(e => e.id).sort());
+  // the arrows to the three other nodes are bundled at the frame (#499): one frame edge each
+  const drawn = S.drawnEdges(edges, scene(doc, filter()).model, S.denseProcesses(scene(doc, filter()).model, edges), {});
+  assert.equal(drawn.length, outside.length);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), drawn.map(e => e.id).sort());
   assert.equal(await page.count('#graph g.node'), 24);
   assert.equal(await page.evaluate(SUMMARY), S.processSummary(info, false));
   assert.match(await page.evaluate(SUMMARY), /arrows inside hidden \(4 warnings\)/);
@@ -1052,6 +1055,72 @@ test('dense: the sample and the multi-node process draw as before, with no summa
     });
   }
 });
+
+// the arrows between an outside node and a summarised dense process: one frame edge each (#499)
+const clockDoc = () => { const d = dense.denseDocument({ clock: true }); M.normalizeDocument(d); return d; };
+const FRAME_IDS = 'd3.selectAll("#graph g.edge").data().filter(d => d.frame).map(d => d.id).sort()';
+const CLOCK_FRAME = 'd3.selectAll("#graph g.edge").data().find(d => d.frame && d.pairs[0].topic.topic === "/clock")';
+test('dense: the arrows from an outside node to the summarised frame are one frame edge, labelled, clickable', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = clockDoc();
+  await openDoc(page, doc, DENSE_READY);
+  // /clock (21 arrows) and the three lone arrows
+  assert.equal(await page.count('#graph g.edge'), 4);
+  assert.equal(await page.evaluate(`d3.selectAll("#graph g.edge").data().filter(d => d.frame).length`), 4);
+  assert.equal(await page.evaluate(`${CLOCK_FRAME}.pairs.length`), 21);
+  const label = await page.evaluate(`[...document.querySelectorAll('#graph g.edge')].find(g => g.__data__.id === ${CLOCK_FRAME}.id).querySelector('text').textContent`);
+  assert.equal(label, '/clock → 21 nodes · SHM');
+  // no label and no arrow touches a node box of the frame (1 px of room)
+  const hits = await page.evaluate(`(() => {
+    const boxes = [...document.querySelectorAll('#graph g.node')].filter(g => ${JSON.stringify([...DENSE_NAMES])}.includes(g.__data__.n.id))
+      .map(g => g.querySelector('rect').getBoundingClientRect());
+    const out = [];
+    for (const g of document.querySelectorAll('#graph g.edge')) {
+      const hit = r => boxes.some(b => r.left < b.right + 1 && r.right > b.left - 1 && r.top < b.bottom + 1 && r.bottom > b.top - 1);
+      const t = g.querySelector('text').getBoundingClientRect();
+      if (hit(t)) out.push(g.__data__.id + ' label');
+      const p = g.querySelector('path.main'), m = p.getScreenCTM(), len = p.getTotalLength();
+      for (let i = 0; i <= 40; i++) {
+        const q = p.getPointAtLength(len * i / 40).matrixTransform(m);
+        if (hit({ left: q.x, right: q.x, top: q.y, bottom: q.y })) { out.push(g.__data__.id + ' path'); break; }
+      }
+    }
+    return out;
+  })()`);
+  assert.deepEqual(hits, []);
+  // a click on the frame edge: its pairs in the panel, the bundle selected, the rest dimmed
+  const id = await page.evaluate(`${CLOCK_FRAME}.id`);
+  await clickEdge(page, id);
+  await page.waitFor(`d3.selectAll("#graph g.edge.selected").size() === 1`, 'the selected frame edge');
+  assert.equal(await page.count('#graph .root.dim'), 1);
+  assert.equal(await page.count('#graph g.node.focus'), 22);
+  assert.match(await page.text('#panel h2'), /^\/clock_src → pid 72 \(21 nodes\)$/);
+  assert.equal(await page.count('#panel .pair'), 21);
+  // the selection survives a redraw
+  await setChecked(page, '#filter-internal', false);
+  assert.equal(await page.count('#graph g.edge.selected'), 1);
+  assert.equal(await page.count('#panel .pair'), 21);
+}));
+test('dense: a node of the frame draws its own arrow from the bundle, an outside node leaves it bundled', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, clockDoc(), DENSE_READY);
+  const before = await page.render();
+  await clickNode(page, '/node_7');
+  await page.waitForRender(before, 'the node selection');
+  const ids = await page.evaluate(EDGE_IDS);
+  assert.ok(ids.includes('/clock_src→/node_7|SHM|certain'));
+  assert.equal(await page.evaluate(`${CLOCK_FRAME}.pairs.length`), 20);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge')].find(g => g.__data__.id === ${CLOCK_FRAME}.id).querySelector('text').textContent`), '/clock → 20 nodes · SHM');
+  const before2 = await page.render();
+  await clickNode(page, '/clock_src');
+  await page.waitForRender(before2, 'the outside node selection');
+  assert.equal(await page.evaluate(`${CLOCK_FRAME}.pairs.length`), 21);
+  assert.equal(await page.evaluate(FRAME_IDS).then(a => a.length), 4);
+}));
+test('dense: ?inside=show draws every arrow of the outside node, no frame edge', opts, () => browser.withPage(url('?src=sample/sample.json&inside=show'), async (page) => {
+  const doc = clockDoc();
+  await openDoc(page, doc, DENSE_READY);
+  assert.deepEqual(await page.evaluate(FRAME_IDS), []);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), expected(doc, filter()).edges);
+}));
 // ------------------------------------------------------------------ problems (#256)
 
 const openTab = (page, view) => page.evaluate(`(document.querySelector('.tab[data-view="${view}"]').click(), true)`);

@@ -186,10 +186,19 @@
     return [c[0], c[1], c[2], { x: c[3].x - dx / len * by, y: c[3].y - dy / len * by }];
   }
 
+  /** The label of a bundle at the frame of a dense process (#499): the topic, or how many, and how many nodes it reaches. */
+  function frameLabel(d) {
+    const topics = new Set(d.pairs.map(vp => vp.topic.topic));
+    const topic = topics.size === 1 ? [...topics][0] : `${topics.size} topics`;
+    const nodes = n => `${n} node${n === 1 ? '' : 's'}`;
+    const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
+    if (d.nodesTo) return `${topic} \u00b7 ${nodes(d.nodes)} \u2192 ${nodes(d.nodesTo)} \u00b7 ${tp}`;
+    return d.dir === 'in' ? `${topic} \u2192 ${nodes(d.nodes)} \u00b7 ${tp}` : `${nodes(d.nodes)} \u2192 ${topic} \u00b7 ${tp}`;
+  }
   /** Text of an edge label: topic (or count) and transport, with the change mark in front and, for pairs split by their IPC namespaces, what keeps them off SHM (#254). */
   function edgeLabel(d) {
     if (d.client) return '';
-    const label = d.ghost ? `${d.ghost.key.topic} · removed` :
+    const label = d.ghost ? `${d.ghost.key.topic} · removed` : d.frame ? frameLabel(d) :
       d.pairs.length === 1 ? `${d.pairs[0].topic.topic} · ${d.transport}${d.confidence === 'likely' ? '?' : ''}` : `${d.pairs.length} topics · ${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
     return (d.mark === ' ' ? '' : d.mark + ' ') + label + (d.split ? ' · ✕ IPC split' : '');
   }
@@ -225,20 +234,72 @@
    * The edges to draw: all of them, but the inside arrows of a dense process that is not
    * `expanded` (a Set of process keys, or every one with `all`). Those stay when they touch the
    * selected node, are the selected edge / pair / ghost, or carry a change mark.
+   * The arrows between such a summarised process and a node outside it are bundled into one
+   * frame edge per (outside node, process, direction, transport) (#499), unless they are
+   * selected, marked, removed (ghosts) or client links. A frame edge ends at the frame, not
+   * at a node: `source` / `target` is `frame:<process key>` there. Without a dense process the
+   * input array itself is returned.
    */
   function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false } = {}) {
     if (!dense.size) return edges;
     const sel = selection;
+    const folded = key => !!key && dense.has(key) && !all && !expanded.has(key);
+    // the node selected inside a dense process draws its arrows one by one; an outside node's stay bundled
+    const selKey = sel && sel.kind === 'node' ? processOf(model, sel.id) : null;
     const selected = e => !!sel && (
-      (sel.kind === 'node' && (e.source === sel.id || e.target === sel.id)) ||
+      (sel.kind === 'node' && !!selKey && dense.has(selKey) && (e.source === sel.id || e.target === sel.id)) ||
       (sel.kind === 'pair' && !!e.pairs && e.pairs.some(p => p.id === sel.id)) ||
       (sel.kind === 'problem' && !!sel.ids && !!e.pairs && e.pairs.some(p => sel.ids.has(p.id))) ||
       ((sel.kind === 'edge' || sel.kind === 'ghost') && e.id === sel.id));
-    return edges.filter(e => {
-      const key = processOf(model, e.source);
-      if (!key || key !== processOf(model, e.target) || !dense.has(key) || all || expanded.has(key)) return true;
-      return selected(e) || (e.mark !== undefined && e.mark !== ' ');
-    });
+    const out = [];
+    const frames = new Map();
+    for (const e of edges) {
+      const sk = processOf(model, e.source), tk = processOf(model, e.target);
+      if (sk && sk === tk && folded(sk)) {
+        if (selected(e) || (e.mark !== undefined && e.mark !== ' ')) out.push(e);
+        continue;
+      }
+      const fs = folded(sk), ft = folded(tk);
+      if ((!fs && !ft) || e.client || e.ghost || !e.pairs || selected(e) || (e.mark !== undefined && e.mark !== ' ')) { out.push(e); continue; }
+      // the frame end is the target when only it is folded (or both are: then the source frame leads)
+      const key = fs ? sk : tk;
+      const dir = fs ? 'out' : 'in';
+      const other = fs ? (ft ? `frame:${tk}` : e.target) : e.source;
+      const id = `frame|${key}|${other}|${dir}|${e.transport}`;
+      let f = frames.get(id);
+      if (!f) {
+        f = { id, source: fs ? `frame:${sk}` : e.source, target: ft ? `frame:${tk}` : e.target, transport: e.transport,
+          confidence: 'certain', pairs: [], warn: false, mark: ' ', split: 0, frame: key, dir, k: 0, ends: new Set(), ends2: new Set() };
+        frames.set(id, f);
+        out.push(f);
+      }
+      f.pairs.push(...e.pairs);
+      if (e.confidence === 'likely') f.confidence = 'likely';
+      if (e.warn) f.warn = true;
+      f.split += e.split || 0;
+      f.ends.add(fs ? e.source : e.target);
+      if (fs && ft) f.ends2.add(e.target);
+    }
+    // parallel frame edges between the same two ends (directions, transports) are spread apart
+    const groups = new Map();
+    for (const f of frames.values()) {
+      const g = [f.source, f.target].sort().join('\u2194');
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(f);
+    }
+    for (const list of groups.values()) list.forEach((f, i) => { f.k = (i - (list.length - 1) / 2) * 2; });   // twice the usual spread: their labels sit side by side
+    for (const f of frames.values()) {
+      f.nodes = f.ends.size;
+      f.nodesTo = f.ends2.size;
+      delete f.ends; delete f.ends2;
+      const named = (id, n) => {
+        if (!id.startsWith('frame:')) return id;
+        const info = dense.get(id.slice(6));
+        return `${info ? info.label : id.slice(6)} (${n} node${n === 1 ? '' : 's'})`;
+      };
+      f.names = [named(f.source, f.nodes), named(f.target, f.dir === 'in' ? f.nodes : f.nodesTo)];
+    }
+    return out;
   }
   /** The label of a dense process frame: how many inside arrows are hidden, and the action of a click. */
   function processSummary(info, expanded) {
@@ -257,7 +318,7 @@
   }
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 130 };
 
   // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
   // Only a process of several nodes takes room for its frame (processTop for the label above,
@@ -300,7 +361,7 @@
    * one of the former. Zones are stacked, or side by side when a stack would have more than
    * `maxRows` rows. `processBoxes` surround the nodes of a process.
    */
-  function layout(model) {
+  function layout(model, wide = new Set()) {
     let x = L.left;
     const pos = new Map();
     const hostBoxes = [], zoneBoxes = [], processBoxes = [];
@@ -313,7 +374,16 @@
       const left = x + L.hostPad, top = L.top + L.hostPad + 30;
       let zx = left, zy = top, right = left, bottom = top;
       for (const z of zones) {
-        const w = pad * 2 + z.cols * L.nodeW + (z.cols - 1) * L.colGap;
+        // room for the labels beside a dense process (#499): a column boundary at a process in `wide` is wider
+        const keysIn = c => new Set(z.cells.filter(x => x.c === c).map(x => x.n.process_key || null));
+        const colX = [0];
+        for (let c = 1; c < z.cols; c++) {
+          const a = keysIn(c - 1), b = keysIn(c);
+          const same = a.size === 1 && b.size === 1 && [...a][0] === [...b][0];
+          const near = [...a, ...b].some(k => k && wide.has(k));
+          colX.push(colX[c - 1] + L.nodeW + L.colGap + (near && !same ? L.denseGap : 0));
+        }
+        const w = pad * 2 + colX[z.cols - 1] + L.nodeW;
         const size = new Map();
         for (const { n } of z.cells) if (n.process_key) size.set(n.process_key, (size.get(n.process_key) || 0) + 1);
         const multi = n => n.process_key && size.get(n.process_key) > 1;
@@ -326,7 +396,7 @@
             if (!prev) y += multi(n) ? B.processTop : 0;
             else if (multi(n) && multi(prev) && n.process_key === prev.process_key) y += B.processGap;
             else y += L.nodeGap + (multi(prev) ? B.processPad : 0) + (multi(n) ? B.processTop : 0);
-            const p = { x: zx + pad + c * (L.nodeW + L.colGap), y, w: L.nodeW, h: L.nodeH };
+            const p = { x: zx + pad + colX[c], y, w: L.nodeW, h: L.nodeH };
             pos.set(n.id, p);
             if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
             y += L.nodeH;

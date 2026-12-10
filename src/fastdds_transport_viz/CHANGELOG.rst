@@ -8,7 +8,11 @@ Forthcoming
   than 30 arrows between them: the frame label reads ``pid 72 · 212 arrows inside hidden
   (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
   selecting a node of the process draws its arrows and dims the rest. Node names too long for
-  the box are cut in the middle, the full name on hover (#499).
+  the box are cut in the middle, the full name on hover (#499). The arrows between a node
+  outside and such a process are bundled into one arrow per node, direction and transport that
+  ends at the frame and says how many nodes it reaches; a click lists its pairs, and selecting a
+  node of the process draws that node's arrows one by one. The process leaves room for the labels
+  beside its frame.
 
 2.9.0 (2026-12-10)
 ------------------

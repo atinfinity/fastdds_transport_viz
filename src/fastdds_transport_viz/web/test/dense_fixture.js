@@ -30,8 +30,11 @@ function endpoint(node, prefix, topic, kind, n, process) {
   };
 }
 
-/** The document; the first `warnings` (default 4) of the 43 inside arrows carry a warning. */
-function denseDocument({ warnings = 4 } = {}) {
+/**
+ * The document; the first `warnings` (default 4) of the 43 inside arrows carry a warning. With `clock`, a node of
+ * its own process also publishes /clock to all 21 nodes (21 pairs, one bundle per node pair, one frame edge when folded).
+ */
+function denseDocument({ warnings = 4, clock = false } = {}) {
   const names = denseNodeNames();
   const nodes = names.map((name, i) => ({ name, prefix: prefixOf(PROCESS, i), process: '72' }));
   const singles = ['/lone_a', '/lone_b', '/lone_c'].map((name, i) => ({ name, prefix: prefixOf(`bb.0${i}`, 0), process: String(100 + i) }));
@@ -58,6 +61,22 @@ function denseDocument({ warnings = 4 } = {}) {
       }],
     };
   });
+  if (clock) {
+    const src = { name: '/clock_src', prefix: prefixOf('cc.00', 0), process: '200' };
+    const writer = endpoint(src.name, src.prefix, '/clock', 'w', 90, src.process);
+    const readers = nodes.map((r, i) => endpoint(r.name, r.prefix, '/clock', 'r', 91 + i, r.process));
+    topics.push({
+      topic: '/clock', dds_topic: 'rt/clock', type: 'std_msgs/msg/String', is_ros_topic: true, latency_s: null, lost_packets: null,
+      resent_datas: null, throughput_bytes_per_s: null, unmatched_reasons: [],
+      writers: [writer], readers,
+      pairs: readers.map((reader, i) => ({
+        confidence: 'certain', locator: null, measured: { available: false, delivered: false, locators: [], packets: 0, bytes: 0 },
+        problem_codes: [], reasons: [], transport: 'SHM', warnings: [],
+        writer_guid: writer.guid, reader_guid: reader.guid, writer_host: 'local', reader_host: 'local',
+        writer_node: src.name, reader_node: nodes[i].name,
+      })),
+    });
+  }
   return {
     schema_version: 1, domain: 0, local_host_id: HOST_ID, observation_seconds: 6, observed_at: '2026-09-18T23:51:18Z',
     discovery: { complete: true }, topics,
