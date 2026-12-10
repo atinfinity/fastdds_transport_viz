@@ -15,7 +15,8 @@
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
+  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+    denseProcesses, drawnEdges, processSummary, elideMiddle } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -47,6 +48,8 @@
     severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
     problemMarks: null, problemsIncomparable: false,
     live: false,    // the document is a frame of the live stream
+    expanded: new Set(),   // process keys whose inside arrows are all drawn (#499)
+    insideShow: false,     // ?inside=show: every dense process starts expanded
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
@@ -91,6 +94,10 @@
   const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
   /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
   const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
+  /** The dense processes of a scene (#499), found once per scene from all its edges. */
+  const denseOf = scene => scene.dense || (scene.dense = denseProcesses(scene.model, edgesOf(scene)));
+  /** Is the inside of this dense process summarised (its inside arrows not drawn)? */
+  const summarised = key => !state.insideShow && !state.expanded.has(key);
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
@@ -123,6 +130,13 @@
    */
   function focusOf(scene = state.scene) {
     const sel = state.selection;
+    if (sel && scene && sel.kind === 'node') {
+      // a node of a summarised process (#499): its arrows float, the rest of the graph is dimmed
+      const n = scene.model.nodes.get(sel.id);
+      if (!n || !n.process_key || !denseOf(scene).has(n.process_key) || !summarised(n.process_key)) return null;
+      const hit = edgesOf(scene).filter(e => e.source === sel.id || e.target === sel.id);
+      return { edges: new Set(hit.map(e => e.id)), nodes: new Set([sel.id, ...hit.flatMap(e => [e.source, e.target])]) };
+    }
     if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
     const hit = edgesOf(scene).filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
     return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => [e.source, e.target])) } : null;
@@ -131,8 +145,11 @@
   function renderGraph(scene) {
     state.focus = focusOf(scene);
     root.classed('dim', !!state.focus);
-    const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
+    const all = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
+    const dense = denseOf(scene);
+    // what is drawn: the inside arrows of a summarised dense process are left out (#499)
+    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow });
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
@@ -145,7 +162,7 @@
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
     // a process of one node has no frame: its label is the second line of the node (#436)
     const lone = new Map(processBoxes.filter(b => b.nodes === 1).map(b => [b.process && b.process.key, b.process]));
-    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), edges);
+    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), all, dense);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
@@ -213,12 +230,53 @@
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
+    elideNames(nodesAll);
+  }
+  const ELIDE_FROM = 22;   // a name of this many characters or fewer is never measured
+  const elideCache = new Map();   // name + available width -> the elided name (#499)
+  /**
+   * A name that does not fit between its left edge and the tag keeps its head and tail (#499):
+   * the longest `elideMiddle` that fits, found by bisection. The box keeps its width; the full
+   * name goes into a <title>, only for the elided ones. Reads are batched before the writes.
+   */
+  function elideNames(nodesAll) {
+    const long = [];
+    nodesAll.each(function (d) { if (d.n.name.length > ELIDE_FROM) long.push({ d, g: this }); });
+    for (const c of long) {
+      c.name = c.g.querySelector('text.name');
+      c.tag = c.g.querySelector('text.tag');
+      c.name.textContent = c.d.n.name;
+    }
+    for (const c of long) {
+      c.avail = L.nodeW - Number(c.name.getAttribute('x')) - 8 - c.tag.getComputedTextLength() - (c.tag.textContent ? 6 : 0);
+      c.full = c.name.getComputedTextLength();
+    }
+    const shown = new Map();
+    for (const c of long) {
+      const name = c.d.n.name;
+      if (c.full <= c.avail) continue;
+      const key = `${name}\u0000${Math.round(c.avail * 4)}`;
+      let text = elideCache.get(key);
+      if (text === undefined) {
+        let lo = 0, hi = name.length - 1;   // the largest keep that fits
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          c.name.textContent = elideMiddle(name, mid);
+          if (c.name.getComputedTextLength() <= c.avail) lo = mid; else hi = mid - 1;
+        }
+        text = elideMiddle(name, lo);
+        elideCache.set(key, text);
+      }
+      c.name.textContent = text;
+      shown.set(c.d.n.id, name);
+    }
+    nodesAll.selectAll('title').data(d => (shown.has(d.n.id) ? [shown.get(d.n.id)] : [])).join('title').text(t => t);
   }
 
   const ZONE_LABEL = { tool: "the tool's IPC namespace", other: 'other IPC namespaces', unknown: 'IPC namespace not known' };
 
   /** The zones of the IPC namespaces and the boxes of the processes, inside the host columns (#254). */
-  function renderBoxes(zoneBoxes, processBoxes, edges) {
+  function renderBoxes(zoneBoxes, processBoxes, edges, dense) {
     const place = sel => sel.attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h);
     for (const z of zoneBoxes) z.split = z.ipc === 'tool' ? splitCrossings(z, edges) : 0;
     const zones = boxLayer.selectAll('g.zone').data(zoneBoxes, d => d.id).join(enter => {
@@ -245,7 +303,18 @@
       return g;
     });
     place(processes.select('rect'));
-    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12).text(d => d.process.label);
+    const info = d => dense.get(d.process.key);
+    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12)
+      .classed('summary', d => !!info(d))
+      .text(d => (info(d) ? processSummary(info(d), !summarised(d.process.key)) : d.process.label))
+      .on('click', (ev, d) => {
+        if (!info(d)) return;
+        ev.stopPropagation();
+        if (state.insideShow) { state.expanded = new Set(dense.keys()); state.insideShow = false; }
+        const k = d.process.key;
+        if (state.expanded.has(k)) state.expanded.delete(k); else state.expanded.add(k);
+        render();
+      });
   }
 
   /**
@@ -1770,6 +1839,7 @@
   const params = new URLSearchParams(location.search);
   state.detail = [params.get('view'), storedDetail()].find(d => DETAILS.includes(d)) || state.detail;
   if (params.get('width') === 'bytes') state.width = true;
+  if (params.get('inside') === 'show') state.insideShow = true;
   render();
   if (params.get('key') === 'guid') state.key = 'guid';
   if (params.get('live')) connectLive(params);
