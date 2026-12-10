@@ -106,8 +106,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 | `matrix` (default) | a matrix |
 | `lines` | the arrows inside are hidden, as in [#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499) |
 | `show` | `lines` with the inside arrows drawn (`index.html?src=nav2.json&inside=show`) |
-The `pid 72 · 43 node pairs` example and the pictures are the dense test fixture (`web/test/dense_fixture.js`), not Nav2. The `pid 72 · 211 arrows` example of the `lines` row is the Nav2 capture with the filters of before #509, which showed `/bond`; most of those arrows are `/bond`. With the current default filter that process has 30 arrows inside and is drawn as usual.
 
+The `pid 72 · 43 node pairs` example and the pictures are the dense test fixture (`web/test/dense_fixture.js`), not Nav2. The `pid 72 · 211 arrows` example of the `lines` row is the Nav2 capture with the filters of before #509, which showed `/bond`; most of those arrows are `/bond`. With the current default filter that process has 30 arrows inside and is drawn as usual.
 
 Click an arrow to list its pairs in the details pane: transport, confidence, measured
 traffic, reason codes with their descriptions and remedies (taken from
