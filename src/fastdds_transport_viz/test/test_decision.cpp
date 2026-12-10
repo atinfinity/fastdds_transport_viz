@@ -791,7 +791,7 @@ TEST(Decision, MeasuredRulesAreThoseOfJudge)
 TEST(Decision, PathOfTheSharedCases)
 {
   std::ifstream in(
-    std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_path/cases.json");
+    std::string(FTV_SOURCE_DIR) + "/web/test/fixtures/decision_path/cases.json");
   ASSERT_TRUE(in);
   const auto cases = nlohmann::json::parse(in);
   ASSERT_FALSE(cases.empty());
@@ -819,7 +819,7 @@ TEST(Decision, PathOfTheSharedCases)
 TEST(Decision, MeasuredPathOfTheSharedCases)
 {
   std::ifstream in(
-    std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_path/measured_cases.json");
+    std::string(FTV_SOURCE_DIR) + "/web/test/fixtures/decision_path/measured_cases.json");
   ASSERT_TRUE(in);
   const auto cases = nlohmann::json::parse(in);
   ASSERT_FALSE(cases.empty());

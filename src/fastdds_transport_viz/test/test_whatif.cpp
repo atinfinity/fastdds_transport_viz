@@ -24,7 +24,7 @@ using namespace fastdds_transport_viz;  // NOLINT
 namespace
 {
 
-std::string root() {return std::string(FTV_SOURCE_DIR) + "/../..";}
+std::string root() {return std::string(FTV_SOURCE_DIR);}
 
 Snapshot load(const std::string & path)
 {
@@ -133,10 +133,10 @@ const std::vector<std::string> kDocuments{
   "web/sample/diff.json", "web/sample/diff_after.json", "web/sample/diff_before.json",
   "web/sample/easy_mode.json", "web/sample/recording.jsonl", "web/sample/sample.json",
   "web/sample/sample_all.json", "web/sample/services.json", "web/sample/shm_split.json",
-  "src/fastdds_transport_viz/test/fixtures/buffer_companion.json",
-  "src/fastdds_transport_viz/test/fixtures/datasharing.json",
-  "src/fastdds_transport_viz/test/fixtures/host_overflow.json",
-  "src/fastdds_transport_viz/test/fixtures/participants.json"};
+  "test/fixtures/buffer_companion.json",
+  "test/fixtures/datasharing.json",
+  "test/fixtures/host_overflow.json",
+  "test/fixtures/participants.json"};
 
 }  // namespace
 

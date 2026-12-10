@@ -271,7 +271,7 @@ test('shmText: summary line, stale count, visibility and warnings with descripti
   assert.equal(M.shmText(shm), 'shared memory: /dev/shm 396 MB used of 16.7 GB · Fast DDS 63.4 MB in 114 segment(s), 14 port(s), 2 data-sharing histories, 3 data-sharing notification(s)');
 });
 
-const overflow = () => JSON.parse(fs.readFileSync(path.join(__dirname, '../../src/fastdds_transport_viz/test/fixtures/host_overflow.json'), 'utf8'));
+const overflow = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'host_overflow.json'), 'utf8'));
 
 test('hostText: counters, unknown ones, and who lost datagrams (#252)', () => {
   assert.equal(M.hostText(undefined), '', 'a document before #252 says nothing');

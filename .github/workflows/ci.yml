@@ -74,7 +74,7 @@ jobs:
               - '{docker/**,.dockerignore,scripts/image_smoke_test.sh,.github/workflows/release.yml}'
             # the extension, the files of web/ it bundles or reads in its tests, and this job
             foxglove:
-              - '{foxglove/**,web/model.js,web/model.d.ts,web/verdicts.js,web/sample/*.json,web/test/cdp.js,.github/workflows/ci.yml}'
+              - '{foxglove/**,src/fastdds_transport_viz/web/model.js,src/fastdds_transport_viz/web/model.d.ts,src/fastdds_transport_viz/web/verdicts.js,src/fastdds_transport_viz/web/sample/*.json,src/fastdds_transport_viz/web/test/cdp.js,.github/workflows/ci.yml}'
 
   build-and-test:
     name: colcon build & test (ROS 2 ${{ matrix.distro }}, ${{ matrix.arch }}, ${{ matrix.rmw }})

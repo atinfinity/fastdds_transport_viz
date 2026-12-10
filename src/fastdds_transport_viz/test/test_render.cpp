@@ -2598,7 +2598,7 @@ TEST(RenderFold, TheNodeNameIsPrintable)   // #280
 
 TEST(RenderFold, TheSampleOfAllTopics)
 {
-  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/sample/sample_all.json");
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/web/sample/sample_all.json");
   ASSERT_TRUE(in);
   const auto snap = parse_json(
     std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
@@ -2687,7 +2687,7 @@ size_t line_of(const std::vector<std::string> & lines, const std::string & start
 
 TEST(RenderHeadings, TopicsThenActionsThenServicesInBothViews)
 {
-  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/sample/services.json");
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/web/sample/services.json");
   ASSERT_TRUE(in);
   const auto snap = parse_json(
     std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));

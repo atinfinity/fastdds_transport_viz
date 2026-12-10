@@ -28,7 +28,7 @@ from test_json_schema import ADVISE_SCHEMA, load, SCHEMA, undeclared_keys, VALID
 
 BINARY = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
                       'transport_viz')
-SAMPLES = pathlib.Path(__file__).resolve().parents[3] / 'web' / 'sample'
+SAMPLES = pathlib.Path(__file__).resolve().parents[1] / 'web' / 'sample'
 BEFORE = str(SAMPLES / 'diff_before.json')
 AFTER = str(SAMPLES / 'diff_after.json')
 # a Lyrical capture of /large_array with its native-buffer companion topic folded
