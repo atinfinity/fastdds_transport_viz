@@ -612,6 +612,10 @@ test('drawnEdges: the selected node, edge, pair and ghost keep their arrows (#49
   assert.deepEqual(ids({ kind: 'edge', id: inside[5].id }), [inside[5].id]);
   assert.deepEqual(ids({ kind: 'pair', id: inside[7].pairs[0].id }), [inside[7].id]);
   assert.deepEqual(ids({ kind: 'pair', id: 'none' }), []);
+  // a problem keeps the arrows of its pairs
+  const pid = inside[3].pairs[0].id;
+  assert.deepEqual(ids({ kind: 'problem', code: 'x', ids: new Set([pid]) }), [inside[3].id]);
+  assert.deepEqual(ids({ kind: 'problem', code: 'x', ids: new Set(['none']) }), []);
   // a ghost is an edge of its own: selected by id, or kept by its '-' mark
   const ghost = { id: 'ghost|1', source: a, target: b, pairs: [], mark: '-', ghost: {} };
   const plain = { id: 'ghost|2', source: b, target: a, pairs: [], mark: ' ', ghost: {} };

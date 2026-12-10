@@ -232,6 +232,7 @@
     const selected = e => !!sel && (
       (sel.kind === 'node' && (e.source === sel.id || e.target === sel.id)) ||
       (sel.kind === 'pair' && !!e.pairs && e.pairs.some(p => p.id === sel.id)) ||
+      (sel.kind === 'problem' && !!sel.ids && !!e.pairs && e.pairs.some(p => sel.ids.has(p.id))) ||
       ((sel.kind === 'edge' || sel.kind === 'ghost') && e.id === sel.id));
     return edges.filter(e => {
       const key = processOf(model, e.source);

@@ -60,7 +60,14 @@ function denseDocument({ warnings = 4 } = {}) {
   });
   return {
     schema_version: 1, domain: 0, local_host_id: HOST_ID, observation_seconds: 6, observed_at: '2026-09-18T23:51:18Z',
-    discovery: { complete: true }, participants: [], topics,
+    discovery: { complete: true }, topics,
+    // the first (long-named) node announced itself a discovery client: its box carries a `client` tag
+    participants: [{
+      guid_prefix: nodes[0].prefix, host_id: HOST_ID, host: 'local', host_name: '', own: false,
+      discovery_protocol: 'CLIENT', name: '/', vendor: 'eProsima',
+      metatraffic_locators: [{ kind: 'UDPv4', address: '127.0.0.1', port: 7410 }],
+      discovery_server: null, shm_visibility: 'unprobed', shm_ports: [],
+    }],
   };
 }
 

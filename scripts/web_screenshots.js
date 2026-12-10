@@ -45,10 +45,11 @@ const clickEdge = page => page.evaluate(`(() => {
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 const openTable = page => page.evaluate(`document.querySelector('.tab[data-view=table]').click()`);
 
-/** Select a node of a process frame (FTV_DENSE_NODE names one, else the first found). */
+/** Select a node of a process frame (FTV_DENSE_NODE names one, else the first of a summarised process). */
 const clickDenseNode = page => page.evaluate(`(() => {
   const want = ${JSON.stringify(process.env.FTV_DENSE_NODE || '')};
-  const el = d3.selectAll('#graph g.node').filter(d => d.n.process_key && (!want || d.n.id === want)).node();
+  const dense = new Set(d3.selectAll('#graph g.process').filter(function () { return this.querySelector('text.summary'); }).data().map(d => d.process.key));
+  const el = d3.selectAll('#graph g.node').filter(d => want ? d.n.id === want : dense.has(d.n.process_key)).node();
   if (!el) throw new Error('no node in a process frame');
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 async function main() {

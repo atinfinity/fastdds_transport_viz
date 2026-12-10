@@ -986,6 +986,33 @@ test('dense: a node of the process floats its inside arrows, the rest is dimmed 
   assert.equal(await page.count('#graph .root.dim'), 0);
 }));
 
+test('dense: a Table row of an inside pair draws its arrow, focused, with the detail pane', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { edges } = denseInfo(doc);
+  const edge = edges.filter(isInside)[9];
+  await openDoc(page, doc, DENSE_READY);
+  await openTab(page, 'table');
+  await clickDatum(page, '#pairs-body tr', 'd.id', edge.pairs[0].id);
+  await openTab(page, 'graph');
+  await page.waitFor(`d3.selectAll("#graph g.edge.focus").size() === 1`, 'the focused inside arrow');
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.edge.focus").data().map(d => d.id)'), [edge.id]);
+  assert.deepEqual(await denseIds(page, true), [edge.id]);
+  assert.equal(await page.text('#panel h2'), 'Pair');
+}));
+test('dense: a Problems row draws the inside arrows of its pairs, selected', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { edges } = denseInfo(doc);
+  const code = 'shm-ipc-namespace-split';
+  const warned = edges.filter(e => isInside(e) && e.pairs.some(vp => vp.pair.problem_codes.includes(code))).map(e => e.id).sort();
+  assert.ok(warned.length > 0);
+  await openDoc(page, doc, DENSE_READY);
+  await openTab(page, 'problems');
+  await page.evaluate(`(${problemRow(code)}.click(), true)`);
+  await openTab(page, 'graph');
+  await page.waitFor(`d3.selectAll("#graph g.edge.selected").size() === ${warned.length}`, 'the selected inside arrows');
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.edge.selected").data().map(d => d.id).sort()'), warned);
+  assert.deepEqual(await denseIds(page, true), warned);
+}));
 test('dense: a long name is cut in the middle, with its full name as a title, and stays inside its box', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   await openDoc(page, denseDoc(), DENSE_READY);
   const rows = await page.evaluate(`[...document.querySelectorAll('#graph g.node')].map(g => {
@@ -1006,6 +1033,13 @@ test('dense: a long name is cut in the middle, with its full name as a title, an
       assert.equal(r.titles, 0, `${r.id} has no title`);
     }
   }
+  // the name ends before the tag of its box begins
+  const tagged = await page.evaluate(`[...document.querySelectorAll('#graph g.node')].filter(g => g.querySelector('text.tag').textContent).map(g => {
+    const n = g.querySelector('text.name').getBoundingClientRect(), t = g.querySelector('text.tag').getBoundingClientRect();
+    return { id: g.__data__.n.id, nameRight: n.right, tagLeft: t.left };
+  })`);
+  assert.ok(tagged.some(r => r.id === long[0]), 'a long name carries a tag');
+  for (const r of tagged) assert.ok(r.nameRight <= r.tagLeft + 1, `${r.id}: name ends at ${r.nameRight}, tag starts at ${r.tagLeft}`);
   assert.notEqual(rows.find(r => r.id === long[0]).shown, rows.find(r => r.id === long[1]).shown, 'the two long names stay apart');
 }));
 
