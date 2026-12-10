@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* A troubleshooting page, ``docs/troubleshooting.md`` (and ``.ja.md``), from what the tool prints to
+  the reason codes and the section that deals with them (#521); a test checks that every code of
+  ``ros2 transport codes`` is on both pages. No change to the tool itself.
 * The README shows the before/after example as a GIF of a terminal (#517):
   ``scripts/render_readme_gif.sh`` captures the real output of the example from the published
   image run with ``--network none`` and renders ``docs/images/readme-before-after.gif``. No change

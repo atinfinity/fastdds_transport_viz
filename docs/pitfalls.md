@@ -3,7 +3,8 @@
 Seven problems that look like "ROS 2 is broken", starting from what you see. Each section
 shows how to reproduce the problem, what the tool says about it, the remedy, and how to
 confirm the fix. How the tool arrives at a verdict is in [How it works](how-it-works.md);
-the text of every code is in `ros2 transport codes`.
+the text of every code is in `ros2 transport codes`. To start from a reason code instead, see
+[Troubleshooting by symptom](troubleshooting.md).
 
 | What you see | Section |
 |---|---|

@@ -74,9 +74,9 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ## できること
 
-- **[予測](docs/how-it-works.ja.md#判定ルール)**: discovery データだけで、ペアごとに。観測対象のノードに変更は不要です。
+- **[予測](docs/how-it-works.ja.md#decision-rules)**: discovery データだけで、ペアごとに。観測対象のノードに変更は不要です。
 - **[実測](docs/statistics.ja.md)**: `--stats` で、パケットを運んだ transport、遅延、レート、欠落。
-- **[対処](docs/cli.ja.md#advise-適用できる設定)**: `--explain`、`--advise`、`doctor` の報告、設定そのものを出す `advise`、設定を変えた結果を予測する [`whatif`](docs/cli.ja.md#whatif-設定の予測)。
+- **[対処](docs/cli.ja.md#advise-適用できる設定)**: `--explain`、`--advise`、`doctor` の報告、設定そのものを出す `advise`、設定を変えた結果を予測する [`whatif`](docs/cli.ja.md#whatif-predict-a-setting)。
 - **[CI 向け](docs/cli.ja.md#check-期待するトランスポートのポリシー)**: ポリシーと照らす `check`、2 回の実行を比べる `diff`、スキーマ付きの `--json`、`--csv`。
 - **[ライブ](docs/web-viewer.ja.md)**: 端末での `--watch`、録画もできる web viewer、Prometheus の `/metrics`、[rqt パネル](docs/rqt.ja.md)、[Foxglove 拡張](docs/foxglove.ja.md)。
 - **[アシスタント向け](docs/mcp.ja.md)**: Model Context Protocol サーバー `ros2 transport mcp`。
@@ -106,6 +106,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 | ページ | 内容 |
 |---|---|
 | [はじめに](docs/getting-started.ja.md) | ビルド (ネイティブ / Docker)、最初の実行、最初の確認事項 |
+| [症状から引く](docs/troubleshooting.ja.md) | ツールの表示、理由コードから、対処のある節へ引く |
 | [よくある落とし穴](docs/pitfalls.ja.md) | よくある 7 つの問題の再現、見分け方、対処 |
 | [コマンドライン](docs/cli.ja.md) | 書式、出力、`list` のオプション、終了コード |
 | [仕組み](docs/how-it-works.ja.md) | 判定ルールと理由コード |

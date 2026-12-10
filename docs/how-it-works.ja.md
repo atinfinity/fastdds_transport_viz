@@ -13,9 +13,7 @@ API の差分は `include/fastdds_transport_viz/fastdds_compat.hpp` に閉じ込
 **広告している locator** (`UDPv4`、`SHM` など) と QoS が含まれます。その情報に、Fast DDS が
 writer → reader の各ペアをマッチさせ transport を選ぶときのルールを適用します。
 
-<a id="decision-rules"></a>
-
-## 判定ルール
+## 判定ルール {#decision-rules}
 
 ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。
 Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#判定パス)を描きます
@@ -109,7 +107,7 @@ ROS 2 ノードでない participant は広告しないため、型名だけで�
 data-sharing を使えない型かどうかを判定できます (`type-unbounded`、[#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。
 [どの型で使えるか](data-sharing.ja.md#どの型で使えるか) を参照してください。
 
-### プロセス内配送 (intra-process)
+### プロセス内配送 (intra-process) {#intra-process-delivery}
 
 *同じプロセス*の writer と reader は、サンプルを transport に載せることがありません。Fast DDS が
 domain participant factory の中で直接受け渡すからです (`intraprocess_delivery`。既定は `FULL` で、
@@ -162,14 +160,14 @@ statistics が無ければ `LATENCY` と `LOSS` は `-`、`HZ` は空欄です�
 サンプルなので `SHM (unmeasured, delivered)`) です。`n/a` は writer の participant が statistics を
 publish していないこと、`none` はその `RTPS_SENT` が reader の locator 宛てのパケットを一度も報告せず
 配送も証明されていないこと、`none(delivered)` はそのようなパケット無しに配送が証明されたこと、
-`none(intra-process)` は [プロセス内配送](#プロセス内配送-intra-process) の場合を表します。
+`none(intra-process)` は [プロセス内配送](#intra-process-delivery) の場合を表します。
 `--stats` 無しではこのセル自体がありません。
 
 ## 理由コード
 
 すべての判定には機械可読な理由コード (`same-host-guid`、`reader-no-shm-locator` など) が付き、
 必要に応じて `!` で始まる警告も付きます。`--explain` は現在の出力で使われているコードの凡例を
-末尾に付け、`transport_viz --list-codes` は全コードを表示します。transport の後ろの `?` は
+末尾に付け、`transport_viz --list-codes` は全コードを表示します。見えている症状からコードを探すには [症状から引く](troubleshooting.ja.md) を使います。transport の後ろの `?` は
 確信度が `certain` ではなく `likely` であることを意味します。
 
 コードは「何が起きたか」を示し、`--advise` は「何を変えるか」を加えます。すべてのコードには
@@ -187,7 +185,7 @@ web viewer は説明の下に表示します。説明文自体には対処を含
 `whatif-setting` は [`whatif`](#what-if-設定の予測) の出力にだけ現れます。観測していない設定に対する
 予測の判定であることを示します。
 
-### native buffer のコンパニオントピック
+### native buffer のコンパニオントピック {#native-buffer-companion-topics}
 
 Lyrical 以降の `rmw_fastrtps_cpp` は、上限の無い `uint8[]` フィールドを持つ型
 (`std_msgs/msg/UInt8MultiArray`、`sensor_msgs/msg/Image` など) の writer と reader のそれぞれに、同じ
