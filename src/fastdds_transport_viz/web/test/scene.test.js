@@ -824,9 +824,10 @@ test('drawnEdges: a multicast writer is counted in full on every bundle it reach
   assert.notEqual(outs[0].id, outs[1].id);
   // one writer participant, one multicast locator on the wire; the second pair of a bundle repeats the key
   for (const e of outs) {
+    e.transport = 'UDPv4';
     e.pairs.forEach(p => {
       p.writer.participant_guid_prefix = 'W';
-      p.pair.measured = { available: true, delivered: true, locators: [loc(e.transport, 7400, 12, 1200, '239.255.0.1')] };
+      p.pair.measured = { available: true, delivered: true, locators: [loc('UDPv4', 7400, 12, 1200, '239.255.0.1')] };
     });
   }
   outs[0].pairs.push(outs[0].pairs[0]);

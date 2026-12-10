@@ -995,7 +995,7 @@
     if (t.bytesPerS === null) return `<div class="traffic">bytes/s not measured: ${escapeHtml(t.why)}</div>`;
     const part = t.measured < t.pairs ? ` (${t.pairs - t.measured} of ${plural(t.pairs, 'pair')} not measured)` : '';
     return `<div class="traffic">${escapeHtml(humanBytes(t.bytesPerS, 'B/s') + part)}</div>
-      <div class="muted">${escapeHtml(widthUnit())}, shared by all arrows between these processes${t.multicast ? '; it includes a multicast locator: sent once on the wire, counted in full on every arrow and bundle that reaches a reader of the group, so the widths add up to more than the wire traffic' : ''}</div>`;
+      <div class="muted">${escapeHtml(widthUnit())}, shared by all arrows between these processes${t.multicast ? '; it includes a multicast locator: sent once on the wire, counted in full on every arrow and bundle that reaches a reader of the group, so the widths can add up to more than the wire traffic' : ''}</div>`;
   }
 
   /** The panel keeps the open details of its cards, and the focus on one, when it is drawn again. */
