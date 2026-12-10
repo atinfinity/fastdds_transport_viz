@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.9.0 (2026-12-10)
+------------------
 * ``iproute2`` is a new ``test_depend``: Fast DDS 3.x's ``fast-discovery-server`` runs
   ``ss -lun`` and the easy mode test failed on a clean ``ros:lyrical``, which lacks it (#494).
 * The web viewer moves from ``web/`` at the repository root into the package directory

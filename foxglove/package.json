@@ -4,7 +4,7 @@
   "description": "The transport of every DDS writer/reader pair, from the documents of fastdds_transport_viz",
   "publisher": "atinfinity",
   "homepage": "https://github.com/atinfinity/fastdds_transport_viz",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "license": "Apache-2.0",
   "private": true,
   "main": "./dist/extension.js",

@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.9.0 (2026-12-10)
+------------------
 * The package ``ros2transport`` is renamed to ``fastdds_transport_viz_cli``. The command is
   unchanged: ``ros2 transport`` and all its verbs work as before. The Python module, the
   ``ros2cli`` extension point group (``fastdds_transport_viz_cli.verb``) and the
