@@ -10,6 +10,10 @@
 //                                                # (default OUTDIR .dev-flow/pr; SRC a document under web/ or a URL,
 //                                                # default web/test/dense_fixture.js; files are dense-{hidden,node,shown}.jpg)
 //   node scripts/web_screenshots.js dense-matrix [OUTDIR [SRC]]   # only dense-matrix.jpg and dense-matrix-node.jpg (#510)
+//   node scripts/web_screenshots.js nondense [OUTDIR [SRC]]   # a process that is not dense (#516): nondense-{lines,matrix}.jpg;
+//                                                # matrix = the frame's switch clicked. SRC is a document under web/, a URL or a file
+//                                                # path; default env FTV_NONDENSE_SRC or ~/fastdds_transport_viz/build/jazzy/scale/
+//                                                # nav2.viz.json; skipped with a message if missing. FTV_CLIP=1 crops to the first frame.
 //   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running serve.py, e.g. http://localhost:8000/
 //
 // Set FTV_WEB_ROOT to another checkout (a `git worktree` of main) to shoot its viewer.
@@ -25,7 +29,7 @@ const staticServer = require(path.join(ROOT, 'web/test/static_server.js'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** One shot: open url, set the viewport and the colour scheme, run `prepare`, save a JPEG. */
-async function shoot(browser, url, out, {width, height, scale = 1.5, scheme = 'light', prepare, quality = 80}) {
+async function shoot(browser, url, out, {width, height, scale = 1.5, scheme = 'light', prepare, quality = 80, clip}) {
   await browser.withPage(url, async page => {
     await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: scale, mobile: false});
     await page.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: scheme}]});
@@ -33,7 +37,8 @@ async function shoot(browser, url, out, {width, height, scale = 1.5, scheme = 'l
     await sleep(1200);
     if (prepare) await prepare(page);
     await sleep(500);
-    const r = await page.send('Page.captureScreenshot', {format: 'jpeg', quality});
+    const c = clip ? await clip(page) : null;   // {x, y, width, height} in CSS px
+    const r = await page.send('Page.captureScreenshot', {format: 'jpeg', quality, ...(c ? {clip: {...c, scale: 1}} : {})});
     fs.mkdirSync(path.dirname(out), {recursive: true});
     fs.writeFileSync(out, Buffer.from(r.data, 'base64'));
     console.log(out);
@@ -62,6 +67,23 @@ const clickMatrixCell = page => page.evaluate(`(() => {
     : cells.sort((a, b) => Number(b.querySelector('text').textContent) - Number(a.querySelector('text').textContent))[0];
   if (!el) throw new Error('no matrix cell');
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
+/** Click the half of the first process frame's switch that is not on (matrix <-> lines). */
+const clickSwitch = page => page.evaluate(`(() => {
+  const el = document.querySelector('#graph g.process text.mode tspan:not(.on)');
+  if (!el) throw new Error('no matrix | lines switch');
+  el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
+/** The first process frame with 40px around it, for a readable head and switch. */
+const frameClip = page => page.evaluate(`(() => {
+  const r = [...document.querySelectorAll('#graph g.process')].find(g => g.querySelector('text.mode')).getBoundingClientRect();
+  const x = Math.max(0, r.x - 40), y = Math.max(0, r.y - 40);
+  return {x, y, width: r.width + 80, height: r.height + 80}; })()`);
+/** Serve one file with CORS, so that a capture outside web/ needs no copy there; resolves to {url, close}. */
+const serveFile = file => new Promise(resolve => {
+  const srv = require('node:http').createServer((req, res) => {
+    res.writeHead(200, {'content-type': 'application/json', 'access-control-allow-origin': '*'});
+    fs.createReadStream(file).pipe(res);
+  }).listen(0, '127.0.0.1', () => resolve({url: `http://127.0.0.1:${srv.address().port}/doc.json`, close: () => srv.close()}));
+});
 async function main() {
   const [mode, a, b] = process.argv.slice(2);
   const server = await staticServer.start();
@@ -105,10 +127,27 @@ async function main() {
       } finally {
         if (tmp) fs.rmSync(tmp, {force: true});
       }
+    } else if (mode === 'nondense') {
+      const dir = a || path.join(REPO, '.dev-flow/pr');
+      const src = b || process.env.FTV_NONDENSE_SRC ||
+        path.join(process.env.HOME || '', 'fastdds_transport_viz/build/jazzy/scale/nav2.viz.json');
+      let file = null;
+      if (!/^https?:/.test(src)) file = fs.existsSync(path.join(ROOT, 'web', src)) ? path.join(ROOT, 'web', src) : src;
+      if (file && !fs.existsSync(file)) { console.log(`skip: ${file} not found (pass SRC or set FTV_NONDENSE_SRC)`); return; }
+      const fileServer = file ? await serveFile(file) : null;
+      try {
+        const url = fileServer ? fileServer.url : src;
+        const base = `${server.origin}/index.html?src=${encodeURIComponent(url)}`;
+        const opt = {width: 1600, height: 1000, scale: 1, ...(process.env.FTV_CLIP ? {clip: frameClip} : {})};
+        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'nondense-lines.jpg'), opt);
+        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'nondense-matrix.jpg'), {...opt, prepare: clickSwitch});
+      } finally {
+        if (fileServer) fileServer.close();
+      }
     } else if (mode === 'live' && a && b) {
       await shoot(browser, a, b, {width: 1000, height: 430, prepare: () => sleep(8000)});
     } else {
-      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense|dense-matrix [OUTDIR [SRC]] | live SRC OUT.jpg');
+      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense|dense-matrix|nondense [OUTDIR [SRC]] | live SRC OUT.jpg');
     }
   } finally {
     await browser.close();
