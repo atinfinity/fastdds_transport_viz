@@ -529,6 +529,25 @@ services:
         sleep 5; done;
         wait
 
+  # MoveIt 2 with the Panda demo (mock hardware, ros2_control, move_group), no display: a real
+  # system for the stack report (#496; Jazzy only, image target `moveit` of docker/Dockerfile).
+  # The demo launch file always starts rviz2 and has no argument to leave it out; there is no
+  # display here, so it does not stay up.
+  moveit_panda:
+    <<: *base
+    profiles: [scale]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: moveit
+      args:
+        ROS_DISTRO: ${ROS_DISTRO:-jazzy}
+    image: fastdds_transport_viz:${ROS_DISTRO:-jazzy}-moveit
+    environment:
+      <<: *stats_env
+    ipc: shareable
+    shm_size: 2gb
+    command: ros2 launch moveit_resources_panda_moveit_config demo.launch.py
 # IPv6 on the project network so that UDPv6 / DEFAULTv6 can be exercised (Docker >= 27
 # needs no daemon configuration for this).
 networks:

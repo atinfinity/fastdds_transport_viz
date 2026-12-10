@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scale verification (#74; run on the Docker host, not inside a container, and not in CI).
 #
-#   [ROS_DISTRO=jazzy] scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2> [--no-build]
+#   [ROS_DISTRO=jazzy] scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2|moveit> [--no-build]
 #
 #   small        10 scale_load processes (one node each), 100 topics   (~500 pairs)
 #   medium       20 processes, 500 topics                               (~2k pairs)
@@ -11,6 +11,7 @@
 #   limit        records only: 60, 90, 135, ... processes with 25 topics each, until the load
 #                or the tool falls over or memory runs out (limit_p<N>.json per step)
 #   nav2         Nav2 + TurtleBot3 simulation, Gazebo headless, initial pose only (Jazzy, Kilted)
+#   moveit       MoveIt 2 Panda demo (mock hardware, move_group, ros2_control), no display (Jazzy)
 #
 # Every topic of scale_load has one writer and 4 readers in other processes; the nodes also
 # keep their parameter services, /rosout and /parameter_events (a nodes x nodes topic), and run
@@ -21,7 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-scenario="${1:?usage: scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2> [--no-build]}"
+scenario="${1:?usage: scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2|moveit> [--no-build]}"
 no_build="${2:-}"
 export ROS_DISTRO="${ROS_DISTRO:-jazzy}"
 out="build/${ROS_DISTRO}/scale"
@@ -48,6 +49,13 @@ measure() {
     --expected-load-processes "$procs" --date "$(date +%F)" "$@" | tee -a "$out/rows.md"
 }
 
+# publish <label>: the stack reports (scripts/stack_report.py, #496) read the --stats --json
+# document of a real stack from docs/data/stacks/<label>.viz.json.gz
+publish() {
+  mkdir -p docs/data/stacks
+  gzip -9nc "$out/$1.viz.json" > "docs/data/stacks/$1.viz.json.gz"
+  echo "== docs/data/stacks/$1.viz.json.gz"
+}
 # run_synthetic <label> <processes> <topics> <split|""> [scale_measure args]
 run_synthetic() {
   local label="$1" processes="$2" topics="$3" split="$4"
@@ -108,6 +116,14 @@ EOF
     docker compose --profile scale up -d nav2_tb3 >/dev/null
     echo "== nav2: Nav2 + TurtleBot3 (Gazebo headless)"
     measure nav2 nav2_tb3 0 0 --warmup 90 --load "nav2_bringup tb3_simulation_launch.py headless"
+    publish nav2
+    ;;
+  moveit)
+    docker compose --profile scale build moveit_panda >/dev/null
+    docker compose --profile scale up -d moveit_panda >/dev/null
+    echo "== moveit: MoveIt 2 Panda demo (mock hardware, no display)"
+    measure moveit moveit_panda 0 0 --warmup 60 --load "moveit_resources_panda_moveit_config demo.launch.py"
+    publish moveit
     ;;
   *)
     echo "unknown scenario: $scenario" >&2
