@@ -20,7 +20,8 @@
 #      previous ones. The core install must have lib/fastdds_transport_viz/transport_viz_web and
 #      share/fastdds_transport_viz/web/index.html. A file outside the package directory, or a
 #      dependency that is not declared, fails here (or in stage 2).
-# Needs docker and git; leaves no container, image, volume or directory behind.
+# Needs docker and git; leaves no container, image, volume or directory behind, apart from the
+# ros:<distro> image it pulls.
 set -euo pipefail
 distro="${1:?usage: $0 <distro>}"
 repo="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
@@ -32,7 +33,8 @@ vol="$tag-ws"
 cname="$tag-c"
 work=""
 cleanup() {
-  docker rm -f "$cname" >/dev/null 2>&1 || true
+  # all stages: a cancelled run (Ctrl-C, CI) may leave a --rm container running on the volume
+  docker rm -f "$cname" "$tag-s2" "$tag-s3" >/dev/null 2>&1 || true
   docker rmi -f "$image" >/dev/null 2>&1 || true
   docker volume rm -f "$vol" >/dev/null 2>&1 || true
   [[ -z "$work" ]] || rm -rf "$work"
@@ -65,7 +67,7 @@ docker rm "$cname" >/dev/null
 offline=(--rm --network none --shm-size=512m -v "$vol:/ws" -w /ws)
 
 stage "stage 2: colcon list, build and test of the whole repository (--network none)"
-docker run "${offline[@]}" -v "$work/repo:/repo:ro" "$image" bash -ec '
+docker run "${offline[@]}" --name "$tag-s2" -v "$work/repo:/repo:ro" "$image" bash -ec '
   set -o pipefail
   source "/opt/ros/$ROS_DISTRO/setup.bash"
   n="$(cd /repo && colcon --log-base /ws/log list -n | tee /dev/stderr | wc -l)"
@@ -76,7 +78,7 @@ docker run "${offline[@]}" -v "$work/repo:/repo:ro" "$image" bash -ec '
   colcon test-result --verbose'
 
 stage "stage 3: each package alone, BUILD_TESTING=OFF (--network none)"
-docker run "${offline[@]}" -v "$work/pkgs:/pkgs:ro" "$image" bash -ec '
+docker run "${offline[@]}" --name "$tag-s3" -v "$work/pkgs:/pkgs:ro" "$image" bash -ec '
   source "/opt/ros/$ROS_DISTRO/setup.bash"
   for p in '"${packages[*]}"'; do
     mkdir "/ws/$p"

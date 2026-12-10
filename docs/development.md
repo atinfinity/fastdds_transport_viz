@@ -610,7 +610,7 @@ from a `git archive` of its own directory, in dependency order (`fastdds_transpo
 `fastdds_transport_viz_cli`, `rqt_transport_viz`) with `-DBUILD_TESTING=OFF`, and the install of
 `fastdds_transport_viz` must hold `transport_viz_web` and `web/index.html`. A dependency that no
 `package.xml` declares, or a file outside a package's directory, fails the job. It takes 20 to 40
-minutes.
+minutes (`timeout-minutes`: 90).
 
 A second job, `integration`, runs every scenario of `scripts/integration_test.sh` on the
 runner VM, on x86_64 and on arm64, for the merge commit on `main` and on
