@@ -431,13 +431,21 @@
    * one of the former. Zones are stacked, or side by side when a stack would have more than
    * `maxRows` rows. `processBoxes` surround the nodes of a process.
    */
-  function layout(model, wide = new Set()) {
+  function layout(model, wide = new Set(), matrices = new Map()) {
     let x = L.left;
     const pos = new Map();
     const hostBoxes = [], zoneBoxes = [], processBoxes = [];
     for (const h of model.hosts) {
       const zones = ZONES.map(ipc => ({ ipc, nodes: h.nodes.filter(n => n.ipc === ipc) })).filter(z => z.nodes.length)
-        .map(z => ({ ...z, ...zoneGrid(z.nodes) }));
+        .map(z => {
+          // the nodes of a matrix leave the grid; their process is one block (#510)
+          const rest = z.nodes.filter(n => !(n.process_key && matrices.has(n.process_key)));
+          const keys = [...new Set(z.nodes.filter(n => !rest.includes(n)).map(n => n.process_key))];
+          const blocks = keys.map(key => ({ key, ...matrices.get(key) }));
+          const grid = rest.length ? zoneGrid(rest) : { cells: [], rows: 0, cols: 0 };
+          const blockRows = blocks.reduce((a, b) => a + Math.ceil(b.size.h / (L.nodeH + L.nodeGap)), 0);
+          return { ...z, ...grid, rows: Math.max(grid.rows, blockRows), blocks };
+        });
       const framed = zones.some(z => z.ipc !== 'unknown');
       const pad = framed ? B.zonePad : 0, head = framed ? B.zoneHead : 0;
       const stacked = zones.reduce((a, z) => a + z.rows, 0) <= L.maxRows;
@@ -452,7 +460,10 @@
           const near = [...a, ...b].some(k => k && wide.has(k));
           colX.push(colX[c - 1] + L.nodeW + L.colGap + (near ? L.denseGap : 0));
         }
-        const w = pad * 2 + colX[z.cols - 1] + L.nodeW;
+        const gridW = z.cols ? colX[z.cols - 1] + L.nodeW : 0;
+        const blockX = zx + pad + gridW + (z.cols ? L.denseGap : 0) + B.processPad;
+        const blockW = z.blocks.reduce((a, b) => Math.max(a, b.size.w + 2 * B.processPad), 0);
+        const w = pad * 2 + gridW + (z.blocks.length ? (z.cols ? L.denseGap : 0) + blockW : 0);
         const size = new Map();
         for (const { n } of z.cells) if (n.process_key) size.set(n.process_key, (size.get(n.process_key) || 0) + 1);
         const multi = n => n.process_key && size.get(n.process_key) > 1;
@@ -472,6 +483,18 @@
             prev = n;
           }
           colEnd = Math.max(colEnd, y + (prev && multi(prev) ? B.processPad : 0));
+        }
+        let by = zy + head;
+        for (const b of z.blocks) {
+          by += B.processTop;
+          const fx = blockX - B.processPad, fw = b.size.w + 2 * B.processPad;
+          b.order.forEach((id, i) => pos.set(id, { x: fx, y: by + b.size.headH + i * M.cell, w: fw, h: M.cell }));
+          processBoxes.push({ id: `${h.label}|${b.key}`, process: model.processes.get(b.key), x: fx, y: by - B.processTop,
+            nodes: b.order.length, w: fw, h: b.size.h + B.processTop + B.processPad,
+            matrix: { x: blockX + b.size.labelW, y: by + b.size.headH, labelW: b.size.labelW, headH: b.size.headH } });
+          by += b.size.h + B.processPad;
+          colEnd = Math.max(colEnd, by);
+          by += L.nodeGap;
         }
         const hgt = colEnd - zy + pad;
         for (const [key, ps] of byProcess) {

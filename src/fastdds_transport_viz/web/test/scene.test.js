@@ -901,3 +901,29 @@ test('processSummary: a matrix says how many node pairs talk; without a mode the
   assert.equal(S.processSummary({ ...info, cells: 40 }, false, 'matrix'), 'pid 72 · 40 node pairs (4 warnings)');
   assert.equal(S.processSummary({ ...info, warn: 0, cells: 1 }, true, 'matrix'), 'pid 72 · 1 node pair');
 });
+test("layout: without matrices, or with an empty Map, the output is deepEqual to before (#510)", () => {
+  const { model: dm } = clockScene();
+  const wide = new Set([keyOf(dm, denseNodeNames()[0])]);
+  assert.deepEqual(S.layout(dm, wide, new Map()), S.layout(dm, wide));
+  assert.deepEqual(S.layout(dm, new Set(), new Map()), S.layout(dm));
+  assert.deepEqual(S.layout(model, new Set(), new Map()), S.layout(model));
+});
+test("layout: a matrix is one block at the right of its zone, its rows are the node boxes (#510)", () => {
+  const { model: dm, edges } = clockScene();
+  const key = keyOf(dm, denseNodeNames()[0]);
+  const mx = S.matrixOf(edges, dm, key);
+  const size = S.matrixSize(mx);
+  const l = S.layout(dm, new Set(), new Map([[key, { order: mx.order, size }]]));
+  const pb = l.processBoxes.find(b => b.matrix && b.process === dm.processes.get(key));
+  assert.ok(pb);
+  assert.equal(pb.matrix.labelW, size.labelW);
+  mx.order.forEach((id, i) => {
+    const p = l.pos.get(id);
+    assert.equal(p.h, S.M.cell);
+    assert.equal(p.y, pb.matrix.y + i * S.M.cell);
+    assert.ok(p.x >= pb.x && p.x + p.w <= pb.x + pb.w && p.y + p.h <= pb.y + pb.h);
+  });
+  const zb = l.zoneBoxes.find(z => z.nodes.some(n => n.id === mx.order[0])) || l.hostBoxes[0];
+  assert.ok(pb.x + pb.w <= zb.x + zb.w && pb.y + pb.h <= zb.y + zb.h);
+  assert.ok(l.height >= pb.y + pb.h && l.width >= pb.x + pb.w);
+});
