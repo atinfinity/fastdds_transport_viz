@@ -23,6 +23,8 @@
 同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです。
 表が原因と対処を示し、この環境変数なしで起動し直すとペアは SHM になります:
 
+![ターミナル: UDPv4 の listener は原因と対処つきの warning、起動し直すとペアは SHM で ok](docs/images/readme-before-after.gif)
+
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &

@@ -443,7 +443,8 @@ web/                               static viewer (index.html, app.js, model.js, 
 schema/                            JSON Schema for --json output
 scripts/                           integration_test.sh (Docker scenarios),
                                    check_integration_shards.sh (its CI shards), render_examples.sh +
-                                   ansi2svg.py (colored output examples), coverage.sh (gcovr line
+                                   ansi2svg.py (colored output examples), render_readme_gif.sh +
+                                   readme_gif.js (the README GIF, #517), coverage.sh (gcovr line
                                    coverage), scale_test.sh + scale_measure.py + scale_viewer.js
                                    (scale verification, #74), overhead_measure.py (#261),
                                    multicast_stamping_test.sh +
