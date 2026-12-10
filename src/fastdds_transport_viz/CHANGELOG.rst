@@ -9,6 +9,9 @@ Forthcoming
   (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
   selecting a node of the process draws its arrows and dims the rest. Node names too long for
   the box are cut in the middle, the full name on hover (#499).
+
+2.9.0 (2026-12-10)
+------------------
 * ``iproute2`` is a new ``test_depend``: Fast DDS 3.x's ``fast-discovery-server`` runs
   ``ss -lun`` and the easy mode test failed on a clean ``ros:lyrical``, which lacks it (#494).
 * The web viewer moves from ``web/`` at the repository root into the package directory
