@@ -124,6 +124,8 @@ RUN . "/opt/ros/${ROS_DISTRO}/setup.sh" \
 # rmw_fastrtps_dynamic_cpp is a test dependency of the package, installed here so that
 # RMW_IMPLEMENTATION can match nodes that use it, on the distros that still ship it (as in
 # `base`; ros2/rmw_fastrtps#923, #245).
+# demo_nodes_cpp is no longer an exec_depend (#488), but the image keeps it for the examples
+# of the documentation (and scripts/image_smoke_test.sh), so it is installed explicitly.
 FROM ros:${ROS_DISTRO}-ros-core AS release
 ARG ROS_DISTRO
 ARG VERSION=unknown
@@ -142,6 +144,7 @@ RUN case "${ROS_DISTRO}" in \
     && apt-get update && apt-get upgrade -y --no-install-recommends \
     && xargs -a /tmp/exec-apt.txt apt-get install -y --no-install-recommends \
         ${dynamic_rmw} \
+        "ros-${ROS_DISTRO}-demo-nodes-cpp" \
     && rm -rf /var/lib/apt/lists/* /tmp/exec-apt.txt
 COPY --from=release-build /opt/fastdds_transport_viz /opt/fastdds_transport_viz
 ENV RMW_IMPLEMENTATION=rmw_fastrtps_cpp

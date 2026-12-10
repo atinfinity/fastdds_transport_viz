@@ -21,6 +21,12 @@ Forthcoming
   ``exec_depend`` of ``rqt_transport_viz`` use the new name. A source build must remove
   ``build/ros2transport`` and ``install/ros2transport`` once, or the old package keeps
   registering the ``transport`` command next to the new one (#486).
+* ``demo_nodes_cpp`` is a ``test_depend`` of ``fastdds_transport_viz`` instead of an
+  ``exec_depend`` (#488): the tool does not load it, so an apt install no longer pulls in the demo
+  nodes. The examples of the documentation that run ``ros2 run demo_nodes_cpp talker`` need
+  ``ros-<distro>-demo-nodes-cpp`` installed separately; ``rosdep install`` on a source tree still
+  installs it. The Docker images still include the demo nodes. The three ``package.xml`` have ``<url>`` tags for the website, the bug tracker and
+  the repository.
 
 2.8.0 (2026-12-07)
 ------------------
