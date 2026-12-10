@@ -23,7 +23,7 @@ export interface PairRow {
   id: string;
   /** The ROS topic (or the DDS topic of a non-ROS one). */
   topic: string;
-  /** /parameter_events, /rosout or a folded buffer companion: what "hide internal topics" hides. */
+  /** /parameter_events, /rosout, /bond or a folded buffer companion: what "hide internal topics" hides. */
   internal: boolean;
   writerNode: string;
   readerNode: string;
