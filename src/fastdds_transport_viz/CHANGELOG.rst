@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* A troubleshooting page, ``docs/troubleshooting.md`` (and ``.ja.md``), from what the tool prints to
+  the reason codes and the section that deals with them (#521); a test checks that every code of
+  ``ros2 transport codes`` is on both pages. No change to the tool itself.
 * Web viewer: with ``?inside=show``, folding one process no longer folds the dense processes
   that appear in a later document or live frame; they open expanded, and the process you folded
   stays folded (#506).

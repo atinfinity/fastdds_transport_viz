@@ -5532,3 +5532,111 @@ TEST(DiscoveryLoad, WhenTheTrafficIsALowerBound)
   sent(s, LOAD_A, shm(7008), 0);   // an eleventh: there is no limit
   EXPECT_FALSE(discovery_load(s).traffic->lower_bound);
 }
+
+namespace
+{
+// docs/troubleshooting{,.ja}.md: for every `## ... {#anchor}` section, the backticked words
+// in the second column of the table rows are the reason codes the page lists.
+using DocSections = std::map<std::string, std::set<std::string>>;
+
+std::optional<DocSections> read_troubleshooting(const std::string & name)
+{
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../docs/" + name);
+  if (!in) {
+    return std::nullopt;
+  }
+  DocSections out;
+  std::string section;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.rfind("## ", 0) == 0) {
+      const auto open = line.find("{#");
+      const auto close = line.rfind('}');
+      section = (open != std::string::npos && close != std::string::npos && close > open) ?
+        line.substr(open + 2, close - open - 2) : std::string();
+      EXPECT_FALSE(section.empty()) << "docs/" << name << ": the heading \"" << line <<
+        "\" has no {#anchor}, so its table rows would not be compared";
+      if (!section.empty()) {
+        out[section];
+      }
+      continue;
+    }
+    if (section.empty() || line.empty() || line[0] != '|') {
+      continue;
+    }
+    const auto first = line.find('|', 1);
+    if (first == std::string::npos) {
+      continue;
+    }
+    auto second = line.find('|', first + 1);
+    if (second == std::string::npos) {
+      second = line.size();
+    }
+    const auto cell = line.substr(first + 1, second - first - 1);
+    for (size_t i = cell.find('`'); i != std::string::npos; ) {
+      const auto end = cell.find('`', i + 1);
+      if (end == std::string::npos) {
+        break;
+      }
+      out[section].insert(cell.substr(i + 1, end - i - 1));
+      i = cell.find('`', end + 1);
+    }
+  }
+  return out;
+}
+
+std::set<std::string> all_codes_of(const DocSections & d)
+{
+  std::set<std::string> out;
+  for (const auto & kv : d) {
+    out.insert(kv.second.begin(), kv.second.end());
+  }
+  return out;
+}
+}  // namespace
+
+TEST(Troubleshooting, EveryCodeIsListedAndNothingElse)
+{
+  const auto codes = known_codes();
+  const std::set<std::string> known(codes.begin(), codes.end());
+  for (const std::string name : {"troubleshooting.md", "troubleshooting.ja.md"}) {
+    const auto doc = read_troubleshooting(name);
+    if (!doc) {
+      GTEST_SKIP() << "docs/" << name << " is not next to the sources";
+    }
+    const auto listed = all_codes_of(*doc);
+    ASSERT_FALSE(listed.empty()) << name << ": no code found in the second column of a table";
+    for (const auto & c : known) {
+      EXPECT_TRUE(listed.count(c)) << "code " << c << " is missing from docs/" << name;
+    }
+    for (const auto & c : listed) {
+      EXPECT_TRUE(known.count(c)) << "docs/" << name << " lists " << c << ", which is no code";
+    }
+  }
+}
+
+TEST(Troubleshooting, EnglishAndJapaneseListTheSameCodesPerSection)
+{
+  const auto en = read_troubleshooting("troubleshooting.md");
+  const auto ja = read_troubleshooting("troubleshooting.ja.md");
+  if (!en || !ja) {
+    GTEST_SKIP() << "docs/troubleshooting{,.ja}.md is not next to the sources";
+  }
+  ASSERT_FALSE(en->empty());
+  for (const auto & kv : *en) {
+    const auto it = ja->find(kv.first);
+    ASSERT_TRUE(it != ja->end()) << "section {#" << kv.first << "} is not in troubleshooting.ja.md";
+    for (const auto & c : kv.second) {
+      EXPECT_TRUE(it->second.count(c)) << c << " is missing from {#" << kv.first <<
+        "} of troubleshooting.ja.md";
+    }
+    for (const auto & c : it->second) {
+      EXPECT_TRUE(kv.second.count(c)) << c << " is missing from {#" << kv.first <<
+        "} of troubleshooting.md";
+    }
+  }
+  for (const auto & kv : *ja) {
+    EXPECT_TRUE(en->count(kv.first)) << "section {#" << kv.first <<
+      "} is not in troubleshooting.md";
+  }
+}

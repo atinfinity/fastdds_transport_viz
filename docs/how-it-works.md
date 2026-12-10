@@ -187,7 +187,7 @@ Without `--stats` the cell is absent.
 Every verdict carries machine-readable reason codes (`same-host-guid`,
 `reader-no-shm-locator`, ...) and, where relevant, warnings prefixed with `!`.
 `--explain` appends a legend for the codes used in the current output;
-`transport_viz --list-codes` prints all of them. A `?` after a transport means confidence
+`transport_viz --list-codes` prints all of them. [Troubleshooting by symptom](troubleshooting.md) goes the other way, from what you see to the codes. A `?` after a transport means confidence
 `likely` rather than `certain`.
 
 A code says what happened; `--advise` adds what to change. Every code has either a
