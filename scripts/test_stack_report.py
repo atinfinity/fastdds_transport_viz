@@ -113,6 +113,17 @@ class StackReport(unittest.TestCase):
             f.write('{')
         self.assertEqual(self.run_main(bad)[0], 1)
         self.assertEqual(self.run_main(os.path.join(self.dir, 'missing.viz.json'))[0], 1)
+        array = os.path.join(self.dir, 'array.viz.json')
+        with open(array, 'w', encoding='utf-8') as f:
+            f.write('[]')
+        self.assertEqual(self.run_main(array)[0], 1)
+
+    def test_an_endpoint_without_a_participant_is_not_counted(self):
+        doc = {'topics': [{'topic': '/t', 'kind': 'topic',
+                           'writers': [{'participant_guid_prefix': 'a'}, {}],
+                           'readers': [{'participant_guid_prefix': None}],
+                           'pairs': [{'transport': 'SHM', 'reasons': []}]}]}
+        self.assertEqual(stack_report.summarize('s', doc, None)['participants'], 1)
 
 
 if __name__ == '__main__':

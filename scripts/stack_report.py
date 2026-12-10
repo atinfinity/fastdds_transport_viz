@@ -68,7 +68,8 @@ def summarize(stack, document, kind):
         if kind is not None and topic.get('kind') != kind:
             continue
         for side in ('writers', 'readers'):
-            participants.update(e.get('participant_guid_prefix') for e in topic.get(side) or [])
+            participants.update(e['participant_guid_prefix'] for e in topic.get(side) or []
+                                if e.get('participant_guid_prefix'))
         for pair in topic.get('pairs') or []:
             if pair.get('transport') in (None, 'NONE'):
                 continue
@@ -128,6 +129,9 @@ def main(argv):
             document = load(path)
         except (OSError, ValueError) as e:
             print(f'{path}: {e}', file=sys.stderr)
+            return 1
+        if not isinstance(document, dict):
+            print(f'{path}: not a transport_viz document (a JSON object)', file=sys.stderr)
             return 1
         rows += rows_of(stack_name(path), document)
     sys.stdout.write(markdown(rows))
