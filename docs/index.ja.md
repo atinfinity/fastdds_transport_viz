@@ -37,6 +37,7 @@
 - [他のツールとの違い](comparison.ja.md) — Fast DDS Monitor、`ros2 doctor`、`rqt_graph`、`ros2 topic hz` / `bw` との比較と使い分け
 - [仕組み](how-it-works.ja.md) — 判定ルール、理由コード、ホストとアドレス、実行場所、watch モード
 - [実測 transport (`--stats`)](statistics.ja.md) — statistics トピック、有効化、10 インスタンスの落とし穴
+- [予測の精度](prediction-accuracy.ja.md) — 予測が実測とどのくらい一致したか: Jazzy で検証できた participant 対 159 件中 159 件、およびこの数字の限界
 - [Data-sharing (zero-copy)](data-sharing.ja.md) — ROS 2 トピックが既定で `SHM` になる理由と data-sharing の有効化
 - [Web viewer](web-viewer.ja.md) — `--json` 出力のグラフ表示とトピックごとにまとめた表、ライブモード (`transport_viz_web`) とその履歴、録画と再生 (`--record`)、Prometheus の `/metrics`、JSON スキーマ
 - [rqt パネル](rqt.ja.md) — ペアとその transport、問題を、rqt の他のパネルと並べて表示

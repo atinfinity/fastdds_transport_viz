@@ -109,6 +109,19 @@ every `hostnet_split_*` scenario also assert the real `writer_node` / `reader_no
 reach the tool only through its own `ros_discovery_info` reader
 ([#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112)).
 
+Both `scripts/integration_test.sh` and `scripts/accuracy_collect.sh` first run
+`scripts/check_compose_subnets.py`. `compose.yaml` fixes the subnets of its bridges
+(172.28.0.0/16 and fd00:fd00:7a1e::/64, and 172.29.0.0/16 and 172.30.0.0/16 for the
+`multicast` profile) because the easy mode static addresses rely on them, while Docker
+numbers the networks of other projects from its default pools, 172.17-31.x included. A
+leftover network of another project on one of these subnets makes every `docker compose`
+command fail with "Pool overlaps with other one on this address space"; the check names
+it, with its container count, and the script stops. Remove such a network if it is
+unused (`docker network rm <name>`). On a shared Docker host, `default-address-pools` in
+`/etc/docker/daemon.json` (for example `[{"base": "10.200.0.0/16", "size": 24}]`) keeps
+Docker from numbering new networks there; it takes a restart of the daemon, which stops
+every running container unless `"live-restore": true` was set first.
+
 ## Multicast stamping experiment
 
 `scripts/multicast_stamping_test.sh [rung...]` (run on the Docker host) answers a question

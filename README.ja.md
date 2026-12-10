@@ -112,7 +112,9 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 | [Contributing](CONTRIBUTING.md)、[Security](SECURITY.md) (英語) | 貢献の方法、脆弱性の報告方法 |
 
 実際のスタックでの結果: Nav2 と MoveIt 2 をそれぞれ 1 つのコンテナで動かすと、意図しない UDP のペアは 0 % でした
-([Stack results](docs/verification-log.md#stack-results-v1))。
+([Stack results](docs/verification-log.md#stack-results-v1))。予測と実測の比較では、Jazzy で検証できた
+participant 対 159 件がすべて一致し、1314 ペアは検証できませんでした
+([予測の精度](docs/prediction-accuracy.ja.md))。
 
 ## 品質宣言
 

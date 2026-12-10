@@ -609,6 +609,10 @@ jobs:
       - run: python3 scripts/test_check_versions.py
       # the stack transport report of #496
       - run: python3 scripts/test_stack_report.py
+      # the prediction accuracy report of #500
+      - run: python3 scripts/test_accuracy_report.py
+      # the Docker subnet check of the compose scripts
+      - run: python3 scripts/test_check_compose_subnets.py
       - run: python3 scripts/check_versions.py
       - if: github.event_name == 'pull_request'
         run: python3 scripts/check_commit_subjects.py 'HEAD^1..HEAD^2'

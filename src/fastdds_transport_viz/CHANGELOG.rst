@@ -2,6 +2,14 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Prediction accuracy (#500): ``scripts/accuracy_collect.sh`` collects ``--stats`` documents of
+  12 configurations and ``scripts/accuracy_report.py`` compares the prediction rebuilt from
+  each document with its measurement. On Jazzy, 159 of 159 verifiable participant pairs
+  agree (649 of 649 pairs); 1314 pairs could not be checked. The result, its limits and how
+  to reproduce it are in ``docs/prediction-accuracy.md``. No change to the tool itself.
+
 2.9.0 (2026-12-10)
 ------------------
 * ``iproute2`` is a new ``test_depend``: Fast DDS 3.x's ``fast-discovery-server`` runs
