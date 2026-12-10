@@ -774,7 +774,7 @@ How the tool holds up on a large system
 host, one scenario at a time (they share the machine with the load); not part of CI:
 
 ```
-[ROS_DISTRO=jazzy] scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2> [--no-build]
+[ROS_DISTRO=jazzy] scripts/scale_test.sh <small|medium|large|large_multi|limit|nav2|moveit> [--no-build]
 ```
 
 | Scenario | Load |
@@ -783,6 +783,7 @@ host, one scenario at a time (they share the machine with the load); not part of
 | `large_multi` | `large` split across two bridged containers: processes 0–19 in `scale_load_a` (the tool's container, SHM among them), 20–39 in `scale_load_b` (UDPv4 to the others) |
 | `limit` | records only: 60, 90, 135, … processes with 25 topics each, until the load or the tool falls over or less than 10 % of the memory is left; `limit_p<N>` per step |
 | `nav2` | Nav2 + TurtleBot3 (`tb3_simulation_launch.py headless:=True`, default composition, initial pose, no goal) in the `nav2_tb3` service (image target `nav2`; Jazzy only: no Nav2 binaries for Lyrical, and Kilted, which has them, is out of scope since 1.1.0) |
+| `moveit` | MoveIt 2 Panda demo (`moveit_resources_panda_moveit_config demo.launch.py`, mock hardware, `move_group` and `ros2_control` in one container, no display; its rviz2 aborts), no goal; Jazzy only |
 
 The loads run with `FASTDDS_STATISTICS` in compose services of the `scale` profile. The tool
 runs inside the load's container (`docker compose exec`, so it shares the host id and
@@ -821,6 +822,8 @@ the whole VM is recorded with the load alone for 5 s before the tool runs
 in `build/<distro>/scale/<label>.json` with every run and phase time, `<label>.viz.json` (the
 30 s document), `<label>.stats-default.json` (the default one-shot), `<label>.table-v.txt`, and the Markdown
 row in `rows.md`; copy the row into [Scale results](verification-log.md#scale-results).
+`nav2` and `moveit` also write the 30 s document, gzipped, to `docs/data/stacks/<label>.viz.json.gz`:
+`scripts/stack_report.py` summarizes those into the [Stack results](verification-log.md#stack-results-v1).
 
 The one-shot pair count in a row is the lowest of the three default runs. Under load the
 discovery events arrive in bursts, and the default `--quiet 1` can stop between two of them

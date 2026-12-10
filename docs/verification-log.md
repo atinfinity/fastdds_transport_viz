@@ -106,6 +106,8 @@ Web viewer on the 30 s `--stats` documents, measured on the Docker host (Apple M
 | 2026-09-16 | limit_p90 | 30.7 MB | 4217 / 90 | 718 ms | 46 / 83 / 689 ms | — | records only |
 | 2026-09-20 | medium | 9.1 MB | 378 / 20 | 33 ms | 133 / 133 / 133 ms (debounce included) | 33 / 34 ms | pass |
 | 2026-09-20 | large | 16.8 MB | 1467 / 40 | 53 ms | 120 / 123 / 146 ms (debounce included) | 35 / 33 ms | pass |
+| 2026-12-10 | moveit | jazzy (2.14.7) | x86_64, 16 CPU, 31.0 GB, load 0.1 cores | 4 / 35 / 153 | 3.5 s / 129 ms (pairs 153) | 41.5 / 59.9 ms (`-v` 51.3 / 55.6 ms, no `--stats` 32.7 / 43.7 ms) | 0.03 / 42 MB | 0 (426 at start) / 0.2885 / watch n/a | 192 | 0 MB, 28544 MB free | over: `stats_coverage` |
+| 2026-12-10 | nav2 | jazzy (2.14.7) | x86_64, 16 CPU, 31.0 GB, load 3.8 cores | 4 / 113 / 1195 | 3.5 s / 151 ms (pairs 1195) | 129.6 / 194.4 ms (`-v` 16.3 / 18.1 ms, no `--stats` 7.8 / 17.7 ms) | 1.21 / 72 MB | 0 (20288 at start) / 0.6685 / watch 1.0 | 1300 | 0 MB, 21341 MB free | over: `tool_cpu_cores`, `stats_coverage` |
 
 Replaying a recording ([#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82)), measured the same way on 2026-09-22 with headless Chrome through `web/test/cdp.js`: the `medium` document of 2026-09-21 (2400 pairs) written compactly 60 times with `observed_at` one second apart (5.5 MB per frame, 332 MB), opened with `?src=`, three loads. The first frame was on screen after 0.6-0.8 s, the whole file read after 1.4-1.6 s, and a step to the next frame (`▶`, measured until the render counter moved plus one animation frame) took 33 ms in all 24 steps, the two-frame floor. The page's JavaScript heap was 45 MB after the scan (126 MB in the first load, before a collection): the viewer keeps byte ranges and a few numbers per pair and frame, never the documents.
 
@@ -149,6 +151,47 @@ The one-shot pair counts below the total are the `--quiet 1` stops described in 
   - **60 processes:** the table takes 4.3 s after discovery, peak RSS is 385 MB in the `--stats` runs, and a `--watch` frame takes 40 s (`drain` 27 s, `resolve` 10 s): two frames per minute;
   - **90 processes:** the tool's view is incomplete and unstable: one-shots show 600–1075 of 13 500 pairs, `--watch` frames 0 to 15 000, and the 30 s `--stats` run needs 129 s;
   - **135 processes:** discovery practically stops. One-shots see 0–4 pairs, the 30 s `--stats` document is empty and that run was killed after 180 s. The load's summed RSS (11.8 GB, shared pages counted per process) leaves 676 MB free, which ends the ladder.
+
+## Stack results (V1)
+
+What the transport prediction says about real stacks ([#496](https://github.com/atinfinity/fastdds_transport_viz/issues/496)):
+the 30 s `--stats --json` document of `scripts/scale_test.sh nav2` and `moveit` (the rows above),
+summarized by `scripts/stack_report.py`. The raw documents are `docs/data/stacks/<stack>.viz.json.gz`:
+
+```
+scripts/scale_test.sh nav2        # and: moveit
+python3 scripts/stack_report.py docs/data/stacks/*.viz.json.gz
+```
+
+Definitions, fixed in the script:
+- **pairs:** the `topics[].pairs[]` whose predicted `transport` is not `NONE`, over all topic
+  kinds and over `kind == topic` alone;
+- **unintended UDP:** `transport` is `UDPv4` or `UDPv6` and the `reasons` do not contain
+  `different-host`: the writer and the reader are on one host and still use UDP. The top codes
+  are the `reasons` of those pairs, most frequent first.
+
+| Date | Stack | ROS (Fast DDS) | Image | Participants | Topics with pairs | Pairs (all kinds / `kind == topic`) | Unintended UDP | Top codes |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-10 | Nav2 + TurtleBot3 (Gazebo headless) | jazzy (2.14.7) | `fastdds_transport_viz:jazzy-nav2` (`d149e4521bef`) | 4 | 33 / 19 | 1195 / 1169 | 0 (0.0 %) / 0 (0.0 %) | none: all 1195 pairs are `SHM` |
+| 2026-12-10 | MoveIt 2 Panda demo (mock hardware) | jazzy (2.14.7) | `fastdds_transport_viz:jazzy-moveit` (`bd818eb37ff8`) | 4 | 6 / 4 | 153 / 151 | 0 (0.0 %) / 0 (0.0 %) | none: all 153 pairs are `SHM` |
+
+- **Single container, near 0 % expected:** each stack runs in one container (one host, one
+  `/dev/shm`), so its pairs are `SHM` (`same-host-guid`, `both-shm-locators`) and none is `UDP`.
+  The result is the baseline of an intended deployment, not a finding about Nav2 or MoveIt 2.
+  Splitting a stack over several containers or hosts is not part of V1.
+- **Autoware was not run:** by the maintainer's decision, V1 covers Nav2 and MoveIt 2 only.
+- **Participants of the documents:** Nav2 has `launch_ros`, `robot_state_publisher`,
+  `ros_gz_bridge` and one participant with the 21 composed nodes (`amcl`, `bt_navigator`, ...).
+  MoveIt 2 has `static_transform_publisher`, `robot_state_publisher`, `ros2_control` (the
+  `controller_manager`, the controllers and the mock hardware) and `move_group` (6 nodes). There
+  is no `rviz2`: `demo.launch.py` always starts it, and without a display it aborts at once
+  (`could not connect to display`, `process has died`), while the rest of the stack runs on.
+- **A first Nav2 run is not used:** its 30 s `--stats` document held 3 participants, 11
+  topics and 12 pairs while the one-shot runs of the same run saw 1195 pairs. The run was
+  repeated; the table has the second one (4 / 113 / 1195, as on 2026-09-16), and the first
+  row of `rows.md` is not in the log.
+- `topics` here counts the topics with at least one pair, so it is lower than the 113 / 35 of
+  the Scale results rows, which count every topic of the document.
 
 ## Overhead results
 
