@@ -82,7 +82,7 @@ class CheckVersions(unittest.TestCase):
         # the package has changes (2.8.1), more than `* No changes.` stands under its title.
         start = next(i for i, line in enumerate(lines) if line.startswith(version + ' ('))
         end = next(i for i in range(start + 2, len(lines) - 1)
-                   if lines[i][:1].isdigit() and set(lines[i + 1].strip()) == {'-'})
+                   if lines[i][:1].isdigit() and set(lines[i + 1].strip()) == {'-'}), len(lines))
         with open(full, 'w', encoding='utf-8') as file:
             file.write(''.join(lines[:start] + lines[end:]))
         status, _, err = self.run_main(self.root)
