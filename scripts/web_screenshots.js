@@ -9,6 +9,7 @@
 //   node scripts/web_screenshots.js dense [OUTDIR [SRC]]   # a dense process (#499): summary, node selected, ?inside=show
 //                                                # (default OUTDIR .dev-flow/pr; SRC a document under web/ or a URL,
 //                                                # default web/test/dense_fixture.js; files are dense-{hidden,node,shown}.jpg)
+//   node scripts/web_screenshots.js dense-matrix [OUTDIR [SRC]]   # only dense-matrix.jpg and dense-matrix-node.jpg (#510)
 //   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running serve.py, e.g. http://localhost:8000/
 //
 // Set FTV_WEB_ROOT to another checkout (a `git worktree` of main) to shoot its viewer.
@@ -53,6 +54,14 @@ const clickDenseNode = page => page.evaluate(`(() => {
   const el = d3.selectAll('#graph g.node').filter(d => want ? d.n.id === want : dense.has(d.n.process_key)).node();
   if (!el) throw new Error('no node in a process frame');
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
+/** Select the cell with the most topics of a matrix (FTV_DENSE_CELL names a cell id instead). */
+const clickMatrixCell = page => page.evaluate(`(() => {
+  const want = ${JSON.stringify(process.env.FTV_DENSE_CELL || '')};
+  const cells = [...document.querySelectorAll('#graph g.matrix g.cell')];
+  const el = want ? cells.find(c => c.dataset.id === want)
+    : cells.sort((a, b) => Number(b.querySelector('text').textContent) - Number(a.querySelector('text').textContent))[0];
+  if (!el) throw new Error('no matrix cell');
+  el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 async function main() {
   const [mode, a, b] = process.argv.slice(2);
   const server = await staticServer.start();
@@ -71,7 +80,7 @@ async function main() {
         await shoot(browser, sample, path.join(dir, `table-${scheme}.jpg`),
           {width: 1440, height: 900, scale: 1, scheme, prepare: openTable});
       }
-    } else if (mode === 'dense') {
+    } else if (mode === 'dense' || mode === 'dense-matrix') {
       const dir = a || path.join(REPO, '.dev-flow/pr');
       let src = b;
       let tmp = null;
@@ -85,16 +94,21 @@ async function main() {
       try {
         const base = /^https?:/.test(src) ? src : `${server.origin}/index.html?src=${encodeURIComponent(src)}`;
         const opt = {width: 1600, height: 1000, scale: 1};
-        await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-hidden.jpg'), opt);
-        await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-node.jpg'), {...opt, prepare: clickDenseNode});
-        await shoot(browser, `${base}&view=detailed&inside=show`, path.join(dir, 'dense-shown.jpg'), opt);
+        if (mode === 'dense-matrix') {   // the matrix (#510): the default view and a cell selected
+          await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-matrix.jpg'), opt);
+          await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-matrix-node.jpg'), {...opt, prepare: clickMatrixCell});
+        } else {
+          await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-hidden.jpg'), opt);
+          await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-node.jpg'), {...opt, prepare: clickDenseNode});
+          await shoot(browser, `${base}&view=detailed&inside=show`, path.join(dir, 'dense-shown.jpg'), opt);
+        }
       } finally {
         if (tmp) fs.rmSync(tmp, {force: true});
       }
     } else if (mode === 'live' && a && b) {
       await shoot(browser, a, b, {width: 1000, height: 430, prepare: () => sleep(8000)});
     } else {
-      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense [OUTDIR [SRC]] | live SRC OUT.jpg');
+      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense|dense-matrix [OUTDIR [SRC]] | live SRC OUT.jpg');
     }
   } finally {
     await browser.close();
