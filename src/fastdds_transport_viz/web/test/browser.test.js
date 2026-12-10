@@ -861,7 +861,7 @@ test('diff: a document that carries its own changes shows them without a before'
 
 test('boxes: a process of several nodes is one frame with one label around its nodes (#442)', opts, () => browser.withPage(url('?src=test/fixtures/multi_node_process.json'), async (page) => {
   assert.equal(await page.count('#graph g.process'), 1);
-  assert.deepEqual(await page.evaluate('[...d3.selectAll("#graph g.process text").nodes()].map(t => t.textContent)'), ['pid 4242']);
+  assert.deepEqual(await page.evaluate('[...d3.selectAll("#graph g.process text.head").nodes()].map(t => t.textContent)'), ['pid 4242']);
   assert.ok((await legendOf(page)).includes('process'));
   // the nodes inside say nothing of the pid again
   assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.node").data().filter(d => d.n.process_key).map(d => d.n.id).sort()'), ['/listener', '/talker', '/talker_b', '/talker_c']);
@@ -881,7 +881,7 @@ test('boxes: a process of several nodes is one frame with one label around its n
         // measureText is in user units, the box in screen pixels: scale by the zoom
         const m = c.measureText(t.textContent), k = t.getScreenCTM().a, base = top + k * m.fontBoundingBoxAscent;
         return [l, base - k * m.actualBoundingBoxAscent, r, base + k * m.actualBoundingBoxDescent];
-      })(document.querySelector('#graph g.process text')),
+      })(document.querySelector('#graph g.process text.head')),
       nodes: [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) })),
     };
   })()`);
@@ -2184,16 +2184,80 @@ test('matrix: a selected cell follows its pairs when a new document shifts the p
   assert.equal(got.cell.length, 1);
   assert.deepEqual(got.rows, got.cell);
 }));
-test('matrix: the default URL of the sample and the multi-node process has no g.matrix, g.cell or text.mode', opts, async () => {
+test('matrix: the default URL of the sample and the multi-node process is lines, with a text.mode and no g.matrix or g.cell', opts, async () => {
   for (const src of ['sample/sample.json', 'test/fixtures/multi_node_process.json']) {
     await browser.withPage(url(`?src=${src}`), async (page) => {
       await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
       assert.equal(await page.count('#graph g.matrix'), 0, src);
       assert.equal(await page.count('#graph g.cell'), 0, src);
-      assert.equal(await page.count('#graph text.mode'), 0, src);
+      const frames = await page.count('#graph g.process');
+      assert.equal(await page.count('#graph g.process text.mode'), frames, src);
+      if (frames) assert.equal(await page.evaluate('document.querySelector("#graph g.process text.mode tspan.on").textContent'), '| lines', src);
+      else assert.equal(src, 'sample/sample.json');
     });
   }
 });
+// ------------------------------------------------------------------ the switch of a non-dense process (#516)
+const MULTI = 'test/fixtures/multi_node_process.json';
+const PROC_STATE = `(() => ({ edges: d3.selectAll("#graph g.edge").data().map(d => d.id).sort(),
+  head: [...document.querySelector("#graph g.process text.head").childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(""),
+  summary: document.querySelectorAll("#graph text.summary").length,
+  cells: document.querySelectorAll("#graph g.process g.matrix g.cell").length }))()`;
+const sw516 = (page, which) => page.evaluate(`document.querySelector("#graph g.process text.mode tspan.${which}").dispatchEvent(new MouseEvent("click", {bubbles: true})), true`);
+test('matrix: a non-dense process switches to a matrix and back to the same lines (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  const before = await page.evaluate(PROC_STATE);
+  assert.equal(before.cells, 0);
+  assert.equal(before.summary, 0);
+  const inner = await page.evaluate(`(() => { const names = new Set(d3.selectAll("#graph g.node").data().map(d => d.n.id));
+    return d3.selectAll("#graph g.edge").data().filter(d => !d.frame && names.has(d.source) && names.has(d.target)).length; })()`);
+  assert.ok(inner > 0, 'the process has arrows inside');
+  await sw516(page, 'matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix');
+  const m = await page.evaluate(PROC_STATE);
+  assert.ok(m.cells > 0);
+  assert.match(m.head, /^pid 4242 · \d+ nod/);
+  assert.equal(m.summary, 0, 'a switched process has no show/hide summary');
+  const insideNow = await page.evaluate(`(() => { const keys = new Set(d3.selectAll("#graph g.process").data().flatMap(d => d.process.nodes || []));
+    const names = new Set(d3.selectAll("#graph g.matrix text.rowl").data());
+    return d3.selectAll("#graph g.edge").data().filter(d => !d.frame && names.has(d.source) && names.has(d.target)).length; })()`);
+  assert.equal(insideNow, 0, 'no arrow inside the matrix');
+  await sw516(page, 'lines');
+  await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
+  assert.deepEqual(await page.evaluate(PROC_STATE), before);
+}));
+test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  await sw516(page, 'matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix');
+  const id = await page.evaluate('d3.selectAll("#graph g.matrix g.cell").data()[0].id');
+  await click(page, `#graph g.matrix g.cell[data-id="${id}"]`);
+  await page.waitFor('document.querySelector("#panel .pair")', 'the panel');
+  assert.deepEqual(await page.evaluate(SELECTED_CELLS), [id]);
+}));
+test('matrix: a frame of one node has no switch, a frame of several has one (#516)', opts, async () => {
+  await browser.withPage(url(`?src=${MULTI}`), async (page) => {
+    await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+    const got = await page.evaluate(`d3.selectAll("#graph g.process").nodes().map(g => ({
+      n: g.__data__.nodes, modes: g.querySelectorAll("text.mode").length }))`);
+    assert.ok(got.length > 0);
+    for (const g of got) assert.equal(g.modes, g.n > 1 ? 1 : 0);
+  });
+});
+test('matrix: the head and the switch of a 2-node frame do not overlap, in lines and in matrix (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  const boxes = () => page.evaluate(`(() => { const f = document.querySelector("#graph g.process");
+    const r = e => { const b = e.getBBox(); return [b.x, b.x + b.width]; };
+    return { head: r(f.querySelector("text.head")), mode: r(f.querySelector("text.mode")), frame: r(f.querySelector("rect")) }; })()`);
+  const check = (b, what) => {
+    assert.ok(b.head[1] <= b.mode[0], `${what}: head ${b.head} against switch ${b.mode}`);
+    assert.ok(b.mode[1] <= b.frame[1], `${what}: switch inside the frame`);
+  };
+  check(await boxes(), 'lines');
+  await sw516(page, 'matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix');
+  check(await boxes(), 'matrix');
+}));
 test('matrix: the frame edges are those of ?inside=lines, and the cell title names the topics', opts, async () => {
   const doc = denseDoc();
   const FRAME = 'd3.selectAll("#graph g.edge").data().filter(d => d.frame).map(d => d.id).sort()';
