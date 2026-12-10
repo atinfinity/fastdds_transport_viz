@@ -112,7 +112,9 @@ another RMW, another operating system or a load test. What other tools are for:
 | [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | how to contribute, how to report a vulnerability |
 
 How the prediction fares on real stacks: Nav2 and MoveIt 2 in one container each, 0 % of the pairs
-unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)).
+unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Predicted against measured:
+159 of 159 verifiable participant pairs agree on Jazzy, 1314 pairs could not be checked
+([Prediction accuracy](docs/prediction-accuracy.md)).
 
 ## Quality declaration
 

@@ -35,6 +35,7 @@ selected one (above: the detailed view, with the details pane on the right). The
 - [Compared with other tools](comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode
 - [Measured transports (`--stats`)](statistics.md) — statistics topics, enabling them, the 10-instance pitfall
+- [Prediction accuracy](prediction-accuracy.md) — how often the prediction matched the measurement: 159 of 159 verifiable participant pairs on Jazzy, and the limits of that number
 - [Data-sharing (zero-copy)](data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
 - [Web viewer](web-viewer.md) — graph view and a topic-grouped table of `--json` output in the browser, live mode (`transport_viz_web`) and its history, recording and replay (`--record`), Prometheus `/metrics`, JSON schema
 - [rqt panel](rqt.md) — the pairs, their transports and their problems next to the other panels of rqt
