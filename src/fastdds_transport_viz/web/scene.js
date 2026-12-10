@@ -213,6 +213,16 @@
    * the process, a self loop included. key -> {label, nodes, inside, warn}; the others are absent.
    */
   function denseProcesses(model, edges) {
+    const dense = new Map();
+    for (const [key, info] of processInsides(model, edges)) if (info.dense) dense.set(key, info);
+    return dense;
+  }
+  /**
+   * Every process of two or more nodes (#516), dense or not, with the number of its inside arrows (0 included):
+   * key -> {label, nodes, inside, warn, dense}. `dense` is the verdict of denseProcesses, whose entries are
+   * these very objects; a process of one node is absent.
+   */
+  function processInsides(model, edges) {
     const nodes = new Map();
     for (const n of model.nodes.values()) if (n.process_key) nodes.set(n.process_key, (nodes.get(n.process_key) || 0) + 1);
     const inside = new Map();
@@ -224,11 +234,14 @@
       if (e.warn) c.warn++;
       inside.set(key, c);
     }
-    const dense = new Map();
-    for (const [key, c] of inside) {
-      if (nodes.get(key) > L.maxRows && c.inside > D.denseEdges) dense.set(key, { label: ((model.processes && model.processes.get(key)) || {}).label || key, nodes: nodes.get(key), inside: c.inside, warn: c.warn });
+    const all = new Map();
+    for (const [key, count] of nodes) {
+      if (count < 2) continue;
+      const c = inside.get(key) || { inside: 0, warn: 0 };
+      all.set(key, { label: ((model.processes && model.processes.get(key)) || {}).label || key, nodes: count, inside: c.inside,
+        warn: c.warn, dense: count > L.maxRows && c.inside > D.denseEdges });
     }
-    return dense;
+    return all;
   }
   /**
    * The edges to draw: all of them, but the inside arrows of a dense process that is not
@@ -311,7 +324,7 @@
   }
   /** The label of a dense process frame: how many inside arrows are hidden (as a matrix: how many node pairs talk), and the action of a click. */
   function processSummary(info, expanded, mode) {
-    // `info` is an entry of denseProcesses: {label, nodes, inside, warn}; `info.cells` (the cells of its matrix) is optional
+    // `info` is an entry of denseProcesses or processInsides: {label, nodes, inside, warn}; `info.cells` (the cells of its matrix) is optional
     const warn = info.warn ? ` (${info.warn} warning${info.warn === 1 ? '' : 's'})` : '';
     if (mode === 'matrix') {
       const n = typeof info.cells === 'number' ? info.cells : info.inside;
@@ -331,7 +344,7 @@
   // ---------------------------------------------------------------- node matrix (#510)
   const natural = new Intl.Collator('en', { numeric: true });   // /node_2 before /node_10
   /** Metrics of the matrix of a dense process: cell side, label font size, label characters kept, padding (px). */
-  const M = { cell: 22, font: 11.5, labelChars: 28, pad: 8 };
+  const M = { cell: 22, font: 11.5, labelChars: 28, pad: 8, minW: 190 };
   /**
    * The matrix of the process `key`: one row and column per node, one cell per (source, target)
    * pair of nodes that an inside arrow joins (a self loop is a cell on the diagonal). `order` is
@@ -385,7 +398,7 @@
     const chars = m.order.reduce((n, id) => Math.max(n, Math.min(id.length, M.labelChars)), 0);
     const labelW = chars * 6.5;
     const headH = Math.ceil(labelW * Math.SQRT1_2) + M.pad;
-    return { labelW, headH, w: labelW + m.order.length * M.cell + M.pad, h: headH + m.order.length * M.cell + M.pad };
+    return { labelW, headH, w: Math.max(M.minW, labelW + m.order.length * M.cell + M.pad), h: headH + m.order.length * M.cell + M.pad };
   }
   // ---------------------------------------------------------------- layout
 
@@ -589,5 +602,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, B, D, denseProcesses, drawnEdges, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, B, D, denseProcesses, processInsides, drawnEdges, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });

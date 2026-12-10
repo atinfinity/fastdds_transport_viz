@@ -534,6 +534,7 @@ const denseScene = (doc = denseDocument()) => {
   const scene = S.visibleScene(full, allFilter(), false, noDeco());
   return { model: scene.model, edges: S.sceneEdges(scene) };
 };
+const processKey = (model, id) => (model.nodes.get(id) || {}).process_key;
 const keyOf = (model, name) => model.nodes.get(name).process_key;
 /** A model of `nodeCount` nodes of one process and `edgeCount` arrows between them (a self loop first). */
 const synth = (nodeCount, edgeCount, warn = 0) => {
@@ -550,7 +551,7 @@ test('denseProcesses: more than maxRows nodes and more than denseEdges inside ar
     assert.equal(S.denseProcesses(model, es).has('P'), dense, `${nodes} nodes, ${edges} edges`);
   }
   const { model, edges } = synth(9, 31, 5);
-  assert.deepEqual(S.denseProcesses(model, edges).get('P'), { label: 'pid 72', nodes: 9, inside: 31, warn: 5 });
+  assert.deepEqual(S.denseProcesses(model, edges).get('P'), { label: 'pid 72', nodes: 9, inside: 31, warn: 5, dense: true });
 });
 test('denseProcesses: edges leaving the process do not count, a self loop does (#499)', () => {
   const { model, edges } = synth(9, 30);   // 30 inside: not dense
@@ -564,12 +565,43 @@ test('denseProcesses: edges leaving the process do not count, a self loop does (
   for (const n of lone.model.nodes.values()) n.process_key = null;
   assert.equal(S.denseProcesses(lone.model, lone.edges).size, 0);
 });
+test('processInsides: every process of 2+ nodes, 0 inside arrows included, one node excluded; dense matches denseProcesses (#516)', () => {
+  for (const [nodes, edges] of [[9, 31], [8, 31], [9, 30], [3, 0], [2, 1], [21, 212]]) {
+    const { model, edges: es } = synth(nodes, edges);
+    const all = S.processInsides(model, es);
+    assert.equal(all.get('P').inside, edges);
+    assert.equal(all.get('P').nodes, nodes);
+    const dense = S.denseProcesses(model, es);
+    assert.equal(all.get('P').dense, dense.has('P'), `${nodes} nodes, ${edges} edges`);
+    if (dense.has('P')) assert.deepEqual(dense.get('P'), all.get('P'));
+  }
+  const one = synth(1, 0);
+  assert.equal(S.processInsides(one.model, one.edges).size, 0);
+});
+test('matrixOf / matrixSize: a process of 2 nodes with no inside arrow works, and w is at least M.minW (#516)', () => {
+  const { model, edges } = synth(2, 0);
+  const m = S.matrixOf(edges, model, 'P');
+  assert.deepEqual(m.cells, []);
+  assert.equal(m.order.length, 2);
+  const size = S.matrixSize(m);
+  assert.ok(size.w >= S.M.minW && size.h > 0);
+  assert.equal(size.w, S.M.minW);
+});
+test('drawnEdges: a non-dense process added to the folds is drawn as a matrix; without it the input is returned (#516)', () => {
+  const { model, edges } = synth(3, 4);
+  const dense = S.denseProcesses(model, edges);
+  assert.equal(dense.size, 0);
+  assert.equal(S.drawnEdges(edges, model, dense, { matrix: new Set(['P']) }), edges);
+  const folds = new Map([['P', S.processInsides(model, edges).get('P')]]);
+  const out = S.drawnEdges(edges, model, folds, { matrix: new Set(['P']) });
+  assert.equal(out.filter(e => processKey(model, e.source) === 'P' && processKey(model, e.target) === 'P').length, 0);
+});
 test('denseProcesses: the synthetic dense document has one dense process (#499)', () => {
   const { model, edges } = denseScene();
   const dense = S.denseProcesses(model, edges);
   const key = keyOf(model, denseNodeNames()[0]);
   assert.deepEqual([...dense.keys()], [key]);
-  assert.deepEqual(dense.get(key), { label: 'pid 72', nodes: 21, inside: 43, warn: 4 });
+  assert.deepEqual(dense.get(key), { label: 'pid 72', nodes: 21, inside: 43, warn: 4, dense: true });
   assert.equal(edges.length, 46);
   assert.ok(key.endsWith(`.${PROCESS}`));
 });
@@ -858,7 +890,7 @@ test('matrixOf: the dense document has one cell per inside arrow, 4 of them warn
   assert.equal(S.matrixOf(edges, model, 'nobody').cells.length, 0);
 });
 test('matrixSize: labels are elided to M.labelChars; the whole is labels plus cells (#510)', () => {
-  assert.deepEqual(S.M, { cell: 22, font: 11.5, labelChars: 28, pad: 8 });
+  assert.deepEqual(S.M, { cell: 22, font: 11.5, labelChars: 28, pad: 8, minW: 190 });
   const long = S.matrixSize({ order: ['/' + 'x'.repeat(47), '/b'] });
   assert.equal(long.labelW, 28 * 6.5);
   assert.equal(long.w, long.labelW + 2 * S.M.cell + S.M.pad);
