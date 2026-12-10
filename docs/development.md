@@ -595,6 +595,23 @@ going, and so does re-running an older run of it; a cancelled run normally leave
 job on its commit. Runs on `main` and manual runs are never cancelled by a later one
 ([#278](https://github.com/atinfinity/fastdds_transport_viz/issues/278)).
 
+The `offline-build` job (Jazzy and Lyrical, x86_64, pull requests that touch code) checks that the
+repository builds the way the ROS build farm sees it
+([#494](https://github.com/atinfinity/fastdds_transport_viz/issues/494)); it is
+`scripts/offline_build_test.sh <distro>` and runs the same way by hand on any Docker host
+(`scripts/offline_build_test.sh jazzy`). It works on a read-only `git archive HEAD` of the
+repository. First, on a clean `ros:<distro>` with the network on, `rosdep install --from-paths src
+--ignore-src -y` must resolve every dependency (a key that does not resolve fails, there is no `-r`).
+Then, with `--network none`, `colcon list` from the repository root must give exactly the three
+packages, and `colcon build`, `colcon test` and `colcon test-result --verbose` must report no
+failure; `ament_xmllint` is the one test left out, because it fetches `package_format3.xsd` over
+http (the build farm has a network for its tests). Last, still offline, each package is built alone
+from a `git archive` of its own directory, in dependency order (`fastdds_transport_viz`,
+`fastdds_transport_viz_cli`, `rqt_transport_viz`) with `-DBUILD_TESTING=OFF`, and the install of
+`fastdds_transport_viz` must hold `transport_viz_web` and `web/index.html`. A dependency that no
+`package.xml` declares, or a file outside a package's directory, fails the job. It takes 20 to 40
+minutes.
+
 A second job, `integration`, runs every scenario of `scripts/integration_test.sh` on the
 runner VM, on x86_64 and on arm64, for the merge commit on `main` and on
 `workflow_dispatch` (not for pull requests, to keep PR CI short). Each architecture is split

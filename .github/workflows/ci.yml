@@ -563,6 +563,26 @@ jobs:
           load: true
       - run: scripts/image_smoke_test.sh fastdds_transport_viz:smoke
 
+  # What the ROS build farm sees (#494): dependencies from rosdep only on a clean ros:<distro>,
+  # then no network for the build and the tests of the whole repository and for each package
+  # built alone from its own directory. All of it is scripts/offline_build_test.sh, which runs
+  # the same way by hand. Jazzy and Lyrical on x86_64; no CI deps image on purpose.
+  offline-build:
+    name: offline build and test (ROS 2 ${{ matrix.distro }}, x86_64)
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.code == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [jazzy, lyrical]
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/offline_build_test.sh "${{ matrix.distro }}"
+
   # The subject of every non-merge commit of the pull request is a Conventional Commit (#326):
   # release-please takes the version from them, and a merge commit brings each one to main.
   # The range is between the parents of the merge commit that is checked out, main and the
@@ -599,7 +619,7 @@ jobs:
   # `ccache`, which only fills a cache on main.
   ci-result:
     name: CI result
-    needs: [changes, build-and-test, integration, coverage, web-unit-tests, foxglove, actionlint, release-image, commit-subjects]
+    needs: [changes, build-and-test, integration, coverage, web-unit-tests, foxglove, actionlint, release-image, offline-build, commit-subjects]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -617,6 +637,7 @@ jobs:
           FOXGLOVE: ${{ needs.foxglove.result }}
           ACTIONLINT: ${{ needs.actionlint.result }}
           RELEASE_IMAGE: ${{ needs.release-image.result }}
+          OFFLINE_BUILD: ${{ needs.offline-build.result }}
           COMMIT_SUBJECTS: ${{ needs.commit-subjects.result }}
         run: |
           failed=0
@@ -642,6 +663,7 @@ jobs:
           check foxglove "$FOXGLOVE" "$FOXGLOVE_FILTER" pull_request push
           check actionlint "$ACTIONLINT" "$WORKFLOWS" pull_request push
           check release-image "$RELEASE_IMAGE" "$IMAGE" pull_request push
+          check offline-build "$OFFLINE_BUILD" "$CODE" pull_request
           # no filter: every pull request has commits
           check commit-subjects "$COMMIT_SUBJECTS" true pull_request
           exit "$failed"
