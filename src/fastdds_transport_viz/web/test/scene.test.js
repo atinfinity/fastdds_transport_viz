@@ -526,3 +526,276 @@ test('discoveryText: the load, its traffic, and what is not known (#253)', () =>
   assert.equal(M.participantTrafficText({ discovery_traffic: null }, doc), '');
   assert.equal(M.participantTrafficText({}, {}), '');
 });
+// ------------------------------------------------------------------ dense processes (#499)
+const { denseDocument, denseNodeNames, PROCESS } = require('./dense_fixture.js');
+const denseScene = (doc = denseDocument()) => {
+  M.normalizeDocument(doc);
+  const full = M.buildModel(doc);
+  const scene = S.visibleScene(full, allFilter(), false, noDeco());
+  return { model: scene.model, edges: S.sceneEdges(scene) };
+};
+const keyOf = (model, name) => model.nodes.get(name).process_key;
+/** A model of `nodeCount` nodes of one process and `edgeCount` arrows between them (a self loop first). */
+const synth = (nodeCount, edgeCount, warn = 0) => {
+  const nodes = new Map();
+  for (let i = 0; i < nodeCount; i++) nodes.set(`n${i}`, { id: `n${i}`, process_key: 'P' });
+  const edges = [];
+  for (let i = 0; i < edgeCount; i++) edges.push({ id: `e${i}`, source: `n${i % nodeCount}`, target: i === 0 ? 'n0' : `n${(i * 7 + 1) % nodeCount}`, warn: i < warn, mark: ' ', pairs: [{ id: `p${i}` }] });
+  return { model: { nodes, processes: new Map([['P', { key: 'P', label: 'pid 72' }]]) }, edges };
+};
+test('denseProcesses: more than maxRows nodes and more than denseEdges inside arrows (#499)', () => {
+  assert.equal(S.D.denseEdges, 30);
+  for (const [nodes, edges, dense] of [[9, 31, true], [8, 31, false], [9, 30, false], [8, 30, false], [21, 212, true]]) {
+    const { model, edges: es } = synth(nodes, edges);
+    assert.equal(S.denseProcesses(model, es).has('P'), dense, `${nodes} nodes, ${edges} edges`);
+  }
+  const { model, edges } = synth(9, 31, 5);
+  assert.deepEqual(S.denseProcesses(model, edges).get('P'), { label: 'pid 72', nodes: 9, inside: 31, warn: 5 });
+});
+test('denseProcesses: edges leaving the process do not count, a self loop does (#499)', () => {
+  const { model, edges } = synth(9, 30);   // 30 inside: not dense
+  model.nodes.set('out', { id: 'out', process_key: 'Q' });
+  edges.push({ id: 'x', source: 'n1', target: 'out', mark: ' ' }, { id: 'y', source: 'out', target: 'n2', mark: ' ' });
+  assert.equal(S.denseProcesses(model, edges).size, 0);
+  edges.push({ id: 'loop', source: 'n4', target: 'n4', mark: ' ' });
+  assert.equal(S.denseProcesses(model, edges).get('P').inside, 31);
+  // a node without a process (null key) never forms one
+  const lone = synth(9, 40);
+  for (const n of lone.model.nodes.values()) n.process_key = null;
+  assert.equal(S.denseProcesses(lone.model, lone.edges).size, 0);
+});
+test('denseProcesses: the synthetic dense document has one dense process (#499)', () => {
+  const { model, edges } = denseScene();
+  const dense = S.denseProcesses(model, edges);
+  const key = keyOf(model, denseNodeNames()[0]);
+  assert.deepEqual([...dense.keys()], [key]);
+  assert.deepEqual(dense.get(key), { label: 'pid 72', nodes: 21, inside: 43, warn: 4 });
+  assert.equal(edges.length, 46);
+  assert.ok(key.endsWith(`.${PROCESS}`));
+});
+test('denseProcesses: sample and multi_node_process have none, so every edge is drawn (#499)', () => {
+  const multi = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'multi_node_process.json'), 'utf8'));
+  for (const doc of [sample, M.normalizeDocument(multi)]) {
+    const scene = S.visibleScene(M.buildModel(doc), allFilter(), false, noDeco());
+    const edges = S.sceneEdges(scene);
+    const dense = S.denseProcesses(scene.model, edges);
+    assert.equal(dense.size, 0);
+    assert.equal(S.drawnEdges(edges, scene.model, dense, { expanded: new Set(), selection: null }), edges);
+  }
+});
+test('drawnEdges: a collapsed dense process draws only the arrows that leave it (#499)', () => {
+  const { model, edges } = denseScene();
+  const dense = S.denseProcesses(model, edges);
+  const drawn = S.drawnEdges(edges, model, dense, { expanded: new Set(), selection: null });
+  assert.equal(drawn.length, 3);
+  // the three arrows to the lone nodes are one frame edge each (#499)
+  assert.ok(drawn.every(e => e.frame && e.dir === 'out' && e.pairs.length === 1));
+  assert.equal(edges.length, 46);   // the input is untouched
+});
+test('drawnEdges: expanding, or `all`, draws every arrow again (#499)', () => {
+  const { model, edges } = denseScene();
+  const dense = S.denseProcesses(model, edges);
+  assert.equal(S.drawnEdges(edges, model, dense, { expanded: new Set(dense.keys()), selection: null }).length, 46);
+  assert.equal(S.drawnEdges(edges, model, dense, { all: true }).length, 46);
+  assert.equal(S.drawnEdges(edges, model, dense, { expanded: new Set(['other']), selection: null }).length, 3);
+});
+test('drawnEdges: the selected node, edge, pair and ghost keep their arrows (#499)', () => {
+  const { model, edges } = denseScene();
+  const dense = S.denseProcesses(model, edges);
+  const ids = sel => S.drawnEdges(edges, model, dense, { expanded: new Set(), selection: sel }).filter(e => !e.frame && keyOf(model, e.source) === keyOf(model, e.target)).map(e => e.id).sort();
+  const inside = edges.filter(e => keyOf(model, e.source) === keyOf(model, e.target));
+  const [a, b] = denseNodeNames();
+  const touching = name => inside.filter(e => e.source === name || e.target === name).map(e => e.id).sort();
+  assert.ok(touching(a).length > 2);
+  assert.deepEqual(ids({ kind: 'node', id: a }), touching(a));
+  // a node of another process: its arrows leave the process, nothing inside comes back
+  assert.deepEqual(ids({ kind: 'node', id: '/lone_a' }), []);
+  assert.deepEqual(ids({ kind: 'edge', id: inside[5].id }), [inside[5].id]);
+  assert.deepEqual(ids({ kind: 'pair', id: inside[7].pairs[0].id }), [inside[7].id]);
+  assert.deepEqual(ids({ kind: 'pair', id: 'none' }), []);
+  // a problem keeps the arrows of its pairs
+  const pid = inside[3].pairs[0].id;
+  assert.deepEqual(ids({ kind: 'problem', code: 'x', ids: new Set([pid]) }), [inside[3].id]);
+  assert.deepEqual(ids({ kind: 'problem', code: 'x', ids: new Set(['none']) }), []);
+  // a ghost is an edge of its own: selected by id, or kept by its '-' mark
+  const ghost = { id: 'ghost|1', source: a, target: b, pairs: [], mark: '-', ghost: {} };
+  const plain = { id: 'ghost|2', source: b, target: a, pairs: [], mark: ' ', ghost: {} };
+  const withGhosts = [...edges, ghost, plain];
+  const d2 = S.denseProcesses(model, withGhosts);
+  const kept = sel => S.drawnEdges(withGhosts, model, d2, { expanded: new Set(), selection: sel }).filter(e => e.ghost).map(e => e.id);
+  assert.deepEqual(kept(null), ['ghost|1']);
+  assert.deepEqual(kept({ kind: 'ghost', id: 'ghost|2' }), ['ghost|1', 'ghost|2']);
+  assert.deepEqual(kept({ kind: 'problem', code: 'x' }), ['ghost|1']);
+});
+test('drawnEdges: an arrow with a change mark stays, a client edge inside counts like any (#499)', () => {
+  const { model, edges } = synth(9, 40);
+  const dense = S.denseProcesses(model, edges);
+  const loop = edges[0];
+  assert.equal(loop.source, loop.target);
+  edges[3].mark = '~';
+  edges[4].mark = '+';
+  edges.push({ id: 'client|n1|n2', source: 'n1', target: 'n2', transport: 'NONE', client: true, mark: ' ', pairs: [] });
+  assert.deepEqual(S.drawnEdges(edges, model, dense, { expanded: new Set() }).map(e => e.id), ['e3', 'e4']);
+  // an arrow between two other-process nodes is outside the dense process and stays
+  model.nodes.set('q1', { id: 'q1', process_key: 'Q' });
+  model.nodes.set('q2', { id: 'q2', process_key: 'Q' });
+  edges.push({ id: 'qq', source: 'q1', target: 'q2', mark: ' ', pairs: [] });
+  assert.deepEqual(S.drawnEdges(edges, model, S.denseProcesses(model, edges), { expanded: new Set() }).map(e => e.id), ['e3', 'e4', 'qq']);
+});
+test('processSummary: counts, warnings and the action of a click (#499)', () => {
+  const info = { label: 'pid 72', nodes: 21, inside: 212, warn: 20 };
+  assert.equal(S.processSummary(info, false), 'pid 72 · 212 arrows inside hidden (20 warnings) · show');
+  assert.equal(S.processSummary(info, true), 'pid 72 · 212 arrows inside (20 warnings) · hide');
+  assert.equal(S.processSummary({ ...info, warn: 1 }, false), 'pid 72 · 212 arrows inside hidden (1 warning) · show');
+  assert.equal(S.processSummary({ ...info, warn: 0 }, false), 'pid 72 · 212 arrows inside hidden · show');
+});
+test('elideMiddle: keeps ceil(keep / 2) of the head and floor(keep / 2) of the tail (#499)', () => {
+  const name = '/bt_navigator_navigate_through_poses_rclcpp_node';
+  assert.equal(name.length, 48);
+  assert.equal(S.elideMiddle(name, 48), name);
+  assert.equal(S.elideMiddle(name, 60), name);
+  assert.equal(S.elideMiddle(name, 4), '/b…de');
+  assert.equal(S.elideMiddle(name, 5), '/bt…de');
+  assert.equal(S.elideMiddle(name, 0), '…');
+  assert.equal(S.elideMiddle(name, 1), '/…');
+  assert.equal(S.elideMiddle(name, 47), `${name.slice(0, 24)}…${name.slice(-23)}`);
+  // names that differ only at their end stay apart
+  const [a, b] = denseNodeNames();
+  assert.notEqual(S.elideMiddle(a, 30), S.elideMiddle(b, 30));
+});
+// ------------------------------------------------------------------ frame edges (#499)
+const clockScene = () => denseScene(denseDocument({ clock: true }));
+test('drawnEdges: the arrows between an outside node and a folded process are one frame edge per node, direction and transport (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const key = keyOf(model, denseNodeNames()[0]);
+  const drawn = S.drawnEdges(edges, model, dense, { expanded: new Set(), selection: null });
+  assert.equal(edges.length, 67);
+  assert.equal(drawn.length, 4);
+  const clock = drawn.find(e => e.pairs[0].topic.topic === '/clock');
+  assert.equal(clock.id, `frame|${key}|/clock_src|in|SHM`);
+  assert.deepEqual([clock.source, clock.target, clock.frame, clock.dir, clock.nodes, clock.pairs.length], ['/clock_src', `frame:${key}`, key, 'in', 21, 21]);
+  assert.equal(S.edgeLabel(clock), '/clock → 21 nodes · SHM');
+  assert.deepEqual(clock.names, ['/clock_src', 'pid 72 (21 nodes)']);
+  // the arrows towards the lone nodes: direction out, one node each
+  const outs = drawn.filter(e => e !== clock);
+  assert.ok(outs.every(e => e.dir === 'out' && e.nodes === 1 && e.target.startsWith('/lone_') && e.source === `frame:${key}`));
+  assert.equal(S.edgeLabel(outs[0]), '1 node → /t43 · SHM'.replace('/t43', outs[0].pairs[0].topic.topic));
+  assert.equal(edges.length, 67);   // the input is untouched
+  // the ids do not depend on the order
+  assert.deepEqual(S.drawnEdges([...edges].reverse(), model, dense, {}).map(e => e.id).sort(), drawn.map(e => e.id).sort());
+});
+test('drawnEdges: frame edges separate transports, aggregate warnings and splits, and say how many topics (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const key = keyOf(model, denseNodeNames()[0]);
+  const cs = edges.filter(e => e.source === '/clock_src');
+  cs[0].transport = 'UDPv4'; cs[1].warn = true; cs[2].split = 2; cs[3].confidence = 'likely';
+  cs[4].pairs = [{ ...cs[4].pairs[0], topic: { topic: '/other' } }];
+  const drawn = S.drawnEdges(edges, model, dense, {}).filter(e => e.source === '/clock_src');
+  assert.deepEqual(drawn.map(e => e.transport).sort(), ['SHM', 'UDPv4']);
+  const shm = drawn.find(e => e.transport === 'SHM');
+  assert.equal(shm.warn, true);
+  assert.equal(shm.split, 2);
+  assert.equal(shm.confidence, 'likely');
+  assert.equal(shm.nodes, 20);
+  assert.equal(S.edgeLabel(shm), '2 topics → 20 nodes · SHM? · ✕ IPC split');
+  assert.equal(S.edgeLabel({ ...shm, dir: 'out' }), '20 nodes → 2 topics · SHM? · ✕ IPC split');
+  assert.ok(shm.id.startsWith(`frame|${key}|`));
+  // two frame edges between the same ends are spread apart
+  assert.deepEqual(drawn.map(e => e.k).sort(), [-1, 1]);
+});
+test('drawnEdges: the selected node of the frame draws its arrows one by one, an outside node leaves the bundle (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const draw = selection => S.drawnEdges(edges, model, dense, { expanded: new Set(), selection });
+  const [, , n2] = denseNodeNames();
+  const sel = draw({ kind: 'node', id: n2 });
+  assert.ok(sel.some(e => e.id === `/clock_src→${n2}|SHM|certain`));
+  assert.equal(sel.find(e => e.frame && e.source === '/clock_src').nodes, 20);
+  assert.deepEqual(draw({ kind: 'node', id: '/clock_src' }).map(e => e.id).sort(), draw(null).map(e => e.id).sort());
+  // a pair and a frame edge keep their bundle as selected
+  const pair = edges.find(e => e.source === '/clock_src').pairs[0];
+  assert.ok(draw({ kind: 'pair', id: pair.id }).some(e => e.pairs.includes(pair) && !e.frame));
+  const frame = draw(null).find(e => e.source === '/clock_src');
+  assert.deepEqual(draw({ kind: 'edge', id: frame.id }).map(e => e.id).sort(), draw(null).map(e => e.id).sort());
+});
+test('drawnEdges: an expanded process or `all` draws every arrow, no frame edge (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  assert.equal(S.drawnEdges(edges, model, dense, { all: true }).length, 67);
+  assert.equal(S.drawnEdges(edges, model, dense, { expanded: new Set(dense.keys()) }).length, 67);
+  assert.ok(!S.drawnEdges(edges, model, dense, { all: true }).some(e => e.frame));
+});
+test('layout: without the argument, or an empty one, the coordinates do not change (#499)', () => {
+  const { model } = clockScene();
+  assert.deepEqual(S.layout(model, new Set()), S.layout(model));
+});
+test('layout: a column boundary at a wide process is denseGap wider, and the zone with it (#499)', () => {
+  const { model } = clockScene();
+  const key = keyOf(model, denseNodeNames()[0]);
+  const a = S.layout(model), b = S.layout(model, new Set([key]));
+  const dx = n => b.pos.get(n).x - a.pos.get(n).x;
+  const xs = [...new Set([...a.pos.values()].map(p => p.x))].sort((p, q) => p - q);
+  const shifts = xs.map(x => { const n = [...a.pos].find(([, p]) => p.x === x)[0]; return dx(n); });
+  // the shift only grows from left to right, by denseGap at each boundary next to the dense process
+  assert.ok(shifts.every((s, i) => i === 0 || (s - shifts[i - 1]) % S.L.denseGap === 0 && s >= shifts[i - 1]));
+  assert.ok(shifts[shifts.length - 1] > 0);
+  // inside the process, between its own columns, the same gap is added: the same width collapsed or expanded
+  const own = [...model.nodes.values()].filter(n => n.process_key === key);
+  const cols = [...new Set(own.map(n => b.pos.get(n.id).x))].sort((p, q) => p - q);
+  assert.ok(cols.length > 1);
+  assert.deepEqual(cols.slice(1).map((x, i) => x - cols[i]), cols.slice(1).map(() => S.L.nodeW + S.L.colGap + S.L.denseGap));
+  assert.ok(b.width > a.width);
+  assert.equal(b.width - a.width, shifts[shifts.length - 1]);
+});
+test('layout: a document without a dense process keeps the old column formula (#499)', () => {
+  const step = S.L.nodeW + S.L.colGap;
+  const { pos, hostBoxes, zoneBoxes } = S.layout(model);
+  assert.ok(pos.size > 0);
+  for (const h of model.hosts) {
+    const hb = hostBoxes.find(b => b.host === h);
+    const bases = zoneBoxes.filter(z => z.host === h).map(z => z.x + S.B.zonePad);
+    if (!bases.length) bases.push(hb.x + S.L.hostPad);
+    for (const n of h.nodes) {
+      const x = pos.get(n.id).x;
+      // x = zx + pad + c * (nodeW + colGap) for the zone of the node, with no gap added anywhere
+      assert.ok(bases.some(b => x >= b && (x - b) % step === 0), `${n.id} at ${x}`);
+    }
+  }
+});
+test('drawnEdges: a frame edge carries the bytes/s of its bundled pairs, partly measured when some are not (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const doc = { stats: { enabled: true }, observation_seconds: 6 };
+  const clock = () => S.drawnEdges(edges, model, dense, { doc }).find(e => e.frame && e.source === '/clock_src');
+  assert.equal(S.drawnEdges(edges, model, dense, {}).find(e => e.frame).traffic, undefined);
+  // nothing measured: no rate, the reason of edgeTraffic
+  assert.equal(clock().traffic.bytesPerS, null);
+  assert.deepEqual([clock().traffic.measured, clock().traffic.pairs], [0, 21]);
+  // half of the pairs measured; the writer's locator counts once, so the sum is not doubled
+  const cs = edges.filter(e => e.source === '/clock_src');
+  const l = { kind: 'SHM', address: '', port: 7413, packets: 10, bytes: 600 };
+  cs.slice(0, 10).forEach(e => { e.pairs[0].pair.measured = { available: true, delivered: true, locators: [l] }; });
+  const t = clock().traffic;
+  assert.deepEqual([t.bytesPerS, t.measured, t.pairs], [100, 10, 21]);
+  // the frame edge reports what edgeTraffic makes of the same pairs
+  assert.deepEqual(t, S.edgeTraffic(clock(), doc));
+  assert.equal(S.drawnEdges(edges, model, dense, { doc: { observation_seconds: 6 } }).find(e => e.frame).traffic.bytesPerS, null);
+});
+test('drawnEdges: the arrows inside the process of the selected node are quiet, the others keep their labels (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const [, , n2] = denseNodeNames();
+  const inside = e => model.nodes.get(e.source).process_key === model.nodes.get(e.target).process_key;
+  const sel = S.drawnEdges(edges, model, dense, { selection: { kind: 'node', id: n2 } });
+  const mine = sel.filter(e => !e.frame && (e.source === n2 || e.target === n2));
+  assert.ok(mine.some(inside) && mine.some(e => !inside(e)));
+  assert.ok(mine.every(e => !!e.quiet === inside(e)));
+  assert.ok(sel.filter(e => e.frame).every(e => !e.quiet));
+  // a selected pair, problem or edge inside keeps its label
+  const e0 = edges.find(inside);
+  assert.ok(!S.drawnEdges(edges, model, dense, { selection: { kind: 'pair', id: e0.pairs[0].id } }).find(e => e.id === e0.id).quiet);
+  assert.ok(!S.drawnEdges(edges, model, dense, { selection: { kind: 'edge', id: e0.id } }).find(e => e.id === e0.id).quiet);
+  assert.ok(!edges.some(e => e.quiet));   // the input is untouched
+});

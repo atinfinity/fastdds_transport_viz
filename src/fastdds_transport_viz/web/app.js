@@ -15,7 +15,8 @@
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint } = globalThis.TransportVizScene;
+  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+    denseProcesses, drawnEdges, processSummary, elideMiddle } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -47,6 +48,8 @@
     severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
     problemMarks: null, problemsIncomparable: false,
     live: false,    // the document is a frame of the live stream
+    expanded: new Set(),   // process keys whose inside arrows are all drawn (#499)
+    insideShow: false,     // ?inside=show: every dense process starts expanded
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
@@ -79,8 +82,29 @@
      <marker id="arrow-fixed-${t}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>`).join(''));
   const ARROWHEAD = 15;   // px from the end of the line to the tip of an arrow-fixed marker
-  svg.call(d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform)));
-
+  const zoom = d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform));
+  svg.call(zoom);
+  const FIT_SLACK = 12;    // px of the drawing that may lie outside the graph area before it is zoomed out
+  const FIT_MARGIN = 20;   // px kept free around a graph that is zoomed out to fit (#499)
+  /**
+   * The first time the graph of a newly opened document is drawn, zoom out until the whole of it is
+   * in view (never in, never above 1); a graph that already fits keeps the identity transform. Done
+   * once per document: live updates, filters, selections, show/hide and resizing keep the view.
+   */
+  function fitOnce() {
+    if (!state.fitPending) return;
+    const w = svg.node().clientWidth, h = svg.node().clientHeight;
+    if (!w || !h) return;   // not laid out (another tab is shown): wait
+    const bb = root.node().getBBox();   // what is drawn: boxes, arrows, labels and pills
+    if (!bb.width || !bb.height) return;
+    state.fitPending = false;
+    const right = bb.x + bb.width, bottom = bb.y + bb.height;
+    // a few px of overhang (an arrowhead, a pill) is not worth a zoom
+    const fits = right <= w + FIT_SLACK && bottom <= h + FIT_SLACK;
+    const k = fits ? 1 : Math.min(1, (w - FIT_MARGIN) / right, (h - FIT_MARGIN) / bottom);
+    zoom.scaleExtent([Math.min(0.2, k), 3]);
+    svg.call(zoom.transform, k < 1 ? d3.zoomIdentity.scale(k) : d3.zoomIdentity);
+  }
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
   const inProblem = vp => !!state.selection && state.selection.kind === 'problem' && state.selection.ids.has(vp.id);
   // the bytes/s mode (#255); client edges are no pub/sub links and stay as they are
@@ -91,6 +115,10 @@
   const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
   /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
   const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
+  /** The dense processes of a scene (#499), found once per scene from all its edges. */
+  const denseOf = scene => scene.dense || (scene.dense = denseProcesses(scene.model, edgesOf(scene)));
+  /** Is the inside of this dense process summarised (its inside arrows not drawn)? */
+  const summarised = key => !state.insideShow && !state.expanded.has(key);
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
@@ -101,13 +129,14 @@
 
   /** The tooltip of an arrow in the simple view: the verdict first (#299). */
   function edgeTitle(d) {
-    const ends = `${d.source} → ${d.target}`;
+    const ends = d.names ? d.names.join(' → ') : `${d.source} → ${d.target}`;
     if (d.ghost) return `removed\n${ends}`;
     return `${d.pairs.length === 1 ? verdictText(verdictOf(d.pairs[0].pair)) : edgeVerdict(d).text}\n${ends}`;
   }
 
   /** An edge label in its parts: the transport, with its separator, in a pill of its own colour. */
   function labelParts(d) {
+    if (d.quiet) return [];
     const full = edgeLabel(d);
     if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
     const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
@@ -123,17 +152,29 @@
    */
   function focusOf(scene = state.scene) {
     const sel = state.selection;
+    if (sel && scene && sel.kind === 'node') {
+      // a node of a summarised process (#499): its arrows float, the rest of the graph is dimmed
+      const n = scene.model.nodes.get(sel.id);
+      if (!n || !n.process_key || !denseOf(scene).has(n.process_key) || !summarised(n.process_key)) return null;
+      const hit = edgesOf(scene).filter(e => e.source === sel.id || e.target === sel.id);
+      return { edges: new Set(hit.map(e => e.id)), nodes: new Set([sel.id, ...hit.flatMap(e => [e.source, e.target])]) };
+    }
     if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
-    const hit = edgesOf(scene).filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
-    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => [e.source, e.target])) } : null;
+    // a frame edge (#499) exists only among the drawn edges
+    const hit = [...edgesOf(scene), ...drawnOf(scene).filter(e => e.frame)].filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
+    return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => (e.frame ? e.pairs.flatMap(vp => [vp.writerNode, vp.readerNode]) : [e.source, e.target]))) } : null;
   }
 
   function renderGraph(scene) {
     state.focus = focusOf(scene);
     root.classed('dim', !!state.focus);
-    const edges = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
+    const all = edgesOf(scene);   // the panel finds a selected edge there instead of bundling again
     const { model, matched } = scene;
-    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model);
+    const dense = denseOf(scene);
+    // what is drawn: the inside arrows of a summarised dense process are left out (#499)
+    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
+    // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()));
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
@@ -145,7 +186,7 @@
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
     // a process of one node has no frame: its label is the second line of the node (#436)
     const lone = new Map(processBoxes.filter(b => b.nodes === 1).map(b => [b.process && b.process.key, b.process]));
-    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), edges);
+    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), all, dense);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
@@ -160,7 +201,16 @@
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id }); });
     // the label sits at the curve's half-length point computed from the control points:
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
-    for (const e of edges) { e.curve = edgeCurve(pos.get(e.source), pos.get(e.target), e.k); e.mid = edgeMidpoint(e.curve); }
+    // a frame edge (#499) ends at the side of the frame, at the height of the node at its other end
+    const frameBox = new Map(processBoxes.filter(b => b.nodes > 1).map(b => [b.process.key, b]));
+    const endRect = (id, other) => {
+      if (!id.startsWith('frame:')) return pos.get(id);
+      const box = frameBox.get(id.slice(6));
+      const o = other.startsWith('frame:') ? frameBox.get(other.slice(6)) : pos.get(other);
+      const mid = o.y + o.h / 2 - L.nodeH / 2;
+      return { x: box.x, w: box.w, h: L.nodeH, y: Math.max(box.y, Math.min(box.y + box.h - L.nodeH, mid)) };
+    };
+    for (const e of edges) { e.curve = edgeCurve(endRect(e.source, e.target), endRect(e.target, e.source), e.k); e.mid = edgeMidpoint(e.curve); }
     for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
@@ -213,12 +263,54 @@
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
+    elideNames(nodesAll);
+    fitOnce();
+  }
+  const ELIDE_FROM = 22;   // a name of this many characters or fewer is never measured
+  const elideCache = new Map();   // name + available width -> the elided name (#499)
+  /**
+   * A name that does not fit between its left edge and the tag keeps its head and tail (#499):
+   * the longest `elideMiddle` that fits, found by bisection. The box keeps its width; the full
+   * name goes into a <title>, only for the elided ones. Reads are batched before the writes.
+   */
+  function elideNames(nodesAll) {
+    const long = [];
+    nodesAll.each(function (d) { if (d.n.name.length > ELIDE_FROM) long.push({ d, g: this }); });
+    for (const c of long) {
+      c.name = c.g.querySelector('text.name');
+      c.tag = c.g.querySelector('text.tag');
+      c.name.textContent = c.d.n.name;
+    }
+    for (const c of long) {
+      c.avail = L.nodeW - Number(c.name.getAttribute('x')) - 8 - c.tag.getComputedTextLength() - (c.tag.textContent ? 6 : 0);
+      c.full = c.name.getComputedTextLength();
+    }
+    const shown = new Map();
+    for (const c of long) {
+      const name = c.d.n.name;
+      if (c.full <= c.avail) continue;
+      const key = `${name}\u0000${Math.round(c.avail * 4)}`;
+      let text = elideCache.get(key);
+      if (text === undefined) {
+        let lo = 0, hi = name.length - 1;   // the largest keep that fits
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          c.name.textContent = elideMiddle(name, mid);
+          if (c.name.getComputedTextLength() <= c.avail) lo = mid; else hi = mid - 1;
+        }
+        text = elideMiddle(name, lo);
+        elideCache.set(key, text);
+      }
+      c.name.textContent = text;
+      shown.set(c.d.n.id, name);
+    }
+    nodesAll.selectAll('title').data(d => (shown.has(d.n.id) ? [shown.get(d.n.id)] : [])).join('title').text(t => t);
   }
 
   const ZONE_LABEL = { tool: "the tool's IPC namespace", other: 'other IPC namespaces', unknown: 'IPC namespace not known' };
 
   /** The zones of the IPC namespaces and the boxes of the processes, inside the host columns (#254). */
-  function renderBoxes(zoneBoxes, processBoxes, edges) {
+  function renderBoxes(zoneBoxes, processBoxes, edges, dense) {
     const place = sel => sel.attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h);
     for (const z of zoneBoxes) z.split = z.ipc === 'tool' ? splitCrossings(z, edges) : 0;
     const zones = boxLayer.selectAll('g.zone').data(zoneBoxes, d => d.id).join(enter => {
@@ -245,7 +337,18 @@
       return g;
     });
     place(processes.select('rect'));
-    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12).text(d => d.process.label);
+    const info = d => dense.get(d.process.key);
+    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12)
+      .classed('summary', d => !!info(d))
+      .text(d => (info(d) ? processSummary(info(d), !summarised(d.process.key)) : d.process.label))
+      .on('click', (ev, d) => {
+        if (!info(d)) return;
+        ev.stopPropagation();
+        if (state.insideShow) { state.expanded = new Set(dense.keys()); state.insideShow = false; }
+        const k = d.process.key;
+        if (state.expanded.has(k)) state.expanded.delete(k); else state.expanded.add(k);
+        render();
+      });
   }
 
   /**
@@ -817,14 +920,15 @@
       if (!p || !selectable(p)) { select(null); return; }
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
-      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id);
+      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id) ||
+        (sel.id.startsWith('frame|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
       if (!e) { select(null); return; }
       if (e.client) {
         const server = model.nodes.get(e.target);
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2 class="pairtitle">${escapeHtml(e.source)} → ${escapeHtml(e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
+      panel.html(`<h2 class="pairtitle">${escapeHtml(e.names ? e.names[0] : e.source)} → ${escapeHtml(e.names ? e.names[1] : e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
@@ -1038,10 +1142,21 @@
     root.selectAll('g.node').attr('class', nodeClass);
   }
 
+  /** The edges drawn now: the bundles of a summarised dense process included (#499). */
+  function drawnOf(scene) {
+    return drawnEdges(edgesOf(scene), scene.model, denseOf(scene),
+      { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
+  }
+  /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
+  function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }
+
   /** A selection change touches only the `selected` classes and the panel, not the graph (#136). */
   function select(sel) {
+    const before = state.scene ? drawnIds() : null;
     state.selection = sel;
     if (!state.scene) { render(); return; }
+    // a selection inside a summarised process draws its inside arrows (#499): draw again
+    if (state.view === 'graph' && drawnIds() !== before) { render(); return; }
     applyFocus();
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
@@ -1087,6 +1202,7 @@
     }
     if (!state.changes && !state.hold) state.changesOnly = false;
     const oldModel = state.model;
+    if (!oldModel || (!keepSelection && !opts.live)) state.fitPending = true;   // a new document, not a frame of one
     state.doc = doc;
     state.live = !!opts.live || replay.live;
     state.model = buildModel(doc);
@@ -1491,7 +1607,7 @@
     const sel = state.selection;
     if (!sel || sel.kind !== 'edge' || !sel.follow) return;
     edgesOf(scene);
-    if (scene.edges.some(e => e.id === sel.id)) return;
+    if (sel.id.startsWith('frame|') || scene.edges.some(e => e.id === sel.id)) return;
     const e = scene.edges.find(x => !x.ghost && !x.client && edgeNodes(x.id) === edgeNodes(sel.id));
     if (e) sel.id = e.id;
   }
@@ -1770,6 +1886,7 @@
   const params = new URLSearchParams(location.search);
   state.detail = [params.get('view'), storedDetail()].find(d => DETAILS.includes(d)) || state.detail;
   if (params.get('width') === 'bytes') state.width = true;
+  if (params.get('inside') === 'show') state.insideShow = true;
   render();
   if (params.get('key') === 'guid') state.key = 'guid';
   if (params.get('live')) connectLive(params);

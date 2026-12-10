@@ -6,6 +6,9 @@
 //
 //   node scripts/web_screenshots.js docs        # docs/images/web-viewer-{graph,table}.jpg, web/sample/sample.json
 //   node scripts/web_screenshots.js pr [OUTDIR] # light and dark, graph and table (default .dev-flow/pr)
+//   node scripts/web_screenshots.js dense [OUTDIR [SRC]]   # a dense process (#499): summary, node selected, ?inside=show
+//                                                # (default OUTDIR .dev-flow/pr; SRC a document under web/ or a URL,
+//                                                # default web/test/dense_fixture.js; files are dense-{hidden,node,shown}.jpg)
 //   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running serve.py, e.g. http://localhost:8000/
 //
 // Set FTV_WEB_ROOT to another checkout (a `git worktree` of main) to shoot its viewer.
@@ -25,7 +28,8 @@ async function shoot(browser, url, out, {width, height, scale = 1.5, scheme = 'l
   await browser.withPage(url, async page => {
     await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: scale, mobile: false});
     await page.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: scheme}]});
-    await sleep(600);
+    await page.send('Page.reload');   // the graph is fitted to the window it is first drawn in (#499)
+    await sleep(1200);
     if (prepare) await prepare(page);
     await sleep(500);
     const r = await page.send('Page.captureScreenshot', {format: 'jpeg', quality});
@@ -42,6 +46,13 @@ const clickEdge = page => page.evaluate(`(() => {
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 const openTable = page => page.evaluate(`document.querySelector('.tab[data-view=table]').click()`);
 
+/** Select a node of a process frame (FTV_DENSE_NODE names one, else the first of a summarised process). */
+const clickDenseNode = page => page.evaluate(`(() => {
+  const want = ${JSON.stringify(process.env.FTV_DENSE_NODE || '')};
+  const dense = new Set(d3.selectAll('#graph g.process').filter(function () { return this.querySelector('text.summary'); }).data().map(d => d.process.key));
+  const el = d3.selectAll('#graph g.node').filter(d => want ? d.n.id === want : dense.has(d.n.process_key)).node();
+  if (!el) throw new Error('no node in a process frame');
+  el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 async function main() {
   const [mode, a, b] = process.argv.slice(2);
   const server = await staticServer.start();
@@ -60,10 +71,30 @@ async function main() {
         await shoot(browser, sample, path.join(dir, `table-${scheme}.jpg`),
           {width: 1440, height: 900, scale: 1, scheme, prepare: openTable});
       }
+    } else if (mode === 'dense') {
+      const dir = a || path.join(REPO, '.dev-flow/pr');
+      let src = b;
+      let tmp = null;
+      if (!src) {   // the synthetic document, served from web/ for the time of the run
+        tmp = path.join(ROOT, 'web', `dense-shot-${process.pid}.json`);
+        const doc = require(path.join(ROOT, 'web/test/dense_fixture.js')).denseDocument();
+        require(path.join(ROOT, 'web/model.js')).normalizeDocument(doc);
+        fs.writeFileSync(tmp, JSON.stringify(doc));
+        src = path.basename(tmp);
+      }
+      try {
+        const base = /^https?:/.test(src) ? src : `${server.origin}/index.html?src=${encodeURIComponent(src)}`;
+        const opt = {width: 1600, height: 1000, scale: 1};
+        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-hidden.jpg'), opt);
+        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-node.jpg'), {...opt, prepare: clickDenseNode});
+        await shoot(browser, `${base}&view=detailed&inside=show`, path.join(dir, 'dense-shown.jpg'), opt);
+      } finally {
+        if (tmp) fs.rmSync(tmp, {force: true});
+      }
     } else if (mode === 'live' && a && b) {
       await shoot(browser, a, b, {width: 1000, height: 430, prepare: () => sleep(8000)});
     } else {
-      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | live SRC OUT.jpg');
+      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense [OUTDIR [SRC]] | live SRC OUT.jpg');
     }
   } finally {
     await browser.close();
