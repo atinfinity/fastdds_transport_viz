@@ -5,14 +5,20 @@ Changelog for package fastdds_transport_viz
 Forthcoming
 -----------
 * The web viewer no longer draws the arrows inside a process of more than 8 nodes with more
-  than 30 arrows between them: the frame label reads ``pid 72 · 212 arrows inside hidden
+  than 30 arrows between them: the frame label reads ``pid 72 · 211 arrows inside hidden
   (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
   selecting a node of the process draws its arrows and dims the rest. Node names too long for
   the box are cut in the middle, the full name on hover (#499). The arrows between a node
   outside and such a process are bundled into one arrow per node, direction and transport that
   ends at the frame and says how many nodes it reaches; a click lists its pairs, and selecting a
-  node of the process draws that node's arrows one by one. The process leaves room for the labels
-  beside its frame.
+  node of the process draws that node's arrows, the ones inside the process as lines without
+  labels. The columns of such a process are wider apart, and a graph wider or taller than the
+  graph area is fitted to it once when a document opens.
+* Prediction accuracy (#500): ``scripts/accuracy_collect.sh`` collects ``--stats`` documents of
+  12 configurations and ``scripts/accuracy_report.py`` compares the prediction rebuilt from
+  each document with its measurement. On Jazzy, 159 of 159 verifiable participant pairs
+  agree (649 of 649 pairs); 1314 pairs could not be checked. The result, its limits and how
+  to reproduce it are in ``docs/prediction-accuracy.md``. No change to the tool itself.
 
 2.9.0 (2026-12-10)
 ------------------

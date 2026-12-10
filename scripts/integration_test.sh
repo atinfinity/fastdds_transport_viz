@@ -117,6 +117,8 @@ if ! selected="$(select_scenarios "${1:-multi_container}")"; then
   exit 2
 fi
 if [[ "$list_only" == yes ]]; then echo "$selected"; exit 0; fi
+# a leftover network of another project on a subnet of compose.yaml fails every scenario
+python3 scripts/check_compose_subnets.py || exit 1
 mapfile -t to_run <<< "$selected"
 out_dir="${TMPDIR:-/tmp}"
 run_containers=()

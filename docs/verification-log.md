@@ -193,6 +193,34 @@ Definitions, fixed in the script:
 - `topics` here counts the topics with at least one pair, so it is lower than the 113 / 35 of
   the Scale results rows, which count every topic of the document.
 
+## Prediction accuracy (#500)
+
+How often the prediction matches the measurement ([#500](https://github.com/atinfinity/fastdds_transport_viz/issues/500)):
+`scripts/accuracy_collect.sh` ran 11 of 12 configurations once with `--stats` and once without
+(`docs/data/accuracy/<name>.viz.json.gz`, `<name>.nostats.viz.json.gz`), and
+`scripts/accuracy_report.py --baseline` compared the prediction rebuilt from each `--stats`
+document with its measurement. Definitions, the table per configuration, what unverifiable
+means and the limits of the number are in [Prediction accuracy](prediction-accuracy.md).
+
+```
+scripts/accuracy_collect.sh
+python3 scripts/accuracy_report.py --baseline docs/data/accuracy/*.viz.json.gz
+```
+
+| Date | Configurations | ROS (Fast DDS) | Host | Participant pairs (match / mismatch / unverifiable) | Pairs (match / mismatch / unverifiable) | Baseline |
+|---|---|---|---|---|---|---|
+| 2026-12-10 | 11 of 12 run, 10 with a verifiable participant pair | jazzy (2.14.x) | one x86_64 host | 159 / 0 / 68 (100 % of 159) | 649 / 0 / 1314 (100 % of 649) | no differences over 1547 keys |
+
+- **Not run or empty:** `easy_mode_tcp` was skipped (Easy Mode needs Kilted or later);
+  `hostnet_split_stats` has only `NONE` pairs (left out by design) and intra-process pairs, so
+  nothing is verifiable there.
+- **Unverifiable:** 1107 pairs are intra-process (1017 of them in Nav2), 151 have
+  `stats-writer-instance-limit-suspected` (Nav2 39, `scale_split` 112) and 56 have
+  `no-traffic-observed` (Nav2).
+- **No mismatch, so no cause to explain.** 100 % is the result; it covers participant pairs
+  on one host and on Jazzy only, and configurations we chose, see the limits in
+  [Prediction accuracy](prediction-accuracy.md#what-the-number-does-not-say).
+
 ## Overhead results
 
 `scripts/overhead_measure.py` ([Overhead measurement](development.md#overhead-measurement)), summarized in
