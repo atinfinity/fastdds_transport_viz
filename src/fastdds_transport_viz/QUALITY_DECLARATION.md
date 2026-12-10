@@ -147,13 +147,14 @@ Levels are those declared by each package's quality declaration on 2026-09-22; t
 | `rosidl_typesupport_fastrtps_cpp` | [2](https://github.com/ros2/rosidl_typesupport_fastrtps/blob/jazzy/rosidl_typesupport_fastrtps_cpp/QUALITY_DECLARATION.md) | the type support of `ros_discovery_info` |
 | `std_msgs` | [1](https://github.com/ros2/common_interfaces/blob/jazzy/std_msgs/QUALITY_DECLARATION.md) | the verification nodes |
 | `rmw_fastrtps_cpp` | [2](https://github.com/ros2/rmw_fastrtps/blob/jazzy/rmw_fastrtps_cpp/QUALITY_DECLARATION.md) | the RMW the tool runs on |
-| `demo_nodes_cpp` | none declared (5) | the talker and listener of the [getting started](../../docs/getting-started.md) guide; not used by the tool itself |
-
-`demo_nodes_cpp` is an example package and has no quality declaration. It stays a runtime dependency so that the first steps of the documentation work on a `ros-base` installation; the tool does not load it.
 
 ### Optional Direct Runtime ROS Dependencies [5.ii]
 
-None.
+None. `demo_nodes_cpp` is a `test_depend`, not a runtime dependency: the launch tests and the
+talker and listener of the [getting started](../../docs/getting-started.md) guide use it, and the
+tool does not load it. It is an example package and has no quality declaration (level 5). Install
+`ros-<distro>-demo-nodes-cpp` separately to follow the first steps of the documentation on a
+`ros-base` installation.
 
 ### Direct Runtime non-ROS Dependencies [5.iii]
 

@@ -10,6 +10,9 @@
   </description>
   <maintainer email="dandelion1124@gmail.com">atinfinity</maintainer>
   <license>Apache-2.0</license>
+  <url type="website">https://atinfinity.github.io/fastdds_transport_viz/</url>
+  <url type="bugtracker">https://github.com/atinfinity/fastdds_transport_viz/issues</url>
+  <url type="repository">https://github.com/atinfinity/fastdds_transport_viz</url>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
@@ -25,7 +28,6 @@
   <depend>nlohmann-json-dev</depend>
 
   <exec_depend>rmw_fastrtps_cpp</exec_depend>
-  <exec_depend>demo_nodes_cpp</exec_depend>
 
   <!-- The launch tests run under whichever RMW is set; CI also runs them on the dynamic one.
        Rolling no longer ships it (ros2/rmw_fastrtps#923), nor will the distros after Lyrical (#245). -->
@@ -33,8 +35,11 @@
 
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_index_python</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
+  <test_depend>demo_nodes_cpp</test_depend>
+  <test_depend>example_interfaces</test_depend>
   <test_depend>launch</test_depend>
   <test_depend>launch_ros</test_depend>
   <test_depend>launch_testing</test_depend>

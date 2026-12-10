@@ -9,6 +9,9 @@
   </description>
   <maintainer email="dandelion1124@gmail.com">atinfinity</maintainer>
   <license>Apache-2.0</license>
+  <url type="website">https://atinfinity.github.io/fastdds_transport_viz/</url>
+  <url type="bugtracker">https://github.com/atinfinity/fastdds_transport_viz/issues</url>
+  <url type="repository">https://github.com/atinfinity/fastdds_transport_viz</url>
 
   <exec_depend>fastdds_transport_viz</exec_depend>
   <exec_depend>python_qt_binding</exec_depend>
