@@ -59,7 +59,7 @@ function denseDocument({ warnings = 4 } = {}) {
     };
   });
   return {
-    domain: 0, local_host_id: HOST_ID, observation_seconds: 6, observed_at: '2026-09-18T23:51:18Z',
+    schema_version: 1, domain: 0, local_host_id: HOST_ID, observation_seconds: 6, observed_at: '2026-09-18T23:51:18Z',
     discovery: { complete: true }, participants: [], topics,
   };
 }

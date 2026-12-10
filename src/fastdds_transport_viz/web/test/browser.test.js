@@ -896,6 +896,128 @@ test('boxes: a process of several nodes is one frame with one label around its n
 }));
 
 
+// ------------------------------------------------------------------ dense process (#499)
+const dense = require('./dense_fixture.js');
+const denseDoc = () => { const d = dense.denseDocument(); M.normalizeDocument(d); return d; };
+const DENSE_NAMES = new Set(dense.denseNodeNames());
+const isInside = e => DENSE_NAMES.has(e.source) && DENSE_NAMES.has(e.target);
+/** Open `doc` through the file box, as the diff tests do, and wait for the graph of it. */
+const openDoc = (page, doc, until) => page.evaluate(`(async () => {
+  const t = new DataTransfer(); t.items.add(new File([JSON.stringify(${JSON.stringify(doc)})], 'x.json'));
+  const i = document.getElementById('file'); i.files = t.files; i.dispatchEvent(new Event('change', {bubbles: true}));
+  while (!(${until})) await new Promise(r => setTimeout(r, 20));
+  return true;
+})()`);
+const DENSE_READY = 'document.querySelector("#graph g.process text.summary")';
+const SUMMARY = 'document.querySelector("#graph g.process text.summary").textContent';
+const clickSummary = page => page.evaluate(`(document.querySelector("#graph g.process text.summary").dispatchEvent(new MouseEvent('click', {bubbles: true})), true)`);
+const denseIds = async (page, inside) => (await page.evaluate(EDGE_IDS)).filter(id => {
+  const [s, t] = id.split('|')[0].split('→');
+  return (DENSE_NAMES.has(s) && DENSE_NAMES.has(t)) === inside;
+});
+const denseInfo = doc => {
+  const sc = scene(doc, filter());
+  const info = S.denseProcesses(sc.model, S.sceneEdges(sc)).get(dense.PROCESS) || [...S.denseProcesses(sc.model, S.sceneEdges(sc)).values()][0];
+  return { sc, info, edges: S.sceneEdges(sc) };
+};
+
+test('dense: the inside arrows are summarised, only the arrows leaving the process are drawn', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { info, edges } = denseInfo(doc);
+  const inside = edges.filter(isInside), outside = edges.filter(e => !isInside(e));
+  assert.ok(inside.length > 30 && outside.length > 0, 'the fixture is dense');
+  await openDoc(page, doc, DENSE_READY);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), outside.map(e => e.id).sort());
+  assert.equal(await page.count('#graph g.node'), 24);
+  assert.equal(await page.evaluate(SUMMARY), S.processSummary(info, false));
+  assert.match(await page.evaluate(SUMMARY), /arrows inside hidden \(4 warnings\)/);
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("#graph g.process text.summary")).cursor'), 'pointer');
+}));
+
+test('dense: a click on the label shows the inside arrows and says hide, a second click hides them', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { info, edges } = denseInfo(doc);
+  await openDoc(page, doc, DENSE_READY);
+  const summarised = await page.evaluate(EDGE_IDS);
+  await clickSummary(page);
+  await page.waitFor(`d3.selectAll("#graph g.edge").size() === ${edges.length}`, 'every arrow');
+  assert.deepEqual(await page.evaluate(EDGE_IDS), edges.map(e => e.id).sort());
+  assert.equal(await page.evaluate(SUMMARY), S.processSummary(info, true));
+  assert.match(await page.evaluate(SUMMARY), /hide/);
+  // kept over a filter change
+  await setChecked(page, '#filter-internal', false);
+  assert.equal(await page.count('#graph g.edge'), edges.length);
+  await clickSummary(page);
+  await page.waitFor(`d3.selectAll("#graph g.edge").size() === ${summarised.length}`, 'the summary again');
+  assert.deepEqual(await page.evaluate(EDGE_IDS), summarised);
+  assert.equal(await page.evaluate(SUMMARY), S.processSummary(info, false));
+}));
+
+test('dense: ?inside=show starts with every inside arrow drawn', opts, () => browser.withPage(url('?src=sample/sample.json&inside=show'), async (page) => {
+  const doc = denseDoc();
+  const { info, edges } = denseInfo(doc);
+  await openDoc(page, doc, DENSE_READY);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), edges.map(e => e.id).sort());
+  assert.equal(await page.evaluate(SUMMARY), S.processSummary(info, true));
+  await clickSummary(page);
+  await page.waitFor(`d3.selectAll("#graph g.edge").size() < ${edges.length}`, 'the summary');
+  assert.deepEqual(await denseIds(page, true), []);
+}));
+
+test('dense: a node of the process floats its inside arrows, the rest is dimmed until it is deselected', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { edges } = denseInfo(doc);
+  await openDoc(page, doc, DENSE_READY);
+  const node = '/node_7';
+  const mine = edges.filter(e => isInside(e) && (e.source === node || e.target === node));
+  assert.ok(mine.length > 0);
+  const base = await page.evaluate(EDGE_IDS);
+  const before = await page.render();
+  await clickNode(page, node);
+  await page.waitForRender(before, 'the node selection');
+  assert.deepEqual(await page.evaluate(EDGE_IDS), [...base, ...mine.map(e => e.id)].sort());
+  assert.equal(await page.count('#graph .root.dim'), 1);
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.edge.focus").data().map(d => d.id).sort()'), mine.map(e => e.id).sort());
+  assert.ok(await page.count('#graph g.node.focus') >= 2);
+  const before2 = await page.render();
+  await page.click('#graph');
+  await page.waitForRender(before2, 'the cleared selection');
+  assert.deepEqual(await page.evaluate(EDGE_IDS), base);
+  assert.equal(await page.count('#graph .root.dim'), 0);
+}));
+
+test('dense: a long name is cut in the middle, with its full name as a title, and stays inside its box', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), DENSE_READY);
+  const rows = await page.evaluate(`[...document.querySelectorAll('#graph g.node')].map(g => {
+    const t = g.querySelector('text.name').getBoundingClientRect(), r = g.querySelector('rect').getBoundingClientRect();
+    const title = g.querySelector('title');
+    return { id: g.__data__.n.id, shown: g.querySelector('text.name').textContent, title: title && title.textContent,
+      titles: g.querySelectorAll('title').length, inside: t.left >= r.left - 1 && t.right <= r.right + 1 && t.top >= r.top - 1 && t.bottom <= r.bottom + 1 };
+  })`);
+  const long = dense.denseNodeNames().slice(0, 2);
+  for (const r of rows) {
+    assert.ok(r.inside, `${r.id} is inside its box`);
+    if (long.includes(r.id)) {
+      assert.ok(r.shown.includes('…') && r.shown.length < r.id.length, `${r.id} shown as ${r.shown}`);
+      assert.equal(r.title, r.id);
+      assert.equal(r.titles, 1);
+    } else {
+      assert.equal(r.shown, r.id);
+      assert.equal(r.titles, 0, `${r.id} has no title`);
+    }
+  }
+  assert.notEqual(rows.find(r => r.id === long[0]).shown, rows.find(r => r.id === long[1]).shown, 'the two long names stay apart');
+}));
+
+test('dense: the sample and the multi-node process draw as before, with no summary and no title', opts, async () => {
+  for (const [src, doc] of [['sample/sample.json', sample], ['test/fixtures/multi_node_process.json', load('../test/fixtures/multi_node_process.json')]]) {
+    await browser.withPage(url(`?src=${src}`), async (page) => {
+      assert.deepEqual(await page.evaluate(EDGE_IDS), expected(doc, filter()).edges, src);
+      assert.equal(await page.count('#graph text.summary'), 0, src);
+      assert.equal(await page.count('#graph g.node title'), 0, src);
+    });
+  }
+});
 // ------------------------------------------------------------------ problems (#256)
 
 const openTab = (page, view) => page.evaluate(`(document.querySelector('.tab[data-view="${view}"]').click(), true)`);
