@@ -83,6 +83,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-${ROS_DISTRO}-nav2-minimal-tb3-sim \
     && rm -rf /var/lib/apt/lists/*
 
+# MoveIt 2 with the Panda demo (moveit_resources, mock hardware), no display: a real system for
+# the stack report (#496). Jazzy only, like nav2.
+FROM base AS moveit
+ARG ROS_DISTRO
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-${ROS_DISTRO}-moveit \
+        ros-${ROS_DISTRO}-moveit-resources-panda-moveit-config \
+    && rm -rf /var/lib/apt/lists/*
+
 # rqt for rqt_transport_viz and its tests, without a display. The fonts are for screenshots.
 FROM base AS gui
 ARG ROS_DISTRO

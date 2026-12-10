@@ -111,6 +111,9 @@ another RMW, another operating system or a load test. What other tools are for:
 | [All pages](docs/index.md#all-pages) | data-sharing, measuring, comparison with other tools, development |
 | [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | how to contribute, how to report a vulnerability |
 
+How the prediction fares on real stacks: Nav2 and MoveIt 2 in one container each, 0 % of the pairs
+unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)).
+
 ## Quality declaration
 
 [REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md), [`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md).
