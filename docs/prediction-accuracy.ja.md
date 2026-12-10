@@ -7,7 +7,7 @@ discovery から予測した transport が、実際にデータを運んだ tran
 **検証できた participant 対 159 件はすべて一致しました (159 / 159)**。この数字が何を表し、
 何を表さないかを、表のあとに書きます。
 
-## 結果
+## 結果 {#result}
 
 2026-12-10、ROS 2 Jazzy、Fast DDS 2.14.x、x86_64 のホスト 1 台 (各構成のコンテナはこのホストを共有)。
 構成は `docs/data/accuracy/` の文書で、数値は `scripts/accuracy_report.py --baseline` の出力です。
@@ -40,7 +40,7 @@ discovery から予測した transport が、実際にデータを運んだ tran
 - 一致は `SHM` だけではありません。649 ペアの予測は `SHM` 371、`UDPv4` 269、`UDPv6` 3、`TCPv4` 3、
   `DATA_SHARING` 3 でした。
 
-## 数え方
+## 数え方 {#how-it-is-counted}
 
 `scripts/accuracy_report.py` は `--json --stats` の文書を読み、予測の transport が `NONE` でない
 すべてのペアを分類します。
@@ -49,7 +49,7 @@ discovery から予測した transport が、実際にデータを運んだ tran
   `transport` ですが、警告 `datasharing-not-used` のあるペアは `DATA_SHARING` を予測していたものとして扱います
   (実測の判定がこの 1 つの場合だけ `transport` を上書きするので、レポートが元に戻します)。
 - **mismatch:** `measured-transport-mismatch`、`datasharing-not-used`、または実測の transport が予測を含まない。
-- **unverifiable:** 比較するものがない。[下記](#unverifiable-の意味)。
+- **unverifiable:** 比較するものがない。[下記](#what-unverifiable-means)。
 予測が `NONE` のペアは除外するため、`NONE` の予測が外れたケース (例: `shm-ipc-namespace-split-but-delivered`、欠落すると予測したのにデータが届いた) は、このレポートでは測れません。
 
 見出しの単位は **participant 対** です。statistics は participant ごとに記録される
@@ -58,7 +58,7 @@ discovery から予測した transport が、実際にデータを運んだ tran
 mismatch が 1 つでもあれば mismatch、なければ match が 1 つでもあれば match、それ以外は unverifiable です。
 ペア単位の率も並べて出しますが、`/rosout` などを何度も数えるので件数が大きくなるだけです。
 
-## unverifiable の意味
+## unverifiable の意味 {#what-unverifiable-means}
 
 unverifiable は、実測では判定できないペアです。隠れた失敗でも成功でもなく、率の外にあります。
 1314 ペア (participant 対では 68) が該当します。
@@ -71,7 +71,7 @@ unverifiable は、実測では判定できないペアです。隠れた失敗�
 
 participant 対は、対内に検証可能なペアが 1 つもなければ unverifiable です。
 
-## この数字が表さないこと
+## この数字が表さないこと {#what-the-number-does-not-say}
 
 100 % は結果であって証明ではありません。次の限界を踏まえて読んでください。
 
@@ -91,7 +91,7 @@ participant 対は、対内に検証可能なペアが 1 つもなければ unve
 - **予測と実測は同じツールから出ている。** 実測は Fast DDS の statistics モジュールの報告で、それが誤っていれば
   比較も誤ります。
 
-## 再現手順
+## 再現手順 {#reproduce}
 
 Docker ホストで実行します (CI では実行しません)。`--no-build` を付けない限りワークスペースをビルドします。
 
