@@ -930,7 +930,7 @@ const denseInfo = doc => {
   return { sc, info, edges: S.sceneEdges(sc) };
 };
 
-test('dense: the inside arrows are summarised, only the arrows leaving the process are drawn', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: the inside arrows are summarised, only the arrows leaving the process are drawn', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { info, edges } = denseInfo(doc);
   const inside = edges.filter(isInside), outside = edges.filter(e => !isInside(e));
@@ -946,7 +946,7 @@ test('dense: the inside arrows are summarised, only the arrows leaving the proce
   assert.equal(await page.evaluate('getComputedStyle(document.querySelector("#graph g.process text.summary")).cursor'), 'pointer');
 }));
 
-test('dense: a click on the label shows the inside arrows and says hide, a second click hides them', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a click on the label shows the inside arrows and says hide, a second click hides them', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { info, edges } = denseInfo(doc);
   await openDoc(page, doc, DENSE_READY);
@@ -976,7 +976,7 @@ test('dense: ?inside=show starts with every inside arrow drawn', opts, () => bro
   assert.deepEqual(await denseIds(page, true), []);
 }));
 
-test('dense: a node of the process floats its inside arrows, the rest is dimmed until it is deselected', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a node of the process floats its inside arrows, the rest is dimmed until it is deselected', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { edges } = denseInfo(doc);
   await openDoc(page, doc, DENSE_READY);
@@ -998,7 +998,7 @@ test('dense: a node of the process floats its inside arrows, the rest is dimmed 
   assert.equal(await page.count('#graph .root.dim'), 0);
 }));
 
-test('dense: a Table row of an inside pair draws its arrow, focused, with the detail pane', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a Table row of an inside pair draws its arrow, focused, with the detail pane', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { edges } = denseInfo(doc);
   const edge = edges.filter(isInside)[9];
@@ -1011,7 +1011,7 @@ test('dense: a Table row of an inside pair draws its arrow, focused, with the de
   assert.deepEqual(await denseIds(page, true), [edge.id]);
   assert.equal(await page.text('#panel h2'), 'Pair');
 }));
-test('dense: a Problems row draws the inside arrows of its pairs, selected', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a Problems row draws the inside arrows of its pairs, selected', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { edges } = denseInfo(doc);
   const code = 'shm-ipc-namespace-split';
@@ -1025,7 +1025,7 @@ test('dense: a Problems row draws the inside arrows of its pairs, selected', opt
   assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.edge.selected").data().map(d => d.id).sort()'), warned);
   assert.deepEqual(await denseIds(page, true), warned);
 }));
-test('dense: a long name is cut in the middle, with its full name as a title, and stays inside its box', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a long name is cut in the middle, with its full name as a title, and stays inside its box', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   await openDoc(page, denseDoc(), DENSE_READY);
   const rows = await page.evaluate(`[...document.querySelectorAll('#graph g.node')].map(g => {
     const t = g.querySelector('text.name').getBoundingClientRect(), r = g.querySelector('rect').getBoundingClientRect();
@@ -1057,7 +1057,7 @@ test('dense: a long name is cut in the middle, with its full name as a title, an
 
 test('dense: the sample and the multi-node process draw as before, with no summary and no title', opts, async () => {
   for (const [src, doc] of [['sample/sample.json', sample], ['test/fixtures/multi_node_process.json', load('../test/fixtures/multi_node_process.json')]]) {
-    await browser.withPage(url(`?src=${src}`), async (page) => {
+    await browser.withPage(url(`?inside=lines&src=${src}`), async (page) => {
       assert.deepEqual(await page.evaluate(EDGE_IDS), expected(doc, filter()).edges, src);
       assert.equal(await page.count('#graph text.summary'), 0, src);
       assert.equal(await page.count('#graph g.node title'), 0, src);
@@ -1069,7 +1069,7 @@ test('dense: the sample and the multi-node process draw as before, with no summa
 const clockDoc = () => { const d = dense.denseDocument({ clock: true }); M.normalizeDocument(d); return d; };
 const FRAME_IDS = 'd3.selectAll("#graph g.edge").data().filter(d => d.frame).map(d => d.id).sort()';
 const CLOCK_FRAME = 'd3.selectAll("#graph g.edge").data().find(d => d.frame && d.pairs[0].topic.topic === "/clock")';
-test('dense: the arrows from an outside node to the summarised frame are one frame edge, labelled, clickable', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: the arrows from an outside node to the summarised frame are one frame edge, labelled, clickable', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = clockDoc();
   await openDoc(page, doc, DENSE_READY);
   // /clock (21 arrows) and the three lone arrows
@@ -1109,7 +1109,7 @@ test('dense: the arrows from an outside node to the summarised frame are one fra
   assert.equal(await page.count('#graph g.edge.selected'), 1);
   assert.equal(await page.count('#panel .pair'), 21);
 }));
-test('dense: a node of the frame draws its own arrow from the bundle, an outside node leaves it bundled', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+test('dense: a node of the frame draws its own arrow from the bundle, an outside node leaves it bundled', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   await openDoc(page, clockDoc(), DENSE_READY);
   const before = await page.render();
   await clickNode(page, '/node_7');
@@ -1143,7 +1143,7 @@ const LABEL_BOXES = `(() => {
   }
   return out;
 })()`;
-test('dense: the inside arrows of a selected node are lines only, no label sits on a node box', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+test('dense: the inside arrows of a selected node are lines only, no label sits on a node box', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async page => {
   await openDoc(page, clockDoc(), DENSE_READY);
   const before = await page.render();
   await clickNode(page, '/node_7');
@@ -2030,7 +2030,7 @@ const LABELS_IN_VIEW = `(() => {
     return b.right <= a.right + 13 && b.bottom <= a.bottom + 13 && b.left >= a.left - 13;
   });
 })()`;
-test('fit: a graph wider than the graph area is zoomed out on load until every node is inside', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+test('fit: a graph wider than the graph area is zoomed out on load until every node is inside', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async page => {
   await small(page, 1000, 700);
   await openDoc(page, denseDoc(), DENSE_READY);
   const k = await page.evaluate(K);
@@ -2038,12 +2038,12 @@ test('fit: a graph wider than the graph area is zoomed out on load until every n
   assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
   assert.equal(await page.evaluate(LABELS_IN_VIEW), true);
 }));
-test('fit: a graph that fits keeps the identity transform', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+test('fit: a graph that fits keeps the identity transform', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async page => {
   await small(page, 1600, 1000);
   await openDoc(page, sample, 'document.querySelector("#graph g.node")');
   assert.equal(await page.evaluate(TX), '{"k":1,"x":0,"y":0}');
 }));
-test('fit: filters, show/hide and a resize keep the zoom the user chose', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+test('fit: filters, show/hide and a resize keep the zoom the user chose', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async page => {
   await small(page, 1000, 700);
   await openDoc(page, denseDoc(), DENSE_READY);
   await page.evaluate(`(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`);
@@ -2055,4 +2055,177 @@ test('fit: filters, show/hide and a resize keep the zoom the user chose', opts, 
   await small(page, 900, 600);
   await new Promise(r => setTimeout(r, 300));
   assert.equal(await page.evaluate(TX), chosen);
+}));
+
+// ------------------------------------------------------------------ node matrix (#510)
+const MATRIX_READY = 'document.querySelector("#graph g.process g.matrix g.cell")';
+test('matrix: a dense process opens as a node matrix, no inside arrow, the frame edges of ?inside=lines', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  const { sc, info, edges } = denseInfo(doc);
+  await openDoc(page, doc, MATRIX_READY);
+  const m = S.matrixOf(edges, sc.model, [...S.denseProcesses(sc.model, edges).keys()][0]);
+  assert.equal(await page.count('#graph g.process g.matrix g.cell'), m.cells.length);
+  assert.equal(await page.evaluate('document.querySelectorAll("#graph g.process g.matrix g.cell.warn").length'),
+    m.cells.filter(c => c.warn).length);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#graph g.process g.matrix g.cell")].map(g => g.querySelector("text").textContent).join()'),
+    m.cells.map(c => c.topics.length).join());
+  assert.match(await page.evaluate('document.querySelector("#graph g.process g.matrix g.cell title").textContent'), /→/);
+  assert.equal(await denseIds(page, true).then(a => a.length), 0);
+  assert.equal(await page.evaluate(SUMMARY.replace('text.summary', 'text.head')), S.processSummary({ ...info, cells: m.cells.length }, false, 'matrix'));
+  const frame = (await page.evaluate(EDGE_IDS)).filter(id => id.startsWith('frame|'));
+  assert.ok(frame.length > 0);
+  assert.equal(await page.evaluate('document.querySelectorAll("#graph g.node").length'), 24 - m.order.length);
+}));
+test('matrix: the switch text goes to lines and back, and the choice stays over a reload of the document', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  await openDoc(page, doc, MATRIX_READY);
+  const click = which => page.evaluate(`document.querySelector("#graph g.process text.mode tspan.${which}").dispatchEvent(new MouseEvent("click", {bubbles: true}))`);
+  assert.equal(await page.evaluate('document.querySelector("#graph g.process text.mode tspan.on").textContent'), 'matrix');
+  await click('lines');
+  await page.waitFor('!document.querySelector("#graph g.process g.matrix g.cell")', 'no matrix');
+  assert.match(await page.evaluate(SUMMARY), /arrows inside hidden .* show$/);
+  assert.equal(await page.count('#graph g.node'), 24);
+  await openDoc(page, doc, DENSE_READY);
+  assert.equal(await page.count('#graph g.process g.matrix g.cell'), 0);
+  await click('matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix again');
+}));
+
+// ------------------------------------------------------------------ selecting in the matrix (#510)
+const click = (page, sel) => page.evaluate(`(document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+const SELECTED_CELLS = 'd3.selectAll("#graph g.matrix g.cell.selected").data().map(c => c.id).sort()';
+test('matrix: a cell click selects it and the panel lists all its pairs', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  const want = await page.evaluate('(() => { const c = d3.selectAll("#graph g.matrix g.cell").data().find(c => c.warn); return {id: c.id, n: c.pairs.length, ids: c.pairs.map(p => p.id)}; })()');
+  await click(page, `#graph g.matrix g.cell[data-id="${want.id}"]`);
+  await page.waitFor('document.querySelector("#panel .pair")', 'the panel');
+  assert.deepEqual(await page.evaluate(SELECTED_CELLS), [want.id]);
+  assert.equal(await page.count('#panel .pair'), want.n);
+  assert.match(await page.text('#panel h2'), /→/);
+  assert.equal((await denseIds(page, true)).length, 0);
+  await page.evaluate('(document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true})), true)');
+  assert.equal(await page.count('#graph g.matrix g.cell.selected'), 0);
+}));
+test('matrix: a Table row or a Problems row selects its cell, and no inside arrow is drawn', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  await page.click('.tab[data-view="table"]');
+  const id = await page.evaluate('(() => { const d = d3.selectAll("#pairs-body tr:not(.topic)").data().find(d => d.id && !d.ghost); return d.id; })()');
+  await page.evaluate(`(d3.selectAll("#pairs-body tr:not(.topic)").filter(d => d.id === ${JSON.stringify(id)}).node().dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+  assert.deepEqual(await page.evaluate(`d3.selectAll("#graph g.matrix g.cell.selected").data().map(c => c.pairs.some(p => p.id === ${JSON.stringify(id)}))`), [true]);
+  assert.equal((await denseIds(page, true)).length, 0);
+  await page.click('.tab[data-view="problems"]');
+  const code = 'shm-ipc-namespace-split';
+  await page.evaluate(`(${problemRow(code)}.dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+  const warn = await page.evaluate('d3.selectAll("#graph g.matrix g.cell.warn").size()');
+  assert.ok(warn > 0);
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.matrix g.cell.selected.warn").size()'), warn);
+  assert.equal((await denseIds(page, true)).length, 0);
+}));
+test('matrix: a row label selects the node: its row and column light up, its outside arrows leave the bundle', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  const node = await page.evaluate(`(() => {
+    const order = new Set(d3.selectAll("#graph g.matrix text.rowl").data());
+    return d3.selectAll("#graph g.edge").data().filter(d => d.frame).flatMap(d => d.pairs).flatMap(p => [p.writerNode, p.readerNode]).find(n => order.has(n));
+  })()`);
+  const bundled = await page.evaluate('d3.selectAll("#graph g.edge").data().filter(d => d.frame).length');
+  await page.evaluate(`(d3.selectAll("#graph g.matrix text.rowl").filter(id => id === ${JSON.stringify(node)}).node().dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+  await page.waitFor(`d3.selectAll("#graph g.edge").data().some(d => !d.frame && (d.source === ${JSON.stringify(node)} || d.target === ${JSON.stringify(node)}))`, 'its arrows');
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.matrix text.rowl.hl").size()'), 1);
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.matrix text.coll.hl").size()'), 1);
+  assert.ok(await page.evaluate('d3.selectAll("#graph g.matrix g.cell.hl").size()') > 0);
+  assert.ok(await page.evaluate(`d3.selectAll("#graph g.matrix g.cell.hl").data().every(c => c.s === ${JSON.stringify(node)} || c.t === ${JSON.stringify(node)})`));
+  assert.equal((await denseIds(page, true)).length, 0);
+  assert.ok(await page.evaluate('d3.selectAll("#graph g.edge").data().filter(d => d.frame).length') <= bundled);
+  assert.match(await page.text('#panel h2'), /\S/);
+}));
+test('fit: the matrix frame lies inside the graph area on load, with the default mode', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  await small(page, 1000, 700);
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  assert.equal(await page.evaluate(`(() => {
+    const a = document.getElementById("graph").getBoundingClientRect();
+    const b = document.querySelector("#graph g.process rect").getBoundingClientRect();
+    return b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
+  })()`), true);
+  assert.ok(await page.evaluate(K) < 1);
+}));
+
+// ------------------------------------------------------------------ review fixes of the matrix (#510)
+test('matrix: a selected cell follows its pairs when a new document shifts the pair ids', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  await openDoc(page, doc, MATRIX_READY);
+  // a cell of a topic with one pair; the new document puts another pair in front of it, so that its index moves from #0 to #1
+  const pick = await page.evaluate(`(() => {
+    const c = d3.selectAll("#graph g.matrix g.cell").data().find(c => c.pairs.length === 1 && c.pairs[0].topic.pairs.length === 1);
+    return { id: c.id, topic: c.pairs[0].topic.dds_topic, pair: c.pairs[0].id };
+  })()`);
+  const doc2 = JSON.parse(JSON.stringify(doc));
+  const t = doc2.topics.find(x => x.dds_topic === pick.topic);
+  const other = doc2.topics.find(x => x !== t && x.readers[0].node !== t.readers[0].node && x.readers[0].node !== t.writers[0].node
+    && DENSE_NAMES.has(x.readers[0].node));
+  const reader = { ...other.readers[0], dds_topic: t.dds_topic, ros_topic: t.topic, guid: other.readers[0].guid.replace(/04$/, '09') };
+  t.readers.push(reader);
+  t.pairs.unshift({ ...t.pairs[0], reader_guid: reader.guid, reader_node: reader.node });
+  // a recording of the two documents: the selected cell stays while the frame steps
+  const text = [{ ...doc, observed_at: '2026-09-22T00:00:00Z' }, { ...doc2, observed_at: '2026-09-22T00:00:01Z' }].map(d => JSON.stringify(d)).join('\n') + '\n';
+  await page.evaluate(`(() => { const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(text)}], 'cells.jsonl'));
+    document.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: data})); return true; })()`);
+  await page.waitFor('document.title.endsWith("cells.jsonl #1")', 'the recording');
+  await page.waitFor(MATRIX_READY, 'the matrix');
+  await click(page, `#graph g.matrix g.cell[data-id="${pick.id}"]`);
+  await page.waitFor('document.querySelector("#panel .pair")', 'the panel');
+  await page.click('#tl-next');
+  await page.waitFor('document.title.endsWith("cells.jsonl #2")', 'frame 2');
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.matrix g.cell.selected").data().map(c => c.id)'), [pick.id], 'the cell stays selected');
+  await page.click('.tab[data-view="table"]');
+  const got = await page.evaluate(`(() => {
+    const c = d3.selectAll("#graph g.matrix g.cell").data().find(c => c.id === ${JSON.stringify(pick.id)});
+    return { cell: c ? c.pairs.map(p => p.id).sort() : [], rows: d3.selectAll("#pairs-body tr.selected").data().map(d => d.id).sort() };
+  })()`);
+  assert.equal(got.cell.length, 1);
+  assert.deepEqual(got.rows, got.cell);
+}));
+test('matrix: the default URL of the sample and the multi-node process has no g.matrix, g.cell or text.mode', opts, async () => {
+  for (const src of ['sample/sample.json', 'test/fixtures/multi_node_process.json']) {
+    await browser.withPage(url(`?src=${src}`), async (page) => {
+      await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+      assert.equal(await page.count('#graph g.matrix'), 0, src);
+      assert.equal(await page.count('#graph g.cell'), 0, src);
+      assert.equal(await page.count('#graph text.mode'), 0, src);
+    });
+  }
+});
+test('matrix: the frame edges are those of ?inside=lines, and the cell title names the topics', opts, async () => {
+  const doc = denseDoc();
+  const FRAME = 'd3.selectAll("#graph g.edge").data().filter(d => d.frame).map(d => d.id).sort()';
+  let matrixIds;
+  await browser.withPage(url('?src=sample/sample.json'), async (page) => {
+    await openDoc(page, doc, MATRIX_READY);
+    matrixIds = await page.evaluate(FRAME);
+    assert.ok(matrixIds.length > 0);
+    const got = await page.evaluate(`(() => { const g = d3.selectAll("#graph g.matrix g.cell").nodes()[0];
+      return { title: g.querySelector("title").textContent, topics: g.__data__.topics }; })()`);
+    for (const topic of got.topics.slice(0, 12)) assert.ok(got.title.includes(topic), `${topic} in ${got.title}`);
+  });
+  await browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+    await openDoc(page, doc, DENSE_READY);
+    assert.deepEqual(await page.evaluate(FRAME), matrixIds);
+  });
+});
+test('matrix: a node selected by its row label dims the graph, by default and after expand and a switch back', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  const node = await page.evaluate('d3.selectAll("#graph g.matrix text.rowl").data()[0]');
+  const dimmed = async () => {
+    await page.evaluate(`(d3.selectAll("#graph g.matrix text.rowl").filter(id => id === ${JSON.stringify(node)}).node().dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+    const r = await page.count('#graph .root.dim');
+    await page.evaluate('(document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true})), true)');
+    return r;
+  };
+  assert.equal(await dimmed(), 1);
+  const sw = which => page.evaluate(`document.querySelector("#graph g.process text.mode tspan.${which}").dispatchEvent(new MouseEvent("click", {bubbles: true}))`);
+  await sw('lines');
+  await page.waitFor(DENSE_READY, 'lines');
+  await clickSummary(page);   // expand
+  await sw('matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix again');
+  assert.equal(await dimmed(), 1);
 }));

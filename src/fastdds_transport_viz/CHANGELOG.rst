@@ -7,6 +7,14 @@ Forthcoming
 * Web viewer and Foxglove panel: "hide ROS internal topics" also hides ``/bond`` (the
   lifecycle heartbeat, a full mesh between managed nodes) (#509). With it on, the Nav2
   capture's ``pid 72`` has 30 arrows inside and is drawn as usual.
+* The web viewer draws a process of more than 8 nodes with more than 30 arrows between them as
+  a matrix by default: the node names are the rows (writers) and the columns (readers), and a
+  cell is a writer → reader node pair with its number of topics, in the color of its transport,
+  outlined in red when a pair has a warning. A click on a cell lists its pairs in the right panel
+  and is linked to the Table and the Problems tab, a click on a name selects the node, and rows
+  are ordered by how many nodes of the process a node talks to, then by name. ``matrix | lines``
+  in the frame label switches a process to the arrows of #499; ``?inside=lines`` opens such
+  processes that way, ``?inside=show`` with the inside arrows drawn (#510).
 * The web viewer no longer draws the arrows inside a process of more than 8 nodes with more
   than 30 arrows between them: the frame label reads ``pid 72 · 211 arrows inside hidden
   (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
