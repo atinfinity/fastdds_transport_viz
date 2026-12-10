@@ -68,6 +68,8 @@ while (($#)); do
   esac
 done
 ((${#selected[@]})) || selected=("${configs[@]}")
+# a leftover network of another project on a subnet of compose.yaml fails every config
+python3 scripts/check_compose_subnets.py || exit 1
 
 mkdir -p "$out"
 work="$(mktemp -d)"
