@@ -75,10 +75,16 @@ class CheckVersions(unittest.TestCase):
     def test_a_changelog_one_release_behind_fails(self):
         path = 'src/rqt_transport_viz/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]
-        with open(os.path.join(self.root, path), encoding='utf-8') as file:
-            title = next(line for line in file.read().splitlines()
-                         if line.startswith(version + ' ('))
-        self.edit(path, title + '\n' + '-' * len(title) + '\n* No changes.\n\n', '')
+        full = os.path.join(self.root, path)
+        with open(full, encoding='utf-8') as file:
+            lines = file.read().splitlines(keepends=True)
+        # Drop the whole section of the current version, whatever its entries: in a release where
+        # the package has changes (2.8.1), more than `* No changes.` stands under its title.
+        start = next(i for i, line in enumerate(lines) if line.startswith(version + ' ('))
+        end = next((i for i in range(start + 2, len(lines) - 1)
+                    if lines[i][:1].isdigit() and set(lines[i + 1].strip()) == {'-'}), len(lines))
+        with open(full, 'w', encoding='utf-8') as file:
+            file.write(''.join(lines[:start] + lines[end:]))
         status, _, err = self.run_main(self.root)
         self.assertEqual(status, 1)
         self.assertIn(path, err)
