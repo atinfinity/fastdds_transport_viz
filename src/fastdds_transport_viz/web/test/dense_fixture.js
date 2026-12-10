@@ -34,16 +34,16 @@ function endpoint(node, prefix, topic, kind, n, process) {
  * The document; the first `warnings` (default 4) of the 43 inside arrows carry a warning. With `clock`, a node of
  * its own process also publishes /clock to all 21 nodes (21 pairs, one bundle per node pair, one frame edge when folded).
  */
-function denseDocument({ warnings = 4, clock = false } = {}) {
-  const names = denseNodeNames();
-  const nodes = names.map((name, i) => ({ name, prefix: prefixOf(PROCESS, i), process: '72' }));
-  const singles = ['/lone_a', '/lone_b', '/lone_c'].map((name, i) => ({ name, prefix: prefixOf(`bb.0${i}`, 0), process: String(100 + i) }));
+function denseDocument({ warnings = 4, clock = false, proc = PROCESS, pid = '72', tag = '' } = {}) {
+  const names = denseNodeNames().map(name => name + tag);
+  const nodes = names.map((name, i) => ({ name, prefix: prefixOf(proc, i), process: pid }));
+  const singles = ['/lone_a', '/lone_b', '/lone_c'].map((name, i) => ({ name: name + tag, prefix: prefixOf(`${tag ? 'be' : 'bb'}.0${i}`, 0), process: String((tag ? 110 : 100) + i) }));
   const links = [];   // [writer, reader]
   for (let i = 0; i < 21; i++) links.push([nodes[i], nodes[(i + 1) % 21]], [nodes[i], nodes[(i + 2) % 21]]);
   links.push([nodes[0], nodes[0]]);
   singles.forEach((s, i) => links.push([nodes[3 + i], s]));
   const topics = links.map(([w, r], i) => {
-    const topic = `/t${i}`;
+    const topic = `/t${i}${tag}`;
     const n = i + 1;
     const warn = i < warnings;
     const writer = endpoint(w.name, w.prefix, topic, 'w', n, w.process);

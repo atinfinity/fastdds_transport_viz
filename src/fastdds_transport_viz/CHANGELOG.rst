@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: with ``?inside=show``, folding one process no longer folds the dense processes
+  that appear in a later document or live frame; they open expanded, and the process you folded
+  stays folded (#506).
 * The README shows the before/after example as a GIF of a terminal (#517):
   ``scripts/render_readme_gif.sh`` captures the real output of the example from the published
   image run with ``--network none`` and renders ``docs/images/readme-before-after.gif``. No change

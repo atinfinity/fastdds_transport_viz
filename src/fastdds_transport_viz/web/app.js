@@ -51,7 +51,8 @@
     expanded: new Set(),   // process keys whose inside arrows are all drawn (#499)
     insideDefault: 'matrix',   // the mode of a dense process nobody switched (#510): ?inside=lines / show make it 'lines'
     insideMode: new Map(),     // process key -> 'matrix' | 'lines', by the switch of its frame; kept across documents
-    insideShow: false,     // ?inside=show: every dense process starts expanded
+    insideShow: false,     // ?inside=show: every dense process starts expanded, unless collapsed below (#506)
+    collapsed: new Set(),  // process keys the user folded under ?inside=show; a later process still starts expanded
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
@@ -142,7 +143,8 @@
     for (const k of mkeys) folds.set(k, insideOf(scene).get(k));
     return folds;
   };
-  const summarised = key => !state.insideShow && !state.expanded.has(key);
+  const summarised = key => state.collapsed.has(key) || (!state.insideShow && !state.expanded.has(key));
+  const expandedOf = scene => new Set([...denseOf(scene).keys()].filter(k => !summarised(k)));
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   /** A matrix cell: `selected` for the selected cell, pair or edge inside it or a problem touching it (#510); `hl` in the row or column of the selected node. */
   const cellSelected = c => {
@@ -217,7 +219,7 @@
     const mkeys = matrixKeys(scene);
     const matrices = new Map();
     for (const k of mkeys) { const m = matrixFor(scene, k); insideOf(scene).get(k).cells = m.cells.length; matrices.set(k, { order: m.order, size: m.size }); }
-    const edges = drawnEdges(all, model, foldsOf(scene, mkeys), { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null, matrix: mkeys });
+    const edges = drawnEdges(all, model, foldsOf(scene, mkeys), { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: mkeys });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
 
@@ -392,9 +394,10 @@
       .on('click', (ev, d) => {
         if (!isDense(d) || matrixed(d)) return;
         ev.stopPropagation();
-        if (state.insideShow) { state.expanded = new Set(dense.keys()); state.insideShow = false; }
         const k = d.process.key;
-        if (state.expanded.has(k)) state.expanded.delete(k); else state.expanded.add(k);
+        // an override of this process only: the ?inside=show default stays for the others (#506)
+        if (summarised(k)) { state.collapsed.delete(k); state.expanded.add(k); }
+        else { state.expanded.delete(k); state.collapsed.add(k); }
         render();
       });
     // the switch `matrix | lines` of a dense process (#510): the current side is `.on`; a switch does not refit
@@ -1268,7 +1271,7 @@
   /** The edges drawn now: the bundles of a summarised dense process included (#499). */
   function drawnOf(scene) {
     return drawnEdges(edgesOf(scene), scene.model, foldsOf(scene, matrixKeys(scene)),
-      { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) });
+      { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) });
   }
   /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
   function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }

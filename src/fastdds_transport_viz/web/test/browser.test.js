@@ -976,6 +976,23 @@ test('dense: ?inside=show starts with every inside arrow drawn', opts, () => bro
   assert.deepEqual(await denseIds(page, true), []);
 }));
 
+test('dense: ?inside=show keeps a folded process folded and opens a process that appears later (#506)', opts, () => browser.withPage(url('?src=sample/sample.json&inside=show'), async page => {
+  const one = denseDoc();
+  const two = dense.denseDocument({ proc: 'dd.01', pid: '73', tag: '_2' });
+  const both = JSON.parse(JSON.stringify(one));
+  both.topics.push(...two.topics);
+  M.normalizeDocument(both);
+  await openDoc(page, one, DENSE_READY);
+  const processes = await page.count('#graph g.process');
+  await clickSummary(page);   // fold the first process
+  await page.waitFor(`d3.selectAll("#graph g.edge").size() < ${denseInfo(one).edges.length}`, 'the summary');
+  const names = new Set(dense.denseNodeNames().map(n => n + '_2'));
+  const insideTwo = id => { const [s, t] = id.split('|')[0].split('\u2192'); return names.has(s) && names.has(t); };
+  await openDoc(page, both, `document.querySelectorAll("#graph g.process").length > ${processes}`);
+  const ids = await page.evaluate(EDGE_IDS);
+  assert.deepEqual(await denseIds(page, true).then(a => a.filter(id => !insideTwo(id))), [], 'the first process stays folded');
+  assert.equal(ids.filter(insideTwo).length, 43, 'the second process starts expanded');
+}));
 test('dense: a node of the process floats its inside arrows, the rest is dimmed until it is deselected', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
   const { edges } = denseInfo(doc);
