@@ -16,7 +16,7 @@
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
   const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
-    denseProcesses, drawnEdges, processSummary, elideMiddle } = globalThis.TransportVizScene;
+    denseProcesses, drawnEdges, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -49,6 +49,8 @@
     problemMarks: null, problemsIncomparable: false,
     live: false,    // the document is a frame of the live stream
     expanded: new Set(),   // process keys whose inside arrows are all drawn (#499)
+    insideDefault: 'matrix',   // the mode of a dense process nobody switched (#510): ?inside=lines / show make it 'lines'
+    insideMode: new Map(),     // process key -> 'matrix' | 'lines', by the switch of its frame; kept across documents
     insideShow: false,     // ?inside=show: every dense process starts expanded
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
@@ -118,6 +120,19 @@
   /** The dense processes of a scene (#499), found once per scene from all its edges. */
   const denseOf = scene => scene.dense || (scene.dense = denseProcesses(scene.model, edgesOf(scene)));
   /** Is the inside of this dense process summarised (its inside arrows not drawn)? */
+  const modeOf = key => state.insideMode.get(key) || state.insideDefault;
+  /** The node matrix of a dense process (#510), found once per scene. */
+  function matrixFor(scene, key) {
+    const cache = scene.matrices || (scene.matrices = new Map());
+    if (!cache.has(key)) {
+      const m = matrixOf(edgesOf(scene), scene.model, key);
+      m.size = matrixSize(m);
+      cache.set(key, m);
+    }
+    return cache.get(key);
+  }
+  /** The keys of the dense processes drawn as a matrix. */
+  const matrixKeys = scene => new Set([...denseOf(scene).keys()].filter(k => modeOf(k) === 'matrix'));
   const summarised = key => !state.insideShow && !state.expanded.has(key);
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
@@ -172,9 +187,12 @@
     const { model, matched } = scene;
     const dense = denseOf(scene);
     // what is drawn: the inside arrows of a summarised dense process are left out (#499)
-    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
+    const mkeys = matrixKeys(scene);
+    const matrices = new Map();
+    for (const k of mkeys) { const m = matrixFor(scene, k); dense.get(k).cells = m.cells.length; matrices.set(k, { order: m.order, size: m.size }); }
+    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null, matrix: mkeys });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
-    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()));
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
@@ -186,7 +204,7 @@
     hostsAll.select('text.label').attr('x', d => d.x + L.hostPad).attr('y', d => d.y + L.hostPad + 6).text(d => `host: ${d.host.label}`);
     // a process of one node has no frame: its label is the second line of the node (#436)
     const lone = new Map(processBoxes.filter(b => b.nodes === 1).map(b => [b.process && b.process.key, b.process]));
-    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), all, dense);
+    renderBoxes(zoneBoxes, processBoxes.filter(b => b.nodes > 1), all, dense, scene, mkeys);
 
     const edgeSel = root.selectAll('g.edge').data(edges, d => d.id);
     const edgeEnter = edgeSel.enter().append('g').attr('class', 'edge');
@@ -242,7 +260,7 @@
 
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
-    const nodeData = [...model.nodes.values()].map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
+    const nodeData = [...model.nodes.values()].filter(n => !mkeys.has(n.process_key)).map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
     const nodeSel = root.selectAll('g.node').data(nodeData, d => d.n.id);
     const nodeEnter = nodeSel.enter().append('g').attr('class', 'node');
     nodeEnter.append('rect');
@@ -310,7 +328,7 @@
   const ZONE_LABEL = { tool: "the tool's IPC namespace", other: 'other IPC namespaces', unknown: 'IPC namespace not known' };
 
   /** The zones of the IPC namespaces and the boxes of the processes, inside the host columns (#254). */
-  function renderBoxes(zoneBoxes, processBoxes, edges, dense) {
+  function renderBoxes(zoneBoxes, processBoxes, edges, dense, scene, mkeys) {
     const place = sel => sel.attr('x', d => d.x).attr('y', d => d.y).attr('width', d => d.w).attr('height', d => d.h);
     for (const z of zoneBoxes) z.split = z.ipc === 'tool' ? splitCrossings(z, edges) : 0;
     const zones = boxLayer.selectAll('g.zone').data(zoneBoxes, d => d.id).join(enter => {
@@ -333,22 +351,64 @@
     const processes = boxLayer.selectAll('g.process').data(processBoxes, d => d.id).join(enter => {
       const g = enter.append('g').attr('class', 'process');
       g.append('rect').attr('rx', 8);
-      g.append('text');
+      g.append('text').attr('class', 'head');
+      g.append('g').attr('class', 'matrix');
       return g;
     });
     place(processes.select('rect'));
     const info = d => dense.get(d.process.key);
-    processes.select('text').attr('x', d => d.x + 7).attr('y', d => d.y + 12)
-      .classed('summary', d => !!info(d))
-      .text(d => (info(d) ? processSummary(info(d), !summarised(d.process.key)) : d.process.label))
+    const matrixed = d => !!info(d) && mkeys.has(d.process.key);
+    processes.select('text.head').attr('x', d => d.x + 7).attr('y', d => d.y + 12)
+      .classed('summary', d => !!info(d) && !matrixed(d))
+      .text(d => (info(d) ? processSummary(info(d), !summarised(d.process.key), matrixed(d) ? 'matrix' : 'lines') : d.process.label))
       .on('click', (ev, d) => {
-        if (!info(d)) return;
+        if (!info(d) || matrixed(d)) return;
         ev.stopPropagation();
         if (state.insideShow) { state.expanded = new Set(dense.keys()); state.insideShow = false; }
         const k = d.process.key;
         if (state.expanded.has(k)) state.expanded.delete(k); else state.expanded.add(k);
         render();
       });
+    // the switch `matrix | lines` of a dense process (#510): the current side is `.on`; a switch does not refit
+    processes.selectAll('text.mode').data(d => (info(d) ? [d] : [])).join('text').attr('class', 'mode')
+      .attr('x', d => d.x + d.w - 7).attr('y', d => d.y + 12).attr('text-anchor', 'end')
+      .each(function (d) {
+        const modes = ['matrix', 'lines'];
+        d3.select(this).selectAll('tspan').data(modes).join('tspan')
+          .attr('class', m => `${m} ${m === modeOf(d.process.key) ? 'on' : ''}`)
+          .attr('dx', (m, i) => (i ? 4 : null))
+          .text((m, i) => (i ? `| ${m}` : m))
+          .on('click', (ev, m) => { ev.stopPropagation(); state.insideMode.set(d.process.key, m); render(); });
+      });
+    processes.select('g.matrix').each(function (d) { drawMatrix(d3.select(this), d, matrixed(d) ? matrixFor(scene, d.process.key) : null, scene.model); });
+  }
+
+  /** The cells of a dense process drawn as a node matrix (#510): column and row labels, a cell per node pair with its topic count. */
+  function drawMatrix(g, d, m, model) {
+    if (!m) { g.selectAll('*').remove(); return; }
+    const { x, y, labelW } = d.matrix, C = M.cell, nodeName = id => (model.nodes.get(id) || { name: id }).name;
+    const label = id => elideMiddle(nodeName(id), M.labelChars);
+    const lbl = cls => {
+      const sel = g.selectAll(`text.${cls}`).data(m.order, id => id).join('text').attr('class', cls)
+        .text(label);
+      sel.selectAll('title').data(id => [nodeName(id)]).join('title').text(t => t);
+      return sel;
+    };
+    lbl('rowl').attr('x', x - 5).attr('y', (id, i) => y + i * C + C / 2).attr('text-anchor', 'end').attr('dominant-baseline', 'central');
+    lbl('coll').attr('transform', (id, i) => `translate(${x + i * C + C / 2},${y - 5}) rotate(-45)`);
+    g.selectAll('rect.back').data([0]).join('rect').attr('class', 'back').attr('x', x).attr('y', y)
+      .attr('width', m.order.length * C).attr('height', m.order.length * C);
+    const cells = g.selectAll('g.cell').data(m.cells, c => c.id).join(enter => {
+      const e = enter.append('g');
+      e.append('rect'); e.append('text'); e.append('title');
+      return e;
+    }).attr('class', c => `cell ${c.warn ? 'warn' : ''} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''}`)
+      .attr('data-id', c => c.id);
+    cells.select('rect').attr('x', c => x + c.col * C + 1).attr('y', c => y + c.row * C + 1).attr('width', C - 2).attr('height', C - 2)
+      .attr('rx', 3).style('fill', c => (c.transport === 'mixed' || !c.transport ? 'var(--c-none)' : COLORS[c.transport]));
+    cells.select('text').attr('x', c => x + c.col * C + C / 2).attr('y', c => y + c.row * C + C / 2)
+      .attr('text-anchor', 'middle').attr('dominant-baseline', 'central').text(c => c.topics.length);
+    cells.select('title').text(c => `${nodeName(c.s)} \u2192 ${nodeName(c.t)}\n${c.topics.slice(0, 12).join('\n')}${c.topics.length > 12 ? `\n+${c.topics.length - 12} more` : ''}`);
   }
 
   /**
@@ -1145,7 +1205,7 @@
   /** The edges drawn now: the bundles of a summarised dense process included (#499). */
   function drawnOf(scene) {
     return drawnEdges(edgesOf(scene), scene.model, denseOf(scene),
-      { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
+      { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) });
   }
   /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
   function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }
@@ -1886,6 +1946,8 @@
   const params = new URLSearchParams(location.search);
   state.detail = [params.get('view'), storedDetail()].find(d => DETAILS.includes(d)) || state.detail;
   if (params.get('width') === 'bytes') state.width = true;
+  // ?inside=: matrix (the default), lines (#501's summary), show (lines, every inside arrow drawn)
+  if (['lines', 'show'].includes(params.get('inside'))) state.insideDefault = 'lines';
   if (params.get('inside') === 'show') state.insideShow = true;
   render();
   if (params.get('key') === 'guid') state.key = 'guid';

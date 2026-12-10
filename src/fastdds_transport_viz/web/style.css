@@ -116,6 +116,17 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .zone.tool rect { stroke: var(--muted); stroke-width: 1.5; }
 .zone text.label { font-weight: 600; }
 .zone text.split { fill: var(--warn); font-weight: 600; pointer-events: auto; cursor: pointer; paint-order: stroke; stroke: var(--halo); stroke-width: 4px; }
+.boxes .process text.mode { font-size: 11px; fill: var(--muted); pointer-events: auto; cursor: pointer; }
+.boxes .process text.mode tspan.on { fill: var(--fg); font-weight: 600; }
+.boxes .process g.matrix { pointer-events: auto; font-size: 11.5px; }
+.process g.matrix rect.back { fill: var(--bg); stroke: var(--rail); }
+.process g.matrix text.rowl, .process g.matrix text.coll { fill: var(--fg); }
+.process g.matrix g.cell rect { stroke: none; fill-opacity: 1; }
+.process g.matrix g.cell text { fill: var(--on-accent); font-size: 11px; pointer-events: none; }
+.process g.matrix g.cell.warn rect { stroke: var(--warn); stroke-width: 2; }
+.process g.matrix g.cell.add rect { stroke: #1a7f37; stroke-width: 2; }
+.process g.matrix g.cell.del rect { opacity: .45; stroke-dasharray: 3 2; stroke: var(--muted); }
+.process g.matrix g.cell.chg rect { stroke: #bf8700; stroke-width: 2; }
 .boxes .process text.summary { pointer-events: auto; cursor: pointer; text-decoration: underline; }
 .process rect { stroke: var(--rail); stroke-width: 1; fill: var(--surface-hover); fill-opacity: .6; }
 .legend .sw.box { width: 16px; height: 11px; border: 1px solid var(--rail); border-radius: 3px; }

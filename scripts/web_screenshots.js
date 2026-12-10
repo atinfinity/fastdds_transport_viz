@@ -85,8 +85,8 @@ async function main() {
       try {
         const base = /^https?:/.test(src) ? src : `${server.origin}/index.html?src=${encodeURIComponent(src)}`;
         const opt = {width: 1600, height: 1000, scale: 1};
-        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-hidden.jpg'), opt);
-        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'dense-node.jpg'), {...opt, prepare: clickDenseNode});
+        await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-hidden.jpg'), opt);
+        await shoot(browser, `${base}&view=detailed&inside=lines`, path.join(dir, 'dense-node.jpg'), {...opt, prepare: clickDenseNode});
         await shoot(browser, `${base}&view=detailed&inside=show`, path.join(dir, 'dense-shown.jpg'), opt);
       } finally {
         if (tmp) fs.rmSync(tmp, {force: true});
