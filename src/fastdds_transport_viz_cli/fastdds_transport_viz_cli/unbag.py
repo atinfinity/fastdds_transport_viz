@@ -17,10 +17,10 @@ import ctypes
 import os
 import sys
 
-from ros2transport.bag import _iso
-from ros2transport.bag import BagError
-from ros2transport.bag import document_stamp
-from ros2transport.bag import Interrupt
+from fastdds_transport_viz_cli.bag import _iso
+from fastdds_transport_viz_cli.bag import BagError
+from fastdds_transport_viz_cli.bag import document_stamp
+from fastdds_transport_viz_cli.bag import Interrupt
 
 STRING = 'std_msgs/msg/String'
 

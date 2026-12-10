@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 import sys
 
-from ros2transport.api import add_doctor_arguments
-from ros2transport.api import doctor_argv
-from ros2transport.api import exec_binary
-from ros2transport.api import rmw_error
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.api import add_doctor_arguments
+from fastdds_transport_viz_cli.api import doctor_argv
+from fastdds_transport_viz_cli.api import exec_binary
+from fastdds_transport_viz_cli.api import rmw_error
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 class DoctorVerb(VerbExtension):

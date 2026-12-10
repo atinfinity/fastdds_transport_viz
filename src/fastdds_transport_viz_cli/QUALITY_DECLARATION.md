@@ -1,10 +1,10 @@
-This document is a declaration of software quality for the `ros2transport` package, based on the guidelines in [REP-2004](https://www.ros.org/reps/rep-2004.html).
+This document is a declaration of software quality for the `fastdds_transport_viz_cli` package, based on the guidelines in [REP-2004](https://www.ros.org/reps/rep-2004.html).
 
-# `ros2transport` Quality Declaration
+# `fastdds_transport_viz_cli` Quality Declaration
 
-The package `ros2transport` claims to be in the **Quality Level 3** category, with one exception to the platform support requirement: Windows 10, a tier 1 platform of [REP-2000](https://www.ros.org/reps/rep-2000.html), is not supported (see [Platform Support](#platform-support-6)).
+The package `fastdds_transport_viz_cli` claims to be in the **Quality Level 3** category, with one exception to the platform support requirement: Windows 10, a tier 1 platform of [REP-2000](https://www.ros.org/reps/rep-2000.html), is not supported (see [Platform Support](#platform-support-6)).
 
-`ros2transport` is a thin `ros2cli` extension: `ros2 transport list`, `ros2 transport diff` and `ros2 transport codes` run the `transport_viz` binary of [`fastdds_transport_viz`](../fastdds_transport_viz/QUALITY_DECLARATION.md), which is declared at the same level and does the work.
+`fastdds_transport_viz_cli` is a thin `ros2cli` extension: `ros2 transport list`, `ros2 transport diff` and `ros2 transport codes` run the `transport_viz` binary of [`fastdds_transport_viz`](../fastdds_transport_viz/QUALITY_DECLARATION.md), which is declared at the same level and does the work.
 
 Below are the rationales, notes and caveats for this claim, organized by each requirement listed in the [Package Requirements for Quality Level 3 in REP-2004](https://www.ros.org/reps/rep-2004.html).
 
@@ -12,12 +12,12 @@ Below are the rationales, notes and caveats for this claim, organized by each re
 
 ### Version Scheme [1.i]
 
-`ros2transport` uses `semver` according to the recommendation for ROS Core packages in the [ROS 2 Developer Guide](https://docs.ros.org/en/rolling/The-ROS2-Project/Contributing/Developer-Guide.html#versioning).
+`fastdds_transport_viz_cli` uses `semver` according to the recommendation for ROS Core packages in the [ROS 2 Developer Guide](https://docs.ros.org/en/rolling/The-ROS2-Project/Contributing/Developer-Guide.html#versioning).
 It is released together with `fastdds_transport_viz`, with the same version: the `<version>` of [`package.xml`](package.xml), a `vX.Y.Z` tag in the repository and [`CHANGELOG.rst`](CHANGELOG.rst).
 
 ### Version Stability [1.ii]
 
-`ros2transport` is at a stable version, i.e. `>= 1.0.0`.
+`fastdds_transport_viz_cli` is at a stable version, i.e. `>= 1.0.0`.
 
 ### Public API Declaration [1.iii]
 
@@ -32,7 +32,7 @@ Changes follow `semver` as for `fastdds_transport_viz`: removing or renaming a v
 
 ### ABI Stability Policy [1.v]
 
-`ros2transport` is a Python package with no compiled code, so there is no ABI.
+`fastdds_transport_viz_cli` is a Python package with no compiled code, so there is no ABI.
 
 ### ABI and ABI Stability Within a Released ROS Distribution [1.vi]
 
@@ -40,7 +40,7 @@ Not guaranteed, as for `fastdds_transport_viz`: one `main` branch serves every d
 
 ## Change Control Process [2]
 
-`ros2transport` lives in the same repository and follows the same process as `fastdds_transport_viz`: see its [Change Control Process](../fastdds_transport_viz/QUALITY_DECLARATION.md#change-control-process-2).
+`fastdds_transport_viz_cli` lives in the same repository and follows the same process as `fastdds_transport_viz`: see its [Change Control Process](../fastdds_transport_viz/QUALITY_DECLARATION.md#change-control-process-2).
 All changes go through pull requests against `main`, whose required checks build and test this package on Humble, Jazzy and Lyrical in CI; Rolling is built and tested too, in a job that `CI result` does not include, so it does not block a pull request (the weekly Rolling workflow reports its breakages).
 
 ## Documentation [3]
@@ -55,7 +55,7 @@ Not required at Level 3; see above.
 
 ### License [3.iii]
 
-The license for `ros2transport` is Apache License 2.0, declared in [`package.xml`](package.xml) and in the repository's [`LICENSE`](../../LICENSE) file.
+The license for `fastdds_transport_viz_cli` is Apache License 2.0, declared in [`package.xml`](package.xml) and in the repository's [`LICENSE`](../../LICENSE) file.
 
 ### Copyright Statements [3.iv]
 
@@ -107,7 +107,7 @@ None beyond the Python standard library.
 
 ## Platform Support [6]
 
-`ros2transport` runs wherever `transport_viz` does, so it shares its platform support and its exception: Linux only, **Windows 10 (amd64), a tier 1 platform of REP-2000, is not supported**. The supported platforms and how each one is verified are listed in the [`fastdds_transport_viz` quality declaration](../fastdds_transport_viz/QUALITY_DECLARATION.md#platform-support-6).
+`fastdds_transport_viz_cli` runs wherever `transport_viz` does, so it shares its platform support and its exception: Linux only, **Windows 10 (amd64), a tier 1 platform of REP-2000, is not supported**. The supported platforms and how each one is verified are listed in the [`fastdds_transport_viz` quality declaration](../fastdds_transport_viz/QUALITY_DECLARATION.md#platform-support-6).
 
 ## Security [7]
 

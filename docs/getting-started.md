@@ -19,7 +19,7 @@ December 2026; the `1.0.0` tag still builds and runs there.
 
 ## 1. Build it
 
-Three packages live in `src/`: `fastdds_transport_viz` (the C++ tool), `ros2transport`
+Three packages live in `src/`: `fastdds_transport_viz` (the C++ tool), `fastdds_transport_viz_cli`
 (the `ros2 transport` command) and `rqt_transport_viz` (the [rqt panel](rqt.md)). Build them in a colcon workspace like any other ROS 2
 package.
 
@@ -279,7 +279,7 @@ reason code.
 
 | Symptom | Check |
 |---|---|
-| `ros2: error: argument Call ... invalid choice: 'transport'` | `source install/setup.bash` in this shell (`build/$ROS_DISTRO/install/setup.bash` in the Docker image); `ros2transport` must be built in the same workspace. |
+| `ros2: error: argument Call ... invalid choice: 'transport'` | `source install/setup.bash` in this shell (`build/$ROS_DISTRO/install/setup.bash` in the Docker image); `fastdds_transport_viz_cli` must be built in the same workspace. |
 | `RMW is rmw_cyclonedds_cpp; this tool observes Fast DDS ...` (exit 1) | the tool only works on Fast DDS: set `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` (or `rmw_fastrtps_dynamic_cpp`, or unset it on a distro whose default is Fast DDS) in the shell that runs the tool. |
 | no topics at all | same `ROS_DOMAIN_ID` as the nodes? `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` limits every participant to itself. With a Discovery Server the tool needs the same `ROS_DISCOVERY_SERVER` (it becomes a SUPER_CLIENT automatically). |
 | nodes on another machine are missing | the other machine must be reachable by multicast, or listed in `ROS_STATIC_PEERS`, or both sides use a Discovery Server; see [development.md](development.md#two-physical-hosts). |

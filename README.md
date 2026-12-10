@@ -113,7 +113,7 @@ another RMW, another operating system or a load test. What other tools are for:
 
 ## Quality declaration
 
-[REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`ros2transport`](src/ros2transport/QUALITY_DECLARATION.md), [`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md).
+[REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md), [`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md).
 
 ## License
 

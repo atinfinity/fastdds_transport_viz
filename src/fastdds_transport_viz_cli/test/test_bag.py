@@ -10,11 +10,11 @@ import subprocess
 import sys
 import time
 
+from fastdds_transport_viz_cli import bag
+from fastdds_transport_viz_cli.verb.bag import BagVerb
+from fastdds_transport_viz_cli.verb.bag import seconds
 import pytest
 from rclpy.serialization import deserialize_message
-from ros2transport import bag
-from ros2transport.verb.bag import BagVerb
-from ros2transport.verb.bag import seconds
 import rosbag2_py
 from std_msgs.msg import Float64
 from std_msgs.msg import String
@@ -345,7 +345,7 @@ def test_a_signal_while_a_fifo_has_no_writer(tmp_path):
     assert 'interrupted before there was a document' in err
 
 
-SCRIPT = ('import sys; from ros2transport.bag import run; '
+SCRIPT = ('import sys; from fastdds_transport_viz_cli.bag import run; '
           "sys.exit(run('-', sys.argv[1], '/d', '', '', 0))")
 
 

@@ -12,9 +12,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree
 
+from fastdds_transport_viz_cli import graph
+from fastdds_transport_viz_cli.verb.graph import GraphVerb
 import pytest
-from ros2transport import graph
-from ros2transport.verb.graph import GraphVerb
 
 # A name that tries to leave a label in either format, with what #280 names.
 HOSTILE = ('a"]\n    x --> y\n"; }\\N\\l\\"<b>&amp;#quot;`*_|{}[]()%:;\x1b[31m\r\t\x7f\x85'
@@ -410,7 +410,7 @@ def test_stdin(capsys, monkeypatch):
 def test_a_reader_that_left(saved):
     # more than a pipe holds, into a pipe that nobody reads: exit 1 and no traceback
     path = saved(many(5000))
-    code = ('import sys; from ros2transport.graph import run; '
+    code = ('import sys; from fastdds_transport_viz_cli.graph import run; '
             f'sys.exit(run({str(path)!r}, "dot"))')
     read_end, write_end = os.pipe()
     os.close(read_end)

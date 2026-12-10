@@ -4,7 +4,7 @@
 bloom reads the version of each package from its package.xml and the section at the top of its
 CHANGELOG.rst, and every package of this repository shares the version of release-please. This
 compares, with the version of src/fastdds_transport_viz/package.xml:
-  - the package.xml of ros2transport and rqt_transport_viz, and their setup.py;
+  - the package.xml of fastdds_transport_viz_cli and rqt_transport_viz, and their setup.py;
   - the newest dated section of each of the three CHANGELOG.rst (a `Forthcoming` above it is
     entries for the next release and is skipped), which must be `X.Y.Z (YYYY-MM-DD)`;
   - .release-please-manifest.json, foxglove/package.json and foxglove/package-lock.json.
@@ -15,8 +15,8 @@ import json
 import os
 import re
 import sys
-PACKAGES = ('fastdds_transport_viz', 'ros2transport', 'rqt_transport_viz')
-SETUP_PY = ('ros2transport', 'rqt_transport_viz')
+PACKAGES = ('fastdds_transport_viz', 'fastdds_transport_viz_cli', 'rqt_transport_viz')
+SETUP_PY = ('fastdds_transport_viz_cli', 'rqt_transport_viz')
 SEMVER = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 PACKAGE_XML = re.compile(r'<version>\s*(' + SEMVER + r')\s*</version>')
 SETUP_VERSION = re.compile(r"^\s*version\s*=\s*'(" + SEMVER + r")'", re.M)

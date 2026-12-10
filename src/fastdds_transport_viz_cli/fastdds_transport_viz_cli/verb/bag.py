@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import argparse
 
-from ros2transport.bag import DEFAULT_TOPIC
-from ros2transport.bag import NS
-from ros2transport.bag import run
-from ros2transport.verb import VerbExtension
+from fastdds_transport_viz_cli.bag import DEFAULT_TOPIC
+from fastdds_transport_viz_cli.bag import NS
+from fastdds_transport_viz_cli.bag import run
+from fastdds_transport_viz_cli.verb import VerbExtension
 
 
 def seconds(value):

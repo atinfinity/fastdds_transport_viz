@@ -113,7 +113,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ## 品質宣言
 
-[REP 2004](https://www.ros.org/reps/rep-2004.html) の Quality Level 3、Linux のみ: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md)、[`ros2transport`](src/ros2transport/QUALITY_DECLARATION.md)、[`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md) (英語)。
+[REP 2004](https://www.ros.org/reps/rep-2004.html) の Quality Level 3、Linux のみ: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md)、[`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md)、[`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md) (英語)。
 
 ## ライセンス
 

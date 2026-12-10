@@ -21,10 +21,10 @@ import subprocess
 import sys
 import tempfile
 
-from ros2transport.api import BINARY_NAME
-from ros2transport.api import BINARY_PACKAGE
-from ros2transport.api import find_binary
-from ros2transport.api import rmw_error
+from fastdds_transport_viz_cli.api import BINARY_NAME
+from fastdds_transport_viz_cli.api import BINARY_PACKAGE
+from fastdds_transport_viz_cli.api import find_binary
+from fastdds_transport_viz_cli.api import rmw_error
 
 VERSION = '2026-07-28'
 # The revisions with the handshake, the newest first. Older ones have JSON-RPC batches.
@@ -462,7 +462,7 @@ class Server:
             raise ProtocolError(INVALID_PARAMS, 'params must be an object')
         meta = params.get('_meta')
         meta = meta if isinstance(meta, dict) else {}
-        info = {'name': 'ros2transport', 'version': self.version}
+        info = {'name': 'fastdds_transport_viz_cli', 'version': self.version}
         modern = META_VERSION in meta
         if modern:
             asked = meta[META_VERSION]

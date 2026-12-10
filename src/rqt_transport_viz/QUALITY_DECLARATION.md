@@ -85,7 +85,7 @@ Levels are those declared by each package's quality declaration on 2026-12-03; t
 | Dependency | Quality level | Used for |
 |---|---|---|
 | `fastdds_transport_viz` | [3](../fastdds_transport_viz/QUALITY_DECLARATION.md) | the `transport_viz` binary that does the work |
-| `ros2transport` | [3](../ros2transport/QUALITY_DECLARATION.md) | finding the `transport_viz` binary, the check of the RMW |
+| `fastdds_transport_viz_cli` | [3](../fastdds_transport_viz_cli/QUALITY_DECLARATION.md) | finding the `transport_viz` binary, the check of the RMW |
 | `python_qt_binding` | none declared (5) | Qt: the widgets and the child processes |
 | `rqt_gui` | none declared (5) | rqt, which loads the plugin |
 | `rqt_gui_py` | none declared (5) | the base class of a Python plugin of rqt |

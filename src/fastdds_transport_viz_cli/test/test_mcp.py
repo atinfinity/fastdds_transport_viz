@@ -9,15 +9,15 @@ import subprocess
 import sys
 import time
 
+from fastdds_transport_viz_cli import mcp_server
+from fastdds_transport_viz_cli.api import BINARY_ENV
+from fastdds_transport_viz_cli.mcp_server import META_CAPABILITIES
+from fastdds_transport_viz_cli.mcp_server import META_SERVER
+from fastdds_transport_viz_cli.mcp_server import META_VERSION
+from fastdds_transport_viz_cli.mcp_server import Server
+from fastdds_transport_viz_cli.mcp_server import VERSION
 import pytest
 
-from ros2transport import mcp_server
-from ros2transport.api import BINARY_ENV
-from ros2transport.mcp_server import META_CAPABILITIES
-from ros2transport.mcp_server import META_SERVER
-from ros2transport.mcp_server import META_VERSION
-from ros2transport.mcp_server import Server
-from ros2transport.mcp_server import VERSION
 
 FAKE = """#!/usr/bin/env python3
 import json, os, sys, time
@@ -129,7 +129,8 @@ def test_discover(server):
     assert result['capabilities'] == {'tools': {}}
     assert result['resultType'] == 'complete'
     assert result['cacheScope'] == 'public' and result['ttlMs'] > 0
-    assert result['_meta'][META_SERVER] == {'name': 'ros2transport', 'version': '1.2.3'}
+    assert result['_meta'][META_SERVER] == {
+        'name': 'fastdds_transport_viz_cli', 'version': '1.2.3'}
 
 
 def test_tools_list(server):
@@ -165,7 +166,7 @@ def test_handshake(server, asked, answered):
     params = {'protocolVersion': asked, 'capabilities': {}, 'clientInfo': {'name': 'x'}}
     result = server.handle(request('initialize', params, meta=False))['result']
     assert result['protocolVersion'] == answered
-    assert result['serverInfo']['name'] == 'ros2transport'
+    assert result['serverInfo']['name'] == 'fastdds_transport_viz_cli'
     assert server.handle({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) is None
     result = server.handle(request('tools/list', meta=False))['result']
     assert set(result) == {'tools'}
@@ -498,7 +499,7 @@ def test_snapshots(server, monkeypatch):
 # ---- the process ----
 
 MAIN = ('import sys, tempfile; tempfile.tempdir = sys.argv[1]; '
-        'from ros2transport.mcp_server import serve; sys.exit(serve())')
+        'from fastdds_transport_viz_cli.mcp_server import serve; sys.exit(serve())')
 
 
 def start(tmp_path):

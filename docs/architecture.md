@@ -47,7 +47,7 @@ Three packages:
 
 - `fastdds_transport_viz` (C++): everything above, the `transport_viz` binary, the
   verification nodes and `transport_viz_web` (installed from `web/serve.py`).
-- `ros2transport` (Python): the `ros2 transport` command. It mirrors the binary's options
+- `fastdds_transport_viz_cli` (Python): the `ros2 transport` command. It mirrors the binary's options
   for ros2cli's argument parser and then `execv`s the binary, so output, colors, `--watch`
   terminal handling and exit codes are the binary's. `mcp` runs the binary per call, and `bag`
   (a recording into a rosbag2 bag) and `unbag` (the way back) do not run it. `TRANSPORT_VIZ_BINARY` overrides the
@@ -388,9 +388,9 @@ only, so it installs with the package.
 ## Repository layout
 
 ```
-src/ros2transport/
-  ros2transport/api/               binary lookup, option mirroring, exec
-  ros2transport/command/, verb/    ros2cli entry points (transport; list, codes, diff, whatif,
+src/fastdds_transport_viz_cli/
+  fastdds_transport_viz_cli/api/               binary lookup, option mirroring, exec
+  fastdds_transport_viz_cli/command/, verb/    ros2cli entry points (transport; list, codes, diff, whatif,
                                    doctor, check, advise, mcp, bag, unbag)
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
@@ -480,7 +480,7 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
   `whatif.cpp`, cover it in `test_whatif.cpp`, and take it off the settings refused with a reason.
 - **A new output format**: a function `std::string render_x(const Snapshot &, const RenderOptions &)`
   next to the three existing renderers (table, JSON and CSV), plus an option in `main.cpp` and in
-  `ros2transport/api/__init__.py` (the option list is mirrored there by hand; its
+  `fastdds_transport_viz_cli/api/__init__.py` (the option list is mirrored there by hand; its
   pytest runs the command against a fake binary that records the arguments).
 - **A new table column**: `render_table.cpp` builds header and rows as vectors of cells;
   add the cell in the topic row, the pair row and the ghost row, and mirror it in
