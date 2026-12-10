@@ -2207,6 +2207,8 @@ const sw516 = (page, which) => page.evaluate(`document.querySelector("#graph g.p
 test('matrix: a non-dense process switches to a matrix and back to the same lines (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
   const before = await page.evaluate(PROC_STATE);
+  const LAYOUT = `JSON.stringify([...document.querySelectorAll("#graph g.process rect, #graph g.node")].map(e => { const b = e.tagName === "rect" ? e : e.querySelector("rect") || e; const t = e.getAttribute("transform"); return [t, b.getAttribute("x"), b.getAttribute("y")]; }))`;
+  const layoutBefore = await page.evaluate(LAYOUT);
   assert.equal(before.cells, 0);
   assert.equal(before.summary, 0);
   const inner = await page.evaluate(`(() => { const names = new Set(d3.selectAll("#graph g.node").data().map(d => d.n.id));
@@ -2225,6 +2227,7 @@ test('matrix: a non-dense process switches to a matrix and back to the same line
   await sw516(page, 'lines');
   await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
   assert.deepEqual(await page.evaluate(PROC_STATE), before);
+  assert.equal(await page.evaluate(LAYOUT), layoutBefore, 'the layout is the same after the round trip');
 }));
 test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
