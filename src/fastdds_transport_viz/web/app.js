@@ -1107,10 +1107,20 @@
     root.selectAll('g.node').attr('class', nodeClass);
   }
 
+  /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
+  function drawnIds() {
+    const scene = state.scene;
+    return drawnEdges(edgesOf(scene), scene.model, denseOf(scene),
+      { expanded: state.expanded, selection: state.selection, all: state.insideShow }).map(e => e.id).join('\n');
+  }
+
   /** A selection change touches only the `selected` classes and the panel, not the graph (#136). */
   function select(sel) {
+    const before = state.scene ? drawnIds() : null;
     state.selection = sel;
     if (!state.scene) { render(); return; }
+    // a selection inside a summarised process draws its inside arrows (#499): draw again
+    if (state.view === 'graph' && drawnIds() !== before) { render(); return; }
     applyFocus();
     d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
