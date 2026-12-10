@@ -194,6 +194,66 @@
     return (d.mark === ' ' ? '' : d.mark + ' ') + label + (d.split ? ' · ✕ IPC split' : '');
   }
 
+  // ---------------------------------------------------------------- dense processes (#499)
+  /** Thresholds of the summary of a dense process: its frame must hold more than `L.maxRows` nodes and more than `denseEdges` arrows between them. */
+  const D = { denseEdges: 30 };
+  const processOf = (model, id) => { const n = model.nodes.get(id); return n ? n.process_key : null; };
+  /**
+   * The processes whose inside arrows are too many to read (#499): more than `L.maxRows`
+   * nodes (a frame of several columns) and more than `D.denseEdges` arrows with both ends in
+   * the process, a self loop included. key -> {label, nodes, inside, warn}; the others are absent.
+   */
+  function denseProcesses(model, edges) {
+    const nodes = new Map();
+    for (const n of model.nodes.values()) if (n.process_key) nodes.set(n.process_key, (nodes.get(n.process_key) || 0) + 1);
+    const inside = new Map();
+    for (const e of edges) {
+      const key = processOf(model, e.source);
+      if (!key || key !== processOf(model, e.target)) continue;
+      const c = inside.get(key) || { inside: 0, warn: 0 };
+      c.inside++;
+      if (e.warn) c.warn++;
+      inside.set(key, c);
+    }
+    const dense = new Map();
+    for (const [key, c] of inside) {
+      if (nodes.get(key) > L.maxRows && c.inside > D.denseEdges) dense.set(key, { label: ((model.processes && model.processes.get(key)) || {}).label || key, nodes: nodes.get(key), inside: c.inside, warn: c.warn });
+    }
+    return dense;
+  }
+  /**
+   * The edges to draw: all of them, but the inside arrows of a dense process that is not
+   * `expanded` (a Set of process keys, or every one with `all`). Those stay when they touch the
+   * selected node, are the selected edge / pair / ghost, or carry a change mark.
+   */
+  function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false } = {}) {
+    if (!dense.size) return edges;
+    const sel = selection;
+    const selected = e => !!sel && (
+      (sel.kind === 'node' && (e.source === sel.id || e.target === sel.id)) ||
+      (sel.kind === 'pair' && !!e.pairs && e.pairs.some(p => p.id === sel.id)) ||
+      ((sel.kind === 'edge' || sel.kind === 'ghost') && e.id === sel.id));
+    return edges.filter(e => {
+      const key = processOf(model, e.source);
+      if (!key || key !== processOf(model, e.target) || !dense.has(key) || all || expanded.has(key)) return true;
+      return selected(e) || (e.mark !== undefined && e.mark !== ' ');
+    });
+  }
+  /** The label of a dense process frame: how many inside arrows are hidden, and the action of a click. */
+  function processSummary(info, expanded) {
+    // `info` is an entry of denseProcesses: {label, nodes, inside, warn}
+    const warn = info.warn ? ` (${info.warn} warning${info.warn === 1 ? '' : 's'})` : '';
+    return expanded
+      ? `${info.label} \u00b7 ${info.inside} arrows inside${warn} \u00b7 hide`
+      : `${info.label} \u00b7 ${info.inside} arrows inside hidden${warn} \u00b7 show`;
+  }
+  /** `name` with only `keep` characters kept, ceil(keep / 2) of the head and floor(keep / 2) of the tail, joined by an ellipsis; unchanged when it fits. */
+  function elideMiddle(name, keep) {
+    if (keep >= name.length) return name;
+    const k = Math.max(0, keep);
+    const tail = Math.floor(k / 2);
+    return `${name.slice(0, k - tail)}\u2026${tail ? name.slice(-tail) : ''}`;
+  }
   // ---------------------------------------------------------------- layout
 
   const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30 };
@@ -365,5 +425,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, B, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, B, D, denseProcesses, drawnEdges, processSummary, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
