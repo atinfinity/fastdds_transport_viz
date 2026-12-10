@@ -1,0 +1,7 @@
+1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[32mSHM ████████████████████████████████████████[0m
+
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)

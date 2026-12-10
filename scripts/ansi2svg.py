@@ -5,6 +5,7 @@
 into an SVG that looks like a dark terminal. Standard library only.
 
     ansi2svg.py input.ansi output.svg [--title "text"] [--max-cols N]
+                                  [--rows N] [--min-cols N]
 
 Supported sequences: reset (0), bold (1), dim (2), foreground 30-37 / 90-97, background
 40-47 (ignored), and truecolor 38;2;r;g;b. Anything else is dropped.
@@ -71,11 +72,13 @@ def truncate(line, max_cols):
     return out
 
 
-def render(text, title=None, max_cols=0):
+def render(text, title=None, max_cols=0, rows=0, min_cols=0):
     lines = [truncate(line, max_cols) for line in parse(text)]
     while lines and not ''.join(r[0] for r in lines[-1]).strip():
         lines.pop()
-    cols = max((sum(len(r[0]) for r in line) for line in lines), default=1)
+    if rows:  # a fixed-size screen: keep the last `rows` lines (like a terminal), pad up to it
+        lines = lines[-rows:] + [[] for _ in range(rows - len(lines))]
+    cols = max(min_cols, max((sum(len(r[0]) for r in line) for line in lines), default=1))
     title_h = LINE_H if title else 0
     width = PAD * 2 + cols * CHAR_W
     height = PAD * 2 + title_h + len(lines) * LINE_H
@@ -115,11 +118,13 @@ def main():
     ap.add_argument('output')
     ap.add_argument('--title', help='dimmed first line, e.g. the command that produced the output')
     ap.add_argument('--max-cols', type=int, default=0, help='truncate lines to this many visible columns (0 = never)')
+    ap.add_argument('--rows', type=int, default=0, help='draw exactly this many lines (0 = as many as there are)')
+    ap.add_argument('--min-cols', type=int, default=0, help='never draw narrower than this many columns')
     a = ap.parse_args()
     with open(a.input, encoding='utf-8', errors='replace') as f:
         text = f.read()
     with open(a.output, 'w', encoding='utf-8') as f:
-        f.write(render(text, a.title, a.max_cols))
+        f.write(render(text, a.title, a.max_cols, a.rows, a.min_cols))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,13 @@
+1 topic, 1 pair: [34mUDPv4[0m 1 | 0 errors, [33m1 warning[0m | 1 host, 2 nodes
+[34mUDPv4 ████████████████████████████████████████[0m
+
+TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+/chatter  1     1     [34mUDPv4[0m x1   [33mwarning[0m
+  [33m![0m /talker@local -> /listener@local: same host, but the reader has no shared
+    memory transport (reader-no-shm-locator)
+    fix: Enable SHM on the reader's participant: unset
+      FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+      2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+      <transport_descriptor> to its XML participant profile.
+
+details: -v  (pairs, types, reason codes; --explain says what they mean)

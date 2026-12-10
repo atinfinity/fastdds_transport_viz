@@ -22,6 +22,8 @@ selected one (above: the detailed view, with the details pane on the right).
 A talker and a listener on one machine, the listener left on UDP by `FASTDDS_BUILTIN_TRANSPORTS`.
 The table names the cause and the fix; restarted without that variable, the pair is on SHM:
 
+![A terminal: the listener on UDPv4 gets a warning with its cause and fix, then after a restart the pair is on SHM](docs/images/readme-before-after.gif)
+
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &

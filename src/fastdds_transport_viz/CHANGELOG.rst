@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The README shows the before/after example as a GIF of a terminal (#517):
+  ``scripts/render_readme_gif.sh`` captures the real output of the example from the published
+  image run with ``--network none`` and renders ``docs/images/readme-before-after.gif``. No change
+  to the tool itself.
 * Web viewer and Foxglove panel: "hide ROS internal topics" also hides ``/bond`` (the
   lifecycle heartbeat, a full mesh between managed nodes) (#509). With it on, the Nav2
   capture's ``pid 72`` has 30 arrows inside and is drawn as usual.
