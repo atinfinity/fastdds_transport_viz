@@ -4,6 +4,13 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The web viewer moves from ``web/`` at the repository root into the package directory
+  (``src/fastdds_transport_viz/web``), so that a release built from the package directory alone
+  still installs it; ``web`` at the top level stays as a symlink. The new CMake option
+  ``FTV_INSTALL_WEB`` (default ``ON``) controls the installation of the viewer and
+  ``transport_viz_web``; with it ``ON`` and the viewer missing, the configuration now stops
+  with an error instead of a warning. The install tree is unchanged.
+
 * ``host-id-match-but-ip-differs`` no longer says SHM can work for participants of one host
   whose interface whitelists share no interface (#477, #482): such participants do not
   discover each other, with or without initial peers, so no data flows between them,

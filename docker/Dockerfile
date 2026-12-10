@@ -103,7 +103,6 @@ ARG ROS_DISTRO
 # No /ws mount here: let the install tree get its compiled bytecode.
 ENV PYTHONDONTWRITEBYTECODE=
 COPY src /src/src
-COPY web /src/web
 WORKDIR /src
 RUN apt-get update \
     && rosdep update --rosdistro "${ROS_DISTRO}" \

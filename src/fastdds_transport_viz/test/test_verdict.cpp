@@ -20,7 +20,7 @@ namespace
 {
 json fixture(const std::string & name)
 {
-  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/verdict/" + name);
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/web/test/fixtures/verdict/" + name);
   EXPECT_TRUE(in) << name;
   return json::parse(in);
 }

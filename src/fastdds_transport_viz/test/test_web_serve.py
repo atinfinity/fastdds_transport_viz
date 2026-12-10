@@ -21,10 +21,10 @@ import urllib.request
 
 import pytest
 
-REPO = pathlib.Path(__file__).resolve().parents[3]
-SERVE = REPO / 'web' / 'serve.py'
-SAMPLE = REPO / 'web' / 'sample' / 'sample.json'
-RECORDING = REPO / 'web' / 'sample' / 'recording.jsonl'
+PKG = pathlib.Path(__file__).resolve().parents[1]
+SERVE = PKG / 'web' / 'serve.py'
+SAMPLE = PKG / 'web' / 'sample' / 'sample.json'
+RECORDING = PKG / 'web' / 'sample' / 'recording.jsonl'
 
 FAKE = textwrap.dedent("""\
     #!/usr/bin/env python3
@@ -375,7 +375,7 @@ def test_metrics_of_a_name_that_is_no_utf8(tmp_path):
 
 def test_metrics_without_statistics_and_after_the_end(tmp_path):
     # a document observed without --stats: no measured series at all; then the stream ends
-    proc, base = start(tmp_path, doc=REPO / 'web' / 'sample' / 'diff_after.json')
+    proc, base = start(tmp_path, doc=PKG / 'web' / 'sample' / 'diff_after.json')
     try:
         deadline = time.time() + 10
         series = {}
@@ -662,7 +662,7 @@ def serve_in_process(protocol_version='HTTP/1.1', override=True):
     serve = load_serve()
     stream = serve.Stream()
     stream.push(json.loads(SAMPLE.read_text()))
-    handler = serve.make_handler(str(REPO / 'web'), stream, False, [FOXGLOVE])
+    handler = serve.make_handler(str(PKG / 'web'), stream, False, [FOXGLOVE])
 
     class Handler(handler):
         pass

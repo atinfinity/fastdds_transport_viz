@@ -42,7 +42,7 @@ test('every code of the samples and fixtures has a title', () => {
 
 test('every code of the C++ description tables has a title', () => {
   // the shipped samples miss codes that only some hosts raise (type-unbounded, ...)
-  const dir = path.join(__dirname, '..', '..', 'src', 'fastdds_transport_viz', 'src');
+  const dir = path.join(__dirname, '..', '..', 'src');
   if (!fs.existsSync(dir)) return;
   // only the table of explanations() in decision.cpp, from `m = {` to its closing `};`
   const src = fs.readFileSync(path.join(dir, 'decision.cpp'), 'utf8');

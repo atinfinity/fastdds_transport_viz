@@ -126,15 +126,18 @@ install(TARGETS ${PROJECT_NAME}_core ${PROJECT_NAME}_lib ${PROJECT_NAME}_stats_t
   RUNTIME DESTINATION bin)
 install(DIRECTORY include/ DESTINATION include)
 
-# Web viewer (repository-level web/ directory) and its live server.
-set(WEB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../web)
-if(EXISTS ${WEB_DIR}/index.html)
+# Web viewer (web/ in the package directory) and its live server.
+option(FTV_INSTALL_WEB "Install the web viewer" ON)
+if(FTV_INSTALL_WEB)
+  set(WEB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/web)
+  if(NOT EXISTS ${WEB_DIR}/index.html)
+    message(FATAL_ERROR "web/ not found in the package directory (${WEB_DIR}); "
+      "configure with -DFTV_INSTALL_WEB=OFF to build without the web viewer")
+  endif()
   install(DIRECTORY ${WEB_DIR}/ DESTINATION share/${PROJECT_NAME}/web
     PATTERN "serve.py" EXCLUDE PATTERN "README.md" EXCLUDE PATTERN "test" EXCLUDE
     PATTERN "*.d.ts" EXCLUDE)
   install(PROGRAMS ${WEB_DIR}/serve.py RENAME transport_viz_web DESTINATION lib/${PROJECT_NAME})
-else()
-  message(WARNING "web/ not found next to the package; transport_viz_web will not be installed")
 endif()
 # The statistics profiles are generated for the Fast DDS of this build (#152): 3.6 delivers
 # the counters almost only on the periodic heartbeat, so 3.x gets a heartbeat period on the
@@ -161,13 +164,19 @@ install(DIRECTORY config DESTINATION share/${PROJECT_NAME} PATTERN "*.in" EXCLUD
 if(BUILD_TESTING)
   # SPDX-License-Identifier headers (not ament_copyright's full-boilerplate template) on
   # our own files; third_party/ is vendored and keeps its own upstream style.
-  set(AMENT_LINT_AUTO_EXCLUDE ament_cmake_copyright)
+  # flake8 and pep257 are added below for test/ only: web/ (serve.py, a standalone script
+  # with its own style) is in the package directory now but is not linted, as before the move.
+  set(AMENT_LINT_AUTO_EXCLUDE ament_cmake_copyright ament_cmake_flake8 ament_cmake_pep257)
   # ament_cpplint/ament_uncrustify match EXCLUDE via a non-recursive glob.glob() against
   # each already-discovered file's path, so a bare directory name does not prune it;
   # third_party/<vendored package>/<file> is exactly two path segments deep.
   set(AMENT_LINT_AUTO_FILE_EXCLUDE third_party/*/*)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+  find_package(ament_cmake_flake8 REQUIRED)
+  find_package(ament_cmake_pep257 REQUIRED)
+  ament_flake8(test)
+  ament_pep257(test)
 
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_decision test/test_decision.cpp)
@@ -259,7 +268,10 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
   ament_add_pytest_test(test_multicast_stamping_report test/test_multicast_stamping_report.py)
   ament_add_pytest_test(test_launch_common test/test_launch_common.py)
-  ftv_add_launch_test(test/launch/test_web_live.py TIMEOUT 90)
+  # runs the installed transport_viz_web
+  if(FTV_INSTALL_WEB)
+    ftv_add_launch_test(test/launch/test_web_live.py TIMEOUT 90)
+  endif()
   ftv_add_launch_test(test/launch/test_udpv6.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_localhost_range.py TIMEOUT 90)
   ftv_add_launch_test(test/launch/test_discovery_server.py TIMEOUT 120)

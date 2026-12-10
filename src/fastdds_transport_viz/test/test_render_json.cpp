@@ -366,7 +366,7 @@ TEST(RenderJson, DecisionRulesAreWrittenWithTheVerdictsOfThisBinary)
   EXPECT_TRUE(s.decision_rules_current);
   const auto doc = json::parse(render_json(s, RenderOptions{}));
   // #257: what the tests of the web viewer read
-  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/../../web/test/fixtures/decision_rules.json");
+  std::ifstream in(std::string(FTV_SOURCE_DIR) + "/web/test/fixtures/decision_rules.json");
   ASSERT_TRUE(in);
   EXPECT_EQ(doc["decision_rules"], json::parse(in)) << doc["decision_rules"].dump(1);
   // a loaded document is written with the rules only when its verdicts are from the same ones

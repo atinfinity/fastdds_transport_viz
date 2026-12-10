@@ -13,10 +13,12 @@ VALIDATOR = (
     getattr(jsonschema, 'Draft202012Validator', None) or
     jsonschema.validators.validator_for({'$schema': 'http://json-schema.org/draft-07/schema#'}))
 
-REPO = pathlib.Path(__file__).resolve().parents[3]
+PKG = pathlib.Path(__file__).resolve().parents[1]
+# schema/ is at the repository root
+REPO = PKG.parents[1]
 SCHEMA = REPO / 'schema' / 'transport_viz.schema.json'
-SAMPLES = (sorted((REPO / 'web' / 'sample').glob('*.json')) +
-           sorted((REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures').glob('*.json')))
+SAMPLES = (sorted((PKG / 'web' / 'sample').glob('*.json')) +
+           sorted((PKG / 'test' / 'fixtures').glob('*.json')))
 
 
 def load(path):
@@ -36,7 +38,7 @@ def test_sample_matches_schema(sample):
 
 @pytest.mark.parametrize('name', ['sample.json', 'shm_split.json'])
 def test_sample_descriptions_cover_used_codes(name):
-    doc = load(REPO / 'web' / 'sample' / name)
+    doc = load(PKG / 'web' / 'sample' / name)
     used = set()
     for t in doc['topics']:
         used.update(t['unmatched_reasons'])
@@ -47,7 +49,7 @@ def test_sample_descriptions_cover_used_codes(name):
 
 
 def test_sample_remedies_share_the_keys_of_the_descriptions():
-    doc = load(REPO / 'web' / 'sample' / 'sample.json')
+    doc = load(PKG / 'web' / 'sample' / 'sample.json')
     assert set(doc['reason_code_remedies']) == set(doc['reason_code_descriptions'])
     # a normal state has nothing to change, a reader without SHM does
     assert doc['reason_code_remedies']['same-host-guid'] is None
@@ -55,7 +57,7 @@ def test_sample_remedies_share_the_keys_of_the_descriptions():
 
 
 def test_split_sample_has_the_lost_shm_pair():
-    doc = load(REPO / 'web' / 'sample' / 'shm_split.json')
+    doc = load(PKG / 'web' / 'sample' / 'shm_split.json')
     chatter = next(t for t in doc['topics'] if t['topic'] == '/chatter')
     [pair] = chatter['pairs']
     assert pair['transport'] == 'NONE'
@@ -67,7 +69,7 @@ def test_split_sample_has_the_lost_shm_pair():
 def test_samples_carry_the_severities_doctor_uses():
     # #256: the Problems tab of the web viewer reads them from the document
     for name in ('sample.json', 'sample_all.json', 'shm_split.json', 'diff.json'):
-        doc = load(REPO / 'web' / 'sample' / name)
+        doc = load(PKG / 'web' / 'sample' / name)
         severities = doc['reason_code_severities']
         assert set(severities) == set(doc['reason_code_descriptions']), name
         pairs = [p for t in doc['topics'] for p in t['pairs']]
@@ -82,7 +84,7 @@ def test_samples_carry_the_severities_doctor_uses():
 def test_participants_fixture_uses_every_lock_and_visibility_value():
     """fixtures/participants.json (#125): every enum value of the schema at least once."""
     schema = load(SCHEMA)
-    doc = load(REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'participants.json')
+    doc = load(PKG / 'test' / 'fixtures' / 'participants.json')
     locks = {p['lock'] for d in doc['participants'] for p in d['shm_ports']}
     assert locks == set(schema['$defs']['shm_port']['properties']['lock']['enum'])
     visibilities = {d['shm_visibility'] for d in doc['participants']}
@@ -94,7 +96,7 @@ def test_participants_fixture_uses_every_lock_and_visibility_value():
 def test_datasharing_fixture_uses_every_segment_visibility_value():
     """fixtures/datasharing.json (#163): every enum value of the schema at least once."""
     schema = load(SCHEMA)
-    doc = load(REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'datasharing.json')
+    doc = load(PKG / 'test' / 'fixtures' / 'datasharing.json')
     endpoints = [e for t in doc['topics'] for e in t['writers'] + t['readers']]
     seen = {e['datasharing_segment_visibility'] for e in endpoints}
     assert seen == set(
@@ -107,7 +109,7 @@ def test_datasharing_fixture_uses_every_segment_visibility_value():
             assert e['qos']['data_sharing'] == 'OFF', e['guid']
 
 
-OVERFLOW = REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' / 'host_overflow.json'
+OVERFLOW = PKG / 'test' / 'fixtures' / 'host_overflow.json'
 
 
 def test_the_overflow_fixture_is_captured_from_the_kernel():
@@ -273,7 +275,7 @@ def test_observed_at_ns():
     """`observed_at_ns` (#319): optional, a non-negative integer, declared."""
     schema = load(SCHEMA)
     validator = VALIDATOR(schema)
-    older = load(REPO / 'web' / 'sample' / 'sample.json')
+    older = load(PKG / 'web' / 'sample' / 'sample.json')
     assert 'observed_at_ns' not in older and 'observed_at_ns' not in schema['required']
     doc = {**older, 'observed_at_ns': 1789290000123456789}
     validator.validate(doc)
@@ -362,7 +364,7 @@ def test_sample_carries_no_key_the_schema_leaves_undeclared(sample):
 
 ADVISE_SCHEMA = REPO / 'schema' / 'transport_viz_advise.schema.json'
 EXPECT_SCHEMA = REPO / 'schema' / 'transport_viz_expect.schema.json'
-POLICIES = sorted((REPO / 'src' / 'fastdds_transport_viz' / 'test' / 'fixtures' /
+POLICIES = sorted((PKG / 'test' / 'fixtures' /
                    'expect').glob('*.json'))
 
 
