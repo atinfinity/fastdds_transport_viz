@@ -394,11 +394,15 @@
    * The size of the matrix `m` of matrixOf: `labelW` of the row labels, `headH` of the column labels
    * (turned by -45\u00b0) and the `w` x `h` of the whole, labels and cells (labels are `elideMiddle`d to `M.labelChars`).
    */
-  function matrixSize(m) {
-    const chars = m.order.reduce((n, id) => Math.max(n, Math.min(id.length, M.labelChars)), 0);
-    const labelW = chars * 6.5;
-    const headH = Math.ceil(labelW * Math.SQRT1_2) + M.pad;
-    return { labelW, headH, w: Math.max(M.minW, labelW + m.order.length * M.cell + M.pad), h: headH + m.order.length * M.cell + M.pad };
+  function matrixSize(m, head) {
+    const cw = 6.5, chars = id => Math.min(id.length, M.labelChars);
+    const labelW = m.order.reduce((n, id) => Math.max(n, chars(id)), 0) * cw;
+    const headH = Math.ceil(labelW * Math.SQRT1_2) + M.pad + 8;   // the turned labels start below the head row of the frame
+    // the turned label of a column reaches right beyond the cells; the head (summary + switch) needs its own width
+    const reach = m.order.reduce((r, id, i) => Math.max(r, labelW + (i + 0.5) * M.cell + chars(id) * cw * Math.SQRT1_2 + M.pad), 0);
+    const headW = head ? 16 + head.length * cw + 8 + 15 * cw + 7 : 0;   // summary, gap, `matrix | lines`
+    const w = Math.ceil(Math.max(M.minW, labelW + m.order.length * M.cell + M.pad, reach, headW));
+    return { labelW, headH, w, h: headH + m.order.length * M.cell + M.pad };
   }
   // ---------------------------------------------------------------- layout
 

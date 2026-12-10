@@ -128,7 +128,8 @@
     const cache = scene.matrices || (scene.matrices = new Map());
     if (!cache.has(key)) {
       const m = matrixOf(edgesOf(scene), scene.model, key);
-      m.size = matrixSize(m);
+      const inf = insideOf(scene).get(key);
+      m.size = matrixSize(m, inf ? processSummary({ ...inf, cells: m.cells.length }, false, 'matrix') : '');
       cache.set(key, m);
     }
     return cache.get(key);
@@ -411,7 +412,7 @@
     processes.select('text.head').each(function (d) {
       const t = d3.select(this);
       t.selectAll('title').remove();
-      if (isDense(d) || !info(d)) return;
+      if (isDense(d) || !info(d) || matrixed(d)) return;
       const sw = this.parentNode.querySelector('text.mode');
       const room = d.w - 7 - (matrixed(d) ? 16 : 7) - (sw && sw.getBBox ? sw.getBBox().width : 100) - 8;
       const full = t.text();

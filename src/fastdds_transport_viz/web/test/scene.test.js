@@ -893,7 +893,11 @@ test('matrixSize: labels are elided to M.labelChars; the whole is labels plus ce
   assert.deepEqual(S.M, { cell: 22, font: 11.5, labelChars: 28, pad: 8, minW: 190 });
   const long = S.matrixSize({ order: ['/' + 'x'.repeat(47), '/b'] });
   assert.equal(long.labelW, 28 * 6.5);
-  assert.equal(long.w, long.labelW + 2 * S.M.cell + S.M.pad);
+  assert.ok(long.w >= long.labelW + 2 * S.M.cell + S.M.pad);
+  // the turned label of the first column (28 characters) ends inside the frame (#516)
+  assert.ok(long.w >= long.labelW + S.M.cell / 2 + 28 * 6.5 * Math.SQRT1_2);
+  // the head summary and the switch fit beside each other
+  assert.ok(S.matrixSize({ order: ['/a', '/b'] }, 'x'.repeat(60)).w >= 60 * 6.5 + 15 * 6.5);
   assert.equal(long.h, long.headH + 2 * S.M.cell + S.M.pad);
   assert.ok(long.headH > 0 && long.headH < long.labelW);
   const short = S.matrixSize({ order: ['/a', '/bb'] });
