@@ -48,11 +48,10 @@
     severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
     problemMarks: null, problemsIncomparable: false,
     live: false,    // the document is a frame of the live stream
-    expanded: new Set(),   // process keys whose inside arrows are all drawn (#499)
+    insideOverride: new Map(), // process key -> true (expanded) / false (folded) once the user clicked it (#499, #506)
     insideDefault: 'matrix',   // the mode of a dense process nobody switched (#510): ?inside=lines / show make it 'lines'
     insideMode: new Map(),     // process key -> 'matrix' | 'lines', by the switch of its frame; kept across documents
-    insideShow: false,     // ?inside=show: every dense process starts expanded, unless collapsed below (#506)
-    collapsed: new Set(),  // process keys the user folded under ?inside=show; a later process still starts expanded
+    insideShow: false,     // ?inside=show: every dense process starts expanded, unless overridden in insideOverride (#506)
     width: false,   // arrow width = measured bytes/s (#255), in effect when the document has statistics
   };
   const HOLD_FRAMES = 3;
@@ -143,7 +142,7 @@
     for (const k of mkeys) folds.set(k, insideOf(scene).get(k));
     return folds;
   };
-  const summarised = key => state.collapsed.has(key) || (!state.insideShow && !state.expanded.has(key));
+  const summarised = key => state.insideOverride.has(key) ? !state.insideOverride.get(key) : !state.insideShow;
   const expandedOf = scene => new Set([...denseOf(scene).keys()].filter(k => !summarised(k)));
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   /** A matrix cell: `selected` for the selected cell, pair or edge inside it or a problem touching it (#510); `hl` in the row or column of the selected node. */
@@ -396,8 +395,7 @@
         ev.stopPropagation();
         const k = d.process.key;
         // an override of this process only: the ?inside=show default stays for the others (#506)
-        if (summarised(k)) { state.collapsed.delete(k); state.expanded.add(k); }
-        else { state.expanded.delete(k); state.collapsed.add(k); }
+        state.insideOverride.set(k, summarised(k));
         render();
       });
     // the switch `matrix | lines` of a dense process (#510): the current side is `.on`; a switch does not refit

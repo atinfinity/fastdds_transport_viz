@@ -992,6 +992,7 @@ test('dense: ?inside=show keeps a folded process folded and opens a process that
   const ids = await page.evaluate(EDGE_IDS);
   assert.deepEqual(await denseIds(page, true).then(a => a.filter(id => !insideTwo(id))), [], 'the first process stays folded');
   assert.equal(ids.filter(insideTwo).length, 43, 'the second process starts expanded');
+  assert.equal(await page.count('#table-tools.kept'), 0, 'folding a process is not a folded table topic');
 }));
 test('dense: a node of the process floats its inside arrows, the rest is dimmed until it is deselected', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   const doc = denseDoc();
