@@ -815,6 +815,27 @@ test('drawnEdges: a frame edge carries the bytes/s of its bundled pairs, partly 
   assert.deepEqual(t, S.edgeTraffic(clock(), doc));
   assert.equal(S.drawnEdges(edges, model, dense, { doc: { observation_seconds: 6 } }).find(e => e.frame).traffic.bytesPerS, null);
 });
+test('drawnEdges: a multicast writer is counted in full on every bundle it reaches (#508)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const doc = { stats: { enabled: true }, observation_seconds: 6 };
+  const outs = S.drawnEdges(edges, model, dense, {}).filter(e => e.frame && e.dir === 'out').slice(0, 2);
+  assert.equal(outs.length, 2);
+  assert.notEqual(outs[0].id, outs[1].id);
+  // one writer participant, one multicast locator on the wire; the second pair of a bundle repeats the key
+  for (const e of outs) {
+    e.pairs.forEach(p => {
+      p.writer.participant_guid_prefix = 'W';
+      p.pair.measured = { available: true, delivered: true, locators: [loc(e.transport, 7400, 12, 1200, '239.255.0.1')] };
+    });
+  }
+  outs[0].pairs.push(outs[0].pairs[0]);
+  for (const e of outs) {
+    const t = S.edgeTraffic(e, doc);
+    assert.equal(t.multicast, true);
+    assert.equal(t.bytesPerS, 1200 / 6);   // in full on each bundle, once inside it
+  }
+});
 test('drawnEdges: the arrows inside the process of the selected node are quiet, the others keep their labels (#499)', () => {
   const { model, edges } = clockScene();
   const dense = S.denseProcesses(model, edges);

@@ -233,6 +233,9 @@ What the number is:
   locator once, not once per pair; two arrows between nodes of the same two processes show
   the same traffic twice. The widths do not add up.
 - A multicast locator is counted on the arrow of every reader in the group; the panel says so.
+  A bundle (frame edge) is the same: inside one bundle the locator counts once, in another bundle
+  it counts in full again. It is sent once on the wire, so the widths add up to more than the
+  wire traffic.
 - A lower bound: what was sent before the first statistics sample arrived is not in it.
 
 An arrow without a measurement keeps the plain width and is drawn faint; it is never shown as
