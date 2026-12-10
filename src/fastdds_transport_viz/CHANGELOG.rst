@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``iproute2`` is a new ``test_depend``: Fast DDS 3.x's ``fast-discovery-server`` runs
+  ``ss -lun`` and the easy mode test failed on a clean ``ros:lyrical``, which lacks it (#494).
 * The web viewer moves from ``web/`` at the repository root into the package directory
   (``src/fastdds_transport_viz/web``), so that a release built from the package directory alone
   still installs it; ``web`` at the top level stays as a symlink. The new CMake option
