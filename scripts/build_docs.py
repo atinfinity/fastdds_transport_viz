@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs'
 SITE = ROOT / 'site'
-NOT_PAGES = ('requirements.txt',)
+NOT_PAGES = ('requirements.txt', 'COLCON_IGNORE')
 
 
 def zensical(config, hint=''):

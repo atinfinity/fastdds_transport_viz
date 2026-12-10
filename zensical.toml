@@ -70,9 +70,9 @@ scheme = "slate"
 toggle.icon = "material/brightness-4"
 toggle.name = "Switch to light mode"
 
-# The translations and requirements.txt are not pages of the English site.
+# The translations, requirements.txt and COLCON_IGNORE are not pages of the English site.
 [project.plugins.exclude]
-glob = ["*.ja.md", "requirements.txt"]
+glob = ["*.ja.md", "requirements.txt", "COLCON_IGNORE"]
 
 [project.markdown_extensions.admonition]
 [project.markdown_extensions.attr_list]
