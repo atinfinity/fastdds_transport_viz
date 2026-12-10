@@ -5554,6 +5554,8 @@ std::optional<DocSections> read_troubleshooting(const std::string & name)
       const auto close = line.rfind('}');
       section = (open != std::string::npos && close != std::string::npos && close > open) ?
         line.substr(open + 2, close - open - 2) : std::string();
+      EXPECT_FALSE(section.empty()) << "docs/" << name << ": the heading \"" << line <<
+        "\" has no {#anchor}, so its table rows would not be compared";
       if (!section.empty()) {
         out[section];
       }
@@ -5571,7 +5573,7 @@ std::optional<DocSections> read_troubleshooting(const std::string & name)
       second = line.size();
     }
     const auto cell = line.substr(first + 1, second - first - 1);
-    for (size_t i = cell.find('`'); i != std::string::npos;) {
+    for (size_t i = cell.find('`'); i != std::string::npos; ) {
       const auto end = cell.find('`', i + 1);
       if (end == std::string::npos) {
         break;

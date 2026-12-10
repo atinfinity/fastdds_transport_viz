@@ -13,8 +13,6 @@ API の差分は `include/fastdds_transport_viz/fastdds_compat.hpp` に閉じ込
 **広告している locator** (`UDPv4`、`SHM` など) と QoS が含まれます。その情報に、Fast DDS が
 writer → reader の各ペアをマッチさせ transport を選ぶときのルールを適用します。
 
-<a id="decision-rules"></a>
-
 ## 判定ルール {#decision-rules}
 
 ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。

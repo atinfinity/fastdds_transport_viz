@@ -15,17 +15,17 @@
 |---|---|---|
 | ノード間で IPC 名前空間が異なる | `shm-ipc-namespace-split`, `shm-ipc-namespace-split-but-delivered`, `shm-ipc-namespace-split-but-non-shm-traffic` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
 | SHM のポートが見えない、または衝突している | `shm-port-collision`, `shm-reader-port-not-visible`, `shm-writer-port-not-visible`, `shm-not-visible` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
-| 片側に SHM の locator がない | `writer-no-shm-locator`, `reader-no-shm-locator` | [受信バッファ](pitfalls.ja.md#a-receive-buffer-that-overflows) |
+| 片側に SHM の locator がない | `writer-no-shm-locator`, `reader-no-shm-locator` | `FASTDDS_BUILTIN_TRANSPORTS` |
 | data-sharing のセグメントが見えない | `datasharing-reader-segment-not-visible`, `datasharing-writer-segment-not-visible` | [data-sharing のページ](data-sharing.ja.md) |
 | /dev/shm に残ったファイル | `shm-stale-files`, `shm-nearly-full` | [残ったファイル](pitfalls.ja.md#stale-files-of-killed-nodes) |
-| 実測の transport が予測と違う | `measured-transport-mismatch`, `measured-locator-mismatch` | [statistics のページ](statistics.ja.md) |
+| 実測の transport が予測と違う | `measured-transport-mismatch` | [statistics のページ](statistics.ja.md) |
 
 ## コンテナ間で遅い {#slow-in-docker}
 
 | ツールの表示 | コード | 行き先 |
 |---|---|---|
-| 同じホストなのに UDP | `common-udpv4-locator`, `common-udpv6-locator`, `measured-udpv4-traffic`, `measured-udpv6-traffic` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
-| ホストが ID では同一、アドレスでは別と判定される | `host-id-match-but-ip-differs`, `same-host-locators-hidden`, `local-locators-hidden` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
+| 同じマシンなのに UDP | `different-host`, `common-udpv4-locator`, `common-udpv6-locator`, `measured-udpv4-traffic`, `measured-udpv6-traffic` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
+| ホストが ID では同一、アドレスでは別と判定される | `host-id-match-but-ip-differs` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
 
 ## 両方のノードが動いているのに何も届かない {#no-data}
 
@@ -33,10 +33,11 @@
 |---|---|---|
 | 両側の QoS が合わない | `qos-incompatible`, `qos-incompatible-reliability`, `qos-incompatible-durability`, `qos-incompatible-deadline`, `qos-incompatible-liveliness`, `qos-incompatible-ownership`, `qos-incompatible-partition`, `qos-incompatible-but-delivered` | [QoS](pitfalls.ja.md#qos-that-does-not-match) |
 | topic に writer しかない、または reader しかない | `no-matching-writer`, `no-matching-reader` | [QoS](pitfalls.ja.md#qos-that-does-not-match) |
-| 型名やハッシュが違う | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered`, `type-names-differ-same-type` | [仕組み](how-it-works.ja.md#decision-rules) |
+| 型名やハッシュが違う | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered` | [仕組み](how-it-works.ja.md#decision-rules) |
 | 共通の transport がない | `no-common-transport` | [仕組み](how-it-works.ja.md#decision-rules) |
 | インターフェースのホワイトリストがどれにも一致しない | `interface-whitelist-unknown` | [ホワイトリスト](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) |
-| 通信が観測されない | `no-traffic-observed` | `FASTDDS_STATISTICS` |
+| 通信が観測されない | `no-traffic-observed` | 観測中に writer に publish させる、または `--timeout` を延ばす |
+| コンテナ間でサンプルが失われる | `shm-ipc-namespace-split` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
 
 ## 1 台では動くのに、ホストをまたぐと動かない {#works-on-one-host-not-across}
 
@@ -44,6 +45,7 @@
 |---|---|---|
 | 両側が別のホストと判定される | `different-host`, `shm-locators-ignored-across-hosts` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
 | 共通なのが IPv6 か TCP の locator だけ | `remote-udpv6-only`, `common-tcpv4-locator`, `common-tcpv6-locator` | [仕組み](how-it-works.ja.md#hosts-and-addresses) |
+| マルチホームのホストで別のインターフェースが使われた | `measured-locator-mismatch` | [ホワイトリスト](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) |
 | マルチキャストが届かない | `multicast-unavailable`, `discovery-multicast-over-wifi` | [discovery](pitfalls.ja.md#when-discovery-is-the-load) |
 | ホワイトリストがインターフェースを除外している | `interface-whitelist-unknown` | [ホワイトリスト](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) |
 
@@ -62,14 +64,15 @@
 | data-sharing が無効、または型が unbounded | `datasharing-disabled-writer`, `datasharing-disabled-reader`, `type-unbounded` | [Data-sharing](pitfalls.ja.md#data-sharing-expected-shm-shown) |
 | QoS やドメイン ID で決まる | `datasharing-qos-unknown`, `datasharing-qos-enabled-both`, `datasharing-domain-ids-match`, `datasharing-domain-ids-unknown`, `datasharing-domain-ids-mismatch` | [data-sharing のページ](data-sharing.ja.md) |
 | 実測の通信で予測を確かめた | `datasharing-unverified-by-traffic`, `datasharing-confirmed-no-traffic`, `datasharing-confirmed-no-data-submessages`, `datasharing-ambiguous-mixed-readers`, `datasharing-data-submessages-sent`, `datasharing-not-used`, `datasharing-ambiguous-participant-traffic`, `datasharing-no-delivery-observed` | [Data-sharing](pitfalls.ja.md#data-sharing-expected-shm-shown) |
-| 両ノードが同じプロセスにある | `intra-process` | [statistics のページ](how-it-works.ja.md#intra-process-delivery) |
+| 両ノードが同じプロセスにある | `intra-process` | [仕組み](how-it-works.ja.md#intra-process-delivery) |
 
 ## 計測できない {#stats-missing}
 
 | ツールの表示 | コード | 行き先 |
 |---|---|---|
 | writer が 10 インスタンスの上限に達した | `stats-writer-instance-limit-suspected` | [インスタンスの上限](pitfalls.ja.md#unmeasured-pairs-the-10-instance-limit) |
-| writer が statistics を出していない | `stats-not-enabled-on-writer`, `rtps-sent-absent` | `FASTDDS_STATISTICS` |
+| writer が statistics を出していない | `stats-not-enabled-on-writer` | `FASTDDS_STATISTICS` |
+| writer のカウンタが遅れて届く | `rtps-sent-absent` | [カウンタの停滞](statistics.ja.md#fast-dds-36)、`config/statistics.xml` |
 | 届いているのに通信が実測されない | `delivered-without-measured-traffic`, `stats-samples-lost` | [statistics のページ](statistics.ja.md) |
 
 ## discovery が負荷になっている {#discovery-load}
@@ -86,4 +89,6 @@
 | 同じホストで、transport が決まる | `same-host-guid`, `both-shm-locators` | [仕組み](how-it-works.ja.md#decision-rules) |
 | transport 上の通信が実測された | `measured-udpv4-traffic`, `measured-udpv6-traffic`, `measured-tcpv4-traffic`, `measured-tcpv6-traffic`, `measured-shm-traffic`, `measured-unknown-traffic` | [仕組み](how-it-works.ja.md) |
 | rmw のバッファ付随 topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [仕組み](how-it-works.ja.md#native-buffer-companion-topics) |
+| Humble では片側の SHM locator しか見えない | `same-host-locators-hidden`, `local-locators-hidden` | [Fast DDS 2.6](how-it-works.ja.md#fast-dds-26-ros-2-humble) |
+| 型名は違うが型は同じ | `type-names-differ-same-type` | [仕組み](how-it-works.ja.md#decision-rules) |
 | what-if の実行 | `whatif-setting` | [コマンドライン](cli.ja.md#whatif-predict-a-setting) |
