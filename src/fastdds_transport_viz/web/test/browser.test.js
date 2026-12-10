@@ -1115,6 +1115,46 @@ test('dense: a node of the frame draws its own arrow from the bundle, an outside
   assert.equal(await page.evaluate(`${CLOCK_FRAME}.pairs.length`), 21);
   assert.equal(await page.evaluate(FRAME_IDS).then(a => a.length), 4);
 }));
+// the labels of a drawn edge never sit on a node box of the dense process, but for the explicitly selected edge (#499)
+const LABEL_BOXES = `(() => {
+  const dense = new Set(${JSON.stringify(dense.denseNodeNames())});
+  const nodes = [...document.querySelectorAll('#graph g.node')].filter(g => dense.has(g.__data__.n.id))
+    .map(g => g.querySelector('rect').getBoundingClientRect());
+  const out = { quiet: [], overlaps: [], labelled: [] };
+  for (const g of document.querySelectorAll('#graph g.edge')) {
+    const d = g.__data__, text = g.querySelector('text'), pill = g.querySelector('rect.tpbg');
+    const inside = !d.frame && dense.has(d.source) && dense.has(d.target);
+    if (d.quiet) out.quiet.push({ id: d.id, inside, text: text.textContent, pill: pill.style.display });
+    else out.labelled.push(d.id);
+    for (const el of [text, pill]) {
+      if (el.style.display === 'none' || !el.getBoundingClientRect().width) continue;
+      const r = el.getBoundingClientRect();
+      if (nodes.some(b => r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1)) { out.overlaps.push(d.id); break; }
+    }
+  }
+  return out;
+})()`;
+test('dense: the inside arrows of a selected node are lines only, no label sits on a node box', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  await openDoc(page, clockDoc(), DENSE_READY);
+  const before = await page.render();
+  await clickNode(page, '/node_7');
+  await page.waitForRender(before, 'the node selection');
+  const r = await page.evaluate(LABEL_BOXES);
+  assert.ok(r.quiet.length > 0);
+  assert.ok(r.quiet.every(q => q.inside && q.text === '' && q.pill === 'none'), JSON.stringify(r.quiet));
+  // the arrows to and from outside nodes, and the frame edges, keep their labels
+  assert.ok(r.labelled.some(id => id.startsWith('/clock_src→/node_7')));
+  assert.ok(r.labelled.some(id => id.startsWith('frame|')));
+  assert.deepEqual(r.overlaps, []);
+  // an inside arrow selected on its own (Table row) keeps its label
+  const edge = await page.evaluate('d3.selectAll("#graph g.edge").data().find(d => d.quiet).id');
+  const before2 = await page.render();
+  await page.evaluate(`(d3.selectAll("#graph g.edge").filter(d => d.id === ${JSON.stringify(edge)}).node().dispatchEvent(new MouseEvent('click', {bubbles: true})), true)`);
+  await page.waitForRender(before2, 'the edge selection');
+  const r2 = await page.evaluate(LABEL_BOXES);
+  assert.ok(!r2.quiet.some(q => q.id === edge));
+  assert.ok(r2.labelled.includes(edge));
+}));
 test('dense: ?inside=show draws every arrow of the outside node, no frame edge', opts, () => browser.withPage(url('?src=sample/sample.json&inside=show'), async (page) => {
   const doc = clockDoc();
   await openDoc(page, doc, DENSE_READY);

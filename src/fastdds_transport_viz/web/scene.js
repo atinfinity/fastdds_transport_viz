@@ -240,7 +240,7 @@
    * at a node: `source` / `target` is `frame:<process key>` there. Without a dense process the
    * input array itself is returned.
    */
-  function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false } = {}) {
+  function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false, doc = null } = {}) {
     if (!dense.size) return edges;
     const sel = selection;
     const folded = key => !!key && dense.has(key) && !all && !expanded.has(key);
@@ -256,7 +256,9 @@
     for (const e of edges) {
       const sk = processOf(model, e.source), tk = processOf(model, e.target);
       if (sk && sk === tk && folded(sk)) {
-        if (selected(e) || (e.mark !== undefined && e.mark !== ' ')) out.push(e);
+        // the arrows inside the process of the selected node are lines only (`quiet`: no label, the panel has the details)
+        if (selected(e) && sel.kind === 'node') out.push({ ...e, quiet: true });
+        else if (selected(e) || (e.mark !== undefined && e.mark !== ' ')) out.push(e);
         continue;
       }
       const fs = folded(sk), ft = folded(tk);
@@ -289,6 +291,9 @@
     }
     for (const list of groups.values()) list.forEach((f, i) => { f.k = (i - (list.length - 1) / 2) * 2; });   // twice the usual spread: their labels sit side by side
     for (const f of frames.values()) {
+      // the bytes/s of the bundle: what edgeTraffic makes of all its pairs (a counter shared by pairs counts once;
+      // `measured` of `pairs` tells when only some were measured, none gives bytesPerS null with the reason)
+      if (doc) f.traffic = edgeTraffic(f, doc);
       f.nodes = f.ends.size;
       f.nodesTo = f.ends2.size;
       delete f.ends; delete f.ends2;

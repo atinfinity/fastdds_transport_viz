@@ -749,3 +749,53 @@ test('layout: a column boundary at a wide process is denseGap wider, and the zon
   assert.ok(b.width > a.width);
   assert.equal(b.width - a.width, shifts[shifts.length - 1]);
 });
+test('layout: a document without a dense process keeps the old column formula (#499)', () => {
+  const step = S.L.nodeW + S.L.colGap;
+  const { pos, hostBoxes, zoneBoxes } = S.layout(model);
+  assert.ok(pos.size > 0);
+  for (const h of model.hosts) {
+    const hb = hostBoxes.find(b => b.host === h);
+    const bases = zoneBoxes.filter(z => z.host === h).map(z => z.x + S.B.zonePad);
+    if (!bases.length) bases.push(hb.x + S.L.hostPad);
+    for (const n of h.nodes) {
+      const x = pos.get(n.id).x;
+      // x = zx + pad + c * (nodeW + colGap) for the zone of the node, with no gap added anywhere
+      assert.ok(bases.some(b => x >= b && (x - b) % step === 0), `${n.id} at ${x}`);
+    }
+  }
+});
+test('drawnEdges: a frame edge carries the bytes/s of its bundled pairs, partly measured when some are not (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const doc = { stats: { enabled: true }, observation_seconds: 6 };
+  const clock = () => S.drawnEdges(edges, model, dense, { doc }).find(e => e.frame && e.source === '/clock_src');
+  assert.equal(S.drawnEdges(edges, model, dense, {}).find(e => e.frame).traffic, undefined);
+  // nothing measured: no rate, the reason of edgeTraffic
+  assert.equal(clock().traffic.bytesPerS, null);
+  assert.deepEqual([clock().traffic.measured, clock().traffic.pairs], [0, 21]);
+  // half of the pairs measured; the writer's locator counts once, so the sum is not doubled
+  const cs = edges.filter(e => e.source === '/clock_src');
+  const l = { kind: 'SHM', address: '', port: 7413, packets: 10, bytes: 600 };
+  cs.slice(0, 10).forEach(e => { e.pairs[0].pair.measured = { available: true, delivered: true, locators: [l] }; });
+  const t = clock().traffic;
+  assert.deepEqual([t.bytesPerS, t.measured, t.pairs], [100, 10, 21]);
+  // the frame edge reports what edgeTraffic makes of the same pairs
+  assert.deepEqual(t, S.edgeTraffic(clock(), doc));
+  assert.equal(S.drawnEdges(edges, model, dense, { doc: { observation_seconds: 6 } }).find(e => e.frame).traffic.bytesPerS, null);
+});
+test('drawnEdges: the arrows inside the process of the selected node are quiet, the others keep their labels (#499)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const [, , n2] = denseNodeNames();
+  const inside = e => model.nodes.get(e.source).process_key === model.nodes.get(e.target).process_key;
+  const sel = S.drawnEdges(edges, model, dense, { selection: { kind: 'node', id: n2 } });
+  const mine = sel.filter(e => !e.frame && (e.source === n2 || e.target === n2));
+  assert.ok(mine.some(inside) && mine.some(e => !inside(e)));
+  assert.ok(mine.every(e => !!e.quiet === inside(e)));
+  assert.ok(sel.filter(e => e.frame).every(e => !e.quiet));
+  // a selected pair, problem or edge inside keeps its label
+  const e0 = edges.find(inside);
+  assert.ok(!S.drawnEdges(edges, model, dense, { selection: { kind: 'pair', id: e0.pairs[0].id } }).find(e => e.id === e0.id).quiet);
+  assert.ok(!S.drawnEdges(edges, model, dense, { selection: { kind: 'edge', id: e0.id } }).find(e => e.id === e0.id).quiet);
+  assert.ok(!edges.some(e => e.quiet));   // the input is untouched
+});

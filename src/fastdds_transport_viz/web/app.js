@@ -115,6 +115,7 @@
 
   /** An edge label in its parts: the transport, with its separator, in a pill of its own colour. */
   function labelParts(d) {
+    if (d.quiet) return [];
     const full = edgeLabel(d);
     if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
     const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
@@ -150,7 +151,7 @@
     const { model, matched } = scene;
     const dense = denseOf(scene);
     // what is drawn: the inside arrows of a summarised dense process are left out (#499)
-    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow });
+    const edges = drawnEdges(all, model, dense, { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()));
 
@@ -1122,7 +1123,7 @@
   /** The edges drawn now: the bundles of a summarised dense process included (#499). */
   function drawnOf(scene) {
     return drawnEdges(edgesOf(scene), scene.model, denseOf(scene),
-      { expanded: state.expanded, selection: state.selection, all: state.insideShow });
+      { expanded: state.expanded, selection: state.selection, all: state.insideShow, doc: widthOn() ? state.doc : null });
   }
   /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
   function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }
