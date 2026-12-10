@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The web viewer no longer draws the arrows inside a process of more than 8 nodes with more
+  than 30 arrows between them: the frame label reads ``pid 72 · 212 arrows inside hidden
+  (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
+  selecting a node of the process draws its arrows and dims the rest. Node names too long for
+  the box are cut in the middle, the full name on hover (#499).
 * ``iproute2`` is a new ``test_depend``: Fast DDS 3.x's ``fast-discovery-server`` runs
   ``ss -lun`` and the easy mode test failed on a clean ``ros:lyrical``, which lacks it (#494).
 * The web viewer moves from ``web/`` at the repository root into the package directory

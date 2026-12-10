@@ -79,6 +79,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 | Column | a host (`local`, `host:<id>`, or the host name from statistics) |
 | Box | a ROS node; a red `+N unmatched` marks topics without a peer |
 | Thin frame around nodes | a process with several nodes ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254), [#442](https://github.com/atinfinity/fastdds_transport_viz/issues/442)), from their GUID prefix; its label, `pid <n>` when statistics are available, else `process <bytes>` of the prefix, is once above the frame and the nodes inside have no pid line. A process with one node has no frame: its pid or `process <bytes>` is on the second line of the node. A node on several processes is in none and has `<n> processes` below its name. The legend shows "process" only when the graph has such a frame |
+| Frame label `pid 72 · 212 arrows inside hidden (20 warnings) · show` | a process with more than 8 nodes and more than 30 arrows between its own nodes draws none of those arrows, so the arrows to the other processes stay readable ([#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499)); the label counts them and the warnings among them (`1 warning`; no warnings, no brackets). Click it to draw them (`212 arrows inside (20 warnings) · hide`), click again to hide them. Selecting a node of the process draws its arrows and dims the rest, and so does selecting a row of the Table |
+| `/bt_navigator_navi…poses_rclcpp_node` | a node name longer than the box is cut in the middle, the start and the end kept; hover the box for the full name. The box keeps its width |
 | Box `the tool's IPC namespace` | nodes the tool proved to share its IPC namespace, see [below](#ipc-namespaces-and-processes) |
 | Arrow | writer → reader pairs between two nodes with the same transport and confidence, bundled; the label, a pill in the color of the transport, is `<topic> · <TRANSPORT>` for a single pair (`?` after the transport when the confidence is `likely`) and `<N> topics · <TRANSPORT>` for a bundle of N pairs |
 | Pill | a Discovery Server (`SERVER` / `BACKUP` participant; the announced name, `Discovery Server` when it has none, its first locator below), in its host's column ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
@@ -87,6 +89,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 | Dashed | confidence `likely` |
 | Red halo | at least one warning, e.g. `measured-transport-mismatch` |
 | `✕ IPC split` | the arrow has pairs that would use SHM or data-sharing but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
+
+`?inside=show` draws the inside arrows of every such process when the page opens (`index.html?src=nav2.json&inside=show`).
 
 Click an arrow to list its pairs in the details pane: transport, confidence, measured
 traffic, reason codes with their descriptions and remedies (taken from
