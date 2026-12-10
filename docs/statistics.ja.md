@@ -166,7 +166,7 @@ writer や reader 単位のカウンタ (`HISTORY_LATENCY`、`DATA_COUNT`、`RES
 `HEARTBEAT_COUNT`、`GAP_COUNT`、`ACKNACK_COUNT`、`NACKFRAG_COUNT`) には、
 `<topic>/_buf_cpu` 上の native buffer のコンパニオン (Lyrical 以降の `rmw_fastrtps_cpp`。上限の無い
 `uint8[]` フィールドを持つ型のサンプルを運ぶ) の値も含まれます。
-[native buffer のコンパニオントピック](how-it-works.ja.md#native-buffer-のコンパニオントピック) を参照してください。
+[native buffer のコンパニオントピック](how-it-works.ja.md#native-buffer-companion-topics) を参照してください。
 
 ## プロセス内のペア
 
@@ -174,7 +174,7 @@ writer や reader 単位のカウンタ (`HISTORY_LATENCY`、`DATA_COUNT`、`RES
 ありません。したがってこのペアで `RTPS_SENT` のカウンタが動くことはありません (ネットワークに渡した
 DATA サブメッセージを数える `DATA_COUNT` も同様です)。一方で `HISTORY_LATENCY` は動きます。配送は証明され時間も測れるが、数えるべきパケットが無いという
 ことです。ツールは GUID prefix からこのペアを `intra-process` と名付け
-([プロセス内配送](how-it-works.ja.md#プロセス内配送-intra-process))、実測が期待される場所では
+([プロセス内配送](how-it-works.ja.md#intra-process-delivery))、実測が期待される場所では
 data-sharing のペアと同じ扱いにします。配送の証拠があれば `MEASURED` 列は `none(intra-process)`
 または `<kind> (intra-process)` と表示し、ペアは `stats.pairs_delivered` から外れ、したがって
 `stats.pairs_delivered_unmeasured`、`stats.pairs_delivered_absent`、`rtps-sent-absent`、

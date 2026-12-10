@@ -32,8 +32,8 @@ points to the section or the setting that deals with it; the cases with a reprod
 |---|---|---|
 | The QoS of the two sides do not match | `qos-incompatible`, `qos-incompatible-reliability`, `qos-incompatible-durability`, `qos-incompatible-deadline`, `qos-incompatible-liveliness`, `qos-incompatible-ownership`, `qos-incompatible-partition`, `qos-incompatible-but-delivered` | [QoS](pitfalls.md#qos-that-does-not-match) |
 | A topic has a writer or a reader only | `no-matching-writer`, `no-matching-reader` | [QoS](pitfalls.md#qos-that-does-not-match) |
-| The type names or hashes differ | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered`, `type-names-differ-same-type` | [How it works](how-it-works.md) |
-| No transport is shared | `no-common-transport` | [How it works](how-it-works.md) |
+| The type names or hashes differ | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered`, `type-names-differ-same-type` | [How it works](how-it-works.md#decision-rules) |
+| No transport is shared | `no-common-transport` | [How it works](how-it-works.md#decision-rules) |
 | An interface whitelist matches nothing | `interface-whitelist-unknown` | [Whitelist](pitfalls.md#an-interface-whitelist-entry-that-matches-nothing) |
 | Nothing was seen on the wire | `no-traffic-observed` | `FASTDDS_STATISTICS` |
 
@@ -42,7 +42,7 @@ points to the section or the setting that deals with it; the cases with a reprod
 | What the tool prints | Codes | Go to |
 |---|---|---|
 | The two sides are judged to be on different hosts | `different-host`, `shm-locators-ignored-across-hosts` | [Containers](pitfalls.md#containers-without-a-shared-ipc-namespace) |
-| Only IPv6 or TCP locators are shared | `remote-udpv6-only`, `common-tcpv4-locator`, `common-tcpv6-locator` | [How it works](how-it-works.md) |
+| Only IPv6 or TCP locators are shared | `remote-udpv6-only`, `common-tcpv4-locator`, `common-tcpv6-locator` | [How it works](how-it-works.md#hosts-and-addresses) |
 | Multicast does not reach | `multicast-unavailable`, `discovery-multicast-over-wifi` | [Discovery](pitfalls.md#when-discovery-is-the-load) |
 | The whitelist drops the interface | `interface-whitelist-unknown` | [Whitelist](pitfalls.md#an-interface-whitelist-entry-that-matches-nothing) |
 
@@ -61,7 +61,7 @@ points to the section or the setting that deals with it; the cases with a reprod
 | Data-sharing is off or the type is unbounded | `datasharing-disabled-writer`, `datasharing-disabled-reader`, `type-unbounded` | [Data-sharing](pitfalls.md#data-sharing-expected-shm-shown) |
 | The QoS or domain ids decide | `datasharing-qos-unknown`, `datasharing-qos-enabled-both`, `datasharing-domain-ids-match`, `datasharing-domain-ids-unknown`, `datasharing-domain-ids-mismatch` | [Data-sharing page](data-sharing.md) |
 | The traffic was checked against the prediction | `datasharing-unverified-by-traffic`, `datasharing-confirmed-no-traffic`, `datasharing-confirmed-no-data-submessages`, `datasharing-ambiguous-mixed-readers`, `datasharing-data-submessages-sent`, `datasharing-not-used`, `datasharing-ambiguous-participant-traffic`, `datasharing-no-delivery-observed` | [Data-sharing](pitfalls.md#data-sharing-expected-shm-shown) |
-| Both nodes are in one process | `intra-process` | [Statistics page](statistics.md) |
+| Both nodes are in one process | `intra-process` | [Statistics page](how-it-works.md#intra-process-delivery) |
 
 ## The statistics are missing {#stats-missing}
 
@@ -82,7 +82,7 @@ points to the section or the setting that deals with it; the cases with a reprod
 
 | What the tool prints | Codes | Go to |
 |---|---|---|
-| Same host, and the transport follows | `same-host-guid`, `both-shm-locators` | [How it works](how-it-works.md) |
+| Same host, and the transport follows | `same-host-guid`, `both-shm-locators` | [How it works](how-it-works.md#decision-rules) |
 | Traffic was measured on a transport | `measured-udpv4-traffic`, `measured-udpv6-traffic`, `measured-tcpv4-traffic`, `measured-tcpv6-traffic`, `measured-shm-traffic`, `measured-unknown-traffic` | [How it works](how-it-works.md) |
-| An rmw buffer companion topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [How it works](how-it-works.md) |
-| A what-if run | `whatif-setting` | [CLI reference](cli.md) |
+| An rmw buffer companion topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [How it works](how-it-works.md#native-buffer-companion-topics) |
+| A what-if run | `whatif-setting` | [CLI reference](cli.md#whatif-predict-a-setting) |

@@ -300,6 +300,8 @@ run starts the longest first
   ([#72](https://github.com/atinfinity/fastdds_transport_viz/issues/72), [#73](https://github.com/atinfinity/fastdds_transport_viz/issues/73)): `rmw_fastrtps_cpp` and
   `rmw_fastrtps_dynamic_cpp` are accepted silently, another middleware is rejected naming it
   and the fix, an RMW that does not load is rejected with the rmw error.
+- A new reason code goes into both troubleshooting pages (`docs/troubleshooting.md` and `.ja.md`);
+  `test_decision` checks that every code of `ros2 transport codes` appears in both.
 - `test_decision` also holds `decision_rules()` to `decide()` (#257): the codes of every verdict of
   a grid of endpoints lead through the table to its transport with no code left over, and no
   answer of the table is one `decide()` never gives. `test_render_json` holds the table to

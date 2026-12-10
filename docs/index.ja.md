@@ -17,7 +17,7 @@
   最初の表。
 - **トピックが SHM にならない。** [どの場合に当たるか](pitfalls.ja.md) を症状から対処まで。何を変えれば
   よいかは `--advise` と [`advise`](cli.ja.md#advise-適用できる設定) が示し、設定を変えた結果は
-  [`whatif`](cli.ja.md#whatif-設定の予測) が予測します。
+  [`whatif`](cli.ja.md#whatif-predict-a-setting) が予測します。
   zero-copy なら [data-sharing](data-sharing.ja.md)。
 - **CI で使う。** [`check`](how-it-works.ja.md#check-期待するトランスポートのポリシー) で期待する transport の
   ポリシーを確かめ、[`diff`](how-it-works.ja.md#2-つのスナップショットの比較) で 2 回の実行を比較します。
@@ -33,6 +33,7 @@
 
 - [はじめに](getting-started.ja.md) — ビルド (ネイティブ / Docker)、最初の実行、`--stats`、watch モード、web viewer、最初の確認事項
 - [コマンドライン](cli.ja.md) — 書式、出力、`list` のオプション、終了コード
+- [症状から引く](troubleshooting.ja.md) — ツールの表示、理由コードから、対処のある節へ引く
 - [よくある落とし穴](pitfalls.ja.md) — よくある 7 つの問題の再現、見分け方、対処
 - [他のツールとの違い](comparison.ja.md) — Fast DDS Monitor、`ros2 doctor`、`rqt_graph`、`ros2 topic hz` / `bw` との比較と使い分け
 - [仕組み](how-it-works.ja.md) — 判定ルール、理由コード、ホストとアドレス、実行場所、watch モード

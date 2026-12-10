@@ -31,6 +31,7 @@ selected one (above: the detailed view, with the details pane on the right). The
 
 - [Getting started](getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
 - [Command line](cli.md) — synopsis, output, the options of `list`, exit statuses
+- [Troubleshooting by symptom](troubleshooting.md) — from what the tool prints, the reason codes, to the section that deals with them
 - [Common pitfalls](pitfalls.md) — seven common problems: how to reproduce, recognize and fix them
 - [Compared with other tools](comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode

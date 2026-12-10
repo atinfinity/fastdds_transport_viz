@@ -33,8 +33,8 @@
 |---|---|---|
 | 両側の QoS が合わない | `qos-incompatible`, `qos-incompatible-reliability`, `qos-incompatible-durability`, `qos-incompatible-deadline`, `qos-incompatible-liveliness`, `qos-incompatible-ownership`, `qos-incompatible-partition`, `qos-incompatible-but-delivered` | [QoS](pitfalls.ja.md#qos-that-does-not-match) |
 | topic に writer しかない、または reader しかない | `no-matching-writer`, `no-matching-reader` | [QoS](pitfalls.ja.md#qos-that-does-not-match) |
-| 型名やハッシュが違う | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered`, `type-names-differ-same-type` | [仕組み](how-it-works.ja.md) |
-| 共通の transport がない | `no-common-transport` | [仕組み](how-it-works.ja.md) |
+| 型名やハッシュが違う | `type-name-mismatch`, `type-name-mismatch-but-delivered`, `type-hash-mismatch`, `type-information-mismatch`, `type-information-mismatch-but-delivered`, `type-names-differ-same-type` | [仕組み](how-it-works.ja.md#decision-rules) |
+| 共通の transport がない | `no-common-transport` | [仕組み](how-it-works.ja.md#decision-rules) |
 | インターフェースのホワイトリストがどれにも一致しない | `interface-whitelist-unknown` | [ホワイトリスト](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) |
 | 通信が観測されない | `no-traffic-observed` | `FASTDDS_STATISTICS` |
 
@@ -43,7 +43,7 @@
 | ツールの表示 | コード | 行き先 |
 |---|---|---|
 | 両側が別のホストと判定される | `different-host`, `shm-locators-ignored-across-hosts` | [コンテナ](pitfalls.ja.md#containers-without-a-shared-ipc-namespace) |
-| 共通なのが IPv6 か TCP の locator だけ | `remote-udpv6-only`, `common-tcpv4-locator`, `common-tcpv6-locator` | [仕組み](how-it-works.ja.md) |
+| 共通なのが IPv6 か TCP の locator だけ | `remote-udpv6-only`, `common-tcpv4-locator`, `common-tcpv6-locator` | [仕組み](how-it-works.ja.md#hosts-and-addresses) |
 | マルチキャストが届かない | `multicast-unavailable`, `discovery-multicast-over-wifi` | [discovery](pitfalls.ja.md#when-discovery-is-the-load) |
 | ホワイトリストがインターフェースを除外している | `interface-whitelist-unknown` | [ホワイトリスト](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) |
 
@@ -62,7 +62,7 @@
 | data-sharing が無効、または型が unbounded | `datasharing-disabled-writer`, `datasharing-disabled-reader`, `type-unbounded` | [Data-sharing](pitfalls.ja.md#data-sharing-expected-shm-shown) |
 | QoS やドメイン ID で決まる | `datasharing-qos-unknown`, `datasharing-qos-enabled-both`, `datasharing-domain-ids-match`, `datasharing-domain-ids-unknown`, `datasharing-domain-ids-mismatch` | [data-sharing のページ](data-sharing.ja.md) |
 | 実測の通信で予測を確かめた | `datasharing-unverified-by-traffic`, `datasharing-confirmed-no-traffic`, `datasharing-confirmed-no-data-submessages`, `datasharing-ambiguous-mixed-readers`, `datasharing-data-submessages-sent`, `datasharing-not-used`, `datasharing-ambiguous-participant-traffic`, `datasharing-no-delivery-observed` | [Data-sharing](pitfalls.ja.md#data-sharing-expected-shm-shown) |
-| 両ノードが同じプロセスにある | `intra-process` | [statistics のページ](statistics.ja.md) |
+| 両ノードが同じプロセスにある | `intra-process` | [statistics のページ](how-it-works.ja.md#intra-process-delivery) |
 
 ## 計測できない {#stats-missing}
 
@@ -83,7 +83,7 @@
 
 | ツールの表示 | コード | 行き先 |
 |---|---|---|
-| 同じホストで、transport が決まる | `same-host-guid`, `both-shm-locators` | [仕組み](how-it-works.ja.md) |
+| 同じホストで、transport が決まる | `same-host-guid`, `both-shm-locators` | [仕組み](how-it-works.ja.md#decision-rules) |
 | transport 上の通信が実測された | `measured-udpv4-traffic`, `measured-udpv6-traffic`, `measured-tcpv4-traffic`, `measured-tcpv6-traffic`, `measured-shm-traffic`, `measured-unknown-traffic` | [仕組み](how-it-works.ja.md) |
-| rmw のバッファ付随 topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [仕組み](how-it-works.ja.md) |
-| what-if の実行 | `whatif-setting` | [コマンドライン](cli.ja.md) |
+| rmw のバッファ付随 topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [仕組み](how-it-works.ja.md#native-buffer-companion-topics) |
+| what-if の実行 | `whatif-setting` | [コマンドライン](cli.ja.md#whatif-predict-a-setting) |

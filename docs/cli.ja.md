@@ -28,7 +28,7 @@ ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [-
                     [--view simple|detailed] [--wide]
 ```
 
-**`whatif`**: 設定の予測 ([`whatif`](#whatif-設定の予測))
+**`whatif`**: 設定の予測 ([`whatif`](#whatif-predict-a-setting))
 
 ```
 ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@role=writer|reader]
@@ -63,7 +63,7 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--stats] [--color auto|always|never]
 ```
 
-**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#理由コード))
+**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#理由コード)、症状から: [症状から引く](troubleshooting.ja.md))
 
 ```
 ros2 transport codes
@@ -689,7 +689,7 @@ ros2 bag record -o run1 -a
 結果を強調表示します。詳細は
 [仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
 
-## `whatif`: 設定の予測
+## `whatif`: 設定の予測 {#whatif-predict-a-setting}
 
 `ros2 transport whatif DOCUMENT.json --set KEY=VALUE` は、ある設定が保存済みの `--json` 文書の何を
 変えるかを予測します。観測も変更もしません。文書のエンドポイントに、そのままの状態と設定を当てた

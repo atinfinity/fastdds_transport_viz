@@ -106,6 +106,7 @@ another RMW, another operating system or a load test. What other tools are for:
 | Page | What is in it |
 |---|---|
 | [Getting started](docs/getting-started.md) | build (native or Docker), first run, first checks |
+| [Troubleshooting by symptom](docs/troubleshooting.md) | from what the tool prints, the reason codes, to the section that deals with them |
 | [Common pitfalls](docs/pitfalls.md) | seven common problems: how to reproduce, recognize and fix them |
 | [Command line](docs/cli.md) | synopsis, output, the options of `list`, exit statuses |
 | [How it works](docs/how-it-works.md) | decision rules and reason codes |
