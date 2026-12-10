@@ -188,7 +188,7 @@
     if (sel && scene && sel.kind === 'node') {
       // a node of a summarised process (#499): its arrows float, the rest of the graph is dimmed
       const n = scene.model.nodes.get(sel.id);
-      if (!n || !n.process_key || !denseOf(scene).has(n.process_key) || !summarised(n.process_key)) return null;
+      if (!n || !n.process_key || !denseOf(scene).has(n.process_key) || !(modeOf(n.process_key) === 'matrix' || summarised(n.process_key))) return null;
       const hit = edgesOf(scene).filter(e => e.source === sel.id || e.target === sel.id);
       return { edges: new Set(hit.map(e => e.id)), nodes: new Set([sel.id, ...hit.flatMap(e => [e.source, e.target])]) };
     }
@@ -370,7 +370,6 @@
       const g = enter.append('g').attr('class', 'process');
       g.append('rect').attr('rx', 8);
       g.append('text').attr('class', 'head');
-      g.append('g').attr('class', 'matrix');
       return g;
     });
     place(processes.select('rect'));
@@ -398,6 +397,12 @@
           .text((m, i) => (i ? `| ${m}` : m))
           .on('click', (ev, m) => { ev.stopPropagation(); state.insideMode.set(d.process.key, m); render(); });
       });
+    // a g.matrix only in the frame drawn as a matrix
+    processes.each(function (d) {
+      const m = d3.select(this).selectAll('g.matrix').data(matrixed(d) ? [d] : []);
+      m.enter().append('g').attr('class', 'matrix');
+      m.exit().remove();
+    });
     processes.select('g.matrix').each(function (d) { drawMatrix(d3.select(this), d, matrixed(d) ? matrixFor(scene, d.process.key) : null, scene.model); });
   }
 
@@ -1013,7 +1018,8 @@
       if (!c) { select(null); return; }
       const nm = id => (model.nodes.get(id) || { name: id }).name;
       panel.html(`<h2 class="pairtitle">${escapeHtml(nm(c.s))} → ${escapeHtml(nm(c.t))}</h2><div>${c.pairs.length} pair(s), ${c.transport || 'no pair'}</div>` +
-        c.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
+        c.pairs.map(vp => pairCard(vp, false, scene.marks)).join('') +
+        edgesOf(scene).filter(e => e.ghost && c.edges.includes(e.id)).map(e => ghostCard(e.ghost)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
       if (!g) { select(null); return; }
@@ -1211,6 +1217,11 @@
   /** A selected problem selects the pairs that carry its code in the document and view shown now. */
   function followProblem(scene) {
     const sel = state.selection;
+    if (sel && sel.kind === 'cell') {   // the pairs of the cell as it is now (#510)
+      const c = cellOf(scene, sel.id);
+      sel.ids = new Set(c ? c.pairs.map(p => p.id) : []);
+      return;
+    }
     if (!sel || sel.kind !== 'problem') return;
     const p = scene.problems.problems.find(x => x.code === sel.code);
     sel.ids = p ? p.ids : new Set();

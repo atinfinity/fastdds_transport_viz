@@ -2148,3 +2148,84 @@ test('fit: the matrix frame lies inside the graph area on load, with the default
   })()`), true);
   assert.ok(await page.evaluate(K) < 1);
 }));
+
+// ------------------------------------------------------------------ review fixes of the matrix (#510)
+test('matrix: a selected cell follows its pairs when a new document shifts the pair ids', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = denseDoc();
+  await openDoc(page, doc, MATRIX_READY);
+  // a cell of a topic with one pair; the new document puts another pair in front of it, so that its index moves from #0 to #1
+  const pick = await page.evaluate(`(() => {
+    const c = d3.selectAll("#graph g.matrix g.cell").data().find(c => c.pairs.length === 1 && c.pairs[0].topic.pairs.length === 1);
+    return { id: c.id, topic: c.pairs[0].topic.dds_topic, pair: c.pairs[0].id };
+  })()`);
+  const doc2 = JSON.parse(JSON.stringify(doc));
+  const t = doc2.topics.find(x => x.dds_topic === pick.topic);
+  const other = doc2.topics.find(x => x !== t && x.readers[0].node !== t.readers[0].node && x.readers[0].node !== t.writers[0].node
+    && DENSE_NAMES.has(x.readers[0].node));
+  const reader = { ...other.readers[0], dds_topic: t.dds_topic, ros_topic: t.topic, guid: other.readers[0].guid.replace(/04$/, '09') };
+  t.readers.push(reader);
+  t.pairs.unshift({ ...t.pairs[0], reader_guid: reader.guid, reader_node: reader.node });
+  // a recording of the two documents: the selected cell stays while the frame steps
+  const text = [{ ...doc, observed_at: '2026-09-22T00:00:00Z' }, { ...doc2, observed_at: '2026-09-22T00:00:01Z' }].map(d => JSON.stringify(d)).join('\n') + '\n';
+  await page.evaluate(`(() => { const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(text)}], 'cells.jsonl'));
+    document.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: data})); return true; })()`);
+  await page.waitFor('document.title.endsWith("cells.jsonl #1")', 'the recording');
+  await page.waitFor(MATRIX_READY, 'the matrix');
+  await click(page, `#graph g.matrix g.cell[data-id="${pick.id}"]`);
+  await page.waitFor('document.querySelector("#panel .pair")', 'the panel');
+  await page.click('#tl-next');
+  await page.waitFor('document.title.endsWith("cells.jsonl #2")', 'frame 2');
+  assert.deepEqual(await page.evaluate('d3.selectAll("#graph g.matrix g.cell.selected").data().map(c => c.id)'), [pick.id], 'the cell stays selected');
+  await page.click('.tab[data-view="table"]');
+  const got = await page.evaluate(`(() => {
+    const c = d3.selectAll("#graph g.matrix g.cell").data().find(c => c.id === ${JSON.stringify(pick.id)});
+    return { cell: c ? c.pairs.map(p => p.id).sort() : [], rows: d3.selectAll("#pairs-body tr.selected").data().map(d => d.id).sort() };
+  })()`);
+  assert.equal(got.cell.length, 1);
+  assert.deepEqual(got.rows, got.cell);
+}));
+test('matrix: the default URL of the sample and the multi-node process has no g.matrix, g.cell or text.mode', opts, async () => {
+  for (const src of ['sample/sample.json', 'test/fixtures/multi_node_process.json']) {
+    await browser.withPage(url(`?src=${src}`), async (page) => {
+      await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+      assert.equal(await page.count('#graph g.matrix'), 0, src);
+      assert.equal(await page.count('#graph g.cell'), 0, src);
+      assert.equal(await page.count('#graph text.mode'), 0, src);
+    });
+  }
+});
+test('matrix: the frame edges are those of ?inside=lines, and the cell title names the topics', opts, async () => {
+  const doc = denseDoc();
+  const FRAME = 'd3.selectAll("#graph g.edge").data().filter(d => d.frame).map(d => d.id).sort()';
+  let matrixIds;
+  await browser.withPage(url('?src=sample/sample.json'), async (page) => {
+    await openDoc(page, doc, MATRIX_READY);
+    matrixIds = await page.evaluate(FRAME);
+    assert.ok(matrixIds.length > 0);
+    const got = await page.evaluate(`(() => { const g = d3.selectAll("#graph g.matrix g.cell").nodes()[0];
+      return { title: g.querySelector("title").textContent, topics: g.__data__.topics }; })()`);
+    for (const topic of got.topics.slice(0, 12)) assert.ok(got.title.includes(topic), `${topic} in ${got.title}`);
+  });
+  await browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+    await openDoc(page, doc, DENSE_READY);
+    assert.deepEqual(await page.evaluate(FRAME), matrixIds);
+  });
+});
+test('matrix: a node selected by its row label dims the graph, by default and after expand and a switch back', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await openDoc(page, denseDoc(), MATRIX_READY);
+  const node = await page.evaluate('d3.selectAll("#graph g.matrix text.rowl").data()[0]');
+  const dimmed = async () => {
+    await page.evaluate(`(d3.selectAll("#graph g.matrix text.rowl").filter(id => id === ${JSON.stringify(node)}).node().dispatchEvent(new MouseEvent("click", {bubbles: true})), true)`);
+    const r = await page.count('#graph .root.dim');
+    await page.evaluate('(document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true})), true)');
+    return r;
+  };
+  assert.equal(await dimmed(), 1);
+  const sw = which => page.evaluate(`document.querySelector("#graph g.process text.mode tspan.${which}").dispatchEvent(new MouseEvent("click", {bubbles: true}))`);
+  await sw('lines');
+  await page.waitFor(DENSE_READY, 'lines');
+  await clickSummary(page);   // expand
+  await sw('matrix');
+  await page.waitFor(MATRIX_READY, 'the matrix again');
+  assert.equal(await dimmed(), 1);
+}));
