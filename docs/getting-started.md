@@ -38,8 +38,8 @@ source install/setup.bash
 ```
 
 `rosdep` installs the build dependencies (`rclcpp`, Fast DDS headers, `nlohmann-json`),
-the runtime ones (`rmw_fastrtps_cpp`, `demo_nodes_cpp` for the examples) and the test
-dependencies. Those of the [rqt panel](rqt.md) are 500 MB or more where rqt is not installed yet:
+the runtime ones (`rmw_fastrtps_cpp`) and the test
+dependencies (including `demo_nodes_cpp` for the examples). Those of the [rqt panel](rqt.md) are 500 MB or more where rqt is not installed yet:
 add `--skip-keys "python_qt_binding rqt_gui rqt_gui_py"` if you do not use it; everything else
 works without them. `source install/setup.bash` is needed in every shell that runs the tool;
 it also registers the `ros2 transport` command.

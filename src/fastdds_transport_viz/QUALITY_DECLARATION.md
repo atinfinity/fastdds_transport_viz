@@ -150,7 +150,9 @@ Levels are those declared by each package's quality declaration on 2026-09-22; t
 
 ### Optional Direct Runtime ROS Dependencies [5.ii]
 
-None. `demo_nodes_cpp` is a `test_depend`, not a runtime dependency: the launch tests and the
+None.
+
+`demo_nodes_cpp` is a `test_depend`, not a runtime dependency: the launch tests and the
 talker and listener of the [getting started](../../docs/getting-started.md) guide use it, and the
 tool does not load it. It is an example package and has no quality declaration (level 5). Install
 `ros-<distro>-demo-nodes-cpp` separately to follow the first steps of the documentation on a

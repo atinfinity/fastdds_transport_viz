@@ -25,7 +25,7 @@ Forthcoming
   ``exec_depend`` (#488): the tool does not load it, so an apt install no longer pulls in the demo
   nodes. The examples of the documentation that run ``ros2 run demo_nodes_cpp talker`` need
   ``ros-<distro>-demo-nodes-cpp`` installed separately; ``rosdep install`` on a source tree still
-  installs it. The three ``package.xml`` have ``<url>`` tags for the website, the bug tracker and
+  installs it. The Docker images still include the demo nodes. The three ``package.xml`` have ``<url>`` tags for the website, the bug tracker and
   the repository.
 
 2.8.0 (2026-12-07)
