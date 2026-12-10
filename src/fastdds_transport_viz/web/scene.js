@@ -329,6 +329,7 @@
     return `${name.slice(0, k - tail)}\u2026${tail ? name.slice(-tail) : ''}`;
   }
   // ---------------------------------------------------------------- node matrix (#510)
+  const natural = new Intl.Collator('en', { numeric: true });   // /node_2 before /node_10
   /** Metrics of the matrix of a dense process: cell side, label font size, label characters kept, padding (px). */
   const M = { cell: 22, font: 11.5, labelChars: 28, pad: 8 };
   /**
@@ -364,7 +365,7 @@
       if (e.warn) c.warn = true;
       c.marks.add(e.mark === undefined ? ' ' : e.mark);
     }
-    const order = order0.sort((a, b) => partners.get(b).size - partners.get(a).size || (a < b ? -1 : a > b ? 1 : 0));
+    const order = order0.sort((a, b) => partners.get(b).size - partners.get(a).size || natural.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0));
     const at = new Map(order.map((id, i) => [id, i]));
     for (const c of cells.values()) {
       c.row = at.get(c.s);

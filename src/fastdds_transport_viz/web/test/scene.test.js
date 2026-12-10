@@ -819,6 +819,10 @@ test('matrixOf: nodes by number of distinct partners, then name; a node without 
   assert.deepEqual([self.row, self.col, self.id], [0, 0, 'cell|P|/a|/a']);
   assert.deepEqual(m.cells.map(c => [c.row, c.col]), [[0, 0], [0, 1], [0, 2], [1, 3], [2, 0]]);
 });
+test('matrixOf: ties are broken by a natural order, /node_2 before /node_10 (#510)', () => {
+  const { model, edges } = mx(['/node_10', '/node_2', '/node_1'], [['/node_10', '/node_2'], ['/node_2', '/node_1'], ['/node_1', '/node_10']]);
+  assert.deepEqual(S.matrixOf(edges, model, 'P').order, ['/node_1', '/node_2', '/node_10']);
+});
 test('matrixOf: arrows of the same two nodes are one cell; transport, warn, topics and mark are summed (#510)', () => {
   const { model, edges } = mx(['/a', '/b'], [
     ['/a', '/b', { topics: ['/y', '/x'] }],

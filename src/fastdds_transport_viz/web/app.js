@@ -108,7 +108,7 @@
     svg.call(zoom.transform, k < 1 ? d3.zoomIdentity.scale(k) : d3.zoomIdentity);
   }
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
-  const inProblem = vp => !!state.selection && state.selection.kind === 'problem' && state.selection.ids.has(vp.id);
+  const inProblem = vp => !!state.selection && ['problem', 'cell'].includes(state.selection.kind) && state.selection.ids.has(vp.id);
   // the bytes/s mode (#255); client edges are no pub/sub links and stay as they are
   const widthOn = () => state.width && hasStats(state.doc);
   const inWidthMode = d => !!d.traffic && !d.client;   // of the edge as drawn: the graph may be behind another tab
@@ -135,6 +135,18 @@
   const matrixKeys = scene => new Set([...denseOf(scene).keys()].filter(k => modeOf(k) === 'matrix'));
   const summarised = key => !state.insideShow && !state.expanded.has(key);
   const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
+  /** A matrix cell: `selected` for the selected cell, pair or edge inside it or a problem touching it (#510); `hl` in the row or column of the selected node. */
+  const cellSelected = c => {
+    const sel = state.selection;
+    if (!sel) return false;
+    if (sel.kind === 'cell') return sel.id === c.id;
+    if (sel.kind === 'pair') return c.pairs.some(p => p.id === sel.id);
+    if (sel.kind === 'problem') return !!sel.ids && c.pairs.some(p => sel.ids.has(p.id));
+    if (sel.kind === 'edge' || sel.kind === 'ghost') return c.edges.includes(sel.id);
+    return false;
+  };
+  const nodeHl = id => !!state.selection && state.selection.kind === 'node' && state.selection.id === id;
+  const cellClass = c => `cell ${c.warn ? 'warn' : ''} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''} ${cellSelected(c) ? 'selected' : ''} ${nodeHl(c.s) || nodeHl(c.t) ? 'hl' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
@@ -142,6 +154,12 @@
   const locatorText = l => `${l.kind} ${l.address}:${l.port}`;
   const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''}`);
 
+  /** The cell `id` (`cell|<key>|<s>|<t>`) of the matrix of its process (#510). */
+  function cellOf(scene, id) {
+    const key = [...denseOf(scene).keys()].find(k => id.startsWith(`cell|${k}|`));
+    if (!key) return null;
+    return matrixFor(scene, key).cells.find(c => c.id === id) || null;
+  }
   /** The tooltip of an arrow in the simple view: the verdict first (#299). */
   function edgeTitle(d) {
     const ends = d.names ? d.names.join(' → ') : `${d.source} → ${d.target}`;
@@ -358,7 +376,7 @@
     place(processes.select('rect'));
     const info = d => dense.get(d.process.key);
     const matrixed = d => !!info(d) && mkeys.has(d.process.key);
-    processes.select('text.head').attr('x', d => d.x + 7).attr('y', d => d.y + 12)
+    processes.select('text.head').attr('x', d => d.x + (matrixed(d) ? 16 : 7)).attr('y', d => d.y + 12)
       .classed('summary', d => !!info(d) && !matrixed(d))
       .text(d => (info(d) ? processSummary(info(d), !summarised(d.process.key), matrixed(d) ? 'matrix' : 'lines') : d.process.label))
       .on('click', (ev, d) => {
@@ -389,8 +407,8 @@
     const { x, y, labelW } = d.matrix, C = M.cell, nodeName = id => (model.nodes.get(id) || { name: id }).name;
     const label = id => elideMiddle(nodeName(id), M.labelChars);
     const lbl = cls => {
-      const sel = g.selectAll(`text.${cls}`).data(m.order, id => id).join('text').attr('class', cls)
-        .text(label);
+      const sel = g.selectAll(`text.${cls}`).data(m.order, id => id).join('text').attr('class', id => `${cls} ${nodeHl(id) ? 'hl' : ''}`)
+        .text(label).on('click', (ev, id) => { ev.stopPropagation(); select({ kind: 'node', id }); });
       sel.selectAll('title').data(id => [nodeName(id)]).join('title').text(t => t);
       return sel;
     };
@@ -402,8 +420,8 @@
       const e = enter.append('g');
       e.append('rect'); e.append('text'); e.append('title');
       return e;
-    }).attr('class', c => `cell ${c.warn ? 'warn' : ''} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''}`)
-      .attr('data-id', c => c.id);
+    }).attr('class', cellClass).attr('data-id', c => c.id)
+      .on('click', (ev, c) => { ev.stopPropagation(); select({ kind: 'cell', id: c.id, ids: new Set(c.pairs.map(p => p.id)) }); });
     cells.select('rect').attr('x', c => x + c.col * C + 1).attr('y', c => y + c.row * C + 1).attr('width', C - 2).attr('height', C - 2)
       .attr('rx', 3).style('fill', c => (c.transport === 'mixed' || !c.transport ? 'var(--c-none)' : COLORS[c.transport]));
     cells.select('text').attr('x', c => x + c.col * C + C / 2).attr('y', c => y + c.row * C + C / 2)
@@ -990,6 +1008,12 @@
       }
       panel.html(`<h2 class="pairtitle">${escapeHtml(e.names ? e.names[0] : e.source)} → ${escapeHtml(e.names ? e.names[1] : e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
+    } else if (sel.kind === 'cell') {
+      const c = cellOf(scene, sel.id);
+      if (!c) { select(null); return; }
+      const nm = id => (model.nodes.get(id) || { name: id }).name;
+      panel.html(`<h2 class="pairtitle">${escapeHtml(nm(c.s))} → ${escapeHtml(nm(c.t))}</h2><div>${c.pairs.length} pair(s), ${c.transport || 'no pair'}</div>` +
+        c.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'ghost') {
       const g = scene.ghosts.find(x => x.id === sel.id);
       if (!g) { select(null); return; }
@@ -1200,6 +1224,10 @@
     root.classed('dim', !!state.focus);
     outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
     root.selectAll('g.node').attr('class', nodeClass);
+    // the cells and the labels of a matrix follow the selection without a new render (#510)
+    root.selectAll('g.matrix g.cell').attr('class', cellClass);
+    root.selectAll('g.matrix text.rowl').classed('hl', nodeHl);
+    root.selectAll('g.matrix text.coll').classed('hl', nodeHl);
   }
 
   /** The edges drawn now: the bundles of a summarised dense process included (#499). */
