@@ -878,8 +878,9 @@ test('boxes: a process of several nodes is one frame with one label around its n
       label: (t => {
         const [l, top, r] = box(t), cs = getComputedStyle(t), c = document.createElement('canvas').getContext('2d');
         c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-        const m = c.measureText(t.textContent), base = top + m.fontBoundingBoxAscent;
-        return [l, base - m.actualBoundingBoxAscent, r, base + m.actualBoundingBoxDescent];
+        // measureText is in user units, the box in screen pixels: scale by the zoom
+        const m = c.measureText(t.textContent), k = t.getScreenCTM().a, base = top + k * m.fontBoundingBoxAscent;
+        return [l, base - k * m.actualBoundingBoxAscent, r, base + k * m.actualBoundingBoxDescent];
       })(document.querySelector('#graph g.process text')),
       nodes: [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) })),
     };
