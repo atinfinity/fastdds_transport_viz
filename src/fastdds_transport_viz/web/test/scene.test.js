@@ -799,3 +799,105 @@ test('drawnEdges: the arrows inside the process of the selected node are quiet, 
   assert.ok(!S.drawnEdges(edges, model, dense, { selection: { kind: 'edge', id: e0.id } }).find(e => e.id === e0.id).quiet);
   assert.ok(!edges.some(e => e.quiet));   // the input is untouched
 });
+// ------------------------------------------------------------------ node matrix model (#510)
+/** A model of the nodes `names` of one process P plus an outside node `out`, and edges [source, target, extra]. */
+const mx = (names, links) => {
+  const nodes = new Map([...names, 'out'].map(n => [n, { id: n, process_key: n === 'out' ? 'Q' : 'P' }]));
+  const topicVp = (t, i) => ({ id: `p${i}`, topic: { topic: t }, pair: {} });
+  const edges = links.map(([s, t, extra = {}], i) => ({ id: `e${i}`, source: s, target: t, transport: 'SHM', warn: false, mark: ' ',
+    pairs: extra.topics ? extra.topics.map((x, j) => topicVp(x, `${i}.${j}`)) : [topicVp(`/t${i}`, i)], ...extra, topics: undefined }));
+  return { model: { nodes, processes: new Map([['P', { key: 'P', label: 'pid 1' }]]) }, edges };
+};
+test('matrixOf: nodes by number of distinct partners, then name; a node without partner is last (#510)', () => {
+  const { model, edges } = mx(['/d', '/c', '/b', '/a', '/z'], [['/a', '/b'], ['/b', '/a'], ['/a', '/c'], ['/c', '/d'], ['/a', '/a'], ['/a', 'out']]);
+  const m = S.matrixOf(edges, model, 'P');
+  assert.equal(m.key, 'P');
+  // /a has b, c; /b has a; /c has a, d; /d has c; /z none (the self loop and the outside arrow do not count)
+  assert.deepEqual(m.order, ['/a', '/c', '/b', '/d', '/z']);
+  assert.equal(m.cells.length, 5);   // a>b, b>a, a>c, c>d, a>a; the arrow to `out` is no cell
+  const self = m.cells.find(c => c.s === '/a' && c.t === '/a');
+  assert.deepEqual([self.row, self.col, self.id], [0, 0, 'cell|P|/a|/a']);
+  assert.deepEqual(m.cells.map(c => [c.row, c.col]), [[0, 0], [0, 1], [0, 2], [1, 3], [2, 0]]);
+});
+test('matrixOf: arrows of the same two nodes are one cell; transport, warn, topics and mark are summed (#510)', () => {
+  const { model, edges } = mx(['/a', '/b'], [
+    ['/a', '/b', { topics: ['/y', '/x'] }],
+    ['/a', '/b', { topics: ['/x'], transport: 'UDPv4', warn: true, mark: '+' }],
+    ['/b', '/a', { transport: 'UDPv4', mark: '+' }]]);
+  const m = S.matrixOf(edges, model, 'P');
+  assert.equal(m.cells.length, 2);
+  const ab = m.cells.find(c => c.s === '/a');
+  assert.equal(ab.transport, 'mixed');
+  assert.deepEqual(ab.transports, ['SHM', 'UDPv4']);
+  assert.deepEqual(ab.topics, ['/x', '/y']);
+  assert.equal(ab.pairs.length, 3);
+  assert.deepEqual(ab.edges, ['e0', 'e1']);
+  assert.equal(ab.warn, true);
+  assert.equal(ab.mark, '~');
+  const ba = m.cells.find(c => c.s === '/b');
+  assert.deepEqual([ba.transport, ba.warn, ba.mark], ['UDPv4', false, '+']);
+});
+test('matrixOf: a ghost is a cell without topics marked -, and its edges are not touched (#510)', () => {
+  const { model, edges } = mx(['/a', '/b'], [['/a', '/b', { pairs: [], mark: '-', ghost: { key: { topic: '/gone' } }, transport: undefined }]]);
+  const m = S.matrixOf(edges, model, 'P');
+  assert.equal(m.cells.length, 1);
+  assert.deepEqual([m.cells[0].topics, m.cells[0].pairs, m.cells[0].mark, m.cells[0].transport], [[], [], '-', null]);
+});
+test('matrixOf: the dense document has one cell per inside arrow, 4 of them warnings (#510)', () => {
+  const { model, edges } = denseScene();
+  const key = keyOf(model, denseNodeNames()[0]);
+  const m = S.matrixOf(edges, model, key);
+  assert.equal(m.order.length, 21);
+  assert.equal(m.cells.length, 43);
+  assert.equal(m.cells.filter(c => c.warn).length, 4);
+  assert.ok(m.cells.every(c => c.topics.length === 1 && c.transport === 'SHM'));
+  assert.equal(S.matrixOf(edges, model, 'nobody').cells.length, 0);
+});
+test('matrixSize: labels are elided to M.labelChars; the whole is labels plus cells (#510)', () => {
+  assert.deepEqual(S.M, { cell: 22, font: 11.5, labelChars: 28, pad: 8 });
+  const long = S.matrixSize({ order: ['/' + 'x'.repeat(47), '/b'] });
+  assert.equal(long.labelW, 28 * 6.5);
+  assert.equal(long.w, long.labelW + 2 * S.M.cell + S.M.pad);
+  assert.equal(long.h, long.headH + 2 * S.M.cell + S.M.pad);
+  assert.ok(long.headH > 0 && long.headH < long.labelW);
+  const short = S.matrixSize({ order: ['/a', '/bb'] });
+  assert.equal(short.labelW, 3 * 6.5);
+  assert.ok(short.w < long.w && short.h < long.h);
+});
+test('drawnEdges: a matrix draws no arrow inside, only the frame bundles of a folded process (#510)', () => {
+  const { model, edges } = clockScene();
+  const dense = S.denseProcesses(model, edges);
+  const key = [...dense.keys()][0];
+  const folded = S.drawnEdges(edges, model, dense, { expanded: new Set(), selection: null });
+  const ids = es => es.map(e => e.id).sort();
+  for (const opts of [{ matrix: new Set([key]) }, { matrix: new Set([key]), expanded: new Set([key]) }, { matrix: new Set([key]), all: true }]) {
+    const drawn = S.drawnEdges(edges, model, dense, opts);
+    assert.deepEqual(ids(drawn), ids(folded));
+    assert.ok(drawn.every(e => e.frame));
+  }
+  // not even a selected pair or node, nor a mark, brings an inside arrow back
+  const inner = edges.find(e => model.nodes.get(e.source).process_key === key && model.nodes.get(e.target).process_key === key);
+  const marked = edges.map(e => e === inner ? { ...e, mark: '+' } : e);
+  for (const selection of [{ kind: 'edge', id: inner.id }, { kind: 'pair', id: inner.pairs[0].id }, { kind: 'node', id: inner.source }]) {
+    const drawn = S.drawnEdges(marked, model, dense, { matrix: new Set([key]), selection });
+    assert.ok(!drawn.some(e => !e.frame && model.nodes.get(e.source).process_key === key && model.nodes.get(e.target).process_key === key));
+  }
+  // the clock arrows of the selected node leave the bundle, one by one, as in a folded process
+  const sel = S.drawnEdges(edges, model, dense, { matrix: new Set([key]), selection: { kind: 'node', id: inner.source } });
+  assert.ok(sel.some(e => !e.frame && e.source === '/clock_src' && e.target === inner.source));
+  assert.equal(sel.length, folded.length + 1);   // the bundle keeps the other clock arrows
+});
+test('drawnEdges: without `matrix` the result is what it was (#510)', () => {
+  const { model, edges } = denseScene();
+  const dense = S.denseProcesses(model, edges);
+  const key = [...dense.keys()][0];
+  assert.deepEqual(S.drawnEdges(edges, model, dense, { matrix: new Set() }), S.drawnEdges(edges, model, dense));
+  assert.equal(S.drawnEdges(edges, model, dense, { expanded: new Set([key]), matrix: new Set() }).length, 46);
+});
+test('processSummary: a matrix says how many node pairs talk; without a mode the text is unchanged (#510)', () => {
+  const info = { label: 'pid 72', nodes: 21, inside: 43, warn: 4 };
+  assert.equal(S.processSummary(info, false), 'pid 72 · 43 arrows inside hidden (4 warnings) · show');
+  assert.equal(S.processSummary(info, true, 'lines'), 'pid 72 · 43 arrows inside (4 warnings) · hide');
+  assert.equal(S.processSummary({ ...info, cells: 40 }, false, 'matrix'), 'pid 72 · 40 node pairs (4 warnings)');
+  assert.equal(S.processSummary({ ...info, warn: 0, cells: 1 }, true, 'matrix'), 'pid 72 · 1 node pair');
+});

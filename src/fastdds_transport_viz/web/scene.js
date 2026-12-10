@@ -11,9 +11,9 @@
   const api = factory(model);
   root.TransportVizScene = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, (M) => {
+})(typeof globalThis !== 'undefined' ? globalThis : this, (modelApi) => {
   'use strict';
-  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairKey, keyId, markedPairs, pruneNodes, serversOf, isIpcSplit } = M;
+  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairKey, keyId, markedPairs, pruneNodes, serversOf, isIpcSplit } = modelApi;
 
   /** Mark of a visible pair, ' ' when none. */
   function markOf(vp, marks) {
@@ -232,7 +232,8 @@
   }
   /**
    * The edges to draw: all of them, but the inside arrows of a dense process that is not
-   * `expanded` (a Set of process keys, or every one with `all`). Those stay when they touch the
+   * `expanded` (a Set of process keys, or every one with `all`), and those of a process in `matrix` (a Set of
+   * process keys drawn as a node matrix (#510): never, and the process counts as folded whatever `expanded` / `all` say). Those stay when they touch the
    * selected node, are the selected edge / pair / ghost, or carry a change mark.
    * The arrows between such a summarised process and a node outside it are bundled into one
    * frame edge per (outside node, process, direction, transport) (#499), unless they are
@@ -240,10 +241,10 @@
    * at a node: `source` / `target` is `frame:<process key>` there. Without a dense process the
    * input array itself is returned.
    */
-  function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false, doc = null } = {}) {
+  function drawnEdges(edges, model, dense, { expanded = new Set(), selection = null, all = false, doc = null, matrix = new Set() } = {}) {
     if (!dense.size) return edges;
     const sel = selection;
-    const folded = key => !!key && dense.has(key) && !all && !expanded.has(key);
+    const folded = key => !!key && dense.has(key) && (matrix.has(key) || (!all && !expanded.has(key)));
     // the node selected inside a dense process draws its arrows one by one; an outside node's stay bundled
     const selKey = sel && sel.kind === 'node' ? processOf(model, sel.id) : null;
     const selected = e => !!sel && (
@@ -255,6 +256,8 @@
     const frames = new Map();
     for (const e of edges) {
       const sk = processOf(model, e.source), tk = processOf(model, e.target);
+      // a matrix draws no arrow inside its process, whatever is selected or marked (the cells carry that)
+      if (sk && sk === tk && matrix.has(sk)) continue;
       if (sk && sk === tk && folded(sk)) {
         // the arrows inside the process of the selected node are lines only (`quiet`: no label, the panel has the details)
         if (selected(e) && sel.kind === 'node') out.push({ ...e, quiet: true });
@@ -306,10 +309,14 @@
     }
     return out;
   }
-  /** The label of a dense process frame: how many inside arrows are hidden, and the action of a click. */
-  function processSummary(info, expanded) {
-    // `info` is an entry of denseProcesses: {label, nodes, inside, warn}
+  /** The label of a dense process frame: how many inside arrows are hidden (as a matrix: how many node pairs talk), and the action of a click. */
+  function processSummary(info, expanded, mode) {
+    // `info` is an entry of denseProcesses: {label, nodes, inside, warn}; `info.cells` (the cells of its matrix) is optional
     const warn = info.warn ? ` (${info.warn} warning${info.warn === 1 ? '' : 's'})` : '';
+    if (mode === 'matrix') {
+      const n = typeof info.cells === 'number' ? info.cells : info.inside;
+      return `${info.label} \u00b7 ${n} node pair${n === 1 ? '' : 's'}${warn}`;
+    }
     return expanded
       ? `${info.label} \u00b7 ${info.inside} arrows inside${warn} \u00b7 hide`
       : `${info.label} \u00b7 ${info.inside} arrows inside hidden${warn} \u00b7 show`;
@@ -320,6 +327,64 @@
     const k = Math.max(0, keep);
     const tail = Math.floor(k / 2);
     return `${name.slice(0, k - tail)}\u2026${tail ? name.slice(-tail) : ''}`;
+  }
+  // ---------------------------------------------------------------- node matrix (#510)
+  /** Metrics of the matrix of a dense process: cell side, label font size, label characters kept, padding (px). */
+  const M = { cell: 22, font: 11.5, labelChars: 28, pad: 8 };
+  /**
+   * The matrix of the process `key`: one row and column per node, one cell per (source, target)
+   * pair of nodes that an inside arrow joins (a self loop is a cell on the diagonal). `order` is
+   * the process's nodes by number of distinct partners (in and out, itself excluded), most first,
+   * then by name; nodes without a partner come last. A cell sums the arrows of its two nodes:
+   * `transport` is the one transport or 'mixed', `topics` the sorted topic names, `pairs` the visible
+   * pairs, `warn` any warning, `mark` the change mark ('~' when the arrows differ). A removed pair
+   * (ghost) is a cell of no topic marked '-' unless a live arrow shares the cell.
+   */
+  function matrixOf(edges, model, key) {
+    const order0 = [];
+    for (const n of model.nodes.values()) if (n.process_key === key) order0.push(n.id);
+    const inside = edges.filter(e => processOf(model, e.source) === key && processOf(model, e.target) === key);
+    const partners = new Map(order0.map(id => [id, new Set()]));
+    const cells = new Map();
+    for (const e of inside) {
+      if (e.source !== e.target) { partners.get(e.source).add(e.target); partners.get(e.target).add(e.source); }
+      const id = `cell|${key}|${e.source}|${e.target}`;
+      let c = cells.get(id);
+      if (!c) {
+        c = { id, s: e.source, t: e.target, row: 0, col: 0, transport: null, transports: [], topics: [], pairs: [],
+          edges: [], warn: false, mark: ' ', marks: new Set() };
+        cells.set(id, c);
+      }
+      if (e.transport && !c.transports.includes(e.transport)) c.transports.push(e.transport);
+      for (const vp of e.pairs || []) {
+        c.pairs.push(vp);
+        if (!c.topics.includes(vp.topic.topic)) c.topics.push(vp.topic.topic);
+      }
+      c.edges.push(e.id);
+      if (e.warn) c.warn = true;
+      c.marks.add(e.mark === undefined ? ' ' : e.mark);
+    }
+    const order = order0.sort((a, b) => partners.get(b).size - partners.get(a).size || (a < b ? -1 : a > b ? 1 : 0));
+    const at = new Map(order.map((id, i) => [id, i]));
+    for (const c of cells.values()) {
+      c.row = at.get(c.s);
+      c.col = at.get(c.t);
+      c.topics.sort();
+      c.transport = c.transports.length > 1 ? 'mixed' : c.transports[0] || null;
+      c.mark = c.marks.size === 1 ? [...c.marks][0] : '~';
+      delete c.marks;
+    }
+    return { key, order, cells: [...cells.values()].sort((a, b) => a.row - b.row || a.col - b.col) };
+  }
+  /**
+   * The size of the matrix `m` of matrixOf: `labelW` of the row labels, `headH` of the column labels
+   * (turned by -45\u00b0) and the `w` x `h` of the whole, labels and cells (labels are `elideMiddle`d to `M.labelChars`).
+   */
+  function matrixSize(m) {
+    const chars = m.order.reduce((n, id) => Math.max(n, Math.min(id.length, M.labelChars)), 0);
+    const labelW = chars * 6.5;
+    const headH = Math.ceil(labelW * Math.SQRT1_2) + M.pad;
+    return { labelW, headH, w: labelW + m.order.length * M.cell + M.pad, h: headH + m.order.length * M.cell + M.pad };
   }
   // ---------------------------------------------------------------- layout
 
@@ -500,5 +565,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, B, D, denseProcesses, drawnEdges, processSummary, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, B, D, denseProcesses, drawnEdges, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
