@@ -872,7 +872,16 @@ test('boxes: a process of several nodes is one frame with one label around its n
     const box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
     return {
       f: box(document.querySelector('#graph g.process rect')),
-      label: box(document.querySelector('#graph g.process text')),
+      // the glyphs of the label, not its line box: getBoundingClientRect of SVG text spans the
+      // font's ascent and descent, which depend on the font sans-serif resolves to (with a CJK
+      // font the line box reaches 1px above the frame although the glyphs are 3px inside)
+      label: (t => {
+        const [l, top, r] = box(t), cs = getComputedStyle(t), c = document.createElement('canvas').getContext('2d');
+        c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        // measureText is in user units, the box in screen pixels: scale by the zoom
+        const m = c.measureText(t.textContent), k = t.getScreenCTM().a, base = top + k * m.fontBoundingBoxAscent;
+        return [l, base - k * m.actualBoundingBoxAscent, r, base + k * m.actualBoundingBoxDescent];
+      })(document.querySelector('#graph g.process text')),
       nodes: [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) })),
     };
   })()`);
