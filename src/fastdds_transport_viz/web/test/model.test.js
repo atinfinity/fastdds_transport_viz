@@ -114,6 +114,22 @@ test('buildModel: service endpoints without a node name fall back to the partici
   assert.equal(m.hosts.map(h => h.label).join(','), 'local,host:1');
 });
 
+test('/bond is internal: hidden by hideInternal, shown without it (#509)', () => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  const src = doc.topics.find(t => t.topic === '/chatter');
+  const bond = JSON.parse(JSON.stringify(src));
+  bond.topic = '/bond';
+  bond.dds_topic = 'rt/bond';
+  doc.topics.push(bond);
+  const m = M.buildModel(doc);
+  const f = allFilter();
+  const hidden = M.visiblePairs(m, f);
+  assert.ok(hidden.every(vp => vp.topic.topic !== '/bond'));
+  f.hideInternal = false;
+  const shown = M.visiblePairs(m, f);
+  assert.ok(shown.some(vp => vp.topic.topic === '/bond'));
+  assert.ok(M.isInternalTopic({ topic: '/bond' }));
+});
 test('visiblePairs: internal topics, transports, topic and node regexes', () => {
   const m = M.buildModel(sample);
   const f = allFilter();

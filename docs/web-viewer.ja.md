@@ -79,7 +79,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 列 | ホスト (`local`、`host:<id>`、または statistics から得たホスト名) |
 | 箱 | ROS ノード。赤い `+N unmatched` は相手のいないトピック |
 | ノードを囲む細い枠 | ノードが複数あるプロセス ([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)、[#442](https://github.com/atinfinity/fastdds_transport_viz/issues/442))。GUID prefix から判定します。ラベルは statistics があれば `pid <n>`、なければ prefix の `process <バイト>` で、枠の上に 1 回だけ出し、中のノードに pid の行はありません。ノードが 1 つのプロセスに枠はなく、pid か `process <バイト>` はノードの 2 行目に出ます。複数のプロセスにまたがるノードはどの枠にも入らず、名前の下に `<n> processes` と出ます。凡例の「process」は、そのような枠がグラフにあるときだけ出ます |
-| 枠のラベル `pid 72 · 212 arrows inside hidden (20 warnings) · show` | ノードが 8 個を超え、そのノード同士を結ぶ矢印が 30 本を超えるプロセスは、内部の矢印を描きません。ほかのプロセスへの矢印を読みやすくするためです ([#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499))。ラベルは隠した矢印の数と、そのうちの warning の数を示します (1 件なら `1 warning`、0 件なら括弧は出ません)。クリックすると描き (`212 arrows inside (20 warnings) · hide`)、もう一度クリックすると隠します。プロセス内のノードを選ぶとそのノードの矢印だけを描いて残りを薄くし、Table の行を選んだときも同じです 外のノードと畳んだプロセスを結ぶ矢印は、ノード・向き・トランスポートごとに 1 本へ束ね、枠の辺につないで、トピック名 (複数ならその数) と届くノード数を示します (`/clock → 20 nodes · SHM`)。クリックするとその pair の一覧が出ます。プロセス内のノードを選ぶと、そのノードの矢印だけ個別に描きます。プロセス内の矢印は線だけで、ラベルは付けません (詳細は右のパネル)。その矢印を単独で選んだときはラベルが付きます。内部を表示した状態 (`?inside=show`) ではすべて個別に描くため、重なることがあります。 |
+| 枠のラベル `pid 72 · 211 arrows inside hidden (20 warnings) · show` | ノードが 8 個を超え、そのノード同士を結ぶ矢印が 30 本を超えるプロセスは、内部の矢印を描きません。ほかのプロセスへの矢印を読みやすくするためです ([#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499))。ラベルは隠した矢印の数と、そのうちの warning の数を示します (1 件なら `1 warning`、0 件なら括弧は出ません)。クリックすると描き (`211 arrows inside (20 warnings) · hide`)、もう一度クリックすると隠します。プロセス内のノードを選ぶとそのノードの矢印だけを描いて残りを薄くし、Table の行を選んだときも同じです 外のノードと畳んだプロセスを結ぶ矢印は、ノード・向き・トランスポートごとに 1 本へ束ね、枠の辺につないで、トピック名 (複数ならその数) と届くノード数を示します (`/clock → 20 nodes · SHM`)。クリックするとその pair の一覧が出ます。プロセス内のノードを選ぶと、そのノードの矢印だけ個別に描きます。プロセス内の矢印は線だけで、ラベルは付けません (詳細は右のパネル)。その矢印を単独で選んだときはラベルが付きます。内部を表示した状態 (`?inside=show`) ではすべて個別に描くため、重なることがあります。 |
 | `/bt_navigator_navi…poses_rclcpp_node` | 箱に収まらない長いノード名は、先頭と末尾を残して中ほどを省略します。全名は箱にマウスを載せると表示されます。箱の幅は変わりません |
 | 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
 | 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
@@ -91,6 +91,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | `✕ IPC split` | SHM か data-sharing を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
 
 `?inside=show` を付けると、そのようなプロセスの内部の矢印をすべて、ページを開いた時点で描きます (`index.html?src=nav2.json&inside=show`)。
+`pid 72 · 211 arrows` の例は、`/bond` を表示していた #509 より前のフィルタで見た Nav2 のキャプチャです。矢印の大半は `/bond` です。今の既定のフィルタでは、このプロセスの内部の矢印は 30 本で、普通に描かれます。
 
 矢印をクリックすると詳細ペインにそのペアの一覧が出ます。transport、確信度、実測トラフィック、
 理由コードとその説明・対処 (文書の `reason_code_descriptions` / `reason_code_remedies` から)、locator、QoS
@@ -152,7 +153,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 ![table view](images/web-viewer-table.jpg)
 
 フィルタ (トピックの正規表現、ノードの正規表現、transport のチェックボックス、`/parameter_events`、
-`/rosout` と、すべての endpoint が親トピックに畳み込まれた (`buffer_parent_guid`) native buffer の
+`/rosout`、`/bond` (lifecycle のハートビート。管理ノード間の全結合になる) と、すべての endpoint が親トピックに畳み込まれた (`buffer_parent_guid`) native buffer の
 コンパニオントピックを隠す「hide ROS internal topics」) はグラフ、表、矢印のパネルに適用されます (ノードの
 パネルはそのノードの全トピックを常に表示)。ノードの
 フィルタは `--node` と同じ意味論です。writer か reader が一致するノードに属するペアを残し、グラフ

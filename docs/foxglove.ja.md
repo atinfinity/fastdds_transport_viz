@@ -122,7 +122,7 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 - **Topic**: 文書のトピック。既定は `/transport_viz/document`。データソースの `String` のトピックから選べるので、
   リマップした文書のトピック (`--ros-args -r /transport_viz/document:=/other`) や、`ros2 transport bag --topic`
   で書いたトピックにも使えます。ライブソースでは使いません。
-- **Hide internal topics**: 既定で有効。`/parameter_events`、`/rosout`、まとめられたバッファの付随トピック
+- **Hide internal topics**: 既定で有効。`/parameter_events`、`/rosout`、`/bond` (lifecycle のハートビート)、まとめられたバッファの付随トピック
   (そのカウンタは親トピックのペアに含まれています) のペアを、web viewer と同じように隠します。同じ切り替えが表の
   上のバーにもあります。
 

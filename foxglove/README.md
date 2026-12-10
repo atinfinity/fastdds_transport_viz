@@ -11,7 +11,7 @@ documents with the web viewer's own `web/model.js`. How to publish the documents
 The panel shows the latest document of the current frame: one row per pair with its topic,
 writer and reader nodes, transport, confidence, measured traffic, verdict and warnings (the
 findings are the tooltip of the warnings). Internal topics are hidden until you clear **Hide
-internal topics**: `/parameter_events`, `/rosout` and the folded buffer companion topics, whose
+internal topics**: `/parameter_events`, `/rosout`, `/bond` (the lifecycle heartbeat, a full mesh between managed nodes) and the folded buffer companion topics, whose
 counters are already in their parent's pairs. The topic is a panel setting, chosen from the
 String topics of the data source, for a document topic renamed with `--ros-args -r`. A message
 that is not a document shows why.

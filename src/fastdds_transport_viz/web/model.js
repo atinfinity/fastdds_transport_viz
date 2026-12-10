@@ -15,7 +15,7 @@
   'use strict';
 
   const TRANSPORTS = ['UDPv4', 'UDPv6', 'TCPv4', 'TCPv6', 'SHM', 'DATA_SHARING', 'NONE'];
-  const INTERNAL_TOPICS = new Set(['/parameter_events', '/rosout']);
+  const INTERNAL_TOPICS = new Set(['/parameter_events', '/rosout', '/bond']);
 
   /** What the rmw reports for a node whose ros_discovery_info it has not received. */
   const UNKNOWN_NODE_NAME = '_NODE_NAMESPACE_UNKNOWN_/_NODE_NAME_UNKNOWN_';
@@ -44,7 +44,7 @@
     return eps.length > 0 && eps.every(ep => !!ep.buffer_parent_guid);
   }
 
-  /** What "hide ROS internal topics" hides: /parameter_events, /rosout and folded companion topics. */
+  /** What "hide ROS internal topics" hides: /parameter_events, /rosout, /bond (the bondcpp lifecycle heartbeat) and folded companion topics. */
   function isInternalTopic(topic) {
     return INTERNAL_TOPICS.has(topic.topic) || isFoldedBufferCompanion(topic);
   }

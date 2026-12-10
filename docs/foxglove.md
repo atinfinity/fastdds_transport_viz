@@ -129,8 +129,8 @@ The panel's settings, in the settings sidebar of Foxglove, are kept in the layou
   `String` topics of the data source, for a document topic that was remapped
   (`--ros-args -r /transport_viz/document:=/other`) or written with `ros2 transport bag --topic`.
   The live source leaves it unused.
-- **Hide internal topics**: on by default. It hides the pairs of `/parameter_events`, `/rosout`
-  and the folded buffer companion topics, whose counters are already in the pairs of their
+- **Hide internal topics**: on by default. It hides the pairs of `/parameter_events`, `/rosout`,
+  `/bond` (the lifecycle heartbeat, a full mesh between managed nodes) and the folded buffer companion topics, whose counters are already in the pairs of their
   parent topic, as the web viewer does. The same switch is in the bar above the table.
 
 ## Limits

@@ -44,6 +44,18 @@ test("a document: one row per pair, with endpoints, transport and verdict", () =
   assert.ok(result.rows.some(r => r.internal && r.topic === "/parameter_events"));
 });
 
+test("/bond is an internal topic (#509)", () => {
+  const doc = JSON.parse(sampleText("sample.json"));
+  const bond = JSON.parse(JSON.stringify(doc.topics.find((t: { topic: string }) => t.topic === "/chatter")));
+  bond.topic = "/bond";
+  bond.dds_topic = "rt/bond";
+  doc.topics.push(bond);
+  const result = adaptDocumentMessage({ data: JSON.stringify(doc) });
+  assert.ok(result.ok);
+  const rows = result.rows.filter(r => r.topic === "/bond");
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every(r => r.internal));
+});
 test("a document with warnings: the codes and the findings of the pair", () => {
   const rows = rowsOf("shm_split.json");
   const split = rows.find(r => r.topic === "/chatter");

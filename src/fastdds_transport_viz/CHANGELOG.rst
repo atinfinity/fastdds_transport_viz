@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer and Foxglove panel: "hide ROS internal topics" also hides ``/bond`` (the
+  lifecycle heartbeat, a full mesh between managed nodes) (#509). With it on, the Nav2
+  capture's ``pid 72`` has 30 arrows inside and is drawn as usual.
 * The web viewer no longer draws the arrows inside a process of more than 8 nodes with more
   than 30 arrows between them: the frame label reads ``pid 72 · 211 arrows inside hidden
   (20 warnings) · show`` and a click draws them (``?inside=show`` draws them at load);
