@@ -323,7 +323,7 @@
   }
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 130 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 120 };
 
   // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
   // Only a process of several nodes takes room for its frame (processTop for the label above,
@@ -379,14 +379,13 @@
       const left = x + L.hostPad, top = L.top + L.hostPad + 30;
       let zx = left, zy = top, right = left, bottom = top;
       for (const z of zones) {
-        // room for the labels beside a dense process (#499): a column boundary at a process in `wide` is wider
+        // room for the labels beside a dense process (#499): a column boundary next to a process in `wide`, also between its own columns, is wider
         const keysIn = c => new Set(z.cells.filter(x => x.c === c).map(x => x.n.process_key || null));
         const colX = [0];
         for (let c = 1; c < z.cols; c++) {
           const a = keysIn(c - 1), b = keysIn(c);
-          const same = a.size === 1 && b.size === 1 && [...a][0] === [...b][0];
           const near = [...a, ...b].some(k => k && wide.has(k));
-          colX.push(colX[c - 1] + L.nodeW + L.colGap + (near && !same ? L.denseGap : 0));
+          colX.push(colX[c - 1] + L.nodeW + L.colGap + (near ? L.denseGap : 0));
         }
         const w = pad * 2 + colX[z.cols - 1] + L.nodeW;
         const size = new Map();

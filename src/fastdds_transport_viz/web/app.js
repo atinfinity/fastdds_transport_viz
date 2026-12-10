@@ -82,8 +82,29 @@
      <marker id="arrow-fixed-${t}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>`).join(''));
   const ARROWHEAD = 15;   // px from the end of the line to the tip of an arrow-fixed marker
-  svg.call(d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform)));
-
+  const zoom = d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform));
+  svg.call(zoom);
+  const FIT_SLACK = 12;    // px of the drawing that may lie outside the graph area before it is zoomed out
+  const FIT_MARGIN = 20;   // px kept free around a graph that is zoomed out to fit (#499)
+  /**
+   * The first time the graph of a newly opened document is drawn, zoom out until the whole of it is
+   * in view (never in, never above 1); a graph that already fits keeps the identity transform. Done
+   * once per document: live updates, filters, selections, show/hide and resizing keep the view.
+   */
+  function fitOnce() {
+    if (!state.fitPending) return;
+    const w = svg.node().clientWidth, h = svg.node().clientHeight;
+    if (!w || !h) return;   // not laid out (another tab is shown): wait
+    const bb = root.node().getBBox();   // what is drawn: boxes, arrows, labels and pills
+    if (!bb.width || !bb.height) return;
+    state.fitPending = false;
+    const right = bb.x + bb.width, bottom = bb.y + bb.height;
+    // a few px of overhang (an arrowhead, a pill) is not worth a zoom
+    const fits = right <= w + FIT_SLACK && bottom <= h + FIT_SLACK;
+    const k = fits ? 1 : Math.min(1, (w - FIT_MARGIN) / right, (h - FIT_MARGIN) / bottom);
+    zoom.scaleExtent([Math.min(0.2, k), 3]);
+    svg.call(zoom.transform, k < 1 ? d3.zoomIdentity.scale(k) : d3.zoomIdentity);
+  }
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
   const inProblem = vp => !!state.selection && state.selection.kind === 'problem' && state.selection.ids.has(vp.id);
   // the bytes/s mode (#255); client edges are no pub/sub links and stay as they are
@@ -243,6 +264,7 @@
     nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
     elideNames(nodesAll);
+    fitOnce();
   }
   const ELIDE_FROM = 22;   // a name of this many characters or fewer is never measured
   const elideCache = new Map();   // name + available width -> the elided name (#499)
@@ -1180,6 +1202,7 @@
     }
     if (!state.changes && !state.hold) state.changesOnly = false;
     const oldModel = state.model;
+    if (!oldModel || (!keepSelection && !opts.live)) state.fitPending = true;   // a new document, not a frame of one
     state.doc = doc;
     state.live = !!opts.live || replay.live;
     state.model = buildModel(doc);

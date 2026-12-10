@@ -2000,3 +2000,50 @@ test('theme: the dark colour scheme changes --bg (#436)', opts, () => browser.wi
   assert.notEqual(dark, light);
   assert.equal(dark, '#0d1117');
 }));
+
+// ------------------------------------------------------------------ fit on load (#499)
+const K = 'd3.zoomTransform(document.getElementById("graph")).k';
+const TX = 'JSON.stringify(d3.zoomTransform(document.getElementById("graph")))';
+const small = (page, w, h) => page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+/** Every node box lies inside the graph area (the svg), with a pixel of slack for rounding. */
+const BOXES_IN_VIEW = `(() => {
+  const a = document.getElementById("graph").getBoundingClientRect();
+  return [...document.querySelectorAll("#graph g.node rect")].every(r => {
+    const b = r.getBoundingClientRect();
+    return b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
+  });
+})()`;
+/** The labels and pills of the arrows lie inside the svg as well (the slack is FIT_SLACK of app.js). */
+const LABELS_IN_VIEW = `(() => {
+  const a = document.getElementById("graph").getBoundingClientRect();
+  return [...document.querySelectorAll("#graph g.edge text, #graph g.edge rect")].every(r => {
+    const b = r.getBoundingClientRect();
+    return b.right <= a.right + 13 && b.bottom <= a.bottom + 13 && b.left >= a.left - 13;
+  });
+})()`;
+test('fit: a graph wider than the graph area is zoomed out on load until every node is inside', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  await small(page, 1000, 700);
+  await openDoc(page, denseDoc(), DENSE_READY);
+  const k = await page.evaluate(K);
+  assert.ok(k < 1 && k > 0.2, `scale ${k}`);
+  assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
+  assert.equal(await page.evaluate(LABELS_IN_VIEW), true);
+}));
+test('fit: a graph that fits keeps the identity transform', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  await small(page, 1600, 1000);
+  await openDoc(page, sample, 'document.querySelector("#graph g.node")');
+  assert.equal(await page.evaluate(TX), '{"k":1,"x":0,"y":0}');
+}));
+test('fit: filters, show/hide and a resize keep the zoom the user chose', opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  await small(page, 1000, 700);
+  await openDoc(page, denseDoc(), DENSE_READY);
+  await page.evaluate(`(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`);
+  const chosen = await page.evaluate(TX);
+  assert.notEqual(chosen, '{"k":1,"x":0,"y":0}');
+  await clickSummary(page);
+  await typeFilter(page, 'filter-node', 'a');
+  await setChecked(page, '#filter-internal', false);
+  await small(page, 900, 600);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await page.evaluate(TX), chosen);
+}));

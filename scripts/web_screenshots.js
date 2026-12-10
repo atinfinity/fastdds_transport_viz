@@ -28,7 +28,8 @@ async function shoot(browser, url, out, {width, height, scale = 1.5, scheme = 'l
   await browser.withPage(url, async page => {
     await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: scale, mobile: false});
     await page.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: scheme}]});
-    await sleep(600);
+    await page.send('Page.reload');   // the graph is fitted to the window it is first drawn in (#499)
+    await sleep(1200);
     if (prepare) await prepare(page);
     await sleep(500);
     const r = await page.send('Page.captureScreenshot', {format: 'jpeg', quality});

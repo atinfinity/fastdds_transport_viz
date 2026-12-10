@@ -741,11 +741,11 @@ test('layout: a column boundary at a wide process is denseGap wider, and the zon
   // the shift only grows from left to right, by denseGap at each boundary next to the dense process
   assert.ok(shifts.every((s, i) => i === 0 || (s - shifts[i - 1]) % S.L.denseGap === 0 && s >= shifts[i - 1]));
   assert.ok(shifts[shifts.length - 1] > 0);
-  // inside the process, between its own columns, no gap is added
+  // inside the process, between its own columns, the same gap is added: the same width collapsed or expanded
   const own = [...model.nodes.values()].filter(n => n.process_key === key);
   const cols = [...new Set(own.map(n => b.pos.get(n.id).x))].sort((p, q) => p - q);
   assert.ok(cols.length > 1);
-  assert.deepEqual(cols.slice(1).map((x, i) => x - cols[i]), cols.slice(1).map(() => S.L.nodeW + S.L.colGap));
+  assert.deepEqual(cols.slice(1).map((x, i) => x - cols[i]), cols.slice(1).map(() => S.L.nodeW + S.L.colGap + S.L.denseGap));
   assert.ok(b.width > a.width);
   assert.equal(b.width - a.width, shifts[shifts.length - 1]);
 });

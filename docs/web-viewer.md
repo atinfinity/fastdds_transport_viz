@@ -31,6 +31,10 @@ The page starts with `web/sample/sample.json`, a real capture of talker/listener
 plus the bounded verification nodes with statistics enabled. **Load sample** in
 the **⋯** menu brings it back after another document.
 
+When a document is opened and its graph is wider or taller than the graph area, the graph is
+zoomed out once so that all of it is in view (never larger than 100 %); a graph that fits is
+shown as it is. After that the view is yours: the wheel zooms, a drag pans, and filters,
+live updates and showing or hiding arrows do not move it.
 ## Simple and detailed
 
 The page has two views, as the [table of the CLI](cli.md#simple-and-detailed) does. They show the same
