@@ -3,8 +3,9 @@
 These tools answer different questions and work well side by side. Checked on 2026-11-30
 against Fast DDS Monitor 4.2.0 (the open-source Community edition, its documentation and
 source; not run, and the Pro edition was not looked at), ros2cli 0.32 (Jazzy)
-and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and 1.8.5 (Lyrical). On 2026-12-11 it was
-checked against ros2_tracing (its README and design document, and tracetools 8.2.6 in Jazzy; not run).
+and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and 1.8.5 (Lyrical). ros2_tracing was
+checked on 2026-12-11 against its README and design document and tracetools 8.2.6 in Jazzy
+(not run).
 
 | Tool | Answers | Does not |
 |---|---|---|
