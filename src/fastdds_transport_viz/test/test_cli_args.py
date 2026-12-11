@@ -26,6 +26,11 @@ from ament_index_python.packages import get_package_prefix
 import pytest
 from test_json_schema import ADVISE_SCHEMA, load, SCHEMA, undeclared_keys, VALIDATOR
 
+# Under pytest-xdist (CMakeLists.txt: -n 4) each worker runs on a ROS domain of its own, 1 to 4,
+# so that the live runs of one worker do not keep the discovery of another's from going quiet.
+_XDIST_WORKER = os.environ.get('PYTEST_XDIST_WORKER', '')
+if _XDIST_WORKER.startswith('gw'):
+    os.environ['ROS_DOMAIN_ID'] = str(1 + int(_XDIST_WORKER[2:]))
 BINARY = os.path.join(get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
                       'transport_viz')
 SAMPLES = pathlib.Path(__file__).resolve().parents[1] / 'web' / 'sample'

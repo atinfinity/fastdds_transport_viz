@@ -12,7 +12,10 @@
 #      build tools the farm brings itself (colcon, compiler); committed to a temporary image.
 #   2. `--network none` on that image:
 #        - `colcon list` from the repository root gives exactly the three packages
-#        - colcon build, colcon test, `colcon test-result --verbose` with 0 failures
+#        - colcon build, colcon test, `colcon test-result --verbose` with 0 failures. The tests
+#          run as in .github/actions/colcon-build-test (#265): CTEST_PARALLEL_LEVEL=8, the build
+#          with -DFTV_LARGE_DEV_SHM=ON (--shm-size=512m, as CI), and the two Python packages
+#          beside the C++ package's tests, on ROS domain 9 and a log base of their own.
 #      ament_xmllint is excluded from the ctest run: it fetches package_format3.xsd over http,
 #      which cannot work offline (the build farm has a network for its tests).
 #   3. still `--network none`: each package alone, from `git archive HEAD src/<pkg>`, in
@@ -72,10 +75,29 @@ docker run "${offline[@]}" --name "$tag-s2" -v "$work/repo:/repo:ro" "$image" ba
   source "/opt/ros/$ROS_DISTRO/setup.bash"
   n="$(cd /repo && colcon --log-base /ws/log list -n | tee /dev/stderr | wc -l)"
   [ "$n" -eq 3 ] || { echo "FAIL: colcon list from the repository root gives $n packages, not 3" >&2; exit 1; }
-  colcon build --base-paths /repo --event-handlers console_cohesion+
+  # -DFTV_LARGE_DEV_SHM=ON as in .github/actions/colcon-build-test: the --shm-size above is
+  # large, so the tests that fill /dev/shm need no lock
+  colcon build --base-paths /repo --event-handlers console_cohesion+ \
+    --cmake-args -DFTV_LARGE_DEV_SHM=ON
+  # as in the action: eight CTest tests at a time, each launch test on a ROS domain of its own
+  export CTEST_PARALLEL_LEVEL=8 QT_QPA_PLATFORM=offscreen
+  # The Python packages beside the C++ tests, on ROS domain 9 (no test of the C++
+  # package uses it) and a log base of their own. env --default-signal: a background command
+  # of a script ignores SIGINT, and so would the processes these tests interrupt.
   # ctest-args: see the header for xmllint
-  colcon test --base-paths /repo --event-handlers console_direct+ --ctest-args -E xmllint
-  colcon test-result --verbose'
+  ROS_DOMAIN_ID=9 env --default-signal=INT,QUIT \
+    colcon --log-base /ws/log/python test --base-paths /repo --packages-skip fastdds_transport_viz \
+    --event-handlers console_cohesion+ --return-code-on-test-failure --ctest-args -E xmllint \
+    > /ws/log_python_tests.txt 2>&1 &
+  python_tests=$!
+  failed=0
+  colcon test --base-paths /repo --packages-select fastdds_transport_viz \
+    --event-handlers console_direct+ --return-code-on-test-failure --ctest-args -E xmllint || failed=$?
+  wait "$python_tests" || failed=$?
+  echo "== colcon test of the Python packages"
+  cat /ws/log_python_tests.txt
+  colcon test-result --verbose
+  exit "$failed"'
 
 stage "stage 3: each package alone, BUILD_TESTING=OFF (--network none)"
 docker run "${offline[@]}" --name "$tag-s3" -v "$work/pkgs:/pkgs:ro" "$image" bash -ec '

@@ -234,7 +234,8 @@ if(BUILD_TESTING)
   # document. Domains are handed out from 10 upward in the order below, skipping the ones a
   # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 200-205
   # test_observers) and staying at or below 101: higher domains put the RTPS ports in Linux's
-  # ephemeral range. Domain 0 is left to the pytest and CLI tests, and 9 to the tests of the Python
+  # ephemeral range. Domain 0 is left to the pytest and CLI tests (1-4 to the pytest-xdist
+  # workers of test_cli_args), and 9 to the tests of the Python
   # packages, which CI runs beside these (.github/actions/colcon-build-test). A new launch test goes
   # through ftv_add_launch_test unless it sets ROS_DOMAIN_ID itself.
   set(FTV_NEXT_TEST_DOMAIN 10)
@@ -262,7 +263,20 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
   # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
   # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
-  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300)
+  # pytest-xdist spreads its tests over four processes where it is installed (a test_depend,
+  # but a farm may lack it): about 3x faster, and it was alone at the top of the critical path.
+  # The tests are independent runs of the binary; each worker has a ROS domain of its own (1-4,
+  # test_cli_args.py), so that live runs on several workers do not disturb each other.
+  find_package(Python3 QUIET COMPONENTS Interpreter)
+  set(ftv_pytest_xdist_env "")
+  if(Python3_Interpreter_FOUND)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import xdist"
+      RESULT_VARIABLE ftv_xdist_missing OUTPUT_QUIET ERROR_QUIET)
+    if(NOT ftv_xdist_missing)
+      set(ftv_pytest_xdist_env ENV "PYTEST_ADDOPTS=-n 4")
+    endif()
+  endif()
+  ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300 ${ftv_pytest_xdist_env})
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
@@ -323,12 +337,12 @@ if(BUILD_TESTING)
   endif()
   # The longest tests first when several run at a time: a long one that starts late runs on
   # alone (#277). Every test of 15 s or more, in seconds on Lyrical, eight at a time: CI run
-  # 46654591289, the two watch_tty tests from a local run, test_cli_args alone on Jazzy. Only
-  # their order matters.
+  # 46654591289, the two watch_tty tests from a local run, test_cli_args an estimate with
+  # pytest-xdist (82 s serial, alone on Jazzy). Only their order matters.
   function(ftv_test_cost seconds)
     set_tests_properties(${ARGN} PROPERTIES COST ${seconds})
   endfunction()
-  ftv_test_cost(85 test_cli_args)
+  ftv_test_cost(35 test_cli_args)
   ftv_test_cost(77 test_launch_test_stats.py)
   ftv_test_cost(70 test_launch_test_watch_tty_scroll.py)
   ftv_test_cost(51 test_launch_test_watch.py)

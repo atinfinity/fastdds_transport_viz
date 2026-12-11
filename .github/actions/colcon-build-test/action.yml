@@ -128,7 +128,7 @@ runs:
         # The two Python packages only run the built tool, so their tests go beside the C++
         # package's, not after them (#265): about 20 s, and 45 s with the Qt tests. They get a
         # ROS domain no test of the C++ package uses (CMakeLists.txt; its pytest tests are on
-        # 0) and a log directory of their own, so that neither run replaces the other's
+        # 0-4) and a log directory of their own, so that neither run replaces the other's
         # log/latest_test. A background command of a script ignores SIGINT, and so would the
         # Python processes these tests interrupt: hence env --default-signal.
         ROS_DOMAIN_ID=9 env --default-signal=INT,QUIT \

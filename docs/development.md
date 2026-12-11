@@ -242,7 +242,8 @@ gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt`
 `test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
 above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
-`fastdds_transport_viz_cli` package, `test_observers` uses 200-205. CI runs the tests of the Python packages
+`fastdds_transport_viz_cli` package, 1-4 to the pytest-xdist workers of `test_cli_args`
+(one each), and `test_observers` uses 200-205. CI runs the tests of the Python packages
 beside the C++ package's, on domain 9, which no test of the C++ package uses. A new launch test is added with
 `ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
 nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with
@@ -628,8 +629,8 @@ http (the build farm has a network for its tests). Last, still offline, each pac
 from a `git archive` of its own directory, in dependency order (`fastdds_transport_viz`,
 `fastdds_transport_viz_cli`, `rqt_transport_viz`) with `-DBUILD_TESTING=OFF`, and the install of
 `fastdds_transport_viz` must hold `transport_viz_web` and `web/index.html`. A dependency that no
-`package.xml` declares, or a file outside a package's directory, fails the job. It takes 20 to 40
-minutes (`timeout-minutes`: 90).
+`package.xml` declares, or a file outside a package's directory, fails the job. The tests run 8 at
+a time, as in the job above, and the job takes 10 to 15 minutes (`timeout-minutes`: 90).
 
 A second job, `integration`, runs every scenario of `scripts/integration_test.sh` on the
 runner VM, on x86_64 and on arm64, for the merge commit on `main` and on
