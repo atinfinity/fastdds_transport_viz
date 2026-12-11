@@ -17,7 +17,7 @@
 //                                                # matrix = the frame's switch clicked. SRC is a document under web/, a URL or a file
 //                                                # path; default env FTV_NONDENSE_SRC or ~/fastdds_transport_viz/build/jazzy/scale/
 //                                                # nav2.viz.json; skipped with a message if missing. FTV_CLIP=1 crops to the first frame.
-//   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running serve.py, e.g. http://localhost:8000/
+//   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running transport_viz_web, e.g. http://localhost:8765/
 //
 // Set FTV_WEB_ROOT to another checkout (a `git worktree` of main) to shoot its viewer.
 'use strict';

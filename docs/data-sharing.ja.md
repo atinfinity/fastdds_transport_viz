@@ -1,6 +1,6 @@
 # Data-sharing (zero-copy) 配送
 
-> 英語版が正です。この文書は 2026-11-30 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-04 時点の英語版に対応しています。
 
 writer と reader が同じホストにあり、型が bounded (サイズ上限あり) なら、Fast DDS はすべての
 transport を迂回できます。reader が writer の履歴を直接マップする data-sharing 配送です。

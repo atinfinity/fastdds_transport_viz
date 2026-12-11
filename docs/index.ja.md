@@ -1,6 +1,6 @@
 # fastdds_transport_viz
 
-> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-12 時点の英語版に対応しています。
 
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
@@ -21,7 +21,8 @@
   zero-copy なら [data-sharing](data-sharing.ja.md)。
 - **CI で使う。** [`check`](how-it-works.ja.md#check-期待するトランスポートのポリシー) で期待する transport の
   ポリシーを確かめ、[`diff`](how-it-works.ja.md#2-つのスナップショットの比較) で 2 回の実行を比較します。
-  どちらも [終了コード](cli.ja.md#終了コード) で結果が分かります。
+  どちらも [終了コード](cli.ja.md#終了コード) で結果が分かります。テストの中では
+  [テストでトランスポートを検証する](testing.ja.md) のヘルパーを使います。
 - **ブラウザで見る。** [Web viewer](web-viewer.ja.md): グラフ、表、Problems タブ、ライブモード、録画。
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
@@ -34,17 +35,18 @@
 - [はじめに](getting-started.ja.md) — ビルド (ネイティブ / Docker)、最初の実行、`--stats`、watch モード、web viewer、最初の確認事項
 - [コマンドライン](cli.ja.md) — 書式、出力、`list` のオプション、終了コード
 - [症状から引く](troubleshooting.ja.md) — ツールの表示、理由コードから、対処のある節へ引く
-- [よくある落とし穴](pitfalls.ja.md) — よくある 7 つの問題の再現、見分け方、対処
+- [よくある落とし穴](pitfalls.ja.md) — よくある 8 つの問題の再現、見分け方、対処
 - [他のツールとの違い](comparison.ja.md) — Fast DDS Monitor、`ros2 doctor`、`rqt_graph`、`ros2 topic hz` / `bw` との比較と使い分け
 - [仕組み](how-it-works.ja.md) — 判定ルール、理由コード、ホストとアドレス、実行場所、watch モード
 - [実測 transport (`--stats`)](statistics.ja.md) — statistics トピック、有効化、10 インスタンスの落とし穴
+- [テストでトランスポートを検証する](testing.ja.md) — `fastdds_transport_viz_cli.testing`: unittest、pytest、`launch_testing` から transport やポリシーを検証する
 - [予測の精度](prediction-accuracy.ja.md) — 予測が実測とどのくらい一致したか: Jazzy で検証できた participant 対 159 件中 159 件、およびこの数字の限界
 - [Data-sharing (zero-copy)](data-sharing.ja.md) — ROS 2 トピックが既定で `SHM` になる理由と data-sharing の有効化
 - [Web viewer](web-viewer.ja.md) — `--json` 出力のグラフ表示とトピックごとにまとめた表、ライブモード (`transport_viz_web`) とその履歴、録画と再生 (`--record`)、Prometheus の `/metrics`、JSON スキーマ
 - [rqt パネル](rqt.ja.md) — ペアとその transport、問題を、rqt の他のパネルと並べて表示
 - [Foxglove 拡張](foxglove.ja.md) — `/transport_viz/document` の文書のペアの表を、ライブまたは bag から Foxglove のパネルに表示
 - [MCP サーバー](mcp.ja.md) — `ros2 transport mcp`: ペア、問題とその対処をアシスタントへ
-- [用語集](glossary.ja.md) — 8 つの用語を 1 行ずつ
+- [用語集](glossary.ja.md) — 9 つの用語を 1 行ずつ
 - [制限事項](limitations.ja.md) — 対象外のこと、検証済みの環境
 - [Architecture](architecture.md) (英語) — コンポーネント、1 回の実行の流れ、データモデル、Fast DDS 2.14/3.x の互換層、拡張ポイント
 - [開発・検証・テスト](development.md) (英語) — Docker 環境、パッケージ構成、検証ノード、マルチコンテナのシナリオ、テスト、規模の検証の手順、リリース手順、ロードマップ

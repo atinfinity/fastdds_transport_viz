@@ -274,7 +274,7 @@ reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`); `ros2 transport co
 the remedy of every code, and `ros2 transport advise` prints the configuration itself (XML
 profile, environment line, container option; see
 [How it works](how-it-works.md#advise-configuration-to-apply)). [Common pitfalls](pitfalls.md)
-walks through seven problems from the symptom to the fix. The table below covers what is not a
+walks through eight problems from the symptom to the fix. The table below covers what is not a
 reason code.
 
 | Symptom | Check |

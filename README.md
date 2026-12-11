@@ -108,9 +108,10 @@ another RMW, another operating system or a load test. What other tools are for:
 |---|---|
 | [Getting started](docs/getting-started.md) | build (native or Docker), first run, first checks |
 | [Troubleshooting by symptom](docs/troubleshooting.md) | from what the tool prints, the reason codes, to the section that deals with them |
-| [Common pitfalls](docs/pitfalls.md) | seven common problems: how to reproduce, recognize and fix them |
+| [Common pitfalls](docs/pitfalls.md) | eight common problems: how to reproduce, recognize and fix them |
 | [Command line](docs/cli.md) | synopsis, output, the options of `list`, exit statuses |
 | [How it works](docs/how-it-works.md) | decision rules and reason codes |
+| [Asserting transports in tests](docs/testing.md) | `assert_transport` and `check` for unittest, pytest and `launch_testing` |
 | [Web viewer](docs/web-viewer.md) | graph, table, live mode, recordings |
 | [All pages](docs/index.md#all-pages) | data-sharing, measuring, comparison with other tools, development |
 | [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | how to contribute, how to report a vulnerability |
@@ -127,7 +128,6 @@ is the source of truth; the full list is in the [Roadmap](docs/development.md#ro
 
 - Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
 - Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).
-- Web viewer drawing: one junction for a topic with several publishers or subscribers, and channel routing ([#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504), [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505)).
 - Foxglove panel with the transport of each pair ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)).
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)).
