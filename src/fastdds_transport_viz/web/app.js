@@ -1379,6 +1379,7 @@
   function syncPillCopies() {
     root.selectAll('g.pilltop g.pillcopy').each(function () {
       this.setAttribute('class', `pillcopy ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
+      if (this.__src.matches(':hover')) this.classList.add('hover');   // the pointer stays on the spoke across a redraw
     });
   }
   /** The classes of the graph for the selection: `selected`, `focus`, and `dim` on the root. */

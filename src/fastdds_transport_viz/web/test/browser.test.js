@@ -2779,3 +2779,13 @@ test('lod: a redraw while zoomed out still measures the pills, so they are not c
   await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
   assert.ok(near(await page.evaluate(WIDTHS)));
 }));
+test('lod: a junction keeps its name when selected or hovered while zoomed out', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.junction").length > 0', 'the junction');
+  await page.evaluate(WHEEL_BY(600));
+  await page.waitFor('document.getElementById("graph").classList.contains("lod-far")', 'lod-far');
+  const NAMES = `[...document.querySelectorAll('#graph g.junction text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`;
+  assert.equal(await page.evaluate(NAMES), 0);
+  await page.evaluate(`document.querySelector('#graph g.junction').dispatchEvent(new MouseEvent('click', {bubbles: true}))`);
+  await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the junction selected');
+  assert.equal(await page.evaluate(NAMES), 1);
+}));
