@@ -2,6 +2,12 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* A topic with three or more endpoints is drawn through one junction when that takes fewer arrows than one per pair (for example 2 publishers x 3 subscribers); otherwise it keeps one arrow per pair.
+  The junction is a dot with the topic name once and one spoke per node, role and transport, carrying the transport pill, an arrowhead only toward the readers; a click on it selects all pairs of the topic and a warning shows on it. Not used inside a collapsed dense process frame or in the matrix
+  (``docs/web-viewer.md`` and ``.ja.md``, sample ``web/sample/junction.json``).
+
 2.10.0 (2026-12-11)
 -------------------
 * A ``CITATION.cff`` at the repository root (its version follows the release), and a Roadmap

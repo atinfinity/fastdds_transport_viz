@@ -64,7 +64,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
   フィルタを兼ね、クリックでその transport を隠す/出す (隠したチップは薄くなります)。
 - **凡例。** グラフの左下のオーバーレイに、文書にある箱と線幅の意味が出ます。
 - **矢印のラベル。** トピックは控えめな文字で、transport はその色のピルで示します。確信度が `likely` なら transport の後に `?` が付きます。
-- **選択。** 矢印やペアの行 (とゴースト) を選ぶと、グラフのそれ以外が減光します。選んだものとその両端のノードはそのままです。ノードを選んでも減光しません。
+- **選択。** 矢印やペアの行 (とゴースト) を選ぶと、グラフのそれ以外が減光します。選んだものとその両端のノードはそのままです。トピックの junction の点を選ぶと、そのトピックの全ペア (表の行も) が選ばれ、スポークと端点以外が減光します。ノードを選んでも減光しません。
 - **詳細ペイン。** 右側。上にタイトル (ペア、ノード、問題) と閉じる **×** ボタンがあります。ペアでは
   **verdict カード** (バッジと verdict の下に、そのペアがその verdict になった理由を 1 文で示します。説明の行の代わりです)、警告の対処を示す **How to fix**、6 つのセルの **Measured** グリッド (測れていないものは
   ダッシュ)、**Why** (理由と警告ごとの折りたたみ行。1 行のタイトルとコードで、開くと説明と `tip`。
@@ -83,7 +83,8 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 枠のラベル `pid 72 · 211 arrows inside hidden (20 warnings) · show` (`lines`) | `lines` モードでは、ノードが 8 個を超え、そのノード同士を結ぶ矢印が 30 本を超えるプロセスは、内部の矢印を描きません。ほかのプロセスへの矢印を読みやすくするためです ([#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499))。ラベルは隠した矢印の数と、そのうちの warning の数を示します (1 件なら `1 warning`、0 件なら括弧は出ません)。クリックすると描き (`211 arrows inside (20 warnings) · hide`)、もう一度クリックすると隠します。プロセス内のノードを選ぶとそのノードの矢印だけを描いて残りを薄くし、Table の行を選んだときも同じです 外のノードと畳んだプロセスを結ぶ矢印は、ノード・向き・トランスポートごとに 1 本へ束ね、枠の辺につないで、トピック名 (複数ならその数) と届くノード数を示します (`/clock → 20 nodes · SHM`)。クリックするとその pair の一覧が出ます。プロセス内のノードを選ぶと、そのノードの矢印だけ個別に描きます。プロセス内の矢印は線だけで、ラベルは付けません (詳細は右のパネル)。その矢印を単独で選んだときはラベルが付きます。内部を表示した状態 (`?inside=show`) ではすべて個別に描くため、重なることがあります。 |
 | `/bt_navigator_navi…poses_rclcpp_node` | 箱に収まらない長いノード名は、先頭と末尾を残して中ほどを省略します。全名は箱にマウスを載せると表示されます。箱の幅は変わりません |
 | 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
-| 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>` |
+| 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>`。線が減るトピックは [ジャンクション](images/web-viewer-junction.jpg) で描くため、この矢印は引きません |
+| ジャンクション | トピック名を 1 回だけ添えた小さな点 ([例](images/web-viewer-junction.jpg))。トピックのノード箱が 3 つ以上 (writer と reader の合計) あり、ペアごとに 1 本の矢印を引くより線が減るときに使います。たとえば publisher 2 × subscriber 3 なら 矢印 6 本が スポーク 5 本になります (`web/sample/junction.json`)。正確には、スポーク (ノード・役割・transport ごとに 1 本) の数が 矢印の数より少ないトピックだけです。publisher または subscriber が 1 つのトピック、2 × 2 のトピック、transport が混在して スポークが増えるトピックは、従来どおりペアごとの矢印です。スポークはノードと点を結び、transport のピルが付き、矢じりは reader 側にだけ付きます。点をクリックするとトピックの全ペアを選択し (詳細ペインに一覧)、いずれかのペアに warning があれば 点とそのスポークに赤いハローが付きます。畳まれた密プロセス frame の内側とマトリクスでは使いません |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
 | `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) 参照)。transport の凡例の外で、束ねられません |
 | 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (ツールバーの transport チップと、グラフ左下の凡例) |

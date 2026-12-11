@@ -53,6 +53,13 @@ is not enough to capture one -- a client that exits takes its endpoints with it,
 keeps calling in a loop. Open `index.html?src=sample/services.json` to see the `SERVICE` and
 `ACTION` rows in the viewer.
 
+`junction.json` is hand-made for [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504):
+the one UDPv4 `/chatter` pair of `sample.json` cloned (a script swapped the node names, GUIDs and
+host) into 2 writers (`/talker_1`, `/talker_2`) x 3 readers (`/listener_1` .. `/listener_3`) on one
+host, 6 pairs, with `no-traffic-observed` on the first. A topic of that shape is the smallest one
+the viewer draws through a junction (5 spokes instead of 6 arrows); `statistics`, `decision_rules` and
+`reason_code_severities` are left out, so it is an older document for the **Problems** tab like
+`services.json`. Open `index.html?src=sample/junction.json` to see it.
 `recording.jsonl` is `scripts/integration_test.sh record_flip` on Jazzy, taken for
 [#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82): the file
 `transport_viz_web --record --stats --interval 1 --topic '^/chatter$'` wrote while a

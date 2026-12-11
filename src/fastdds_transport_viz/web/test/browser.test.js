@@ -33,7 +33,8 @@ const scene = (doc, f) => S.visibleScene(M.buildModel(doc), f, false, { marks: n
 /** What the graph should hold for `doc` under `f`, straight from the unit-tested model. */
 const expected = (doc, f) => {
   const sc = scene(doc, f);
-  return { edges: S.sceneEdges(sc).map(e => e.id).sort(), nodes: [...sc.model.nodes.keys()].sort() };
+  // the topics that take fewer lines through a junction are spokes (#504): /parameter_events when the internal topics are shown
+  return { edges: S.junctionEdges(S.sceneEdges(sc), { marks: sc.marks }).map(e => e.id).sort(), nodes: [...sc.model.nodes.keys()].sort() };
 };
 
 const EDGE_IDS = 'd3.selectAll("#graph g.edge").data().map(d => d.id).sort()';
@@ -2490,4 +2491,151 @@ test('matrix: a cell of removed pairs only (mark -) lists the removed pairs as g
   assert.match(await page.text('#panel .pair'), /^-\s*removed\s*\/t(5|9)\b/);
   assert.match(await page.text('#panel h2'), /→/);
   assert.match(await page.text('#panel'), /0 pair\(s\)/);
+}));
+
+// ------------------------------------------------------------------ topic junctions (#504)
+const junctionUrl = () => url('?src=sample/junction.json');
+test('junction: 2 writers x 3 readers is one point with 5 spokes, the topic named once, arrowheads toward the readers', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  assert.equal(await page.count('#graph g.junction'), 1);
+  assert.equal(await page.evaluate('d3.selectAll("#graph g.junction").data()[0].id'), 'junction:/chatter');
+  const ids = await page.evaluate(EDGE_IDS);
+  assert.equal(ids.filter(id => id.startsWith('junction|/chatter|')).length, 5);
+  assert.equal(ids.filter(id => /^\/talker_\d→\/listener_\d\|/.test(id)).length, 0, 'no direct /chatter arrow is left');
+  // the topic name is printed once, at the junction; the spokes carry the transport pill only
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#graph text")].filter(t => t.textContent === "/chatter").length'), 1);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#graph g.edge")].filter(g => g.__data__.junction).every(g => g.querySelector("tspan.tp") && !g.querySelector("tspan.topic"))'), true);
+  // the arrowhead is on the reader side only: a spoke into the junction has no marker at all
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#graph g.edge")].filter(g => g.__data__.junction && g.__data__.dir === "out").every(g => !g.querySelector("path.main").hasAttribute("marker-end"))'), true);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#graph g.edge")].filter(g => g.__data__.junction && g.__data__.dir === "in").every(g => /^url\\(#arrow-UDPv4\\)$/.test(g.querySelector("path.main").getAttribute("marker-end")))'), true);
+  // the point lies in a gap: in no node box
+  assert.equal(await page.evaluate('(() => { const j = d3.selectAll("#graph g.junction").data()[0]; return d3.selectAll("#graph g.node").data().some(d => j.x >= d.p.x && j.x <= d.p.x + 190); })()'), false);
+  // the label is right above the dot
+  assert.equal(await page.evaluate('(() => { const g = document.querySelector("#graph g.junction"); const t = g.querySelector("text").getBoundingClientRect(), c = g.querySelector("circle.dot").getBoundingClientRect(); return t.bottom <= c.top + 1 && Math.abs((t.left + t.right) / 2 - (c.left + c.right) / 2) < 2; })()'), true);
+}));
+test('junction: pills and the topic label clear each other and every node box', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  const CLEARANCE = `(() => {
+    const box = el => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; };
+    const hit = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+    const spokes = [...document.querySelectorAll('#graph g.edge')].filter(g => g.__data__.junction);
+    const pills = spokes.map(g => box(g.querySelector('rect.tpbg')));
+    const nodes = [...document.querySelectorAll('#graph g.node rect')].map(box);
+    const label = box(document.querySelector('#graph g.junction text'));
+    const svg = box(document.getElementById('graph'));
+    const bad = [];
+    pills.forEach((p, i) => {
+      pills.forEach((q, j) => { if (j > i && hit(p, q)) bad.push('pill ' + i + ' x pill ' + j); });
+      nodes.forEach((n, j) => { if (hit(p, n)) bad.push('pill ' + i + ' x node ' + j); });
+      if (hit(p, label)) bad.push('pill ' + i + ' x label');
+    });
+    nodes.forEach((n, j) => { if (hit(n, label)) bad.push('node ' + j + ' x label'); });
+    if (label.x < svg.x || label.r > svg.r) bad.push('label clipped by the graph');
+    // each pill lies on its own spoke: within reach of it
+    const dist = (path, c) => {
+      const cx = (c.x + c.r) / 2, cy = (c.y + c.b) / 2, m = path.getScreenCTM(), L = path.getTotalLength();
+      let best = 1e9;
+      for (let t = 0; t <= 1; t += 0.02) { const p = path.getPointAtLength(L * t); best = Math.min(best, Math.hypot(p.x * m.a + m.e - cx, p.y * m.d + m.f - cy)); }
+      return best;
+    };
+    const paths = spokes.map(g => g.querySelector('path.main'));
+    // (the pill sits just above the line, hence the 16 px reach)
+    pills.forEach((c, i) => { if (dist(paths[i], c) > 16) bad.push('pill ' + i + ' is off its spoke'); });
+    // no arrow is painted over a pill: the pills of the spokes are drawn in a layer after every arrow group
+    const top = document.querySelector('#graph g.pilltop');
+    if (!top || top.querySelectorAll('rect.tpbg').length !== spokes.length) bad.push('the pill layer is missing');
+    else if ([...document.querySelectorAll('#graph g.edge')].some(g => !(g.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING))) bad.push('an arrow is painted over the pills');
+    return { n: pills.length, bad };
+  })()`;
+  const r = await page.evaluate(CLEARANCE);
+  assert.equal(r.n, 5);
+  assert.deepEqual(r.bad, []);
+  // the same with a much wider font: the layout must not depend on the metrics of the machine (CI fonts differ)
+  await page.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '#graph text { font-family: monospace !important; letter-spacing: 1.5px !important; }'; document.head.appendChild(s); })()`);
+  await click(page, '#width-bytes');
+  await click(page, '#width-bytes');
+  const w = await page.evaluate(CLEARANCE);
+  assert.equal(w.n, 5);
+  assert.deepEqual(w.bad, []);
+}));
+test('junction: the warning of one pair marks the junction and the two spokes of its endpoints', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  assert.equal(await page.count('#graph g.junction.warn'), 1);
+  const warned = await page.evaluate('[...document.querySelectorAll("#graph g.edge.warn")].map(g => g.__data__.id).sort()');
+  assert.equal(warned.length, 2, warned.join(' '));
+  assert.ok(warned.every(id => id.startsWith('junction|/chatter|')), warned.join(' '));
+  assert.deepEqual(warned.map(id => id.split('|')[3]).sort(), ['in', 'out']);
+}));
+test('junction: sample.json and shm_split.json draw no junction, the arrows are the scene edges', opts, async () => {
+  for (const name of ['sample.json', 'shm_split.json']) {
+    await browser.withPage(url(`?src=sample/${name}`), async (page) => {
+      const edges = S.sceneEdges(scene(load(name), filter()));
+      assert.equal(S.junctionEdges(edges), edges, name);
+      assert.equal(await page.count('#graph g.junction'), 0, name);
+      assert.deepEqual(await page.evaluate(EDGE_IDS), edges.map(e => e.id).sort(), name);
+    });
+  }
+});
+test('junction: a click on the dot selects the topic, dims the rest and draws nothing again', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  const ids = await page.evaluate(EDGE_IDS);
+  // a graph that is drawn again would lose the mark on its element
+  await page.evaluate('document.querySelector("#graph g.junction").__kept = true');
+  await clickDatum(page, '#graph g.junction', 'd.id', 'junction:/chatter');
+  await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the selected junction');
+  assert.equal(await page.evaluate('!!document.querySelector("#graph g.junction").__kept'), true, 'a selection does not render the graph again');
+  assert.deepEqual(await page.evaluate(EDGE_IDS), ids);
+  assert.equal(await page.text('#panel h2'), '/chatter');
+  assert.equal(await page.evaluate('document.querySelectorAll("#panel .pair").length'), 6);
+  assert.equal(await page.evaluate('!!document.querySelector("#graph .dim")'), true);
+  assert.equal(await page.count('#graph g.edge.focus'), 5);
+  // a click on the background deselects
+  await page.evaluate('document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true}))');
+  await page.waitFor('!document.querySelector("#graph g.junction.selected")', 'the junction deselected');
+}));
+test('junction: a pill copy dims and highlights like its spoke and lets clicks through to the graph', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  const SAME = `(() => [...document.querySelectorAll('#graph g.pilltop g.pillcopy')].map(c => {
+    const src = c.__src, r = c.querySelector('rect.tpbg'), s = src.querySelector('rect.tpbg');
+    return { n: getComputedStyle(c).opacity + '/' + getComputedStyle(r).opacity === getComputedStyle(src).opacity + '/' + getComputedStyle(s).opacity,
+      cls: c.getAttribute('class').replace('pillcopy', '').trim() === src.getAttribute('class').replace('edge', '').trim() };
+  }))()`;
+  const check = async (what) => {
+    const r = await page.evaluate(SAME);
+    assert.equal(r.length, 5, what);
+    assert.ok(r.every(x => x.n && x.cls), what + ' ' + JSON.stringify(r));
+  };
+  await check('at rest');
+  // the junction selected: the whole graph dims, the spokes stay in focus
+  await clickDatum(page, '#graph g.junction', 'd.id', 'junction:/chatter');
+  await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the selected junction');
+  assert.equal(await page.evaluate('!!document.querySelector("#graph .dim")'), true);
+  await check('junction selected');
+  // a spoke selected
+  const spoke = await page.evaluate('d3.selectAll("#graph g.edge").data().find(d => d.junction).id');
+  await clickEdge(page, spoke);
+  await page.waitFor('document.querySelector("#graph g.edge.selected")', 'the selected spoke');
+  await check('spoke selected');
+  // the copies take no pointer events, so a click on a pill reaches what the pill covered, as before the copies
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("#graph g.pilltop rect.tpbg")).pointerEvents'), 'none');
+}));
+test('junction: the rows of the topic are selected in the table, the others are not', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  await clickDatum(page, '#graph g.junction', 'd.id', 'junction:/chatter');
+  await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the selected junction');
+  await page.click('.tab[data-view="table"]');
+  await page.waitFor('document.querySelector("#pairs-body tr")', 'the table');
+  assert.equal(await page.count('#pairs-body tr.selected'), 6);
+  const spokePairs = 'new Set(d3.selectAll("#graph g.edge").data().filter(d => d.junction).flatMap(d => d.pairs.map(p => p.id)))';
+  assert.deepEqual(await page.evaluate(SELECTED_PAIRS), await page.evaluate(`[...${spokePairs}].sort()`));
+  assert.equal(await page.evaluate(`d3.selectAll("#pairs-body tr:not(.topic):not(.selected)").data().some(d => ${spokePairs}.has(d.id))`), false);
+}));
+test('junction: a spoke selects its pairs, the panel names the topic and the node with the direction', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  const spokes = await page.evaluate('d3.selectAll("#graph g.edge").data().filter(d => d.junction).map(d => ({ id: d.id, dir: d.dir, n: d.pairs.length }))');
+  const out = spokes.find(d => d.dir === 'out');
+  const inn = spokes.find(d => d.dir === 'in');
+  assert.equal(out.n, 3);   // a writer reaches the three readers
+  assert.equal(inn.n, 2);   // a reader is reached by the two writers
+  await clickEdge(page, out.id);
+  await page.waitFor('document.querySelector("#graph g.edge.selected")', 'the selected spoke');
+  assert.match(await page.text('#panel h2'), /^\S+ → \/chatter$/);
+  assert.equal(await page.evaluate('document.querySelectorAll("#panel .pair").length'), out.n);
+  await clickEdge(page, inn.id);
+  await page.waitFor('document.querySelector("#graph g.edge.selected")', 'the selected spoke');
+  assert.match(await page.text('#panel h2'), /^\/chatter → \S+$/);
+  assert.equal(await page.evaluate('document.querySelectorAll("#panel .pair").length'), inn.n);
 }));

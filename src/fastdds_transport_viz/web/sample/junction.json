@@ -1,0 +1,884 @@
+{
+ "discovery": {
+  "announced_not_discovered": 0,
+  "complete": true,
+  "discovery_server_env": "",
+  "discovery_servers": [],
+  "easy_mode": "",
+  "endpoints": 164,
+  "events": 174,
+  "observer_protocol": "SIMPLE",
+  "stopped_on": "settled"
+ },
+ "domain": 0,
+ "local_host_id": "010f40ec",
+ "observation_seconds": 8.027546845,
+ "observed_at": "2026-09-22T04:01:17Z",
+ "participants": [
+  {
+   "discovery_protocol": "SIMPLE",
+   "discovery_server": null,
+   "guid_prefix": "01.0f.40.ec.10.00.00.00.00.00.00.00",
+   "host": "hosta0000001",
+   "host_id": "0a0a0a01",
+   "host_name": "hosta0000001:1",
+   "metatraffic_locators": [
+    {
+     "address": "10.0.0.1",
+     "kind": "UDPv4",
+     "port": 7414
+    }
+   ],
+   "name": "/",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 1,
+     "lock": "held",
+     "port": 7003,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "held",
+     "port": 7415,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "visible",
+   "vendor": "eProsima"
+  },
+  {
+   "discovery_protocol": "SIMPLE",
+   "discovery_server": null,
+   "guid_prefix": "01.0f.40.ec.11.00.00.00.00.00.00.00",
+   "host": "hosta0000001",
+   "host_id": "0a0a0a01",
+   "host_name": "hosta0000001:1",
+   "metatraffic_locators": [
+    {
+     "address": "10.0.0.1",
+     "kind": "UDPv4",
+     "port": 7414
+    }
+   ],
+   "name": "/",
+   "own": false,
+   "shm_ports": [
+    {
+     "announced_by": 1,
+     "lock": "held",
+     "port": 7003,
+     "proof": false
+    },
+    {
+     "announced_by": 1,
+     "lock": "held",
+     "port": 7415,
+     "proof": true
+    }
+   ],
+   "shm_visibility": "visible",
+   "vendor": "eProsima"
+  },
+  {
+   "discovery_protocol": "SIMPLE",
+   "discovery_server": null,
+   "guid_prefix": "01.0f.40.ec.12.00.00.00.00.00.00.00",
+   "host": "hosta0000001",
+   "host_id": "0a0a0a01",
+   "host_name": "hosta0000001:1",
+   "metatraffic_locators": [
+    {
+     "address": "10.0.0.1",
+     "kind": "UDPv4",
+     "port": 7418
+    }
+   ],
+   "name": "/",
+   "own": false,
+   "shm_ports": [],
+   "shm_visibility": "unprobed",
+   "vendor": "eProsima"
+  },
+  {
+   "discovery_protocol": "SIMPLE",
+   "discovery_server": null,
+   "guid_prefix": "01.0f.40.ec.13.00.00.00.00.00.00.00",
+   "host": "hosta0000001",
+   "host_id": "0a0a0a01",
+   "host_name": "hosta0000001:1",
+   "metatraffic_locators": [
+    {
+     "address": "10.0.0.1",
+     "kind": "UDPv4",
+     "port": 7418
+    }
+   ],
+   "name": "/",
+   "own": false,
+   "shm_ports": [],
+   "shm_visibility": "unprobed",
+   "vendor": "eProsima"
+  },
+  {
+   "discovery_protocol": "SIMPLE",
+   "discovery_server": null,
+   "guid_prefix": "01.0f.40.ec.14.00.00.00.00.00.00.00",
+   "host": "hosta0000001",
+   "host_id": "0a0a0a01",
+   "host_name": "hosta0000001:1",
+   "metatraffic_locators": [
+    {
+     "address": "10.0.0.1",
+     "kind": "UDPv4",
+     "port": 7418
+    }
+   ],
+   "name": "/",
+   "own": false,
+   "shm_ports": [],
+   "shm_visibility": "unprobed",
+   "vendor": "eProsima"
+  }
+ ],
+ "reason_code_descriptions": {
+  "both-shm-locators": "Both endpoints announce a SHM locator. On the same host Fast DDS then uses the shared memory transport exclusively for user data (discovery still goes over UDP).",
+  "common-udpv4-locator": "The reader announces a UDPv4 locator and the writer speaks UDPv4.",
+  "datasharing-confirmed-no-data-submessages": "HISTORY_LATENCY statistics prove samples reached the reader while the writer's DATA_COUNT did not grow: no DATA submessage left through a transport, so zero-copy data-sharing delivery is confirmed (needs DATA_COUNT_TOPIC on the observed nodes).",
+  "datasharing-disabled-writer": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+  "datasharing-domain-ids-match": "The data-sharing domain ids announced by writer and reader intersect, which is required for zero-copy delivery to be matched.",
+  "datasharing-qos-enabled-both": "Both endpoints announce data-sharing ON or AUTO. Fast DDS resolves AUTO before discovery, so this means both sides consider themselves data-sharing capable.",
+  "intra-process": "Writer and reader live in one process (the first 8 bytes of their GUID prefixes are equal), so Fast DDS hands every sample over inside the process and sends no packet at all. That path beats data-sharing too: the writer still fills its shared-memory history, but it never notifies the reader through the segment. The statistics follow: HISTORY_LATENCY and PUBLICATION_THROUGHPUT are published, RTPS_SENT and DATA_COUNT are not, which is why such a pair shows a delivery proof and no measured packet. The transport column keeps what the locators would carry if the two ended up in different processes.",
+  "measured-shm-traffic": "Statistics show RTPS packets from the writer's participant to the reader's SHM locator.",
+  "measured-udpv4-traffic": "Statistics show RTPS packets from the writer's participant to the reader's UDPv4 locator.",
+  "no-matching-reader": "No subscription was discovered for this topic.",
+  "no-traffic-observed": "The writer's participant publishes statistics but sent no packets to any locator of the reader during the observation window. On a large system it can also mean that the tool did not receive the samples that would have shown the traffic: the document-level stats-samples-lost warning and stats.samples_lost say whether any were lost (the counters are shared by all statistics readers, so the loss cannot be attributed to this pair).",
+  "reader-no-shm-locator": "The reader's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+  "same-host-guid": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+  "shm-stale-files": "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
+  "writer-no-shm-locator": "The writer's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM)."
+ },
+ "reason_code_remedies": {
+  "both-shm-locators": null,
+  "common-udpv4-locator": null,
+  "datasharing-confirmed-no-data-submessages": null,
+  "datasharing-disabled-writer": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+  "datasharing-domain-ids-match": null,
+  "datasharing-qos-enabled-both": null,
+  "intra-process": null,
+  "measured-shm-traffic": null,
+  "measured-udpv4-traffic": null,
+  "no-matching-reader": "Start a subscription on this topic, or check the topic name, namespace and remappings of the node expected to subscribe to it.",
+  "no-traffic-observed": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
+  "reader-no-shm-locator": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+  "same-host-guid": null,
+  "shm-stale-files": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
+  "writer-no-shm-locator": "Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile."
+ },
+ "schema_version": 1,
+ "shm": {
+  "available": true,
+  "checked_ports": [
+   7000,
+   7001,
+   7002,
+   7003,
+   7411,
+   7413,
+   7415,
+   7417
+  ],
+  "datasharing_histories": 1,
+  "datasharing_notifications": 1,
+  "datasharing_unmatched": 0,
+  "fastdds_bytes": 5102448,
+  "free_bytes": 16630108160,
+  "missing_ports": [],
+  "nodes_visible": true,
+  "other_host_participants": 0,
+  "path": "/dev/shm",
+  "ports": 13,
+  "segments": 8,
+  "stale_ports": 0,
+  "stale_segments": 2,
+  "total_bytes": 16668626944,
+  "unknown_ports": [],
+  "used_bytes": 38518784,
+  "warnings": [
+   "shm-stale-files"
+  ]
+ },
+ "stats": {
+  "data_count": {},
+  "enabled": false,
+  "lost": [],
+  "pairs_delivered": 0,
+  "pairs_delivered_absent": 0,
+  "pairs_delivered_unmeasured": 0,
+  "participants_with_stats": [],
+  "physical": {},
+  "samples": 0,
+  "samples_lost": 0,
+  "samples_lost_at_start": 0,
+  "samples_lost_latency": 0,
+  "samples_rejected": 0,
+  "statistics_writers": [],
+  "throughput": {},
+  "traffic": [],
+  "warnings": [],
+  "writers_incompatible_qos": 0
+ },
+ "topics": [
+  {
+   "dds_topic": "rt/chatter",
+   "direction": "",
+   "group": "",
+   "is_ros_topic": true,
+   "kind": "topic",
+   "latency_s": 0.00020958337500000002,
+   "lost_packets": 0,
+   "pairs": [
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "no-traffic-observed",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.12.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_1",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [
+      "no-traffic-observed"
+     ],
+     "writer_guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_1"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.13.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_2",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [],
+     "writer_guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_1"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.14.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_3",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [],
+     "writer_guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_1"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.12.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_1",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [],
+     "writer_guid": "01.0f.40.ec.11.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_2"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.13.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_2",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [],
+     "writer_guid": "01.0f.40.ec.11.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_2"
+    },
+    {
+     "confidence": "certain",
+     "locator": {
+      "address": "10.0.0.1",
+      "kind": "UDPv4",
+      "multicast": false,
+      "port": 7419
+     },
+     "measured": {
+      "available": true,
+      "bytes": 1580.0,
+      "bytes_total": 4044.0,
+      "data_submessages": 16,
+      "delivered": true,
+      "delivered_per_s": 0.9999798029482996,
+      "delivered_per_s_lower_bound": false,
+      "delivered_per_s_window_s": 8.027546845,
+      "delivered_samples": 8,
+      "latency_s": {
+       "last": 0.000267897,
+       "max": 0.000267897,
+       "mean": 0.00020958337500000002,
+       "min": 0.000152991,
+       "samples": 8
+      },
+      "locators": [
+       {
+        "address": "10.0.0.1",
+        "bytes": 1580.0,
+        "kind": "UDPv4",
+        "packets": 12,
+        "port": 7419
+       }
+      ],
+      "packets": 12,
+      "packets_total": 31,
+      "reliability": {
+       "acknacks": 3,
+       "gaps": 0,
+       "heartbeats": 3,
+       "lost_packets": 0,
+       "nackfrags": 0,
+       "resent_datas": 0
+      },
+      "throughput_bytes_per_s": null,
+      "transports": [
+       "UDPv4"
+      ]
+     },
+     "problem_codes": [
+      "common-udpv4-locator",
+      "datasharing-disabled-writer",
+      "measured-udpv4-traffic",
+      "reader-no-shm-locator",
+      "same-host-guid"
+     ],
+     "reader_guid": "01.0f.40.ec.14.00.00.00.00.00.00.00|00.00.14.04",
+     "reader_host": "hosta0000001",
+     "reader_node": "/listener_3",
+     "reasons": [
+      "same-host-guid",
+      "datasharing-disabled-writer",
+      "reader-no-shm-locator",
+      "common-udpv4-locator",
+      "measured-udpv4-traffic"
+     ],
+     "transport": "UDPv4",
+     "warnings": [],
+     "writer_guid": "01.0f.40.ec.11.00.00.00.00.00.00.00|00.00.14.03",
+     "writer_host": "hosta0000001",
+     "writer_node": "/talker_2"
+    }
+   ],
+   "readers": [
+    {
+     "datasharing_history_bytes": null,
+     "datasharing_segment_visibility": "unprobed",
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.40.ec.12.00.00.00.00.00.00.00|00.00.14.04",
+     "host": "hosta0000001",
+     "host_id": "0a0a0a01",
+     "host_name": "hosta0000001:1",
+     "multicast_locators": [],
+     "node": "/listener_1",
+     "participant_guid_prefix": "01.0f.40.ec.12.00.00.00.00.00.00.00",
+     "process": "302",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "type_hash": "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+     "type_information_hash": "",
+     "type_information_minimal_hash": "",
+     "unicast_locators": [
+      {
+       "address": "10.0.0.1",
+       "kind": "UDPv4",
+       "port": 7419
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "datasharing_segment_visibility": "unprobed",
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.40.ec.13.00.00.00.00.00.00.00|00.00.14.04",
+     "host": "hosta0000001",
+     "host_id": "0a0a0a01",
+     "host_name": "hosta0000001:1",
+     "multicast_locators": [],
+     "node": "/listener_2",
+     "participant_guid_prefix": "01.0f.40.ec.13.00.00.00.00.00.00.00",
+     "process": "303",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "type_hash": "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+     "type_information_hash": "",
+     "type_information_minimal_hash": "",
+     "unicast_locators": [
+      {
+       "address": "10.0.0.1",
+       "kind": "UDPv4",
+       "port": 7419
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "datasharing_segment_visibility": "unprobed",
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.40.ec.14.00.00.00.00.00.00.00|00.00.14.04",
+     "host": "hosta0000001",
+     "host_id": "0a0a0a01",
+     "host_name": "hosta0000001:1",
+     "multicast_locators": [],
+     "node": "/listener_3",
+     "participant_guid_prefix": "01.0f.40.ec.14.00.00.00.00.00.00.00",
+     "process": "304",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "type_hash": "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+     "type_information_hash": "",
+     "type_information_minimal_hash": "",
+     "unicast_locators": [
+      {
+       "address": "10.0.0.1",
+       "kind": "UDPv4",
+       "port": 7419
+      }
+     ]
+    }
+   ],
+   "resent_datas": 0,
+   "throughput_bytes_per_s": null,
+   "topic": "/chatter",
+   "type": "std_msgs/msg/String",
+   "unmatched_reasons": [],
+   "writers": [
+    {
+     "datasharing_history_bytes": null,
+     "datasharing_segment_visibility": "unprobed",
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
+     "host": "hosta0000001",
+     "host_id": "0a0a0a01",
+     "host_name": "hosta0000001:1",
+     "multicast_locators": [],
+     "node": "/talker_1",
+     "participant_guid_prefix": "01.0f.40.ec.10.00.00.00.00.00.00.00",
+     "process": "300",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "type_hash": "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+     "type_information_hash": "",
+     "type_information_minimal_hash": "",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7415
+      },
+      {
+       "address": "10.0.0.1",
+       "kind": "UDPv4",
+       "port": 7415
+      }
+     ]
+    },
+    {
+     "datasharing_history_bytes": null,
+     "datasharing_segment_visibility": "unprobed",
+     "dds_topic": "rt/chatter",
+     "dds_type": "std_msgs::msg::dds_::String_",
+     "guid": "01.0f.40.ec.11.00.00.00.00.00.00.00|00.00.14.03",
+     "host": "hosta0000001",
+     "host_id": "0a0a0a01",
+     "host_name": "hosta0000001:1",
+     "multicast_locators": [],
+     "node": "/talker_2",
+     "participant_guid_prefix": "01.0f.40.ec.11.00.00.00.00.00.00.00",
+     "process": "301",
+     "qos": {
+      "data_sharing": "OFF",
+      "data_sharing_domain_ids": [],
+      "deadline_s": null,
+      "durability": "VOLATILE",
+      "liveliness": "AUTOMATIC",
+      "liveliness_lease_s": null,
+      "ownership": "SHARED",
+      "partitions": [],
+      "reliability": "RELIABLE"
+     },
+     "ros_topic": "/chatter",
+     "ros_type": "std_msgs/msg/String",
+     "type_hash": "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18",
+     "type_information_hash": "",
+     "type_information_minimal_hash": "",
+     "unicast_locators": [
+      {
+       "address": "",
+       "kind": "SHM",
+       "port": 7415
+      },
+      {
+       "address": "10.0.0.1",
+       "kind": "UDPv4",
+       "port": 7415
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
