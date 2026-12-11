@@ -50,8 +50,10 @@ const load = name => {
   return doc;
 };
 const filter = () => ({ topic: '', node: '', transports: new Set(M.TRANSPORTS), hideInternal: true });
-const edgeIdsOf = doc => S.sceneEdges(S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] }))
-  .map(e => e.id).sort();
+const edgeIdsOf = doc => {
+  const sc = S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] });
+  return S.junctionEdges(S.sceneEdges(sc), { marks: sc.marks }).map(e => e.id).sort();   // topic junctions (#504)
+};
 
 const EDGE_IDS = 'd3.selectAll("#graph g.edge").data().map(d => d.id).sort()';
 const SELECTED = 'd3.selectAll("#graph g.edge.selected").data().map(d => d.id)';
@@ -334,7 +336,11 @@ test('live mode: the arrow widths are a mean since the watch started, of a kept 
   const page = await browser.open(`${server.base}/index.html?view=detailed&live=1&width=bytes`);
   const unit = s => `RTPS bytes/s between the two participants, mean over ${s}`;
   const UNIT = 'document.querySelector("#legend-width .unit")?.textContent';
-  const widths = doc => S.sceneEdges(S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] }), doc)
+  const drawnOf = doc => {
+    const sc = S.visibleScene(M.buildModel(doc), filter(), false, { marks: new Map(), ghosts: [] });
+    return S.junctionEdges(S.sceneEdges(sc, doc), { marks: sc.marks, doc });
+  };
+  const widths = doc => drawnOf(doc)
     .map(e => [e.id, e.traffic.bytesPerS]).sort();
   const WIDTHS = 'd3.selectAll("#graph g.edge").data().map(d => [d.id, d.traffic.bytesPerS]).sort()';
   try {

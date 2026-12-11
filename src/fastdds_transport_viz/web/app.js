@@ -16,7 +16,7 @@
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
   const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
-    processInsides, drawnEdges, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
+    processInsides, drawnEdges, junctionEdges, junctionPoints, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
     transportRuns, nextChange, frameX, nearestFrame, streamIds, trackId, dropCount, dropFrames, shiftIndex } = globalThis.TransportVizReplay;
@@ -183,6 +183,8 @@
     const full = edgeLabel(d);
     if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
     const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
+    // a spoke of a topic junction carries the transport pill only; the topic is named at the junction (#504)
+    if (d.junction) return [{ cls: 'tp', text: tp, color: COLORS[d.transport] }];
     const i = full.lastIndexOf(` · ${tp}`);
     if (i < 0) return [{ cls: 'topic', text: full }];
     return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
@@ -218,7 +220,9 @@
     const mkeys = matrixKeys(scene);
     const matrices = new Map();
     for (const k of mkeys) { const m = matrixFor(scene, k); insideOf(scene).get(k).cells = m.cells.length; matrices.set(k, { order: m.order, size: m.size }); }
-    const edges = drawnEdges(all, model, foldsOf(scene, mkeys), { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: mkeys });
+    const plain = drawnEdges(all, model, foldsOf(scene, mkeys), { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: mkeys });
+    // topics with many endpoints are drawn through a junction point instead of direct arrows (#504)
+    const edges = junctionEdges(plain, { marks: scene.marks, doc: widthOn() ? state.doc : null });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
 
@@ -249,7 +253,9 @@
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
     // a frame edge (#499) ends at the side of the frame, at the height of the node at its other end
     const frameBox = new Map(processBoxes.filter(b => b.nodes > 1).map(b => [b.process.key, b]));
+    const jpoints = junctionPoints(edges, pos, L);
     const endRect = (id, other) => {
+      if (id.startsWith('junction:')) { const j = jpoints.get(id); return { x: j.x, y: j.y, w: 0, h: 0 }; }
       if (!id.startsWith('frame:')) return pos.get(id);
       const box = frameBox.get(id.slice(6));
       const o = other.startsWith('frame:') ? frameBox.get(other.slice(6)) : pos.get(other);
@@ -261,7 +267,7 @@
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
     edgesAll.select('path.main').attr('stroke', d => d.client ? 'var(--c-none)' : COLORS[d.transport])
-      .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client ? 'NONE' : d.transport})`)
+      .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client || d.dir === 'out' ? 'NONE' : d.transport})`)
       .style('stroke-width', lineWidth);
     edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
     // no <title> in the detailed view, whose arrows have no tooltip
@@ -310,6 +316,26 @@
       rect.setAttribute('width', box.width + 16); rect.setAttribute('height', box.height + 2);
     }
 
+    // the junction points: one dot per topic, named once; a warning ring when a pair of it has one
+    const junctions = [...jpoints].map(([id, pt]) => {
+      const sp = edges.filter(e => e.junction && (e.source === id || e.target === id));
+      return { id, topic: id.slice(9), x: pt.x, y: pt.y, warn: sp.some(e => e.warn),
+        pubs: new Set(sp.filter(e => e.dir === 'out').map(e => e.source)).size,
+        subs: new Set(sp.filter(e => e.dir === 'in').map(e => e.target)).size,
+        pairs: new Set(sp.flatMap(e => e.pairs.map(vp => vp.pair))).size };
+    });
+    const jSel = root.selectAll('g.junction').data(junctions, d => d.id);
+    const jEnter = jSel.enter().append('g');
+    jEnter.append('circle').attr('class', 'halo').attr('r', 8);
+    jEnter.append('circle').attr('class', 'dot').attr('r', 4);
+    jEnter.append('circle').attr('class', 'hit').attr('r', 10);
+    jEnter.append('text').attr('text-anchor', 'middle').attr('y', -10);
+    jEnter.append('title');
+    jSel.exit().remove();
+    const jAll = jEnter.merge(jSel).attr('class', d => `junction ${d.warn ? 'warn' : ''}`)
+      .attr('transform', d => `translate(${d.x},${d.y})`);
+    jAll.select('text').text(d => d.topic);
+    jAll.select('title').text(d => `${d.topic}\n${d.pubs} pub, ${d.subs} sub, ${d.pairs} pairs`);
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
     const nodeData = [...model.nodes.values()].filter(n => !mkeys.has(n.process_key)).map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
@@ -1053,7 +1079,7 @@
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
       const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id) ||
-        (sel.id.startsWith('frame|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
+        (sel.id.startsWith('frame|') || sel.id.startsWith('junction|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
       if (!e) { select(null); return; }
       if (e.client) {
         const server = model.nodes.get(e.target);
@@ -1292,8 +1318,9 @@
 
   /** The edges drawn now: the bundles of a summarised dense process included (#499). */
   function drawnOf(scene) {
-    return drawnEdges(edgesOf(scene), scene.model, foldsOf(scene, matrixKeys(scene)),
-      { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) });
+    return junctionEdges(drawnEdges(edgesOf(scene), scene.model, foldsOf(scene, matrixKeys(scene)),
+      { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) }),
+      { marks: scene.marks, doc: widthOn() ? state.doc : null });
   }
   /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
   function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }

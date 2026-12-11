@@ -33,9 +33,11 @@ const scene = (doc, f) => S.visibleScene(M.buildModel(doc), f, false, { marks: n
 /** What the graph should hold for `doc` under `f`, straight from the unit-tested model. */
 const expected = (doc, f) => {
   const sc = scene(doc, f);
-  return { edges: S.sceneEdges(sc).map(e => e.id).sort(), nodes: [...sc.model.nodes.keys()].sort() };
+  return { edges: S.junctionEdges(S.sceneEdges(sc), { marks: sc.marks }).map(e => e.id).sort(), nodes: [...sc.model.nodes.keys()].sort() };
 };
 
+/** The arrows drawn for a scene: its edges with the junction topics replaced by spokes (#504). */
+const drawn = (sc, doc) => S.junctionEdges(S.sceneEdges(sc, doc), { marks: sc.marks, doc });
 const EDGE_IDS = 'd3.selectAll("#graph g.edge").data().map(d => d.id).sort()';
 const EDGE_MARKS = 'd3.selectAll("#graph g.edge").data().map(d => d.id + " " + d.mark).sort()';
 const NODE_IDS = 'd3.selectAll("#graph g.node").data().map(d => d.n.id).sort()';
@@ -221,7 +223,7 @@ test('filters: the kept arrows follow the boxes a filter moves', opts, () => bro
 
 test('panel: an arrow shows its pairs, the background clears the selection', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const sc = scene(sample, filter());
-  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/talker→/listener|'));
+  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/bounded_pub→/bounded_sub|'));
   const before = await page.render();
   await clickEdge(page, edge.id);
   await page.waitForRender(before, 'the edge panel');
@@ -240,11 +242,11 @@ test('panel: an arrow shows its pairs, the background clears the selection', opt
 test('panel: an endpoint names the members of an unbounded type, as text (#251)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const evil = '<img src=x onerror="window.pwned=1">';
   const doc = load('sample.json');
-  for (const t of doc.topics.filter(t => t.topic === '/chatter')) {
+  for (const t of doc.topics.filter(t => t.topic === '/bounded')) {
     for (const ep of t.writers) Object.assign(ep, { type_bounded: false, type_unbounded_members: ['header.frame_id: string', evil] });
   }
   await dropDocument(page, doc);
-  const edge = S.sceneEdges(scene(doc, filter())).find(e => e.id.startsWith('/talker→/listener|'));
+  const edge = S.sceneEdges(scene(doc, filter())).find(e => e.id.startsWith('/bounded_pub→/bounded_sub|'));
   const before = await page.render();
   await clickEdge(page, edge.id);
   await page.waitForRender(before, 'the edge panel');
@@ -278,7 +280,7 @@ const EDGE_STYLES = `d3.selectAll("#graph g.edge").nodes().map(g => {
     marker: path("main").getAttribute("marker-end"), d: path("main").getAttribute("d") };
 })`;
 /** The widths `doc` should give, from the unit-tested scene. */
-const widthsOf = (doc, f = filter()) => new Map(S.sceneEdges(scene(doc, f), doc).map(e => [e.id, e.traffic.bytesPerS === null ? null : S.edgeWidth(e.traffic.bytesPerS)]));
+const widthsOf = (doc, f = filter()) => new Map(drawn(scene(doc, f), doc).map(e => [e.id, e.traffic.bytesPerS === null ? null : S.edgeWidth(e.traffic.bytesPerS)]));
 const near = (a, b) => Math.abs(a - b) < 0.01;
 
 test('width: off by default, and off again after on, every arrow is as before', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -330,7 +332,7 @@ test('width: ?width=bytes draws the measured widths, the legend and the arrows w
 }));
 
 test('width: the panel of an arrow says its bytes/s, or why there are none', opts, () => browser.withPage(url('?src=sample/sample.json&width=bytes'), async (page) => {
-  const edges = S.sceneEdges(scene(sample, filter()), sample);
+  const edges = drawn(scene(sample, filter()), sample);
   const measured = edges.find(e => e.traffic.bytesPerS > 0), not = edges.find(e => e.transport === 'DATA_SHARING');
   let before = await page.render();
   await clickEdge(page, measured.id);
@@ -374,9 +376,10 @@ test('width: a selected arrow keeps its width and gets an outline, until the bac
 test('width: a warning and a change keep a halo around the width', opts, async () => {
   const doc = JSON.parse(JSON.stringify(sample));
   const before = JSON.parse(JSON.stringify(sample));
-  const edges = S.sceneEdges(scene(doc, filter()), doc).filter(e => e.traffic.bytesPerS > 0);
-  const warned = edges[0], added = edges.find(e => e.source !== warned.source || e.target !== warned.target);
+  const edges = drawn(scene(doc, filter()), doc).filter(e => e.traffic.bytesPerS > 0);
   const guids = e => new Set(e.pairs.map(p => p.pair.writer_guid + p.pair.reader_guid));
+  // the two arrows must not share a pair: spokes of one pair meet at its junction
+  const warned = edges[0], added = edges.find(e => ![...guids(e)].some(g => guids(warned).has(g)));
   for (const d of [doc, before]) for (const t of d.topics) for (const p of t.pairs) if (guids(warned).has(p.writer_guid + p.reader_guid)) p.warnings = ['x'];
   for (const t of before.topics) t.pairs = t.pairs.filter(p => !guids(added).has(p.writer_guid + p.reader_guid));
   for (const d of [doc, before]) delete d.changes;
@@ -810,9 +813,9 @@ test('diff: ?src and ?diff compare two documents, by node key and by guid key', 
   assert.equal(await page.evaluate(hidden('changes-group')), false);
   assert.equal(await page.text('#changes-summary'), M.changesSummary(changes));
   // every arrow carries the mark the comparison gave it
-  assert.deepEqual(await page.evaluate(EDGE_MARKS), S.sceneEdges(sc).map(e => `${e.id} ${e.mark}`).sort());
-  assert.equal(await page.count('#graph g.edge.added'), S.sceneEdges(sc).filter(e => e.mark === '+').length);
-  assert.equal(await page.count('#graph g.edge.changed'), S.sceneEdges(sc).filter(e => e.mark === '~').length);
+  assert.deepEqual(await page.evaluate(EDGE_MARKS), drawn(sc).map(e => `${e.id} ${e.mark}`).sort());
+  assert.equal(await page.count('#graph g.edge.added'), drawn(sc).filter(e => e.mark === '+').length);
+  assert.equal(await page.count('#graph g.edge.changed'), drawn(sc).filter(e => e.mark === '~').length);
   assert.ok(await page.count('#graph g.edge.added') > 0 && await page.count('#graph g.edge.changed') > 0);
 
   // a removed pair whose nodes are gone with it has no arrow to draw (scene.js), it is a
@@ -1916,7 +1919,7 @@ const PANEL_W = 'parseInt(getComputedStyle(document.querySelector("main")).getPr
 
 test('pane: the close button clears the selection (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const sc = scene(sample, filter());
-  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/talker→/listener|'));
+  const edge = S.sceneEdges(sc).find(e => e.id.startsWith('/bounded_pub→/bounded_sub|'));
   const before = await page.render();
   await clickEdge(page, edge.id);
   await page.waitForRender(before, 'the edge panel');
@@ -2003,7 +2006,7 @@ test('panel: a warning pair opens its warning row, an ok pair has no How to fix 
 }));
 
 test('graph: a selection dims the rest, clearing it brings it back (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
-  const edge = S.sceneEdges(scene(sample, filter())).find(e => e.id.startsWith('/talker→/listener|'));
+  const edge = S.sceneEdges(scene(sample, filter())).find(e => e.id.startsWith('/bounded_pub→/bounded_sub|'));
   assert.equal(await page.count('.root.dim'), 0);
   const before = await page.render();
   await clickEdge(page, edge.id);
@@ -2490,4 +2493,36 @@ test('matrix: a cell of removed pairs only (mark -) lists the removed pairs as g
   assert.match(await page.text('#panel .pair'), /^-\s*removed\s*\/t(5|9)\b/);
   assert.match(await page.text('#panel h2'), /→/);
   assert.match(await page.text('#panel'), /0 pair\(s\)/);
+}));
+// ------------------------------------------------------------------ topic junctions (#504)
+test("junction: a topic of three or more nodes is one point with spokes, named once", opts, () => browser.withPage(url("?src=sample/sample.json"), async (page) => {
+  assert.equal(await page.count("#graph g.junction"), 1);
+  assert.equal(await page.evaluate("d3.selectAll(\"#graph g.junction\").data()[0].id"), "junction:/chatter");
+  const ids = await page.evaluate(EDGE_IDS);
+  assert.equal(ids.filter(id => id.startsWith("junction|/chatter|")).length, 4);
+  assert.equal(ids.filter(id => /^\/talker→\/listener[^|]*\|/.test(id)).length, 0, "no direct /chatter arrow is left");
+  // the topic name is printed once, at the junction; the spokes carry the transport pill only
+  assert.equal(await page.evaluate("[...document.querySelectorAll(\"#graph text\")].filter(t => t.textContent === \"/chatter\").length"), 1);
+  assert.equal(await page.evaluate("[...document.querySelectorAll(\"#graph g.edge\")].filter(g => g.__data__.junction).every(g => g.querySelector(\"tspan.tp\") && !g.querySelector(\"tspan.topic\"))"), true);
+  // the arrowhead is on the reader side only
+  assert.equal(await page.evaluate("[...document.querySelectorAll(\"#graph g.edge\")].filter(g => g.__data__.junction).every(g => (g.__data__.dir === \"out\") === /NONE/.test(g.querySelector(\"path.main\").getAttribute(\"marker-end\")))"), true);
+  // the point lies in a gap: in no node box
+  assert.equal(await page.evaluate("(() => { const j = d3.selectAll(\"#graph g.junction\").data()[0]; return d3.selectAll(\"#graph g.node\").data().some(d => j.x >= d.p.x && j.x <= d.p.x + 190); })()"), false);
+  assert.equal(await page.count("#graph g.junction.warn"), 0);
+}));
+test("junction: a warning of a pair marks the junction and its spokes", opts, () => browser.withPage(url("?src=sample/sample.json"), async (page) => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  for (const t of doc.topics.filter(t => t.topic === "/chatter")) t.pairs[0].warnings = ["x"];
+  await dropDocument(page, doc);
+  await page.waitFor("document.querySelector(\"#graph g.junction.warn\")", "the warned junction");
+  assert.equal(await page.count("#graph g.junction.warn"), 1);
+  const warned = await page.evaluate("[...document.querySelectorAll(\"#graph g.edge.warn\")].map(g => g.__data__.id)");
+  assert.ok(warned.length >= 2 && warned.every(id => id.startsWith("junction|/chatter|")), warned.join(" "));
+}));
+test("junction: no topic of three nodes draws no junction, the arrows are the scene edges", opts, () => browser.withPage(url("?src=sample/shm_split.json"), async (page) => {
+  const doc = load("shm_split.json");
+  const edges = S.sceneEdges(scene(doc, filter()));
+  assert.equal(S.junctionEdges(edges), edges);
+  assert.equal(await page.count("#graph g.junction"), 0);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), edges.map(e => e.id).sort());
 }));

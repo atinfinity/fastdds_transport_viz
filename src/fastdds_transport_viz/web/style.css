@@ -278,6 +278,11 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .edge text .tp { fill: var(--on-accent); stroke: none; font-size: 12px; font-weight: 700; }
 .edge rect.tpbg { stroke: none; pointer-events: none; }
 .edge.removed text .topic { fill: var(--muted); }
+.junction circle.dot { fill: var(--muted); stroke: var(--bg); stroke-width: 1.5; }
+.junction circle.hit { fill: transparent; cursor: pointer; }
+.junction circle.halo { display: none; fill: none; stroke: var(--warn); stroke-width: 3; opacity: .5; }
+.junction.warn circle.halo { display: inline; }
+.junction text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 .edge text .topic { fill: var(--muted); }
 .edge.selected text .topic, .edge.focus text .topic { fill: var(--fg); }
 .host rect { fill: var(--surface); }
