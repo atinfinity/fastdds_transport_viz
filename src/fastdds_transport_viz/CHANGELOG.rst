@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.11.0 (2026-12-11)
+-------------------
 * The web viewer hides the arrow labels, transport pills and junction names when zoomed out below 60 %, so a
   large graph stays readable; the selected or hovered arrow or junction keeps its labels
   (docs/web-viewer.md and .ja.md).
