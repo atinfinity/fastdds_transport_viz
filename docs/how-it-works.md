@@ -134,9 +134,10 @@ id, so two endpoints share their first 8 bytes exactly when they are in one proc
 is what `RTPSDomainImpl::should_intraprocess_between()` compares. The pair keeps the
 transport the locators predict (what it *would* use from another process, usually `SHM`)
 and carries the reason `intra-process`, on every run and every distribution. With
-`--stats` its `measured=` cell normally reads `none(intra-process)` (`<transport>
+`--stats` and a delivery proof its `measured=` cell reads `none(intra-process)` (`<transport>
 (intra-process)` when the transport carried packets before the observation) rather than
 `none(delivered)` or `(unmeasured, delivered)`: no packet is missing, none was ever sent.
+Without a delivery proof it reads `none`.
 A pair with data-sharing QoS on both sides gets
 `intra-process` in place of `datasharing-unverified-by-traffic` and no `certain` upgrade
 from a silent `DATA_COUNT`, because a `DATA_COUNT` of 0 says nothing here.
@@ -145,6 +146,31 @@ Measurement wins over the prediction: a pair that *did* report packets - a custo
 `<prefix>`, a build with intra-process delivery off - loses the reason and is reported as
 measured. See [Intra-process pairs](statistics.md#intra-process-pairs) for what this means
 for `--stats`.
+
+#### rclcpp intra-process communication
+
+The "intra-process" of the tool is the Fast DDS one above: a writer and a reader whose GUID
+prefixes share their first 8 bytes. It is not the rclcpp feature of the same name
+(`NodeOptions::use_intra_process_comms(true)`), which hands the message from the publisher to
+the subscription inside rclcpp and does not go through DDS for them. The tool neither detects
+nor tells it apart: the discovery data carries no mark of it.
+rclcpp still creates the publisher's and the subscription's DDS endpoints, and they are
+discovered, so the pair is in the table. What it shows, measured on Jazzy only (`talker` and
+`listener` in one component container, one process, [verification log](verification-log.md)):
+
+- **Without `--stats`:** the same as for Fast DDS same-process delivery. The `TRANSPORT`
+  column is the prediction from the locators (`SHM x1`), the verdict is
+  `ok: inside one process` and the pair has the reason `intra-process`. With rclcpp
+  intra-process communication off, the pair in one process looks the same.
+- **With `--stats`:** the pair is never shown as delivered: `MEASURED` and `delivered` read as for a
+  pair with no traffic (`delivered: false`, no `transports`, warning `no-traffic-observed`),
+  with intra-process communication on and off alike. Whether the messages arrived is not told.
+- **With a subscription in another process as well:** the in-process pair stays as above, and
+  the pair with the other process is measured and delivered as usual (`SHM`, `delivered`,
+  `LATENCY`). The topic row then shows `SHM x2` and a verdict without
+  `inside one process`.
+
+Other distributions are not verified.
 
 ## The LATENCY, HZ and LOSS columns
 

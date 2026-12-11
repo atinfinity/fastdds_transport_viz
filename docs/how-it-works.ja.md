@@ -122,16 +122,39 @@ domain participant factory の中で直接受け渡すからです (`intraproces
 同一プロセスのときだけです。これは `RTPSDomainImpl::should_intraprocess_between()` が比較している
 ものそのものです。ペアは locator から予測される transport (別プロセスなら使ったはずのもの。通常は
 `SHM`) をそのまま保ち、理由コード `intra-process` を持ちます。これはどの実行でも、どの
-ディストリビューションでも同じです。`--stats` 付きでは `measured=` のセルは `none(delivered)` や
-`(unmeasured, delivered)` ではなく、通常 `none(intra-process)` (観測前にその transport でパケットが
+ディストリビューションでも同じです。`--stats` 付きで配送の証拠があれば `measured=` のセルは `none(delivered)` や
+`(unmeasured, delivered)` ではなく `none(intra-process)` (観測前にその transport でパケットが
 流れていれば `<transport> (intra-process)`) と表示します。パケットが取りこぼされたのではなく、
-そもそも 1 つも送られていないからです。両側が data-sharing QoS のペアでは、`datasharing-unverified-by-traffic` の代わりに
+そもそも 1 つも送られていないからです。配送の証拠が無ければ `none` と表示します。両側が data-sharing QoS のペアでは、`datasharing-unverified-by-traffic` の代わりに
 `intra-process` が付き、`DATA_COUNT` が 0 でも `certain` には上がりません。ここでの `DATA_COUNT`
 0 は何も意味しないからです。
 
 予測より計測が優先されます。実際にパケットが計測されたペア (独自の `<prefix>`、プロセス内配送を
 無効にしたビルドなど) では理由コードが外れ、計測どおりに報告されます。`--stats` への影響は
 [プロセス内のペア](statistics.ja.md#プロセス内のペア) を参照してください。
+
+#### rclcpp のプロセス内通信 (intra-process communication) {#rclcpp-intra-process-communication}
+
+ツールの "intra-process" は上で説明した Fast DDS のものです。writer と reader の GUID prefix の
+先頭 8 バイトが一致するペアを指します。同名の rclcpp の機能
+(`NodeOptions::use_intra_process_comms(true)`) とは別物で、こちらは publisher から subscription への
+メッセージを rclcpp の内部で受け渡し、そのペアについて DDS を通りません。ツールはこれを検出も区別も
+しません。discovery データにその印が無いからです。
+それでも rclcpp は publisher と subscription の DDS エンドポイントを作り、それらは discovery されるので、
+ペアは表に出ます。表示は次のとおりです。Jazzy だけで測定したものです (1 つの component container (1 プロセス) に `talker` と
+`listener`、[検証ログ](verification-log.md) (英語))。
+
+- **`--stats` なし:** Fast DDS のプロセス内配送と同じです。`TRANSPORT` 列は locator からの予測
+  (`SHM x1`)、判定は `ok: inside one process`、ペアの理由コードは `intra-process` です。rclcpp の
+  プロセス内通信を切っても、同じプロセスのペアは同じに見えます。
+- **`--stats` あり:** ペアは配送済みとは表示されません。`MEASURED` と `delivered` はトラフィックの無い
+  ペアと同じ表示 (`delivered: false`、`transports` なし、警告 `no-traffic-observed`) で、
+  プロセス内通信の有無で変わりません。メッセージが届いたかどうかは分かりません。
+- **別プロセスの subscription もある場合:** 同じプロセスのペアは上のままで、別プロセスとのペアは
+  通常どおり計測され配送済みになります (`SHM`、`delivered`、`LATENCY`)。このとき topic の行は
+  `SHM x2` となり、判定に `inside one process` は付きません。
+
+他のディストリビューションは検証していません。
 
 ## LATENCY 列、HZ 列、LOSS 列
 

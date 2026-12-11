@@ -81,6 +81,13 @@ what to know when reading its output.
   the companion topic only with `--all`; a companion it cannot link to its parent stays
   visible with `buffer-companion-unmatched`, and its parent pair then shows no traffic of its
   own ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119)).
+- **rclcpp intra-process communication is not seen.** With
+  `NodeOptions::use_intra_process_comms(true)` rclcpp hands the message from the publisher to
+  the subscription without DDS, and nothing in the discovery data marks it, so the tool
+  cannot detect it or tell it from Fast DDS's own same-process delivery. The pair is listed
+  as `intra-process` (`ok: inside one process`), and `--stats` shows no delivery for it, with
+  the feature on and off alike. Measured on Jazzy only
+  ([How it works](how-it-works.md#rclcpp-intra-process-communication)).
 - **A recording as a bag.** `ros2 transport bag` writes the documents as text, and a tool that
   plots numbers does not plot them; `--numeric` adds a few numbers of each document that it does
   plot, the pairs per transport and what was measured in sum, and no number of a single pair

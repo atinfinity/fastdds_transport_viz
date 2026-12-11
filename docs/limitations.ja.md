@@ -75,6 +75,12 @@
   `--all` のときだけ表示します。親に結び付けられないコンパニオンは `buffer-companion-unmatched` 付きで
   表示されたままで、そのとき親のペアには自身のトラフィックが見えません
   ([#119](https://github.com/atinfinity/fastdds_transport_viz/issues/119))。
+- **rclcpp のプロセス内通信は見えません。** `NodeOptions::use_intra_process_comms(true)` のとき、
+  rclcpp は publisher から subscription へメッセージを DDS を通さずに渡します。discovery データには
+  その印が無いので、ツールは検出できず、Fast DDS 自身のプロセス内配送とも区別できません。ペアは
+  `intra-process` (`ok: inside one process`) として表示され、`--stats` でもこの機能の有無にかかわらず
+  配送は表示されません。Jazzy だけで測定しています
+  ([仕組み](how-it-works.ja.md#rclcpp-intra-process-communication))。
 - **録画を bag にする。** `ros2 transport bag` は文書をテキストとして書くので、数値をグラフにする
   ツールでもグラフになりません。`--numeric` を付けると、グラフにできる数値を文書ごとにいくつか加えます
   (トランスポートごとのペア数と、計測値の合計)。個々のペアの数値はありません
