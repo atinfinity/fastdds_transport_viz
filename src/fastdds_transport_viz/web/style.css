@@ -132,7 +132,7 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .process g.matrix text.rowl, .process g.matrix text.coll { cursor: pointer; }
 .process g.matrix text.rowl.hl, .process g.matrix text.coll.hl { font-weight: 700; fill: var(--accent); }
 .process g.matrix g.cell.warn rect { stroke: var(--lvl-warning); stroke-width: 2; }
-.process g.matrix g.cell.warn.warn-error rect { stroke: var(--warn); }
+.process g.matrix g.cell.warn:where(.warn-error) rect { stroke: var(--warn); }
 .process g.matrix g.cell.add rect { stroke: #1a7f37; stroke-width: 2; }
 .process g.matrix g.cell.del rect { opacity: .45; stroke-dasharray: 3 2; stroke: var(--muted); }
 .process g.matrix g.cell.chg rect { stroke: #bf8700; stroke-width: 2; }
@@ -155,7 +155,7 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .edge path { fill: none; stroke-width: 2.5; cursor: pointer; }
 .edge.likely path { stroke-dasharray: 6 4; }
 .edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 7; opacity: .35; }
-.edge.warn.warn-error path.halo { stroke: var(--warn); }
+.edge.warn:where(.warn-error) path.halo { stroke: var(--warn); }
 .edge path.hit { stroke: transparent; stroke-width: 14; }
 .edge.selected path.main { stroke-width: 4.5; }
 /* arrow width = measured bytes/s (#255) */
