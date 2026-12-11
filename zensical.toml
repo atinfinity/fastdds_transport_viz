@@ -36,6 +36,7 @@ nav = [
     { "Architecture" = "architecture.md" },
     { "Development, verification and tests" = "development.md" },
     { "Verification log" = "verification-log.md" },
+    { "Multi-host design" = "multi-host-design.md" },
   ] },
 ]
 
@@ -113,3 +114,4 @@ custom_fences = [
 "Architecture" = "Architecture (英語)"
 "Development, verification and tests" = "開発・検証・テスト (英語)"
 "Verification log" = "検証ログ (英語)"
+"Multi-host design" = "Multi-host design (英語)"

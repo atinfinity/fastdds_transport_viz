@@ -80,7 +80,7 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
       そのフレームと直前 2 フレームの印です。
     - 文書でない行は読み飛ばし、その数を表示します (`lines not read`)。
     - ファイルは最大 256 MB です。`Start` で読み直します。
-- **URL** (例: `http://robot:8765`): そのアドレスの [`transport_viz_web`](web-viewer.ja.md#ライブモード) の文書を、
+- **URL** (例: `http://robot:8765`): そのアドレスの [`transport_viz_web`](web-viewer.ja.md#live-mode) の文書を、
   `/events` から読みます。このホストからノードを discovery できないロボットのためのものです。ロボット側で
   `transport_viz_web --bind 0.0.0.0` を、観測のオプション (`--stats`、`--interval`、`--domain`) を付けて
   起動してください。パネルの操作はそちらには届きません。`transport_viz_web` に認証はありません。
