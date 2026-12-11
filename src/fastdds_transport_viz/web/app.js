@@ -15,7 +15,7 @@
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
     processInsides, drawnEdges, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -272,6 +272,30 @@
     edgesAll.select('text').attr('x', d => d.mid.x).attr('y', d => d.mid.y - 6).attr('text-anchor', 'middle')
       .selectAll('tspan').data(labelParts).join('tspan')
       .attr('class', p => p.cls).attr('dx', p => (p.cls === 'tp' || (p.cls === 'topic after' && p.text) ? 8 : null)).text(p => p.text);
+    // #519: a label that reaches the label strip of a frame it enters is lifted above the frame; only these arrows are measured (reads together, then writes), the others do not move
+    const frameOf = id => (id.startsWith('frame:') ? frameBox.get(id.slice(6)) : frameBox.get((model.nodes.get(id) || {}).process_key));
+    const rectOf = id => (id.startsWith('frame:') ? frameBox.get(id.slice(6)) : pos.get(id));
+    const sideOf = (box, o) => {
+      const c = o.x + o.w / 2;
+      return c < box.x ? -1 : c > box.x + box.w ? 1 : 0;
+    };
+    const clamps = [];
+    edgesAll.each(function (d) {
+      if (d.quiet) return;
+      const ends = [];
+      for (const [end, other] of [[d.source, d.target], [d.target, d.source]]) {
+        const box = frameOf(end), o = box && frameOf(other) !== box && rectOf(other), side = o ? sideOf(box, o) : 0;
+        if (side) ends.push({ box, side, o });
+      }
+      if (ends.length) clamps.push({ d, el: this.querySelector('text'), ends });
+    });
+    for (const c of clamps) c.bb = c.el.getBBox();
+    for (const { d, el, ends, bb } of clamps) {
+      const tops = ends.map(e => e.box).filter(box => bb.y < box.y + B.processTop && bb.y + bb.height > box.y
+        && bb.x < box.x + box.w && bb.x + bb.width > box.x).map(box => box.y);
+      // lifted above the frame (4px: the pill reaches 1px below the text); x stays at the midpoint
+      if (tops.length) el.setAttribute('y', d.mid.y - 6 - (bb.y + bb.height - (Math.min(...tops) - 4)));
+    }
     // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
     const pills = [];
     edgesAll.each(function (d) {

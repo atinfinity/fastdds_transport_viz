@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: the label of an arrow that enters a process frame from the side no longer covers the
+  frame's label or its matrix | lines switch; it is moved out of the frame (#519).
 * A troubleshooting page, ``docs/troubleshooting.md`` (and ``.ja.md``), from what the tool prints to
   the reason codes and the section that deals with them (#521); a test checks that every code of
   ``ros2 transport codes`` is on both pages. No change to the tool itself.
