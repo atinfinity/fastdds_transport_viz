@@ -120,7 +120,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 participant 対 159 件がすべて一致し、1314 ペアは検証できませんでした
 ([予測の精度](docs/prediction-accuracy.ja.md))。
 
-## ロードマップ {#roadmap}
+## ロードマップ
 
 未対応のものをテーマ別に挙げます。正は
 [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues) で、全体は
