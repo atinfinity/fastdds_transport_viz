@@ -25,6 +25,7 @@
         {"type": "xml", "path": "src/rqt_transport_viz/package.xml", "xpath": "/package/version"},
         {"type": "generic", "path": "src/fastdds_transport_viz_cli/setup.py"},
         {"type": "generic", "path": "src/rqt_transport_viz/setup.py"},
+        {"type": "generic", "path": "CITATION.cff"},
         {"type": "json", "path": "foxglove/package.json", "jsonpath": "$.version"},
         {"type": "json", "path": "foxglove/package-lock.json", "jsonpath": "$.version"},
         {"type": "json", "path": "foxglove/package-lock.json", "jsonpath": "$.packages[''].version"}

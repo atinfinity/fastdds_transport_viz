@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* A ``CITATION.cff`` at the repository root (its version follows the release), and a Roadmap
+  summary in the README and ``README.ja.md``. No change to the tool itself.
 * The docs have a section on Docker and Kubernetes configurations (``docs/how-it-works.md`` and
   ``.ja.md``, linked from ``docs/pitfalls.md``): one container, ``--ipc=host``, ``container:``
   network and IPC namespaces and the ``host`` modes, with the transport measured with Docker (the
