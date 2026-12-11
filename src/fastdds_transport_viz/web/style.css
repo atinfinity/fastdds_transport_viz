@@ -369,3 +369,9 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #panel h2.pairtitle.topictitle::before { content: "TOPIC"; }
 #panel h2 { margin-right: 32px; }
 #panel details.reason > summary > .tag { align-self: center; line-height: 16px; margin: 0; }
+
+/* zoom LOD (#505): zoomed far out, labels, pills and junction names are hidden except for the selected / hovered ones */
+#graph.lod-far .edge text, #graph.lod-far .edge rect.tpbg, #graph.lod-far .pilltop, #graph.lod-far .junction text { display: none; }
+#graph.lod-far .edge.selected text, #graph.lod-far .edge.selected rect.tpbg, #graph.lod-far .edge:hover text, #graph.lod-far .edge:hover rect.tpbg,
+#graph.lod-far .pilltop .pillcopy.selected, #graph.lod-far .junction.selected text, #graph.lod-far .junction:hover text { display: inline; }
+#graph.lod-far .edge.selected rect.tpbg, #graph.lod-far .edge:hover rect.tpbg { display: inline; }

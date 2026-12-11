@@ -13,7 +13,7 @@
 //                                                # (default OUTDIR .dev-flow/pr; SRC a document under web/ or a URL,
 //                                                # default web/test/dense_fixture.js; files are dense-{hidden,node,shown}.jpg)
 //   node scripts/web_screenshots.js dense-matrix [OUTDIR [SRC]]   # only dense-matrix.jpg and dense-matrix-node.jpg (#510)
-//   node scripts/web_screenshots.js nondense [OUTDIR [SRC]]   # a process that is not dense (#516): nondense-{lines,matrix}.jpg;
+//   node scripts/web_screenshots.js nondense [OUTDIR [SRC]]   # a process that is not dense (#516): nondense-{lines,matrix,far}.jpg;
 //                                                # matrix = the frame's switch clicked. SRC is a document under web/, a URL or a file
 //                                                # path; default env FTV_NONDENSE_SRC or ~/fastdds_transport_viz/build/jazzy/scale/
 //                                                # nav2.viz.json; skipped with a message if missing. FTV_CLIP=1 crops to the first frame.
@@ -66,6 +66,10 @@ const clickDenseNode = page => page.evaluate(`(() => {
   const el = d3.selectAll('#graph g.node').filter(d => want ? d.n.id === want : dense.has(d.n.process_key)).node();
   if (!el) throw new Error('no node in a process frame');
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
+/** Wheel the graph out to k < 0.6 (the zoom LOD hides the labels). */
+const zoomOut = page => page.evaluate(`(() => {
+  document.getElementById('graph').dispatchEvent(new WheelEvent('wheel', {deltaY: 600, clientX: 300, clientY: 300, bubbles: true, cancelable: true}));
+  return true; })()`);
 /** Select the cell with the most topics of a matrix (FTV_DENSE_CELL names a cell id instead). */
 const clickMatrixCell = page => page.evaluate(`(() => {
   const want = ${JSON.stringify(process.env.FTV_DENSE_CELL || '')};
@@ -174,6 +178,8 @@ async function main() {
         const opt = {width: 1600, height: 1000, scale: 1, ...(process.env.FTV_CLIP ? {clip: frameClip} : {})};
         await shoot(browser, `${base}&view=detailed`, path.join(dir, 'nondense-lines.jpg'), opt);
         await shoot(browser, `${base}&view=detailed`, path.join(dir, 'nondense-matrix.jpg'), {...opt, prepare: clickSwitch});
+        // zoomed out below the label threshold (#505): edge labels, pills and junction names are hidden
+        await shoot(browser, `${base}&view=detailed`, path.join(dir, 'nondense-far.jpg'), {...opt, prepare: zoomOut});
       } finally {
         if (fileServer) fileServer.close();
       }

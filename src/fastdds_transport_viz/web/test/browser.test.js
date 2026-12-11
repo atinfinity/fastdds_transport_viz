@@ -2725,3 +2725,26 @@ test('warning marks: cell frame, junction halo and halo colors by class; selecte
   assert.equal(got.juncWarn, got.amber);
   assert.equal(got.juncError, got.red);
 }));
+
+// ------------------------------------------------------------------ zoom LOD (#505)
+const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy')]
+  .filter(t => getComputedStyle(t).display !== 'none').length`;
+const WHEEL_BY = dy => `(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: ${dy}, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`;
+test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge keeps its own, zooming back restores them', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  const full = await page.evaluate(SHOWN_LABELS);
+  assert.ok(full > 0);
+  assert.equal(await page.evaluate('document.getElementById("graph").classList.contains("lod-far")'), false);
+  await page.evaluate(WHEEL_BY(600));   // 2^-1.2 = 0.43
+  await page.waitFor('document.getElementById("graph").classList.contains("lod-far")', 'lod-far');
+  assert.ok(await page.evaluate('d3.zoomTransform(document.getElementById("graph")).k') < S.LOD_LABEL_K);
+  assert.equal(await page.evaluate(SHOWN_LABELS), 0);
+  await page.evaluate(`(() => { const el = d3.selectAll('#graph g.edge').filter(d => !d.junction).node();
+    el.dispatchEvent(new MouseEvent('click', {bubbles: true})); return true; })()`);
+  await page.waitFor('document.querySelector("#graph g.edge.selected")', 'a selected edge');
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge.selected text')].filter(t => getComputedStyle(t).display !== 'none').length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text')].filter(t => getComputedStyle(t).display !== 'none').length`), 0);
+  await page.evaluate(WHEEL_BY(-600));
+  await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
+  assert.equal(await page.evaluate(SHOWN_LABELS), full);
+}));

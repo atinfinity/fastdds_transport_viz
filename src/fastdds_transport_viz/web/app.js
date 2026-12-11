@@ -15,7 +15,7 @@
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, LOD_LABEL_K, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
     processInsides, drawnEdges, junctionEdges, junctionPoints, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -84,7 +84,7 @@
      <marker id="arrow-fixed-${t}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
        <path d="M0,0 L10,5 L0,10 z" fill="${COLORS[t]}"/></marker>`).join(''));
   const ARROWHEAD = 15;   // px from the end of the line to the tip of an arrow-fixed marker
-  const zoom = d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => root.attr('transform', ev.transform));
+  const zoom = d3.zoom().scaleExtent([0.2, 3]).on('zoom', (ev) => { root.attr('transform', ev.transform); svg.classed('lod-far', ev.transform.k < LOD_LABEL_K); });
   svg.call(zoom);
   const FIT_SLACK = 12;    // px of the drawing that may lie outside the graph area before it is zoomed out
   const FIT_MARGIN = 20;   // px kept free around a graph that is zoomed out to fit (#499)
@@ -106,6 +106,7 @@
     const k = fits ? 1 : Math.min(1, (w - FIT_MARGIN) / right, (h - FIT_MARGIN) / bottom);
     zoom.scaleExtent([Math.min(0.2, k), 3]);
     svg.call(zoom.transform, k < 1 ? d3.zoomIdentity.scale(k) : d3.zoomIdentity);
+    svg.classed('lod-far', k < LOD_LABEL_K);   // the zoom event does the same; kept explicit for the first fit
   }
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
   const inProblem = vp => !!state.selection && ['problem', 'cell', 'junction'].includes(state.selection.kind) && state.selection.ids.has(vp.id);
