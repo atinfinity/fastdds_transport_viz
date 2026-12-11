@@ -28,6 +28,7 @@ nav = [
     { "rqt panel" = "rqt.md" },
     { "Foxglove extension" = "foxglove.md" },
     { "MCP server" = "mcp.md" },
+    { "Asserting transports in tests" = "testing.md" },
     { "Glossary" = "glossary.md" },
     { "Limitations" = "limitations.md" },
   ] },
@@ -105,6 +106,7 @@ custom_fences = [
 "rqt panel" = "rqt パネル"
 "Foxglove extension" = "Foxglove 拡張"
 "MCP server" = "MCP サーバー"
+"Asserting transports in tests" = "テストでトランスポートを検証する"
 "Glossary" = "用語集"
 "Limitations" = "制限事項"
 "Developer guide" = "開発者ガイド"

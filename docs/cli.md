@@ -773,7 +773,8 @@ the allowed `transport`s, `forbid_codes`, `max_latency_us`, `max_loss` (both nee
 `NONE` pair is not counted); a rule that selects no pair fails. The
 exit status is 0 when every rule holds, 1 on a violation, 3 on a usage, policy or runtime
 failure, so a CI job or a launch test can assert the transports of a system. Details in
-[How it works](how-it-works.md#check-a-policy-of-expected-transports).
+[How it works](how-it-works.md#check-a-policy-of-expected-transports). From a Python test,
+see [Asserting transports in tests](testing.md).
 
 ## `advise`: configuration to apply
 

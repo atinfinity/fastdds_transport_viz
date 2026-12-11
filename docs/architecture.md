@@ -394,6 +394,7 @@ src/fastdds_transport_viz_cli/
                                    doctor, check, advise, mcp, bag, unbag)
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
+  fastdds_transport_viz_cli/testing.py         assert_transport etc. for tests: runs check/doctor --json
 src/rqt_transport_viz/
   rqt_transport_viz/               model.py (document -> rows, no Qt), runner.py (the child),
                                    source.py (a file, the events of a stream, no Qt), stream.py
