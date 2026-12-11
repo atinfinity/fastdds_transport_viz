@@ -133,6 +133,25 @@ domain participant factory の中で直接受け渡すからです (`intraproces
 無効にしたビルドなど) では理由コードが外れ、計測どおりに報告されます。`--stats` への影響は
 [プロセス内のペア](statistics.ja.md#プロセス内のペア) を参照してください。
 
+#### rclcpp のプロセス内通信 (intra-process communication) {#rclcpp-intra-process-communication}
+ツールの "intra-process" は上で説明した Fast DDS のものです。writer と reader の GUID prefix の
+先頭 8 バイトが一致するペアを指します。同名の rclcpp の機能
+(`NodeOptions::use_intra_process_comms(true)`) とは別物で、こちらは publisher から subscription への
+メッセージを rclcpp の内部で受け渡し、そのペアについて DDS を通りません。ツールはこれを検出も区別も
+しません。discovery データにその印が無いからです。
+それでも rclcpp は publisher と subscription の DDS エンドポイントを作り、それらは discovery されるので、
+ペアは表に出ます。表示は次のとおりです。Jazzy だけで測定したものです (1 つのコンテナに `talker` と
+`listener`、[検証ログ](verification-log.md) (英語))。
+- **`--stats` なし:** Fast DDS のプロセス内配送と同じです。`TRANSPORT` 列は locator からの予測
+  (`SHM x1`)、判定は `ok: inside one process`、ペアの理由コードは `intra-process` です。rclcpp の
+  プロセス内通信を切っても、同じプロセスのペアは同じに見えます。
+- **`--stats` あり:** ペアは配送済みになりません。`MEASURED` と `delivered` はトラフィックの無い
+  ペアと同じ表示 (`delivered: false`、`transports` なし、警告 `no-traffic-observed`) で、
+  プロセス内通信の有無で変わりません。メッセージが届いたかどうかは分かりません。
+- **別プロセスの subscription もある場合:** 同じプロセスのペアは上のままで、別プロセスとのペアは
+  通常どおり計測され配送済みになります (`SHM`、`delivered`、`LATENCY`)。このとき topic の行は
+  `SHM x2` となり、判定に `inside one process` は付きません。
+他のディストリビューションは検証していません。
 ## LATENCY 列、HZ 列、LOSS 列
 
 `HZ` はペアの reader に 1 秒あたりに届いたサンプル数で、ツールが statistics の `HISTORY_LATENCY`

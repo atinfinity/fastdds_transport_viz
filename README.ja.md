@@ -99,6 +99,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 - **Fast DDS の RMW 専用**: `rmw_fastrtps_cpp` と、Lyrical までの `rmw_fastrtps_dynamic_cpp`。
 - **Linux 専用。** Docker Desktop からホスト上のノードは観測できません。
 - **ノードと同じ場所で実行する必要があります**: 同じドメイン、環境変数、XML プロファイル、ネットワーク/IPC 名前空間。
+- **rclcpp のプロセス内通信は見えません**: `use_intra_process_comms(true)` のペアは Fast DDS 自身のプロセス内配送と同じく `intra-process` と表示され、`--stats` でも配送は表示されません。[詳細](docs/limitations.ja.md)。
 - **負荷試験ではありません**: 観測は短時間です。[すべての制限事項](docs/limitations.ja.md)。
 
 ## ドキュメント

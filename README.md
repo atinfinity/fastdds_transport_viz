@@ -99,6 +99,7 @@ another RMW, another operating system or a load test. What other tools are for:
 - **Fast DDS RMWs only**: `rmw_fastrtps_cpp`, and `rmw_fastrtps_dynamic_cpp` up to Lyrical.
 - **Linux only.** Docker Desktop cannot observe nodes on the host.
 - **Run it where the nodes run**: same domain, environment variables, XML profile, network and IPC namespace.
+- **rclcpp intra-process communication is not seen**: with `use_intra_process_comms(true)` the pair is listed as `intra-process` like Fast DDS's own same-process delivery, and `--stats` shows no delivery for it. [Details](docs/limitations.md).
 - **Not a load test**: the observation is short. [All limitations](docs/limitations.md).
 
 ## Documentation

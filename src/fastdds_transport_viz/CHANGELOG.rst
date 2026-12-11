@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The docs say that rclcpp intra-process communication (``use_intra_process_comms``) is not seen:
+  the tool's ``intra-process`` is Fast DDS delivery inside one process, and such a pair looks the
+  same with the rclcpp feature on and off, measured on Jazzy (README, ``docs/how-it-works.md``,
+  ``docs/limitations.md`` and ``.ja.md``). No change to the tool itself.
 * Web viewer: the panel of an arrow or bundle with a multicast locator says it is
   sent once on the wire but counted in full on every arrow and bundle that reaches a reader of the
   group, so the widths can add up to more than the wire traffic (#508). The counting is unchanged.
