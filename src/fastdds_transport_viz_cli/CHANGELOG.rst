@@ -2,6 +2,10 @@
 Changelog for package fastdds_transport_viz_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.10.0 (2026-12-11)
+-------------------
+* No changes.
+
 2.9.0 (2026-12-10)
 ------------------
 * The package ``ros2transport`` is renamed to ``fastdds_transport_viz_cli``. The command is
