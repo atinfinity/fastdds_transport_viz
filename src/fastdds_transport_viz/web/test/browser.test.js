@@ -2260,7 +2260,7 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
       return [l, base - k * m.actualBoundingBoxAscent, r, base + k * m.actualBoundingBoxDescent];
     };
     const frames = [...document.querySelectorAll('#graph g.process')].map(g => ({
-      frame: box(g.querySelector('rect')), head: glyphs(g.querySelector('text.head')), mode: box(g.querySelector('text.mode')) }));
+      key: g.__data__.process.key, frame: box(g.querySelector('rect')), head: glyphs(g.querySelector('text.head')), mode: box(g.querySelector('text.mode')) }));
     const nodes = [...document.querySelectorAll('#graph g.node')].map(g => ({ id: g.__data__.n.id, r: box(g.querySelector('rect')) }));
     const arrows = [];
     for (const g of document.querySelectorAll('#graph g.edge')) {
@@ -2271,8 +2271,10 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
         arrows.push({ id: d.id, what, r: box(el), frame: d.frame || d.source.startsWith('frame:') || d.target.startsWith('frame:') });
       }
     }
-    const ys = [...document.querySelectorAll('#graph g.edge')].map(g => g.__data__.id + ' ' + g.querySelector('text').getAttribute('y'));
-    return { frames, nodes, arrows, ys };
+    // where a label is drawn when nothing lifts it, against where it is
+    const moved = [...document.querySelectorAll('#graph g.edge')].map(g => ({ id: g.__data__.id, y: +g.querySelector('text').getAttribute('y'), home: g.__data__.mid.y - 6 }))
+      .filter(e => e.y !== e.home).map(e => e.id);
+    return { frames, nodes, arrows, moved };
   })()`;
   const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   const check = async (mode) => {
@@ -2283,7 +2285,7 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
       if (overlap(a.r, f[part])) hits.push(`${mode}: ${a.id} (${a.what} ${a.r.map(Math.round)}) over ${part} ${f[part].map(Math.round)}, frame ${f.frame.map(Math.round)}`);
     return hits;
   };
-  const linesBefore = (await page.evaluate(MEASURE)).ys;
+  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved');
   const hits = await check('lines');
   await sw516(page, 'matrix');
   await page.waitFor(MATRIX_READY, 'the matrix');
@@ -2291,17 +2293,18 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
   assert.deepEqual(hits, [], 'arrow labels cover the label of a frame');
   // the label of the arrow into the frame is lifted above the frame, over no node
   const m = await page.evaluate(MEASURE);
-  const frame = m.frames[0].frame;
   const own = m.arrows.filter(a => a.frame && a.id.includes('/listener'));
+  assert.ok(own.length > 0, 'the /listener arrow has a label');
+  const frame = m.frames.find(f => f.key === own[0].id.split('|')[1]).frame;
   assert.ok(own.some(a => a.what === 'text') && own.some(a => a.what === 'pill'), 'the /listener arrow has a label and a pill');
   for (const a of own) {
     assert.ok(a.r[3] <= frame[1], `${a.what} of ${a.id} ends at ${a.r[3]}, the frame starts at ${frame[1]}`);
     for (const n of m.nodes) assert.ok(!overlap(a.r, n.r), `${a.what} of ${a.id} ${a.r.map(Math.round)} is on ${n.id} ${n.r.map(Math.round)}`);
   }
-  // back to lines: no label moved, none ever hit a frame label there
+  // back to lines: no label moved
   await sw516(page, 'lines');
   await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
-  assert.deepEqual((await page.evaluate(MEASURE)).ys, linesBefore, 'no label of the lines moved');
+  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved after the round trip');
 }));
 test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
