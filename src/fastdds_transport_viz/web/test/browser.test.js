@@ -2639,3 +2639,47 @@ test('junction: a spoke selects its pairs, the panel names the topic and the nod
   assert.match(await page.text('#panel h2'), /^\/chatter → \S+$/);
   assert.equal(await page.evaluate('document.querySelectorAll("#panel .pair").length'), inn.n);
 }));
+// the marks of a warning are amber and a triangle, those of an error stay red and square
+const markStyle = `(() => {
+  const css = (q, p) => { const e = document.querySelector(q); return e ? getComputedStyle(e)[p] : null; };
+  const probe = document.createElement('i'); document.body.append(probe);
+  const color = v => { probe.style.color = 'var(' + v + ')'; return getComputedStyle(probe).color; };
+  const out = { amber: color('--lvl-warning'), red: color('--warn'),
+    badgeBg: css('#panel .badge.warn', 'backgroundColor'), badgeClip: css('#panel .badge.warn', 'clipPath'),
+    haloStroke: css('#graph g.edge.warn path.halo', 'stroke'),
+    haloError: document.querySelectorAll('#graph g.edge.warn-error').length,
+    sw: css('#legend .sw.warn', 'borderTopColor'), swError: css('#legend .sw.warn-error', 'borderTopColor') };
+  probe.remove(); return out;
+})()`;
+test('warning marks: a warning pair has an amber triangle badge and an amber halo (legend: warning, error)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, sample, p => p.warnings.length > 0, filter({ hideInternal: false }));
+  const m = await page.evaluate(markStyle);
+  assert.notEqual(m.amber, m.red);
+  assert.equal(m.badgeBg, m.amber);
+  assert.match(m.badgeClip, /polygon/);
+  assert.equal(m.haloStroke, m.amber);
+  assert.equal(m.haloError, 0);
+  assert.equal(await page.count('#panel .badge.warn.warn-error'), 0);
+  assert.equal(m.sw, m.amber);
+  assert.equal(m.swError, m.red);
+}));
+test('warning marks: an error pair keeps the red square badge and the red halo', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  doc.reason_code_severities['no-traffic-observed'] = 'error';
+  const shown = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(shown, 'the document with an error');
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, doc, p => p.warnings.includes('no-traffic-observed'), filter({ hideInternal: false }));
+  const m = await page.evaluate(markStyle);
+  assert.equal(await page.count('#panel .badge.warn.warn-error'), 1);
+  assert.equal(m.badgeBg, m.red);
+  assert.equal(m.badgeClip, 'none');
+  assert.ok(m.haloError > 0);
+  assert.equal(m.haloStroke, m.red);
+}));

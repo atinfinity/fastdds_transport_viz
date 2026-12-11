@@ -66,7 +66,8 @@ header .live.ended .dot, header .live.reconnecting .dot { background: var(--warn
 #width-label.disabled { color: var(--muted); }
 #panel .traffic { margin-top: 4px; font-weight: 600; }
 #panel .traffic + .muted { margin-bottom: 6px; }
-.legend .sw.warn { border-top-color: var(--warn); }
+.legend .sw.warn { border-top-color: var(--lvl-warning); }
+.legend .sw.warn-error { border-top-color: var(--warn); }
 .legend span.item { margin-right: 10px; white-space: nowrap; }
 body { display: flex; flex-direction: column; }
 header, .toolbar, .timeline { flex: none; }
@@ -105,7 +106,10 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 #panel :is(.path, .path-measured) summary { color: var(--muted); cursor: pointer; }
 .badge { display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; color: var(--on-accent); background: var(--c-none); }
 .badge.likely { opacity: .75; }
-.badge.warn { background: var(--warn); }
+/* a warning is an amber triangle with the !, an error the red square */
+.badge.warn { background: var(--lvl-warning); border-radius: 0; padding: 3px 5px 0; line-height: 1; font-weight: 700;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.badge.warn.warn-error { background: var(--warn); border-radius: 10px; padding: 0 6px; line-height: inherit; font-weight: inherit; clip-path: none; }
 /* #84: says whether a header row is a service or an action, not a plain topic */
 .badge.kind { background: var(--muted); font-weight: 600; letter-spacing: .04em; }
 /* graph */
@@ -127,7 +131,8 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .process g.matrix g.cell.hl rect { stroke: var(--accent); stroke-width: 1.5; }
 .process g.matrix text.rowl, .process g.matrix text.coll { cursor: pointer; }
 .process g.matrix text.rowl.hl, .process g.matrix text.coll.hl { font-weight: 700; fill: var(--accent); }
-.process g.matrix g.cell.warn rect { stroke: var(--warn); stroke-width: 2; }
+.process g.matrix g.cell.warn rect { stroke: var(--lvl-warning); stroke-width: 2; }
+.process g.matrix g.cell.warn.warn-error rect { stroke: var(--warn); }
 .process g.matrix g.cell.add rect { stroke: #1a7f37; stroke-width: 2; }
 .process g.matrix g.cell.del rect { opacity: .45; stroke-dasharray: 3 2; stroke: var(--muted); }
 .process g.matrix g.cell.chg rect { stroke: #bf8700; stroke-width: 2; }
@@ -149,7 +154,8 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .edge.client.selected path.main { stroke-width: 3; }
 .edge path { fill: none; stroke-width: 2.5; cursor: pointer; }
 .edge.likely path { stroke-dasharray: 6 4; }
-.edge.warn path.halo { stroke: var(--warn); stroke-width: 7; opacity: .35; }
+.edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 7; opacity: .35; }
+.edge.warn.warn-error path.halo { stroke: var(--warn); }
 .edge path.hit { stroke: transparent; stroke-width: 14; }
 .edge.selected path.main { stroke-width: 4.5; }
 /* arrow width = measured bytes/s (#255) */
@@ -281,7 +287,8 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .junction circle.dot { fill: var(--muted); stroke: var(--bg); stroke-width: 1.5; }
 .junction circle.hit { fill: transparent; cursor: pointer; }
 .junction circle.halo { display: none; fill: none; stroke: var(--warn); stroke-width: 3; opacity: .5; }
-.junction.warn circle.halo { display: inline; }
+.junction.warn circle.halo { display: inline; stroke: var(--lvl-warning); }
+.junction.warn.warn-error circle.halo { stroke: var(--warn); }
 .junction.selected circle.dot { fill: var(--accent); }
 .junction text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 .edge text .topic { fill: var(--muted); }
