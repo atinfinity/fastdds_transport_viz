@@ -66,7 +66,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 - **Arrow label.** The topic in quiet text, then the transport in a pill of its color; `?` follows the transport when the
   confidence is `likely`.
 - **Selection.** Selecting an arrow or a pair row (or a ghost) dims the rest of the graph; the selected one and its two
-  nodes stay at full strength. Selecting a node does not dim anything.
+  nodes stay at full strength. Selecting a topic's junction point selects all pairs of the topic (their table rows too) and
+  dims everything except its spokes and endpoints. Selecting a node does not dim anything.
 - **Details pane.** On the right, under a title (the pair, the node or the problem) and a **×** button that closes
   it. For a pair it shows a **verdict card**: the badge and the verdict, then one sentence on why the pair
   got it, in place of a description line; **How to fix**, the remedies of its warnings; the **Measured** grid,

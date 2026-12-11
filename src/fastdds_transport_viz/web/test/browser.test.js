@@ -2577,6 +2577,16 @@ test('junction: a click on the dot selects the topic, dims the rest and draws no
   await page.evaluate('document.getElementById("graph").dispatchEvent(new MouseEvent("click", {bubbles: true}))');
   await page.waitFor('!document.querySelector("#graph g.junction.selected")', 'the junction deselected');
 }));
+test('junction: the rows of the topic are selected in the table, the others are not', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  await clickDatum(page, '#graph g.junction', 'd.id', 'junction:/chatter');
+  await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the selected junction');
+  await page.click('.tab[data-view="table"]');
+  await page.waitFor('document.querySelector("#pairs-body tr")', 'the table');
+  assert.equal(await page.count('#pairs-body tr.selected'), 6);
+  const spokePairs = 'new Set(d3.selectAll("#graph g.edge").data().filter(d => d.junction).flatMap(d => d.pairs.map(p => p.id)))';
+  assert.deepEqual(await page.evaluate(SELECTED_PAIRS), await page.evaluate(`[...${spokePairs}].sort()`));
+  assert.equal(await page.evaluate(`d3.selectAll("#pairs-body tr:not(.topic):not(.selected)").data().some(d => ${spokePairs}.has(d.id))`), false);
+}));
 test('junction: a spoke selects its pairs, the panel names the topic and the node with the direction', opts, () => browser.withPage(junctionUrl(), async (page) => {
   const spokes = await page.evaluate('d3.selectAll("#graph g.edge").data().filter(d => d.junction).map(d => ({ id: d.id, dir: d.dir, n: d.pairs.length }))');
   const out = spokes.find(d => d.dir === 'out');

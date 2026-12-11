@@ -108,7 +108,7 @@
     svg.call(zoom.transform, k < 1 ? d3.zoomIdentity.scale(k) : d3.zoomIdentity);
   }
   /** Whether a pair row or a pair of an edge carries the selected problem's code (#256). */
-  const inProblem = vp => !!state.selection && ['problem', 'cell'].includes(state.selection.kind) && state.selection.ids.has(vp.id);
+  const inProblem = vp => !!state.selection && ['problem', 'cell', 'junction'].includes(state.selection.kind) && state.selection.ids.has(vp.id);
   // the bytes/s mode (#255); client edges are no pub/sub links and stay as they are
   const widthOn = () => state.width && hasStats(state.doc);
   const inWidthMode = d => !!d.traffic && !d.client;   // of the edge as drawn: the graph may be behind another tab
@@ -342,7 +342,7 @@
     jEnter.append('title');
     jSel.exit().remove();
     const jAll = jEnter.merge(jSel).attr('class', junctionClass)
-      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'junction', id: d.id }); })
+      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'junction', id: d.id, ids: junctionPairIds(edges, d.id) }); })
       .attr('transform', d => `translate(${d.x},${d.y})`);
     jAll.select('text').text(d => d.topic);
     jAll.select('title').text(d => `${d.topic}\n${d.pubs} pub, ${d.subs} sub, ${d.pairs} pairs`);
@@ -1313,9 +1313,17 @@
     rendered();
   }
 
+  /** The ids of the pairs of all spokes of the topic junction `id` (#504). */
+  const junctionPairIds = (edges, id) => new Set(edges.filter(e => e.junction && (e.source === id || e.target === id)).flatMap(e => e.pairs.map(p => p.id)));
   /** A selected problem selects the pairs that carry its code in the document and view shown now. */
   function followProblem(scene) {
     const sel = state.selection;
+    if (sel && sel.kind === 'junction') {   // the pairs of the topic as it is now (#504); gone: deselect
+      const ids = junctionPairIds(drawnOf(scene), sel.id);
+      if (!ids.size) { state.selection = null; return; }
+      sel.ids = ids;
+      return;
+    }
     if (sel && sel.kind === 'cell') {   // the pairs of the cell as it is now (#510)
       const c = cellOf(scene, sel.id);
       sel.ids = new Set(c ? c.pairs.map(p => p.id) : []);
