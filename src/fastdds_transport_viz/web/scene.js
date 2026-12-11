@@ -322,6 +322,115 @@
     }
     return out;
   }
+  // ---------------------------------------------------------------- topic junctions (#504)
+  /** A topic with at least this many distinct nodes (writers and readers) is drawn through one junction point. */
+  const JUNCTION_MIN = 3;
+  /**
+   * Replaces the arrows of every topic with `JUNCTION_MIN` or more distinct nodes by spokes: one
+   * per node, role (`out` writes, `in` reads) and transport, between the node and the pseudo
+   * end `junction:<topic>`. Only plain topic edges are touched (no frame, ghost, client or quiet
+   * edge); a bundle of several topics keeps the pairs of the others under its own id. Without
+   * such a topic the input array itself is returned. `marks` and `doc` as in sceneEdges.
+   */
+  function junctionEdges(edges, { marks = new Map(), doc = null } = {}) {
+    const plain = e => e.pairs && e.pairs.length && !e.frame && !e.ghost && !e.client && !e.quiet;
+    const nodesOf = new Map();   // topic -> distinct node ids
+    for (const e of edges) {
+      if (!plain(e)) continue;
+      for (const vp of e.pairs) {
+        const t = vp.topic.topic;
+        if (!nodesOf.has(t)) nodesOf.set(t, new Set());
+        nodesOf.get(t).add(e.source).add(e.target);
+      }
+    }
+    const topics = new Set([...nodesOf].filter(([, n]) => n.size >= JUNCTION_MIN).map(([t]) => t));
+    if (!topics.size) return edges;
+    const rank = (best, vp) => { const m = markOf(vp, marks); return MARK_RANK[m] > MARK_RANK[best] ? m : best; };
+    const out = [];
+    const spokes = new Map();
+    for (const e of edges) {
+      if (!plain(e)) { out.push(e); continue; }
+      const rest = [];
+      for (const vp of e.pairs) {
+        const t = vp.topic.topic;
+        if (!topics.has(t)) { rest.push(vp); continue; }
+        for (const dir of ['out', 'in']) {
+          const node = dir === 'out' ? e.source : e.target;
+          const id = `junction|${t}|${node}|${dir}|${e.transport}`;
+          let s = spokes.get(id);
+          if (!s) {
+            const j = `junction:${t}`;
+            s = { id, source: dir === 'out' ? node : j, target: dir === 'out' ? j : node, transport: e.transport,
+              confidence: 'certain', pairs: [], warn: false, mark: ' ', split: 0, junction: t, dir, k: 0 };
+            spokes.set(id, s);
+          }
+          s.pairs.push(vp);
+          if (e.confidence === 'likely') s.confidence = 'likely';
+          if (vp.pair.warnings.length) s.warn = true;
+          if (isIpcSplit(vp.pair)) s.split++;
+          s.mark = rank(s.mark, vp);
+        }
+      }
+      if (rest.length === e.pairs.length) out.push(e);
+      else if (rest.length) {
+        const r = { ...e, pairs: rest, warn: rest.some(vp => vp.pair.warnings.length),
+          split: rest.filter(vp => isIpcSplit(vp.pair)).length, mark: rest.reduce(rank, ' ') };
+        if (doc) r.traffic = edgeTraffic(r, doc);
+        out.push(r);
+      }
+    }
+    // spokes of one node and role with different transports run side by side
+    const groups = new Map();
+    for (const s of spokes.values()) {
+      const g = `${s.junction}|${s.dir === 'out' ? s.source : s.target}|${s.dir}`;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(s);
+    }
+    for (const list of groups.values()) list.forEach((s, i) => { s.k = i - (list.length - 1) / 2; });
+    for (const s of spokes.values()) {
+      if (doc) s.traffic = edgeTraffic(s, doc);
+      out.push(s);
+    }
+    return out;
+  }
+  /**
+   * The point of every junction of `spokes`: a Map `junction:<topic>` -> {x, y}. x lies in the
+   * gap beside the writers (right of the rightmost writer box when the writers sit left of the
+   * readers, else left of the leftmost), y at the mean centre of all its node boxes. Junctions
+   * on the same x less than 16 px apart are moved down in steps of 16. `rects` maps node id ->
+   * {x, y, w, h}; nodes without a box are ignored.
+   */
+  function junctionPoints(spokes, rects, Lc = L) {
+    const topics = new Map();
+    for (const s of spokes) {
+      if (!s.junction) continue;
+      if (!topics.has(s.junction)) topics.set(s.junction, { writers: new Set(), readers: new Set() });
+      const t = topics.get(s.junction);
+      (s.dir === 'out' ? t.writers : t.readers).add(s.dir === 'out' ? s.source : s.target);
+    }
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const cx = b => b.x + b.w / 2;
+    const points = new Map();
+    const placed = [];
+    for (const [topic, { writers, readers }] of topics) {
+      const boxes = ids => [...ids].map(id => rects.get(id)).filter(Boolean);
+      const all = boxes(new Set([...writers, ...readers]));
+      if (!all.length) continue;
+      const ws = boxes(writers).length ? boxes(writers) : all;
+      const rs = boxes(readers).length ? boxes(readers) : all;
+      const x = mean(ws.map(cx)) < mean(rs.map(cx))
+        ? Math.max(...ws.map(b => b.x + b.w)) + Lc.colGap / 2
+        : Math.min(...ws.map(b => b.x)) - Lc.colGap / 2;
+      let y = mean(all.map(b => b.y + b.h / 2));
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const p of placed) if (Math.abs(p.x - x) < 0.5 && Math.abs(p.y - y) < 16) { y = p.y + 16; moved = true; }
+      }
+      placed.push({ x, y });
+      points.set(`junction:${topic}`, { x, y });
+    }
+    return points;
+  }
   /** The label of a dense process frame: how many inside arrows are hidden (as a matrix: how many node pairs talk), and the action of a click. */
   function processSummary(info, expanded, mode) {
     // `info` is an entry of denseProcesses or processInsides: {label, nodes, inside, warn}; `info.cells` (the cells of its matrix) is optional
@@ -606,5 +715,5 @@
     return pts[pts.length - 1];
   }
 
-  return { L, B, D, denseProcesses, processInsides, drawnEdges, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
