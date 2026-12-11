@@ -613,6 +613,8 @@ jobs:
       - run: python3 scripts/test_accuracy_report.py
       # the Docker subnet check of the compose scripts
       - run: python3 scripts/test_check_compose_subnets.py
+      # the transport benchmark table
+      - run: python3 scripts/test_benchmark_report.py
       - run: python3 scripts/check_versions.py
       - if: github.event_name == 'pull_request'
         run: python3 scripts/check_commit_subjects.py 'HEAD^1..HEAD^2'
