@@ -2,6 +2,10 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.10.0 (2026-12-11)
+-------------------
+* No changes.
+
 2.9.0 (2026-12-10)
 ------------------
 * The package now depends on ``fastdds_transport_viz_cli`` instead of ``ros2transport``. A

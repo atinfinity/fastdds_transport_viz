@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.10.0 (2026-12-11)
+-------------------
 * A ``CITATION.cff`` at the repository root (its version follows the release), and a Roadmap
   summary in the README and ``README.ja.md``. No change to the tool itself.
 * ``fastdds_transport_viz_cli.testing`` adds ``assert_transport``, ``assert_policy``, ``check`` and
