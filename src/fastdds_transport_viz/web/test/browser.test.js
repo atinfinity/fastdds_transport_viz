@@ -2410,11 +2410,19 @@ test('fit: selecting a node keeps the zoom the user chose', opts, () => browser.
   await settle();
   assert.equal(await page.evaluate(TX), chosen);
 }));
+/** What is drawn lies inside the graph area (the box of the root group against the size of the svg). */
+const FITS_AREA = `(() => { const svg = document.getElementById("graph"), b = svg.querySelector("g.root").getBBox();
+  return b.x + b.width <= svg.clientWidth && b.y + b.height <= svg.clientHeight; })()`;
 test('fit: opening another document (Open, Compare) fits it again, or resets to the identity when it fits', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
-  await small(page, 1000, 700);
+  // the sample must fit the graph area and the dense document must not, whatever the fonts of the machine: set the window for each
+  const roomy = () => small(page, 1600, 1000), tight = () => small(page, 1000, 700);
+  const fitsArea = async what => assert.equal(await page.evaluate(FITS_AREA), true, `${what} must fit the graph area of this window for the test to mean anything`);
+  await roomy();
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  await fitsArea('the sample');
   assert.equal(await page.evaluate(TX), IDENTITY);
   // Open: a wider graph is fitted, also over a zoom the user chose
+  await tight();
   await openDoc(page, denseDoc(), DENSE_READY);
   const fitted = await page.evaluate(TX);
   assert.ok(await page.evaluate(K) < 1);
@@ -2423,14 +2431,18 @@ test('fit: opening another document (Open, Compare) fits it again, or resets to 
   await page.waitFor(`${TX} === ${JSON.stringify(fitted)}`, 'the same fit again');
   assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
   // Open: a graph that fits is back at the identity transform
+  await roomy();
   await openDoc(page, sample, 'document.querySelector("#graph g.node") && !document.querySelector("#graph g.process text.summary")');
+  await fitsArea('the sample');
   assert.equal(await page.evaluate(TX), IDENTITY);
   // Compare: the same two cases
   await userZoom(page);
   await compareDoc(page, sample);
   await settle();
+  await fitsArea('the sample');
   assert.equal(await page.evaluate(TX), IDENTITY);
   await openDoc(page, sample, 'document.querySelector("#graph g.node") && !document.title.includes(" vs ")');
+  await tight();
   await compareDoc(page, denseDoc(), DENSE_READY);
   await page.waitFor(`${K} < 1`, 'the compared document fitted');
   assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
