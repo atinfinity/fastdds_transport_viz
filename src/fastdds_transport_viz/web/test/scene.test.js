@@ -970,6 +970,59 @@ test("layout: without matrices, or with an empty Map, the output is deepEqual to
   assert.deepEqual(S.layout(dm, new Set(), new Map()), S.layout(dm));
   assert.deepEqual(S.layout(model, new Set(), new Map()), S.layout(model));
 });
+// ------------------------------------------------------------------ the output without matrices, as before #510 (#514)
+// test/fixtures/scene_pre510.json is what layout() and drawnEdges() of scene.js gave at 94f924a (the
+// first parent of the #510 merge) for the dense, sample and multi-node fixtures, as plain numbers and ids.
+// To regenerate it from that scene.js (only if the output of the unchanged inputs is meant to change):
+//   git show 94f924a:src/fastdds_transport_viz/web/scene.js > web/scene_pre510.js
+//   REGEN_SCENE_SNAPSHOT=scene_pre510.js node --test web/test/scene.test.js   (from the repository root)
+//   rm web/scene_pre510.js
+const SNAPSHOT_FILE = path.join(__dirname, 'fixtures', 'scene_pre510.json');
+/** The numbers, strings and booleans of `o`, and the ids of its pairs: the model behind it is not part of the snapshot. */
+const flat = o => {
+  const out = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (['number', 'string', 'boolean'].includes(typeof v)) out[k] = v;
+    else if (k === 'pairs' && Array.isArray(v)) out.pairs = v.map(p => p.id);
+    else if (k === 'nodes' && Array.isArray(v)) out.nodes = v.map(n => n.id);
+  }
+  return out;
+};
+const snapshotOf = Sx => {
+  const multi = M.normalizeDocument(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'multi_node_process.json'), 'utf8')));
+  const out = {};
+  const docs = { sample: sample, multi, dense: denseDocument(), clock: denseDocument({ clock: true }) };
+  for (const [name, doc] of Object.entries(docs)) {
+    M.normalizeDocument(doc);
+    const scene = Sx.visibleScene(M.buildModel(doc), allFilter(), false, noDeco());
+    const { model: mdl } = scene;
+    const edges = Sx.sceneEdges(scene);
+    const dense = Sx.denseProcesses(mdl, edges);
+    const keys = [...dense.keys()];
+    const layouts = { plain: Sx.layout(mdl), ...(keys.length ? { wide: Sx.layout(mdl, new Set(keys)) } : {}) };
+    const l = {};
+    for (const [k, v] of Object.entries(layouts)) {
+      l[k] = { width: v.width, height: v.height, pos: [...v.pos].map(([id, p]) => [id, p.x, p.y, p.w, p.h]),
+        hostBoxes: v.hostBoxes.map(flat), zoneBoxes: v.zoneBoxes.map(flat), processBoxes: v.processBoxes.map(flat) };
+    }
+    const first = mdl.nodes.keys().next().value;
+    const drawn = { collapsed: Sx.drawnEdges(edges, mdl, dense, { expanded: new Set(), selection: null }) };
+    if (keys.length) {
+      drawn.expanded = Sx.drawnEdges(edges, mdl, dense, { expanded: new Set(keys), selection: null });
+      drawn.node = Sx.drawnEdges(edges, mdl, dense, { expanded: new Set(), selection: { kind: 'node', id: first } });
+    }
+    out[name] = { layout: l, drawnEdges: Object.fromEntries(Object.entries(drawn).map(([k, v]) => [k, v.map(flat)])) };
+  }
+  return JSON.parse(JSON.stringify(out));   // as it reads back from the file: no undefined, no Map
+};
+if (process.env.REGEN_SCENE_SNAPSHOT) {
+  fs.writeFileSync(SNAPSHOT_FILE, `${JSON.stringify(snapshotOf(require(path.resolve(__dirname, '..', process.env.REGEN_SCENE_SNAPSHOT))), null, 0)}\n`);
+}
+test('layout and drawnEdges without matrices equal the stored output from before #510 (#514)', () => {
+  const stored = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+  assert.ok(Object.keys(stored).length === 4 && stored.dense.drawnEdges.collapsed.length === 3, 'the snapshot has the four documents');
+  assert.deepEqual(snapshotOf(S), stored);
+});
 test("layout: a matrix is one block at the right of its zone, its rows are the node boxes (#510)", () => {
   const { model: dm, edges } = clockScene();
   const key = keyOf(dm, denseNodeNames()[0]);

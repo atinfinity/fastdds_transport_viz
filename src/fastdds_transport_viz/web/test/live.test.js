@@ -288,6 +288,39 @@ test('live mode: ?history= drops the oldest frames, the one on screen too', opts
   }
 });
 
+// A live frame is not a new document: the zoom the user chose stays (#507), with the history
+// timeline (showNewest) and without it (?history=0, the frame goes to setDocument as it is).
+for (const [name, query] of [['with the history', ''], ['without a history', '&history=0']]) {
+  test(`live mode: a new frame keeps the zoom the user chose, ${name} (#507)`, opts, async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-livefit-'));
+    const stepFile = path.join(dir, 'step');
+    const step = value => fs.writeFileSync(stepFile, String(value));
+    const browser = await cdp.launch();
+    const server = await startServer(stepFile);
+    const page = await browser.open(`${server.base}/index.html?view=detailed&live=1${query}`);
+    const TX = 'JSON.stringify(d3.zoomTransform(document.getElementById("graph")))';
+    try {
+      step(0);
+      await page.waitFor(liveIs('live: updated frame-0 (#1)'), 'the first live frame');
+      await page.waitFor('document.querySelector("#graph g.node")', 'the first frame on screen');
+      await page.evaluate('(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)');
+      const chosen = await page.evaluate(TX);
+      assert.notEqual(chosen, '{"k":1,"x":0,"y":0}');
+      step(1);
+      await page.waitFor(liveIs('live: updated frame-1 (#2)'), 'the second live frame');
+      await page.waitFor('document.getElementById("meta").textContent.includes("frame-1")', 'the second frame on screen');
+      await new Promise(r => setTimeout(r, 300));
+      assert.equal(await page.evaluate(TX), chosen);
+    } finally {
+      await page.close();
+      await browser.close();
+      step('stop');
+      await server.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test('live mode: the arrow widths are a mean since the watch started, of a kept frame too (#255)', opts, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-width-'));
   const stepFile = path.join(dir, 'step');

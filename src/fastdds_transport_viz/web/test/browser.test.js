@@ -2314,3 +2314,104 @@ test('matrix: a node selected by its row label dims the graph, by default and af
   await page.waitFor(MATRIX_READY, 'the matrix again');
   assert.equal(await dimmed(), 1);
 }));
+// ------------------------------------------------------------------ the fit stays put on every redraw (#507)
+const IDENTITY = '{"k":1,"x":0,"y":0}';
+const WHEEL = '(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)';
+/** Zoom the graph with the wheel as a user does; resolves to the transform that was chosen. */
+const userZoom = async (page) => {
+  await page.evaluate(WHEEL);
+  const chosen = await page.evaluate(TX);
+  assert.notEqual(chosen, IDENTITY);
+  return chosen;
+};
+const settle = () => new Promise(r => setTimeout(r, 300));
+/** Open `doc` as the second document of "Compare…" and wait until the title says so. */
+const compareDoc = (page, doc, until = 'true') => page.evaluate(`(async () => {
+  const t = new DataTransfer(); t.items.add(new File([JSON.stringify(${JSON.stringify(doc)})], 'x.json'));
+  const i = document.getElementById('file-diff'); i.files = t.files; i.dispatchEvent(new Event('change', {bubbles: true}));
+  while (!(document.title.includes(' vs ') && ${until})) await new Promise(r => setTimeout(r, 20));
+  return true;
+})()`);
+test('fit: a replay step keeps the zoom the user chose', replayOpts, () => browser.withPage(url(`?inside=lines&src=${REC}`), async (page) => {
+  await atFrame(page, 0);
+  const chosen = await userZoom(page);
+  await page.click('#tl-next');
+  await atFrame(page, 1);
+  await settle();
+  assert.equal(await page.evaluate(TX), chosen);
+}));
+test('fit: selecting a node keeps the zoom the user chose', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  const chosen = await userZoom(page);
+  const [id] = await page.evaluate(NODE_IDS);
+  await clickNode(page, id);
+  await page.waitFor('document.querySelector("#graph g.node.selected")', 'the node selected');
+  await settle();
+  assert.equal(await page.evaluate(TX), chosen);
+}));
+test('fit: opening another document (Open, Compare) fits it again, or resets to the identity when it fits', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+  await small(page, 1000, 700);
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  assert.equal(await page.evaluate(TX), IDENTITY);
+  // Open: a wider graph is fitted, also over a zoom the user chose
+  await openDoc(page, denseDoc(), DENSE_READY);
+  const fitted = await page.evaluate(TX);
+  assert.ok(await page.evaluate(K) < 1);
+  await userZoom(page);
+  await openDoc(page, denseDoc(), DENSE_READY);
+  assert.equal(await page.evaluate(TX), fitted);
+  assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
+  // Open: a graph that fits is back at the identity transform
+  await openDoc(page, sample, 'document.querySelector("#graph g.node") && !document.querySelector("#graph g.process text.summary")');
+  assert.equal(await page.evaluate(TX), IDENTITY);
+  // Compare: the same two cases
+  await userZoom(page);
+  await compareDoc(page, sample);
+  await settle();
+  assert.equal(await page.evaluate(TX), IDENTITY);
+  await openDoc(page, sample, 'document.querySelector("#graph g.node") && !document.title.includes(" vs ")');
+  await compareDoc(page, denseDoc(), DENSE_READY);
+  await page.waitFor(`${K} < 1`, 'the compared document fitted');
+  assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
+}));
+test('fit: a document opened while the Table or the Problems tab is shown is fitted when the Graph is first shown', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
+  await small(page, 1000, 700);
+  await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+  for (const tab of ['table', 'problems']) {
+    await openTab(page, 'graph');
+    await openTab(page, tab);
+    await openDoc(page, denseDoc(), 'document.title.includes("x.json")');
+    await openTab(page, 'graph');
+    await page.waitFor(`${K} < 1`, `the graph fitted after the ${tab} tab`);
+    assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
+    // and a later redraw leaves it alone
+    const fitted = await page.evaluate(TX);
+    await setChecked(page, '#filter-internal', false);
+    await settle();
+    assert.equal(await page.evaluate(TX), fitted);
+    await setChecked(page, '#filter-internal', true);
+    await openDoc(page, sample, 'document.title.includes("x.json")');
+  }
+}));
+// ------------------------------------------------------------------ a matrix cell whose pairs were all removed (#514)
+test('matrix: a cell of removed pairs only (mark -) lists the removed pairs as ghost cards in the panel', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const before = denseDoc();
+  const gone = ['/t5', '/t9'];   // two inside arrows, each alone in its cell
+  const after = denseDoc();
+  after.topics = after.topics.filter(t => !gone.includes(t.topic));
+  await openDoc(page, before, MATRIX_READY);
+  await compareDoc(page, after, MATRIX_READY);
+  await page.waitFor('document.querySelector("#graph g.matrix g.cell.del")', 'the removed cells');
+  const cells = await page.evaluate('d3.selectAll("#graph g.matrix g.cell").data().filter(c => c.mark === "-").map(c => [c.id, c.pairs.length])');
+  assert.equal(cells.length, gone.length);
+  assert.ok(cells.every(([, n]) => n === 0), 'no live pair in a ghost-only cell');
+  assert.equal(await page.count('#graph g.matrix g.cell.del'), gone.length);
+  await click(page, `#graph g.matrix g.cell[data-id="${cells[0][0]}"]`);
+  await page.waitFor('document.querySelector("#panel .pair")', 'the panel');
+  assert.deepEqual(await page.evaluate(SELECTED_CELLS), [cells[0][0]]);
+  assert.equal(await page.count('#panel .pair'), 1);
+  assert.equal(await page.count('#panel .pair .change.removed'), 1);
+  assert.match(await page.text('#panel .pair'), /^-\s*removed\s*\/t(5|9)\b/);
+  assert.match(await page.text('#panel h2'), /→/);
+  assert.match(await page.text('#panel'), /0 pair\(s\)/);
+}));
