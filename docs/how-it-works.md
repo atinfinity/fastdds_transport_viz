@@ -736,6 +736,32 @@ themselves are not lost across IPC namespaces: the tool's statistics readers ann
 participant's UDP (or TCP) locators but no SHM locator, so a same-host writer sends its
 statistics over the network stack wherever the tool runs ([#106](https://github.com/atinfinity/fastdds_transport_viz/issues/106)).
 
+## Docker and Kubernetes configurations
+
+Which of the [rules](#reason-codes) applies to two containers depends on two things only: whether they share a network namespace (the host id Fast DDS derives from the IPv4 interfaces is then the same, see [Hosts and addresses](#hosts-and-addresses)) and whether they share `/dev/shm` (see [Split IPC namespaces](#split-ipc-namespaces)). Where the nodes share a network namespace (D1, D4-D7) the tool ran in it; in D2 and D3 the nodes share none, so it ran in a container of its own on the bridge network (with `--ipc host` in D3). The Docker rows are measured with `talker` and `listener` of `demo_nodes_cpp`; the rows marked 2026-12-11 are on x86_64 with Fast DDS 2.14.7 (Jazzy image) and `ROS_DOMAIN_ID=77`, and every Docker row is listed in the [verification log](verification-log.md#verification-results).
+
+| # | Configuration | Network ns | `/dev/shm` | Transport | Code | Basis |
+|---|---|---|---|---|---|---|
+| D1 | both nodes in one container | shared | shared | `SHM` | `same-host-guid` | measured 2026-12-11 |
+| D2 | two containers, defaults (bridge network, own IPC namespace each) | separate | separate | `UDPv4` | `different-host` | measured 2026-09-05 (`multi_container`) |
+| D3 | two containers on a bridge network, `--ipc=host` on both | separate | shared | `UDPv4`, `shm-not-visible` as a note | (reason code not recorded) | measured 2026-12-11 |
+| D4 | `--network=host` on both, own IPC namespace each | shared | separate | `NONE`, every sample lost | `shm-ipc-namespace-split` | measured 2026-09-13 (`hostnet_split_shm`) |
+| D5 | `--network=host --ipc=host` on both | shared | shared | `SHM` | `same-host-guid` | measured 2026-09-05 (`hostnet_shm`) |
+| D6 | the second container with `--network=container:A --ipc=container:A` | shared | shared | `SHM` | `same-host-guid` | measured 2026-12-11 |
+| D7 | the second container with `--network=container:A` only | shared | separate | `NONE`, the listener logged nothing | `shm-ipc-namespace-split` (with `shm-port-collision` and `shm-reader-port-not-visible`), and `shm-not-visible` as a note | measured 2026-12-11 |
+
+D3 shows that a shared `/dev/shm` does not make shared memory: with separate network namespaces the host ids differ, so Fast DDS does not choose SHM and the pair runs over UDP. The `shm-not-visible` note of D3 follows from the same difference: the tool, in a network namespace of its own, has another host id than the nodes, and the visibility rule does not treat their `/dev/shm` as the one it sees. D7 is the split of D4 with a shared host id reached another way.
+
+The Kubernetes rows are **predicted, not measured**: nothing was run on a cluster. Each is the Docker row it corresponds to, under assumptions that come from general knowledge of the container runtimes and were not checked here: (a) the containers of one Pod share one network namespace and one IPC namespace, and containerd and CRI-O mount the `/dev/shm` of the Pod sandbox into each of them; (b) `hostIPC: true` gives a container the `/dev/shm` of the node; (c) whether two Pods find each other at all depends on the CNI, and was not checked (the table is about what happens once they have discovered each other); (d) Pods on different nodes are like two hosts and are not covered.
+
+| # | Configuration (same node) | Predicted | Like |
+|---|---|---|---|
+| K1 | two containers of one Pod | `SHM` | D6 |
+| K2 | two Pods, defaults | `UDPv4` | D2 |
+| K3 | two Pods, `hostIPC: true` on both and nothing else | `UDPv4` | D3 |
+| K4 | two Pods, `hostNetwork: true` on both and nothing else | `NONE` | D4 |
+| K5 | two Pods, `hostNetwork: true` and `hostIPC: true` on both | `SHM` | D5 |
+
 ## Kernel counters of the host
 
 After the shared memory a run ends with one line about the kernel's network counters

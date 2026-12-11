@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The docs have a section on Docker and Kubernetes configurations (``docs/how-it-works.md`` and
+  ``.ja.md``, linked from ``docs/pitfalls.md``): one container, ``--ipc=host``, ``container:``
+  network and IPC namespaces and the ``host`` modes, with the transport measured with Docker (the
+  reason code for all but ``--ipc=host`` on a bridge; two rows are from earlier runs, one on arm64);
+  the Kubernetes rows are predicted from them, not run. No change to the tool itself.
 * The comparison page (``docs/comparison.md`` and ``.ja.md``) adds ros2_tracing: it answers callback
   durations, time between callbacks and message age and size from LTTng tracepoints in rclcpp / rcl /
   rmw, and does not see inside Fast DDS or which transport carried a message. No change to the tool
