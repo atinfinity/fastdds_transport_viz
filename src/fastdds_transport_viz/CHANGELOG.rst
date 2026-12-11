@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The web viewer hides the arrow labels, transport pills and junction names when zoomed out below 60 %, so a
+  large graph stays readable; the selected or hovered arrow or junction keeps its labels
+  (docs/web-viewer.md and .ja.md).
 * The web viewer marks a warning in amber, like its yellow card, and an error in red: the ``!`` badge is an
   amber triangle for a warning and stays the red square for an error, the edge halo, the matrix cell frame
   and the junction halo follow, and the legend names "warning" and "error"

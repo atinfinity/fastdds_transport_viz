@@ -729,5 +729,7 @@
     return pts[pts.length - 1];
   }
 
-  return { L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  /** Below this zoom factor edge labels, pills and junction names are hidden (selected / hovered ones stay). */
+  const LOD_LABEL_K = 0.6;
+  return { LOD_LABEL_K, L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
 });
