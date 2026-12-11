@@ -144,7 +144,10 @@
   };
   const summarised = key => state.insideOverride.has(key) ? !state.insideOverride.get(key) : !state.insideShow;
   const expandedOf = scene => new Set([...denseOf(scene).keys()].filter(k => !summarised(k)));
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${d.warn ? 'warn' : ''} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
+  /** A pair that warns is an error when its verdict is: its marks are red then, amber (a warning) otherwise. */
+  const warnErr = pairs => (pairs || []).some(vp => vp.pair.warnings.length && verdictOf(vp.pair).level === 'error');
+  const warnClass = (warn, pairs, err) => (warn ? (err || warnErr(pairs) ? 'warn warn-error' : 'warn') : '');
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${warnClass(d.warn, d.pairs)} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
   /** A matrix cell: `selected` for the selected cell, pair or edge inside it or a problem touching it (#510); `hl` in the row or column of the selected node. */
   const cellSelected = c => {
     const sel = state.selection;
@@ -156,8 +159,8 @@
     return false;
   };
   const nodeHl = id => !!state.selection && state.selection.kind === 'node' && state.selection.id === id;
-  const cellClass = c => `cell ${c.warn ? 'warn' : ''} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''} ${cellSelected(c) ? 'selected' : ''} ${nodeHl(c.s) || nodeHl(c.t) ? 'hl' : ''}`;
-  const junctionClass = d => `junction ${d.warn ? 'warn' : ''} ${isSelected('junction', d.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.id) ? 'focus' : ''}`;
+  const cellClass = c => `cell ${warnClass(c.warn, c.pairs)} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''} ${cellSelected(c) ? 'selected' : ''} ${nodeHl(c.s) || nodeHl(c.t) ? 'hl' : ''}`;
+  const junctionClass = d => `junction ${warnClass(d.warn, null, d.err)} ${isSelected('junction', d.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.id) ? 'focus' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
@@ -342,7 +345,7 @@
     // the junction points: one dot per topic, named once; a warning ring when a pair of it has one
     const junctions = [...jpoints].map(([id, pt]) => {
       const sp = edges.filter(e => e.junction && (e.source === id || e.target === id));
-      return { id, topic: id.slice(9), x: pt.x, y: pt.y, warn: sp.some(e => e.warn),
+      return { id, topic: id.slice(9), x: pt.x, y: pt.y, warn: sp.some(e => e.warn), err: sp.some(e => warnErr(e.pairs)),
         pubs: new Set(sp.filter(e => e.dir === 'out').map(e => e.source)).size,
         subs: new Set(sp.filter(e => e.dir === 'in').map(e => e.target)).size,
         pairs: new Set(sp.flatMap(e => e.pairs.map(vp => vp.pair))).size };
@@ -841,7 +844,7 @@
     const t = pair.transport;
     const cls = `badge ${pair.confidence === 'likely' ? 'likely' : ''}`;
     return `<span class="${cls}" style="background:${COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
-      ((pair.warnings || []).length ? ' <span class="badge warn">!</span>' : '');
+      ((pair.warnings || []).length ? ` <span class="badge warn${warnErr([{ pair }]) ? ' warn-error' : ''}">!</span>` : '');
   }
 
   /** The change line of a pair card: "+ added", "~ changed: transport SHM → UDPv4", or ''. */
@@ -1248,6 +1251,7 @@
       '<span class="item"><span class="sw" style="border-top-color:var(--c-none)"></span>certain</span>' +
       '<span class="item"><span class="sw dashed" style="border-top-color:var(--c-none)"></span>likely</span>' +
       '<span class="item"><span class="sw warn"></span>warning</span>' +
+      '<span class="item"><span class="sw warn-error"></span>error</span>' +
       (simple() && boxLegend() ? `<span class="fold">${boxLegend()}</span>` : boxLegend()) +
       (state.changes || state.hold ? '<span class="item"><span class="sw added"></span>+ added</span><span class="item"><span class="sw changed"></span>~ changed</span><span class="item"><span class="sw removed"></span>- removed</span>' : ''));
     const stats = hasStats(state.doc);

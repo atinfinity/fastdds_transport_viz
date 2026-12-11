@@ -89,7 +89,8 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) 参照)。transport の凡例の外で、束ねられません |
 | 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (ツールバーの transport チップと、グラフ左下の凡例) |
 | 破線 | 確信度 `likely` |
-| 赤い縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`) |
+| 琥珀色の縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`)。そのペアの `!` バッジは琥珀色の三角形で、行列のセルの枠とジャンクションの縁も琥珀色 |
+| 赤い縁 | エラー (通信できない) のペアが 1 つ以上ある。`!` バッジは赤い四角のまま、セルの枠とジャンクションの縁も赤。凡例には "warning" (琥珀色) と "error" (赤) が出ます |
 | `✕ IPC split` | SHM か data-sharing を使うはずが異なる IPC namespace にいるペア (`shm-ipc-namespace-split`) を含む矢印。ツールの namespace の枠をまたぐペアは枠にも件数が出て、件数をクリックするとその問題が選択されます |
 
 ![行列で描いた密なプロセス](images/dense-matrix.jpg)

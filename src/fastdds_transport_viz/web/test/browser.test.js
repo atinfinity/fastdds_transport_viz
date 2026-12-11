@@ -2639,3 +2639,89 @@ test('junction: a spoke selects its pairs, the panel names the topic and the nod
   assert.match(await page.text('#panel h2'), /^\/chatter → \S+$/);
   assert.equal(await page.evaluate('document.querySelectorAll("#panel .pair").length'), inn.n);
 }));
+// the marks of a warning are amber and a triangle, those of an error stay red and square
+const markStyle = `(() => {
+  const css = (q, p) => { const e = document.querySelector(q); return e ? getComputedStyle(e)[p] : null; };
+  const probe = document.createElement('i'); document.body.append(probe);
+  const color = v => { probe.style.color = 'var(' + v + ')'; return getComputedStyle(probe).color; };
+  const warnEdge = d3.selectAll('#graph g.edge.warn').filter(d => d.pairs.some(vp => vp.pair.warnings.includes('no-traffic-observed'))).select('path.halo').node();
+  const warnEdgeStroke = warnEdge ? getComputedStyle(warnEdge).stroke : null;
+  const out = { amber: color('--lvl-warning'), red: color('--warn'),
+    badgeBg: css('#panel .badge.warn', 'backgroundColor'), badgeClip: css('#panel .badge.warn', 'clipPath'),
+    haloStroke: warnEdgeStroke,
+    haloError: document.querySelectorAll('#graph g.edge.warn-error').length,
+    sw: css('#legend .sw.warn', 'borderTopColor'), swError: css('#legend .sw.warn-error', 'borderTopColor') };
+  probe.remove(); return out;
+})()`;
+test('warning marks: a warning pair has an amber triangle badge and an amber halo (legend: warning, error)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, sample, p => p.warnings.length > 0, filter({ hideInternal: false }));
+  const m = await page.evaluate(markStyle);
+  assert.notEqual(m.amber, m.red);
+  assert.equal(m.badgeBg, m.amber);
+  assert.match(m.badgeClip, /polygon/);
+  assert.equal(m.haloStroke, m.amber);
+  assert.equal(m.haloError, 0);
+  assert.equal(await page.count('#panel .badge.warn.warn-error'), 0);
+  assert.equal(m.sw, m.amber);
+  assert.equal(m.swError, m.red);
+}));
+test('warning marks: an error pair keeps the red square badge and the red halo', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const doc = JSON.parse(JSON.stringify(sample));
+  doc.reason_code_severities['no-traffic-observed'] = 'error';
+  const shown = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(shown, 'the document with an error');
+  const internal = await page.render();
+  await setChecked(page, '#filter-internal', false);
+  await page.waitForRender(internal, 'the internal topics');
+  await selectPair(page, doc, p => p.warnings.includes('no-traffic-observed'), filter({ hideInternal: false }));
+  const m = await page.evaluate(markStyle);
+  assert.equal(await page.count('#panel .badge.warn.warn-error'), 1);
+  assert.equal(m.badgeBg, m.red);
+  assert.equal(m.badgeClip, 'none');
+  assert.ok(m.haloError > 0);
+  assert.equal(m.haloStroke, m.red);
+}));
+// the cascade of the marks: amber for a warning, red for an error, and a selection or a diff mark still wins over both
+test('warning marks: cell frame, junction halo and halo colors by class; selected and diff marks win over an error', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const got = await page.evaluate(`(() => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const root = document.querySelector('#graph');
+    const probe = document.createElement('i'); document.body.append(probe);
+    const color = v => { probe.style.color = v; return getComputedStyle(probe).color; };
+    const mk = (path, cls) => { // path: [[tag, class], ...] innermost last
+      const els = path.map(([tag, c]) => { const e = document.createElementNS(NS, tag); if (c) e.setAttribute('class', c); return e; });
+      els.forEach((e, i) => (i ? els[i - 1] : root).append(e));
+      return els[els.length - 1];
+    };
+    const cell = cls => mk([['g', 'process'], ['g', 'matrix'], ['g', 'cell ' + cls], ['rect']]);
+    const halo = (g, cls) => mk([['g', g + ' ' + cls], ['path', 'halo']]);
+    const stroke = e => getComputedStyle(e).stroke;
+    const out = {
+      amber: color('var(--lvl-warning)'), red: color('var(--warn)'), accent: color('var(--accent)'),
+      green: color('#1a7f37'), orange: color('#bf8700'), shm: color('var(--c-shm)'), ds: color('var(--c-ds)'),
+      cellWarn: stroke(cell('warn')), cellError: stroke(cell('warn warn-error')),
+      cellSel: stroke(cell('warn warn-error selected')), cellAdd: stroke(cell('warn warn-error add')),
+      cellChg: stroke(cell('warn warn-error chg')),
+      edgeWarn: stroke(halo('edge', 'warn')), edgeError: stroke(halo('edge', 'warn warn-error')),
+      edgeAdded: stroke(halo('edge', 'warn warn-error added')), edgeChanged: stroke(halo('edge', 'warn warn-error changed')),
+      juncWarn: getComputedStyle(mk([['g', 'junction warn'], ['circle', 'halo']])).stroke,
+      juncError: getComputedStyle(mk([['g', 'junction warn warn-error'], ['circle', 'halo']])).stroke };
+    probe.remove(); return out;
+  })()`);
+  assert.notEqual(got.amber, got.red);
+  assert.equal(got.cellWarn, got.amber);
+  assert.equal(got.cellError, got.red);
+  assert.equal(got.cellSel, got.accent);
+  assert.equal(got.cellAdd, got.green);
+  assert.equal(got.cellChg, got.orange);
+  assert.equal(got.edgeWarn, got.amber);
+  assert.equal(got.edgeError, got.red);
+  assert.equal(got.edgeAdded, got.shm);
+  assert.equal(got.edgeChanged, got.ds);
+  assert.equal(got.juncWarn, got.amber);
+  assert.equal(got.juncError, got.red);
+}));

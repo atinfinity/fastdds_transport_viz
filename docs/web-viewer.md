@@ -94,7 +94,8 @@ most of what they say about the card of a pair or an endpoint (the host and GUID
 | `CLIENT` tag | a node whose participant announced itself `CLIENT` / `SUPER_CLIENT`; a dotted grey line without a label leads to its server when the document could tell which one (see [how-it-works.md](how-it-works.md#run-it-where-the-nodes-run)); it is outside the transport legend and never bundled |
 | Color | UDPv4 blue · UDPv6 cyan · TCP purple · SHM green · DATA_SHARING orange · NONE grey (the transport chips of the toolbar and the legend at the bottom left of the graph) |
 | Dashed | confidence `likely` |
-| Red halo | at least one warning, e.g. `measured-transport-mismatch` |
+| Amber halo | at least one warning, e.g. `measured-transport-mismatch`; the pair's `!` badge is an amber triangle, the matrix cell frame and the junction halo are amber too |
+| Red halo | at least one pair with an error (no communication); its `!` badge is the red square, the cell frame and the junction halo are red. The legend names both: "warning" (amber) and "error" (red) |
 | `✕ IPC split` | the arrow has pairs that would use SHM or data-sharing but are in different IPC namespaces (`shm-ipc-namespace-split`); pairs that cross the box of the tool's namespace are also counted on it, and a click on the count selects the problem |
 
 ![a dense process as a matrix](images/dense-matrix.jpg)
