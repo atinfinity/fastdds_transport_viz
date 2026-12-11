@@ -1240,6 +1240,14 @@ Done:
   discovery load, the simple view, filters, sort, grouping and `--matrix`, the rqt panel,
   `ros2 transport mcp` / `graph` / `bag`, and `ROS_STATIC_PEERS` /
   `ROS_AUTOMATIC_DISCOVERY_RANGE` for the observer
+- Releases 2.3–2.11, by theme:
+  - Observation floor and defaults of a one-shot run: 3.5 s floor, `--timeout` 6 s (2.3–2.7)
+  - The Foxglove panel with a live source and `--allow-origin` (2.4–2.5)
+  - A new look and the verdict sentence of the web viewer (2.6–2.7)
+  - Discovery reason codes: Wi-Fi multicast over IPv6, the discovery multicast port, a host id shared by two addresses; the profile variable Fast DDS 3.x reads ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)) (2.8)
+  - Web viewer moved into the package directory; `ros2transport` renamed `fastdds_transport_viz_cli` (2.9)
+  - The testing helpers `fastdds_transport_viz_cli.testing` ([#530](https://github.com/atinfinity/fastdds_transport_viz/issues/530)), the troubleshooting page, the matrix view of dense processes — [#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499), [#516](https://github.com/atinfinity/fastdds_transport_viz/issues/516) (2.10)
+  - One junction for a topic with several publishers or subscribers and channel routing — [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504), [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505); the zoom-out level of detail and the amber warning (2.11)
 
 Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
@@ -1250,8 +1258,6 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 - Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)
 - Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
 - Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
-- Web viewer: draw a topic with several publishers or subscribers as one junction — [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504)
-- Web viewer: keep arrows off node boxes with channel routing — [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505)
 
 `priority/3-low`:
 
@@ -1262,3 +1268,5 @@ No priority label:
 
 - Foxglove extension panel with the transport of each pair — [#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` — [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)
+- Transport benchmark — [#538](https://github.com/atinfinity/fastdds_transport_viz/issues/538)
+- Multi-host aggregate view (design first) — [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539)

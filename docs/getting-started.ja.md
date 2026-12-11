@@ -1,6 +1,6 @@
 # はじめに
 
-> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-12 時点の英語版に対応しています。
 
 このページでは、素の ROS 2 環境から、最初の `ros2 transport list`、statistics、web viewer
 までを通します。動作環境は Linux です。ツールは Fast DDS を観測するので、観測対象のノードは
@@ -269,7 +269,7 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 ペアの下と凡例に出します (`fix reader-no-shm-locator: Enable SHM on the reader's
 participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は全コードの対処を
 一覧し、`ros2 transport advise` は設定そのもの (XML プロファイル、環境変数の行、コンテナの
-オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、7 つの問題を症状から対処まで
+オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、8 つの問題を症状から対処まで
 順に説明しています。下の表は理由コードにならないものを扱います。
 
 | 症状 | 確認すること |

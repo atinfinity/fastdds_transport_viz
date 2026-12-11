@@ -8,7 +8,10 @@ Changelog for package fastdds_transport_viz_cli
 
 2.10.0 (2026-12-11)
 -------------------
-* No changes.
+* ``fastdds_transport_viz_cli.testing`` adds ``assert_transport``, ``assert_policy``, ``check`` and
+  ``assert_no_problems`` for unittest, pytest and launch_testing: they run ``transport_viz check`` /
+  ``doctor`` with ``--json`` (the verdict is the binary's, not Python's), run again while the system
+  starts and tell a failed assertion from a tool that cannot answer (``docs/testing.md`` and ``.ja.md``).
 
 2.9.0 (2026-12-10)
 ------------------

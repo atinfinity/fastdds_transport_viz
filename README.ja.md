@@ -108,9 +108,10 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 |---|---|
 | [はじめに](docs/getting-started.ja.md) | ビルド (ネイティブ / Docker)、最初の実行、最初の確認事項 |
 | [症状から引く](docs/troubleshooting.ja.md) | ツールの表示、理由コードから、対処のある節へ引く |
-| [よくある落とし穴](docs/pitfalls.ja.md) | よくある 7 つの問題の再現、見分け方、対処 |
+| [よくある落とし穴](docs/pitfalls.ja.md) | よくある 8 つの問題の再現、見分け方、対処 |
 | [コマンドライン](docs/cli.ja.md) | 書式、出力、`list` のオプション、終了コード |
 | [仕組み](docs/how-it-works.ja.md) | 判定ルールと理由コード |
+| [テストでトランスポートを検証する](docs/testing.ja.md) | unittest、pytest、`launch_testing` 向けの `assert_transport` と `check` |
 | [Web viewer](docs/web-viewer.ja.md) | グラフ、表、ライブモード、録画 |
 | [すべてのページ](docs/index.ja.md#すべてのページ) | data-sharing、実測、他のツールとの違い、開発 |
 | [Contributing](CONTRIBUTING.md)、[Security](SECURITY.md) (英語) | 貢献の方法、脆弱性の報告方法 |
@@ -128,7 +129,6 @@ participant 対 159 件がすべて一致し、1314 ペアは検証できませ�
 
 - 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。
 - upstream への報告: Fast DDS と eProsima へ ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)、[#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)、[#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。
-- Web viewer の描画: 複数の publisher / subscriber を持つトピックを 1 つの junction にまとめること、チャネル経路の割り当て ([#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504)、[#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505))。
 - Foxglove パネル: ペアごとのトランスポートを表示 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。
 - Rolling: `rmw_fastrtps` が `FASTRTPS_DEFAULT_PROFILES_FILE` を読まなくなった件 ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329))。
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49))。

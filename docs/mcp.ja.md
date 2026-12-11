@@ -1,6 +1,6 @@
 # MCP サーバー
 
-> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-10 時点の英語版に対応しています。
 
 `ros2 transport mcp` は、[Model Context Protocol](https://modelcontextprotocol.io/) (MCP) に対応したアシスタントへ、
 標準入出力を通してこのツールを提供します。アシスタントは、動いているシステムの各ペアがどの transport をなぜ使うか、

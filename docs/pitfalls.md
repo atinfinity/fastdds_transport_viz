@@ -1,6 +1,6 @@
 # Common pitfalls
 
-Seven problems that look like "ROS 2 is broken", starting from what you see. Each section
+Eight problems that look like "ROS 2 is broken", starting from what you see. Each section
 shows how to reproduce the problem, what the tool says about it, the remedy, and how to
 confirm the fix. How the tool arrives at a verdict is in [How it works](how-it-works.md);
 the text of every code is in `ros2 transport codes`. To start from a reason code instead, see
@@ -17,7 +17,7 @@ the text of every code is in `ros2 transport codes`. To start from a reason code
 | Data-sharing is expected and the table says `SHM` | [Data-sharing](#data-sharing-expected-shm-shown) |
 | `/dev/shm` fills up with files of nodes that crashed | [Stale files](#stale-files-of-killed-nodes) |
 
-An eighth section is about [discovery](#when-discovery-is-the-load): one code counts the
+A ninth section is about [discovery](#when-discovery-is-the-load): one code counts the
 participants, another says when discovery is most of the measured traffic, and a third
 when nodes of this host use multicast discovery on a wireless interface.
 
