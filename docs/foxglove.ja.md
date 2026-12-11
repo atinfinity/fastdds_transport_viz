@@ -57,7 +57,7 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 
 ## transport_viz_web からライブで {#live-from-transport_viz_web}
 
-パネルは [`transport_viz_web`](web-viewer.ja.md#ライブモード) の `/events` ストリームから、トピックも
+パネルは [`transport_viz_web`](web-viewer.ja.md#live-mode) の `/events` ストリームから、トピックも
 foxglove_bridge も使わずに文書を直接読むこともできます。**Source** を **Live (transport_viz_web)** に、
 **Server URL** をサーバーにします。既定はサーバー自身の既定と同じ `http://localhost:8765` です。ストリームは
 パネルの接続時に最新の文書を、その後は新しい文書を毎回、文書全体で送るので、表は最も新しい文書を表示します。

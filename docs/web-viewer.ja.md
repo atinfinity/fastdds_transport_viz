@@ -325,7 +325,7 @@ viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.
 
 ライブモードでは、どの印も変化から 3 フレーム残ってから消えます (CLI の `--watch` と同じ)。
 
-## ライブモード
+## ライブモード {#live-mode}
 
 `transport_viz_web` (`web/serve.py` からインストール。Python 標準ライブラリのみ) は
 `transport_viz --watch --json` をサブプロセスとして実行し、viewer と、新しい文書ごとの
