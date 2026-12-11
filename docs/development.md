@@ -492,6 +492,10 @@ run starts the longest first
   `ros2 transport list`, `diff` and `whatif`, parity with the binary's `--help`, `codes`, missing
   binary and missing input files.
   `test_list_live.py`: `ros2 transport list --json` against real demo nodes.
+- `fastdds_transport_viz_cli/test/test_testing.py` (pytest, fake `transport_viz`): `fastdds_transport_viz_cli.testing`,
+  its argv and temporary policy, the exceptions, the repeated runs, `document=`, the RMW and
+  the missing binary, `doctor` 0 / 1 / 2 with `allow_warnings` and `ignore_codes`.
+  `test_testing_live.py`: the same on real demo nodes.
 - `fastdds_transport_viz_cli/test/test_mcp.py` (pytest, fake `transport_viz`): the protocol of
   `ros2 transport mcp`, the arguments and the paths it refuses, paging and the size of a result,
   deadlines, SIGTERM and SIGHUP during a call. `test_mcp_live.py`: every tool against real demo nodes.
