@@ -680,7 +680,7 @@ statistics をネットワークスタック経由で送ります ([#106](https:
 
 ## Docker と Kubernetes の構成 {#docker-and-kubernetes-configurations}
 
-2 つのコンテナにどの[規則](#理由コード)が当てはまるかは、次の 2 つだけで決まります。ネットワーク名前空間を共有するか (共有すると、Fast DDS が IPv4 インターフェースから作る host id が同じになります。[Hosts and addresses](#hosts-and-addresses) 参照)、そして `/dev/shm` を共有するか ([IPC 名前空間の分断](#ipc-名前空間の分断) 参照) です。Docker の行はすべて、ツールをノードと同じ名前空間で実行しています。Docker の行は `demo_nodes_cpp` の `talker` と `listener` で測定したもので、2026-12-11 の行は x86_64、Fast DDS 2.14.7 (Jazzy イメージ)、`ROS_DOMAIN_ID=77` です。Docker の行はすべて[検証ログ](verification-log.md#verification-results)にあります。
+2 つのコンテナにどの[規則](#理由コード)が当てはまるかは、次の 2 つだけで決まります。ネットワーク名前空間を共有するか (共有すると、Fast DDS が IPv4 インターフェースから作るホスト id が同じになります。[ホストとアドレス](#hosts-and-addresses) 参照)、そして `/dev/shm` を共有するか ([IPC 名前空間の分断](#ipc-名前空間の分断) 参照) です。ノードがネットワーク名前空間を共有する行 (D1、D4-D7) ではツールをその中で実行し、共有しない D2 と D3 では、ブリッジネットワーク上の独立したコンテナで実行しています (D3 では `--ipc host` 付き)。Docker の行は `demo_nodes_cpp` の `talker` と `listener` で測定したもので、2026-12-11 の行は x86_64、Fast DDS 2.14.7 (Jazzy イメージ)、`ROS_DOMAIN_ID=77` です。Docker の行はすべて[検証ログ](verification-log.md#verification-results)にあります。
 
 | # | 構成 | ネットワーク名前空間 | `/dev/shm` | Transport | コード | 根拠 |
 |---|---|---|---|---|---|---|
@@ -692,7 +692,7 @@ statistics をネットワークスタック経由で送ります ([#106](https:
 | D6 | 2 つ目のコンテナに `--network=container:A --ipc=container:A` | 共有 | 共有 | `SHM` | `same-host-guid` | 2026-12-11 測定 |
 | D7 | 2 つ目のコンテナに `--network=container:A` のみ | 共有 | 別 | `NONE`、listener は何も出力しない | `shm-ipc-namespace-split` (`shm-port-collision` と `shm-reader-port-not-visible` を伴う)、注記として `shm-not-visible` | 2026-12-11 測定 |
 
-D3 は、`/dev/shm` を共有しても共有メモリにならないことを示します。ネットワーク名前空間が別なので host id が違い、Fast DDS は SHM を選ばず、ペアは UDP で通信します。D7 は D4 と同じ分断を、host id を別の方法で共有して起こしたものです。
+D3 は、`/dev/shm` を共有しても共有メモリにならないことを示します。ネットワーク名前空間が別なので ホスト id が違い、Fast DDS は SHM を選ばず、ペアは UDP で通信します。D3 の注記 `shm-not-visible` も同じ違いから出ます。ツールは独自のネットワーク名前空間にいて host id がノードと違うため、可視性の規則はノードの `/dev/shm` を、ツールから見えるものと同じとはみなしません。D7 は D4 と同じ分断を、ホスト id を別の方法で共有して起こしたものです。
 
 Kubernetes の行は**予測であり、測定ではありません**。クラスタでは何も実行していません。各行は対応する Docker の行と同じとみなしたもので、コンテナランタイムについての一般的な知識に基づく次の前提を置いていて、ここでは確認していません。(a) 1 つの Pod のコンテナは 1 つのネットワーク名前空間と 1 つの IPC 名前空間を共有し、containerd と CRI-O は Pod sandbox の `/dev/shm` を各コンテナに mount する。(b) `hostIPC: true` はコンテナにノードの `/dev/shm` を使わせる。(c) 2 つの Pod が互いを発見できるかどうかは CNI に依存し、確認していません (表は、互いを発見した後の話です)。(d) 別のノードの Pod は 2 台のホストと同じで、対象外です。
 
