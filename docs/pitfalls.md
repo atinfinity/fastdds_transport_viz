@@ -48,6 +48,8 @@ cases look different:
 | on a bridge network (the default) | `UDPv4` | `different-host`, and `shm-not-visible` from a tool in a third container |
 | `--network host`, an IPC namespace each | `NONE`: Fast DDS selects SHM and every sample is lost | `shm-ipc-namespace-split` (error), here through `shm-port-collision` |
 
+The other combinations (one container, `--ipc=host`, `container:` namespaces, Kubernetes Pods) are in [Docker and Kubernetes configurations](how-it-works.md#docker-and-kubernetes-configurations).
+
 **Reproduce.** From a checkout of the repository, on the Docker host (the script builds the
 development image and the workspace first):
 
