@@ -30,14 +30,14 @@ talker と listener を起動する完全な launch テストは
 | `check(policy, **run)` | 何も検証せず、`CheckResult` (`ok`、`violations`、`pairs`、`rules_total`、`discovery_complete`、`document`) を返す |
 | `assert_no_problems(*, allow_warnings=False, ignore_codes=(), **run)` | `doctor` がエラーを、`allow_warnings` でなければ警告も見つけない。`ignore_codes` のコードは除く |
 
-検証する関数は、成り立てば結果を返します。`run` のオプションは次のとおりです。
+検証する関数は、成り立てば結果を返します。`CheckResult.discovery_complete` は `True`、`False`、またはバイナリが判断できないとき (`ros_discovery_info` のないシステム。`show_all` での素の DDS トピックなど) の `None` で、未完了として扱うのは `False` だけです。`run` のオプションは次のとおりです。
 
 | オプション | 意味 |
 |---|---|
 | `domain`、`timeout`、`stats`、`show_all` | `ros2 transport check` のオプション (`show_all` は `--all`) |
-| `document` | 観測せずに調べる保存済みの `--json` ファイル。再実行しません |
+| `document` | 観測せずに調べる保存済みの `--json` ファイル。再実行しません。`domain`、`timeout`、`stats` と一緒に渡すとバイナリが拒否します (終了コード 3、つまり `TransportToolError`) |
 | `wait` | システムの起動中に再実行する秒数 (既定 20) |
-| `binary`、`env` | 実行する `transport_viz` (既定は `TRANSPORT_VIZ_BINARY`、パッケージ、`PATH` の順) と、それに渡す環境変数 |
+| `binary`、`env` | 実行する `transport_viz` (既定は `TRANSPORT_VIZ_BINARY`、パッケージ、`PATH` の順) と、それに渡す環境変数。`env` の `RMW_IMPLEMENTATION` と `TRANSPORT_VIZ_BINARY` は、RMW の確認とバイナリの探索にも効きます |
 
 ## 失敗の種類 {#failures}
 
@@ -55,8 +55,8 @@ talker と listener を起動する完全な launch テストは
 ## システムの起動を待つ {#waiting-for-the-system}
 
 launch の直後は、すべてのノードがまだ発見されていません。`document` を指定しないとき、`no-match` と
-`min-pairs` の違反だけで失敗した check、または発見が完了していない check は、最大 `wait` 秒まで 1 秒ごとに
-再実行されます。期待と違う `transport` など、ほかの違反はすぐに失敗するので、否定的な結果は遅れません。
+`min-pairs` の違反だけで失敗した check、または発見が完了していない check は、各実行の 1 秒後に、`wait` 秒が過ぎるまで
+再実行されます。1 回の実行は観測 1 回分 (既定 6 秒、`stats` では 30 秒) なので、最後の実行は `wait` を過ぎて終わることがあります。期待と違う `transport` など、ほかの違反はすぐに失敗するので、否定的な結果は遅れません。
 1 回だけ実行するには `wait=0` を指定します。
 
 ## RMW {#rmw}

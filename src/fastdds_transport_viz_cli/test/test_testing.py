@@ -192,6 +192,60 @@ class TestCheck(FakeBinaryCase):
             testing.assert_transport('/chatter', 'SHM', binary=os.path.join(
                 self.dir, 'transport_viz'))
 
+    def test_null_discovery_complete_is_not_incomplete(self):
+        reply = check_reply([violation()])
+        document = json.loads(reply['out'])
+        document['discovery_complete'] = None
+        reply['out'] = json.dumps(document)
+        self.replies(reply)
+        with self.assertRaises(AssertionError) as raised:
+            testing.assert_transport('/chatter', 'SHM')
+        self.assertNotIn('not complete', str(raised.exception))
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_no_match_names_the_rule_selector(self):
+        self.replies(check_reply([{
+            'kind': 'no-match', 'rule': 1, 'expected': 'at least one pair', 'actual': 'no pair',
+            'topic': None}]))
+        with self.assertRaises(AssertionError) as raised:
+            testing.assert_transport('/nothing', 'SHM', node='/talker', wait=0)
+        self.assertIn('rule 1 (topic ^/nothing$ node /talker): no-match', str(raised.exception))
+
+    def test_timeout_is_a_tool_error(self):
+        self.replies(check_reply())
+        expired = testing.subprocess.TimeoutExpired('transport_viz', 21)
+        with mock.patch.object(testing.subprocess, 'run', side_effect=expired):
+            with self.assertRaises(testing.TransportToolError) as raised:
+                testing.assert_transport('/chatter', 'SHM')
+        self.assertIn('did not finish', str(raised.exception))
+
+    def test_temporary_directories_are_removed(self):
+        scratch = os.path.join(self.dir, 'scratch')
+        os.mkdir(scratch)
+        with mock.patch.object(tempfile, 'tempdir', scratch):
+            self.replies(check_reply())
+            testing.assert_transport('/chatter', 'SHM')
+            self.replies({'code': 3, 'out': '', 'err': 'bad'})
+            with self.assertRaises(testing.TransportToolError):
+                testing.assert_transport('/chatter', 'SHM')
+            expired = testing.subprocess.TimeoutExpired('transport_viz', 21)
+            with mock.patch.object(testing.subprocess, 'run', side_effect=expired):
+                with self.assertRaises(testing.TransportToolError):
+                    testing.assert_transport('/chatter', 'SHM')
+        self.assertEqual(os.listdir(scratch), [])
+
+    def test_env_argument_reaches_the_lookups(self):
+        self.replies(check_reply())
+        with self.assertRaises(testing.TransportToolError) as raised:
+            testing.assert_transport(
+                '/chatter', 'SHM', env={'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp'})
+        self.assertIn('rmw_cyclonedds_cpp', str(raised.exception))
+        self.assertEqual(self.calls(), [])
+        with mock.patch.dict(os.environ, {BINARY_ENV: '/nonexistent'}):
+            testing.assert_transport(
+                '/chatter', 'SHM', env={BINARY_ENV: os.path.join(self.dir, 'transport_viz')})
+        self.assertEqual(os.environ['RMW_IMPLEMENTATION'], 'rmw_fastrtps_cpp')
+
     def test_other_rmw(self):
         self.replies(check_reply())
         with mock.patch.dict(os.environ, {'RMW_IMPLEMENTATION': 'rmw_cyclonedds_cpp'}):

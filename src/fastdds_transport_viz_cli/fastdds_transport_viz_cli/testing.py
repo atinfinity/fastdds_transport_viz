@@ -8,6 +8,7 @@ writes the policy, runs the binary and turns its answer into an ``AssertionError
 is not as expected) or a ``TransportToolError`` (the tool could not tell). It depends on the
 standard library and ``fastdds_transport_viz_cli.api`` only.
 """
+import contextlib
 import json
 import os
 import re
@@ -42,7 +43,8 @@ class CheckResult:
         self.violations = list(document.get('violations', []))
         self.pairs = document.get('pairs')
         self.rules_total = document.get('rules_total')
-        self.discovery_complete = bool(document.get('discovery_complete', True))
+        # True, False, or None when the binary cannot tell (no ros_discovery_info)
+        self.discovery_complete = document.get('discovery_complete')
 
     def __repr__(self):
         return (f'CheckResult(ok={self.ok}, violations={len(self.violations)}, '
@@ -53,12 +55,25 @@ def _tail(text):
     return (text or '')[-_TAIL:].strip()
 
 
+@contextlib.contextmanager
+def _environ(env):
+    """Let ``env`` act on the lookups of the RMW and the binary, which read os.environ."""
+    saved = dict(os.environ)
+    os.environ.update(env or {})
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 def _run(argv, accepted, observe_seconds, env, binary=None):
     """Run the binary with ``argv``; return (code, stdout) when the code is accepted."""
-    message = rmw_error()
+    with _environ(env):
+        message = rmw_error()
+        binary = binary or find_binary()
     if message is not None:
         raise TransportToolError(message)
-    binary = binary or find_binary()
     if binary is None:
         raise TransportToolError(f"'{BINARY_NAME}' not found: build and source the package")
     logs = tempfile.mkdtemp(prefix='ftv_testing_')
@@ -104,8 +119,13 @@ def _load(text, command):
     return document
 
 
-def _describe(violation):
+def _describe(violation, rules=()):
     where = violation.get('topic') or ''
+    number = violation.get('rule')
+    if not where and isinstance(number, int) and 0 < number <= len(rules):
+        # no-match and min-pairs name no pair: say what the rule selects, as the binary does
+        rule = rules[number - 1]
+        where = ' '.join(f'{key} {rule[key]}' for key in ('topic', 'node') if rule.get(key))
     if violation.get('writer_node') is not None or violation.get('reader_node') is not None:
         where += f" {violation.get('writer_node') or '?'} -> {violation.get('reader_node') or '?'}"
     where = where.strip()
@@ -117,10 +137,22 @@ def _describe(violation):
 
 
 def _retry(result):
-    if not result.discovery_complete:
+    if result.discovery_complete is False:
         return True
     return bool(result.violations) and all(
         v.get('kind') in _RETRY_KINDS for v in result.violations)
+
+
+def _rules(policy):
+    """Return the rules of a policy (a dict or a policy file), or [] when they cannot be read."""
+    try:
+        if not isinstance(policy, dict):
+            with open(policy) as f:
+                policy = json.load(f)
+        rules = policy.get('rules', [])
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
 
 
 def _policy_file(policy, directory):
@@ -141,8 +173,9 @@ def check(policy, *, domain=None, timeout=None, stats=False, show_all=False, doc
     Check ``policy`` with ``transport_viz check`` and return a CheckResult.
 
     A violation is not raised here. Unless ``document`` (a saved ``--json`` file) is given,
-    the check is run again for up to ``wait`` seconds while the system looks to be starting:
-    discovery is not complete, or the only violations are no-match and min-pairs.
+    the check is run again, one second after each run, until ``wait`` seconds have passed while
+    the system looks to be starting: discovery is not complete (``discovery_complete`` is false),
+    or the only violations are no-match and min-pairs.
     """
     directory = tempfile.mkdtemp(prefix='ftv_testing_policy_')
     try:
@@ -167,8 +200,8 @@ def assert_policy(policy, **run):
     """Assert every rule of ``policy`` (a dict or a policy file path) holds; see check()."""
     result = check(policy, **run)
     if not result.ok:
-        lines = [_describe(v) for v in result.violations]
-        if not result.discovery_complete:
+        lines = [_describe(v, _rules(policy)) for v in result.violations]
+        if result.discovery_complete is False:
             lines.append('discovery was not complete')
         raise AssertionError(
             f'{len(result.violations)} violation(s) of the transport policy\n' + '\n'.join(lines))

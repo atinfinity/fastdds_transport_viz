@@ -27,11 +27,10 @@ def generate_test_description():
 
 class TestTestingLive(unittest.TestCase):
 
-    def test_chatter_is_shm(self):
-        # `wait` (default 20 s) covers the nodes that are still starting
+    def test_chatter_is_shm_and_not_udp(self):
+        # `wait` (default 20 s) covers the nodes that are still starting; the passing case
+        # comes first, so the negative one runs on a system that is up
         assert_transport('/chatter', 'SHM')
-
-    def test_chatter_is_not_udp(self):
         with self.assertRaises(AssertionError) as raised:
             assert_transport('/chatter', 'UDPv4', wait=0)
         message = str(raised.exception)

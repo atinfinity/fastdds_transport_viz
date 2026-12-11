@@ -28,14 +28,14 @@ A complete launch test, which starts a talker and a listener, is
 | `check(policy, **run)` | nothing: returns the `CheckResult` (`ok`, `violations`, `pairs`, `rules_total`, `discovery_complete`, `document`) |
 | `assert_no_problems(*, allow_warnings=False, ignore_codes=(), **run)` | `doctor` finds no error, and no warning unless `allow_warnings`; `ignore_codes` leaves codes out |
 
-The functions that assert return the result when they hold. The `run` options are:
+The functions that assert return the result when they hold. `CheckResult.discovery_complete` is `True`, `False`, or `None` when the binary cannot tell (a system without `ros_discovery_info`, such as plain DDS topics with `show_all`); only `False` is treated as incomplete. The `run` options are:
 
 | Option | Meaning |
 |---|---|
 | `domain`, `timeout`, `stats`, `show_all` | the options of `ros2 transport check` (`show_all` is `--all`) |
-| `document` | a saved `--json` file to check instead of observing; it is never run again |
+| `document` | a saved `--json` file to check instead of observing; it is never run again, and with `domain`, `timeout` or `stats` the binary refuses it (exit status 3, so `TransportToolError`) |
 | `wait` | seconds to run again while the system is starting (default 20) |
-| `binary`, `env` | the `transport_viz` to run (default: `TRANSPORT_VIZ_BINARY`, the package, `PATH`) and environment variables for it |
+| `binary`, `env` | the `transport_viz` to run (default: `TRANSPORT_VIZ_BINARY`, the package, `PATH`) and environment variables for it; `RMW_IMPLEMENTATION` and `TRANSPORT_VIZ_BINARY` in `env` count for the RMW check and the lookup too |
 
 ## Failures {#failures}
 
@@ -56,7 +56,7 @@ error.
 
 Right after a launch the nodes are not all discovered. Unless `document` is given, a check that
 fails only with `no-match` or `min-pairs` violations, or whose discovery is not complete, is run
-again every second for up to `wait` seconds. Any other violation, such as a `transport` that is
+again, one second after each run, until `wait` seconds have passed. A run is a whole observation (6 s by default, 30 s with `stats`), so the last one can end after `wait`. Any other violation, such as a `transport` that is
 not the expected one, fails at once, so a negative result is not delayed; use `wait=0` to run
 once.
 
