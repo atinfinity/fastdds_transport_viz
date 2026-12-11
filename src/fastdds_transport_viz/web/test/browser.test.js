@@ -2728,7 +2728,7 @@ test('warning marks: cell frame, junction halo and halo colors by class; selecte
 
 // ------------------------------------------------------------------ zoom LOD (#505)
 const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy')]
-  .filter(t => getComputedStyle(t).display !== 'none').length`;
+  .filter(t => getComputedStyle(t).visibility !== 'hidden').length`;
 const WHEEL_BY = dy => `(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: ${dy}, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`;
 test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge keeps its own, zooming back restores them', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
@@ -2742,9 +2742,40 @@ test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge
   await page.evaluate(`(() => { const el = d3.selectAll('#graph g.edge').filter(d => !d.junction).node();
     el.dispatchEvent(new MouseEvent('click', {bubbles: true})); return true; })()`);
   await page.waitFor('document.querySelector("#graph g.edge.selected")', 'a selected edge');
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge.selected text')].filter(t => getComputedStyle(t).display !== 'none').length`), 1);
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text')].filter(t => getComputedStyle(t).display !== 'none').length`), 0);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge.selected text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 0);
   await page.evaluate(WHEEL_BY(-600));
   await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
   assert.equal(await page.evaluate(SHOWN_LABELS), full);
+}));
+test('lod: a selected or hovered spoke keeps its label and pill (the pill copy), the others stay hidden', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.pilltop g.pillcopy").length > 0', 'the pill copies');
+  await page.evaluate(WHEEL_BY(600));
+  await page.waitFor('document.getElementById("graph").classList.contains("lod-far")', 'lod-far');
+  const COPIES = `[...document.querySelectorAll('#graph g.pilltop g.pillcopy')].filter(c => getComputedStyle(c).visibility !== 'hidden').length`;
+  assert.equal(await page.evaluate(COPIES), 0);
+  // hover: the pill layer ignores the pointer, the edge group tells its copy
+  await page.evaluate(`d3.selectAll('#graph g.edge').filter(d => d.junction).node().dispatchEvent(new MouseEvent('mouseenter'))`);
+  assert.equal(await page.evaluate(COPIES), 1);
+  await page.evaluate(`d3.selectAll('#graph g.edge').filter(d => d.junction).node().dispatchEvent(new MouseEvent('mouseleave'))`);
+  assert.equal(await page.evaluate(COPIES), 0);
+  await page.evaluate(`d3.selectAll('#graph g.edge').filter(d => d.junction).node().dispatchEvent(new MouseEvent('click', {bubbles: true}))`);
+  await page.waitFor('document.querySelector("#graph g.edge.selected")', 'a selected spoke');
+  assert.equal(await page.evaluate(COPIES), 1);
+}));
+test('lod: a redraw while zoomed out still measures the pills, so they are not collapsed after zooming back', opts, () => browser.withPage(junctionUrl(), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  const WIDTHS = `[...document.querySelectorAll('#graph g.edge rect.tpbg, #graph g.pillcopy rect.tpbg')].filter(r => r.style.display !== 'none').map(r => Number(r.getAttribute('width')))`;
+  const before = await page.evaluate(WIDTHS);
+  assert.ok(before.length > 0 && before.every(w => w > 16));
+  await page.evaluate(WHEEL_BY(600));
+  await page.waitFor('document.getElementById("graph").classList.contains("lod-far")', 'lod-far');
+  const r = await page.render();
+  await typeFilter(page, 'filter-topic', '(');   // an unparseable regex filters nothing but redraws
+  await page.waitForRender(r, 'the redraw while zoomed out');
+  const near = (a) => a.length === before.length && a.every((w, i) => Math.abs(w - before[i]) < 1);   // the measure differs by sub-pixels with the zoom
+  assert.ok(near(await page.evaluate(WIDTHS)));
+  await page.evaluate(WHEEL_BY(-600));
+  await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
+  assert.ok(near(await page.evaluate(WIDTHS)));
 }));

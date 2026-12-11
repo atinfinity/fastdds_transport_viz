@@ -258,7 +258,10 @@
     edgeSel.exit().remove();
     const edgesAll = edgeEnter.merge(edgeSel)
       .attr('class', edgeClass)
-      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id }); });
+      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id }); })
+      // the pill layer ignores the pointer, so a hovered spoke tells its pill copy (shown in lod-far by `.hover`)
+      .on('mouseenter', function () { setCopyHover(this, true); })
+      .on('mouseleave', function () { setCopyHover(this, false); });
     // the label sits at the curve's half-length point computed from the control points:
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
     // a frame edge (#499) ends at the side of the frame, at the height of the node at its other end
@@ -1369,6 +1372,9 @@
 
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
+  function setCopyHover(edgeG, on) {
+    root.selectAll('g.pilltop g.pillcopy').each(function () { if (this.__src === edgeG) this.classList.toggle('hover', on); });
+  }
   /** A pill copy (layer `pilltop`) carries the classes of its spoke's edge group (selected, focus, warn, ...), so it dims with it. */
   function syncPillCopies() {
     root.selectAll('g.pilltop g.pillcopy').each(function () {

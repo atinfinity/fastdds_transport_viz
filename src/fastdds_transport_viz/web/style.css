@@ -371,7 +371,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #panel details.reason > summary > .tag { align-self: center; line-height: 16px; margin: 0; }
 
 /* zoom LOD (#505): zoomed far out, labels, pills and junction names are hidden except for the selected / hovered ones */
-#graph.lod-far .edge text, #graph.lod-far .edge rect.tpbg, #graph.lod-far .pilltop, #graph.lod-far .junction text { display: none; }
+/* hidden with visibility, not display: a hidden label must still be measurable (getBBox is 0 for display:none, which collapsed the pills and skipped the #519 lift); the spoke originals are already visibility:hidden inline, their pill copies (layer pilltop) carry the selected / hover classes */
+#graph.lod-far .edge text, #graph.lod-far .edge rect.tpbg, #graph.lod-far .pillcopy:not(.selected):not(.hover), #graph.lod-far .junction text { visibility: hidden; }
 #graph.lod-far .edge.selected text, #graph.lod-far .edge.selected rect.tpbg, #graph.lod-far .edge:hover text, #graph.lod-far .edge:hover rect.tpbg,
-#graph.lod-far .pilltop .pillcopy.selected, #graph.lod-far .junction.selected text, #graph.lod-far .junction:hover text { display: inline; }
-#graph.lod-far .edge.selected rect.tpbg, #graph.lod-far .edge:hover rect.tpbg { display: inline; }
+#graph.lod-far .junction.selected text, #graph.lod-far .junction:hover text { visibility: visible; }
