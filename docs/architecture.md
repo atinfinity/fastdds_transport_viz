@@ -385,6 +385,8 @@ also writes every document to FILE as JSON Lines, which the viewer replays with 
 (`web/replay.js`, [#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82)). Standard library
 only, so it installs with the package.
 
+Showing several hosts in one view is a proposal: see [Multi-host design](multi-host-design.md).
+
 ## Repository layout
 
 ```
