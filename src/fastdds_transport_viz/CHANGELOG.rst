@@ -4,7 +4,7 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
-* Web viewer and Foxglove panel: the panel of an arrow or bundle with a multicast locator says it is
+* Web viewer: the panel of an arrow or bundle with a multicast locator says it is
   sent once on the wire but counted in full on every arrow and bundle that reaches a reader of the
   group, so the widths can add up to more than the wire traffic (#508). The counting is unchanged.
 * A troubleshooting page, ``docs/troubleshooting.md`` (and ``.ja.md``), from what the tool prints to
