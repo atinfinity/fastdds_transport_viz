@@ -987,8 +987,10 @@ browser tests, which needs headless Chrome on the PATH and nothing else: `node s
 same command.
 Run it again after changing the layout of the viewer and look at the images before committing them;
 it is not part of CI. `node scripts/web_screenshots.js pr [OUTDIR]` shoots light and dark, graph, table and junction, for a pull request (set `FTV_WEB_ROOT` to a `git worktree` of `main` to shoot the old viewer from the
-same composition). `web-viewer-live.jpg` is shot by hand from a running `serve.py`
-(`node scripts/web_screenshots.js live http://localhost:8000/web/index.html OUT.jpg`), with the demo
+same composition). `web-viewer-live.jpg` is shot by hand from a running `transport_viz_web --stats --interval 1`
+(`node scripts/web_screenshots.js live http://localhost:8765/ OUT.jpg` gives the live view; for the docs image,
+shoot it at 1280 x 860 after a few updates and click the `/talker` to `/listener` edge first, as `clickEdge`
+does for the graph image), with the demo
 nodes of `scripts/render_examples.sh` running in the dev container.
 
 The sample of both READMEs is also real output, from one Jazzy container with a build of `main`
