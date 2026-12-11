@@ -282,6 +282,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .junction circle.hit { fill: transparent; cursor: pointer; }
 .junction circle.halo { display: none; fill: none; stroke: var(--warn); stroke-width: 3; opacity: .5; }
 .junction.warn circle.halo { display: inline; }
+.junction.selected circle.dot { fill: var(--accent); }
 .junction text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 .edge text .topic { fill: var(--muted); }
 .edge.selected text .topic, .edge.focus text .topic { fill: var(--fg); }
@@ -289,7 +290,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .zone.tool rect { stroke: var(--accent); stroke-dasharray: 6 4; fill: color-mix(in srgb, var(--accent) 5%, transparent); }
 .node rect { stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); }
 .node.focus rect { stroke: var(--accent); stroke-width: 2; }
-.root.dim .node:not(.focus), .root.dim .edge:not(.focus) { opacity: .75; }
+.root.dim .node:not(.focus), .root.dim .edge:not(.focus), .root.dim .junction:not(.focus) { opacity: .75; }
 .node text.name { fill: var(--fg); }
 
 /* the detail pane (#436): a verdict card, How to fix, the measured grid, why in folded rows, the endpoints */

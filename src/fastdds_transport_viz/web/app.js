@@ -157,6 +157,7 @@
   };
   const nodeHl = id => !!state.selection && state.selection.kind === 'node' && state.selection.id === id;
   const cellClass = c => `cell ${c.warn ? 'warn' : ''} ${{ '+': 'add', '-': 'del', '~': 'chg' }[c.mark] || ''} ${cellSelected(c) ? 'selected' : ''} ${nodeHl(c.s) || nodeHl(c.t) ? 'hl' : ''}`;
+  const junctionClass = d => `junction ${d.warn ? 'warn' : ''} ${isSelected('junction', d.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.id) ? 'focus' : ''}`;
   const nodeClass = d => `node ${d.n.server ? 'server' : ''} ${d.matched ? 'matched' : ''} ${isSelected('node', d.n.id) ? 'selected' : ''} ${state.focus && state.focus.nodes.has(d.n.id) ? 'focus' : ''}`;
   // the tag in a node's corner (#86): `client` for a node whose participant announced
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
@@ -204,9 +205,14 @@
       const hit = edgesOf(scene).filter(e => e.source === sel.id || e.target === sel.id);
       return { edges: new Set(hit.map(e => e.id)), nodes: new Set([sel.id, ...hit.flatMap(e => [e.source, e.target])]) };
     }
+    if (sel && scene && sel.kind === 'junction') {
+      // the spokes of a topic junction (#504) and their nodes; the junction itself is in `nodes`
+      const spokes = drawnOf(scene).filter(e => e.junction && (e.source === sel.id || e.target === sel.id));
+      return spokes.length ? { edges: new Set(spokes.map(e => e.id)), nodes: new Set([sel.id, ...spokes.flatMap(e => [e.source, e.target])]) } : null;
+    }
     if (!sel || !scene || !['edge', 'pair', 'ghost'].includes(sel.kind)) return null;
-    // a frame edge (#499) exists only among the drawn edges
-    const hit = [...edgesOf(scene), ...drawnOf(scene).filter(e => e.frame)].filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
+    // a frame edge (#499) or a junction spoke (#504) exists only among the drawn edges
+    const hit = [...edgesOf(scene), ...drawnOf(scene).filter(e => e.frame || e.junction)].filter(e => (sel.kind === 'pair' ? e.pairs && e.pairs.some(p => p.id === sel.id) : e.id === sel.id));
     return hit.length ? { edges: new Set(hit.map(e => e.id)), nodes: new Set(hit.flatMap(e => (e.frame ? e.pairs.flatMap(vp => [vp.writerNode, vp.readerNode]) : [e.source, e.target]))) } : null;
   }
 
@@ -332,7 +338,8 @@
     jEnter.append('text').attr('text-anchor', 'middle').attr('y', -10);
     jEnter.append('title');
     jSel.exit().remove();
-    const jAll = jEnter.merge(jSel).attr('class', d => `junction ${d.warn ? 'warn' : ''}`)
+    const jAll = jEnter.merge(jSel).attr('class', junctionClass)
+      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'junction', id: d.id }); })
       .attr('transform', d => `translate(${d.x},${d.y})`);
     jAll.select('text').text(d => d.topic);
     jAll.select('title').text(d => `${d.topic}\n${d.pubs} pub, ${d.subs} sub, ${d.pairs} pairs`);
@@ -1086,8 +1093,22 @@
         panel.html(`<h2>${escapeHtml(e.source)} → ${escapeHtml(server ? server.name : e.target)}</h2><div>client of this Discovery Server</div>${discoveryCard(model.nodes.get(e.source))}`);
         return;
       }
-      panel.html(`<h2 class="pairtitle">${escapeHtml(e.names ? e.names[0] : e.source)} → ${escapeHtml(e.names ? e.names[1] : e.target)}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
+      // a spoke of a topic junction (#504): the topic and the node, the direction as the arrow
+      const nodeName = id => (model.nodes.get(id) || { name: id }).name;
+      const ends = e.junction
+        ? (e.dir === 'out' ? [nodeName(e.source), e.target.slice(9)] : [e.source.slice(9), nodeName(e.target)])
+        : [e.names ? e.names[0] : e.source, e.names ? e.names[1] : e.target];
+      panel.html(`<h2 class="pairtitle">${escapeHtml(ends[0])} → ${escapeHtml(ends[1])}</h2><div>${e.pairs.length} pair(s), ${e.transport}${e.confidence === 'likely' ? ' (likely)' : ''}${simple() && e.pairs.length > 1 ? ` · ${levelHtml(edgeVerdict(e))}` : ''}</div>${trafficRow(e.traffic)}` +
         e.pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
+    } else if (sel.kind === 'junction') {
+      // the pairs of all spokes of the topic junction, each pair once (#504)
+      const spokes = drawnOf(scene).filter(e => e.junction && (e.source === sel.id || e.target === sel.id));
+      if (!spokes.length) { select(null); return; }
+      const seen = new Set();
+      const pairs = spokes.flatMap(e => e.pairs).filter(vp => !seen.has(vp.id) && seen.add(vp.id));
+      const tr = [...new Set(spokes.map(e => e.transport))].join(', ');
+      panel.html(`<h2 class="pairtitle">${escapeHtml(sel.id.slice(9))}</h2><div>${pairs.length} pair(s), ${tr}</div>` +
+        pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'cell') {
       const c = cellOf(scene, sel.id);
       if (!c) { select(null); return; }
@@ -1310,6 +1331,7 @@
     root.classed('dim', !!state.focus);
     outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
     root.selectAll('g.node').attr('class', nodeClass);
+    root.selectAll('g.junction').attr('class', junctionClass);
     // the cells and the labels of a matrix follow the selection without a new render (#510)
     root.selectAll('g.matrix g.cell').attr('class', cellClass);
     root.selectAll('g.matrix text.rowl').classed('hl', nodeHl);
@@ -1782,7 +1804,7 @@
     const sel = state.selection;
     if (!sel || sel.kind !== 'edge' || !sel.follow) return;
     edgesOf(scene);
-    if (sel.id.startsWith('frame|') || scene.edges.some(e => e.id === sel.id)) return;
+    if (sel.id.startsWith('frame|') || sel.id.startsWith('junction|') || scene.edges.some(e => e.id === sel.id)) return;
     const e = scene.edges.find(x => !x.ghost && !x.client && edgeNodes(x.id) === edgeNodes(sel.id));
     if (e) sel.id = e.id;
   }
