@@ -1044,6 +1044,11 @@ test("layout: a matrix is one block at the right of its zone, its rows are the n
 });
 
 // ---------------------------------------------------------------- topic junctions (#504)
+const loadSample = name => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', name), 'utf8'));
+  M.normalizeDocument(doc);
+  return doc;
+};
 const sceneOf = (doc, over = {}) => {
   const sc = S.visibleScene(M.buildModel(doc), { ...allFilter(), hideInternal: false, ...over }, false, noDeco());
   return { sc, edges: S.sceneEdges(sc) };
@@ -1053,12 +1058,17 @@ const jpair = (topic, w, r, transport = 'UDPv4', extra = {}) => ({
   pair: { transport, confidence: 'certain', warnings: [], ...extra } });
 const jedge = (vps, over = {}) => ({ id: vps.map(v => v.id).join('+'), source: vps[0].writerNode, target: vps[0].readerNode,
   transport: vps[0].pair.transport, confidence: 'certain', pairs: vps, warn: false, mark: ' ', split: 0, k: 0, ...over });
-
-test('junctionEdges: sample /chatter becomes spokes that carry every pair once', () => {
-  const { edges } = sceneOf(sample);
+/** Every writer of `ws` to every reader of `rs` on one topic. */
+const jtopic = (topic, ws, rs, transport = 'UDPv4') => ws.flatMap(w => rs.map(r => jpair(topic, w, r, transport)));
+const jedges = ps => ps.map(p => jedge([p]));
+const W2R3 = [['/a', '/x'], ['/b', '/c', '/d']];   // 2 writers x 3 readers: 5 spokes against 6 arrows
+test('junctionEdges: junction.json /chatter (2 writers x 3 readers) becomes 5 spokes that carry every pair once', () => {
+  const { edges } = sceneOf(loadSample('junction.json'));
+  assert.equal(edges.length, 6);
   const out = S.junctionEdges(edges);
   const spokes = out.filter(e => e.junction === '/chatter');
-  assert.equal(spokes.length, 4);   // talker out on UDPv4 and SHM, one in per listener
+  assert.equal(spokes.length, 5);   // one out per writer, one in per reader
+  assert.equal(spokes.filter(s => s.dir === 'out').length, 2);
   assert.ok(spokes.every(s => /^junction\|\/chatter\|[^|]+\|(out|in)\|\w+$/.test(s.id)));
   assert.ok(spokes.every(s => s.source === 'junction:/chatter' || s.target === 'junction:/chatter'));
   const orig = edges.flatMap(e => e.pairs).filter(p => p.topic.topic === '/chatter');
@@ -1068,111 +1078,139 @@ test('junctionEdges: sample /chatter becomes spokes that carry every pair once',
   assert.equal(new Set(ins).size, orig.length);
   assert.deepEqual(new Set(outs), new Set(orig));
   assert.ok(!out.some(e => e.pairs.some(p => p.topic.topic === '/chatter') && !e.junction));
+  assert.equal(new Set(out.map(e => e.id)).size, out.length);
+  assert.equal(spokes.filter(s => s.warn).length >= 2, true);   // the warned pair marks its writer and reader spoke
 });
-
+test('junctionEdges: sample.json and services.json (internal topics hidden) have no topic that takes fewer lines', () => {
+  for (const doc of [sample, loadSample('services.json')]) {
+    const { edges } = sceneOf(doc, { hideInternal: true });
+    assert.ok(edges.length > 0);
+    assert.ok(S.junctionEdges(edges) === edges);   // the same array, not a copy
+  }
+});
 test('junctionEdges: nothing to do returns the input array itself', () => {
-  const two = [jedge([jpair('/t', '/a', '/b')])];
+  const two = jedges(jtopic('/t', ['/a'], ['/b']));
   assert.equal(S.junctionEdges(two), two);
   const e = [{ id: 'f', source: 'frame:x', target: '/b', transport: 'UDPv4', pairs: [jpair('/t', '/a', '/b'), jpair('/t', '/c', '/b')], frame: 'x' }];
   assert.equal(S.junctionEdges(e), e);
 });
-
+test('junctionEdges: a topic that does not save lines keeps its arrows (1 x 3, 3 x 1, 2 x 2, 1 x 2 on two transports)', () => {
+  const cases = {
+    '1 x 3': jtopic('/t', ['/a'], ['/b', '/c', '/d']),
+    '3 x 1': jtopic('/t', ['/a', '/b', '/c'], ['/d']),
+    '2 x 2': jtopic('/t', ['/a', '/b'], ['/c', '/d']),
+    '1 x 2 on two transports': [jpair('/t', '/a', '/b', 'UDPv4'), jpair('/t', '/a', '/b', 'SHM'), jpair('/t', '/a', '/c', 'UDPv4')],
+  };
+  for (const [name, ps] of Object.entries(cases)) {
+    const es = jedges(ps);
+    assert.equal(S.junctionEdges(es), es, name);
+  }
+  // one that saves lines next to one that does not: only the first is replaced
+  const mixed = [...jedges(jtopic('/t', ...W2R3)), ...jedges(jtopic('/u', ['/a'], ['/b', '/c', '/d']))];
+  const out = S.junctionEdges(mixed);
+  assert.equal(out.filter(e => e.junction === '/t').length, 5);
+  assert.equal(out.filter(e => !e.junction).length, 3);
+  assert.ok(out.filter(e => !e.junction).every(e => e.pairs[0].topic.topic === '/u'));
+});
+test('junctionEdges: services.json and sample_all.json with internal topics keep every pair and unique ids', () => {
+  for (const f of ['services.json', 'sample_all.json']) {
+    const { edges } = sceneOf(loadSample(f));
+    const out = S.junctionEdges(edges);
+    assert.ok(out.some(e => e.junction), f);   // /parameter_events: 18 spokes instead of 25 arrows
+    assert.deepEqual(new Set(out.flatMap(e => e.pairs)), new Set(edges.flatMap(e => e.pairs)), f);
+    assert.equal(new Set(out.map(e => e.id)).size, out.length, f);
+  }
+});
 test('junctionEdges: frame, ghost, client and quiet edges pass through untouched', () => {
-  const ps = [jpair('/t', '/a', '/b'), jpair('/t', '/a', '/c'), jpair('/t', '/a', '/d')];
+  const ps = jtopic('/t', ...W2R3);
   const skip = [{ ...jedge([ps[0]]), frame: 'x' }, { ...jedge([ps[1]]), quiet: true }, { ...jedge([ps[2]]), ghost: {} },
     { ...jedge([ps[0]]), id: 'c', client: true }];
   assert.equal(S.junctionEdges(skip), skip);
-  const real = ps.map(p => jedge([p]));
-  const out = S.junctionEdges([...skip, ...real]);
+  const out = S.junctionEdges([...skip, ...jedges(ps)]);
   for (const e of skip) assert.ok(out.includes(e));
-  assert.equal(out.filter(e => e.junction).length, 4);
+  assert.equal(out.filter(e => e.junction).length, 5);
 });
-
 test('junctionEdges: one transport per spoke, parallel spokes spread symmetrically', () => {
-  const ps = [jpair('/t', '/a', '/b', 'UDPv4'), jpair('/t', '/a', '/b', 'SHM'), jpair('/t', '/a', '/c', 'UDPv4')];
-  const out = S.junctionEdges(ps.map(p => jedge([p])));
-  const spokes = out.filter(e => e.junction);
-  assert.equal(spokes.length, 5);   // a out UDPv4+SHM, b in UDPv4+SHM, c in UDPv4
-  const aOut = spokes.filter(s => s.dir === 'out');
+  // 3 x 3 on UDPv4 plus /a -> /b on SHM: 10 arrows, 4 out and 4 in spokes
+  const ps = [...jtopic('/t', ['/a', '/x', '/y'], ['/b', '/c', '/d']), jpair('/t', '/a', '/b', 'SHM')];
+  const spokes = S.junctionEdges(jedges(ps)).filter(e => e.junction);
+  assert.equal(spokes.length, 8);
+  const aOut = spokes.filter(s => s.dir === 'out' && s.source === '/a');
   assert.deepEqual(aOut.map(s => s.transport).sort(), ['SHM', 'UDPv4']);
   assert.deepEqual(aOut.map(s => s.k).sort(), [-0.5, 0.5]);
+  assert.deepEqual(spokes.filter(s => s.target === '/b').map(s => s.k).sort(), [-0.5, 0.5]);
   assert.deepEqual(spokes.filter(s => s.target === '/c').map(s => s.k), [0]);
 });
-
 test('junctionEdges: a node that writes and reads gets an out and an in spoke', () => {
-  const ps = [jpair('/t', '/a', '/b'), jpair('/t', '/b', '/c')];
-  const spokes = S.junctionEdges(ps.map(p => jedge([p]))).filter(e => e.junction);
+  // writers /a /x /b, readers /b /c /d: 8 arrows, 6 spokes
+  const ps = [...jtopic('/t', ['/a', '/x'], ['/b', '/c', '/d']), ...jtopic('/t', ['/b'], ['/c', '/d'])];
+  const spokes = S.junctionEdges(jedges(ps)).filter(e => e.junction);
+  assert.equal(spokes.length, 6);
   assert.deepEqual(spokes.filter(s => s.source === '/b' || s.target === '/b').map(s => s.dir).sort(), ['in', 'out']);
 });
-
 test('junctionEdges: a bundle of several topics keeps the pairs of the others', () => {
-  const j1 = jpair('/t', '/a', '/b'), j2 = jpair('/t', '/a', '/c'), keep = jpair('/u', '/a', '/b', 'UDPv4', { warnings: ['w'] });
-  const both = jedge([j1, keep], { warn: true, mark: '~', split: 0 });
-  const out = S.junctionEdges([both, jedge([j2])]);
+  const ts = jtopic('/t', ...W2R3), keep = jpair('/u', '/a', '/b', 'UDPv4', { warnings: ['w'] });
+  const both = jedge([ts[0], keep], { warn: true, mark: '~', split: 0 });
+  const out = S.junctionEdges([both, ...jedges(ts.slice(1))]);
   const rest = out.filter(e => !e.junction);
   assert.equal(rest.length, 1);
   assert.equal(rest[0].id, both.id);
   assert.deepEqual(rest[0].pairs, [keep]);
   assert.equal(rest[0].warn, true);
-  const only = jedge([j1, jpair('/u', '/a', '/b', 'UDPv4')], { warn: true });
-  const r2 = S.junctionEdges([only, jedge([j2])]).find(e => !e.junction);
+  const only = jedge([ts[0], jpair('/u', '/a', '/b', 'UDPv4')], { warn: true });
+  const r2 = S.junctionEdges([only, ...jedges(ts.slice(1))]).find(e => !e.junction);
   assert.equal(r2.warn, false);
 });
-
 test('junctionEdges: warn, likely, mark and split aggregate over the pairs of a spoke', () => {
-  const a = jpair('/t', '/a', '/b'), b = jpair('/t', '/a', '/c', 'UDPv4', { warnings: ['w'] }), c = jpair('/t', '/a', '/d');
+  const ps = jtopic('/t', ['/a', '/x'], ['/b', '/c', '/d']);
+  const [a, b, c] = ps;   // /a -> /b, /a -> /c, /a -> /d
+  b.pair.warnings = ['w'];
   const marks = new Map([[M.keyId(M.pairKey(a.topic, a.pair)), { mark: '+' }]]);
-  const edges = [jedge([a]), jedge([b], { confidence: 'likely' }), jedge([c])];
+  const edges = jedges(ps);
+  edges[1].confidence = 'likely';
   const out = S.junctionEdges(edges, { marks });
-  const aOut = out.find(e => e.junction && e.dir === 'out');
+  const aOut = out.find(e => e.junction && e.dir === 'out' && e.source === '/a');
   assert.equal(aOut.pairs.length, 3);
   assert.equal(aOut.warn, true);
   assert.equal(aOut.confidence, 'likely');
   assert.equal(aOut.mark, '+');
-  const cIn = out.find(e => e.junction && e.target === '/d');
-  assert.equal(cIn.warn, false);
-  assert.equal(cIn.confidence, 'certain');
+  const dIn = out.find(e => e.junction && e.target === '/d');
+  assert.equal(dIn.warn, false);
+  assert.equal(dIn.confidence, 'certain');
 });
-
-test('junctionEdges: the other sample documents give consistent spokes', () => {
-  for (const f of ['services.json', 'sample_all.json']) {
-    const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', f), 'utf8'));
-    const { edges } = sceneOf(doc);
-    const out = S.junctionEdges(edges);
-    const before = new Set(edges.flatMap(e => e.pairs));
-    const after = new Set(out.flatMap(e => e.pairs));
-    assert.deepEqual(after, before);
-    assert.equal(new Set(out.map(e => e.id)).size, out.length);
-  }
-});
-
 test('junctionPoints: beside the writers, at the mean height, never inside a node box', () => {
-  for (const f of ['sample.json', 'services.json']) {
-    const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', f), 'utf8'));
-    const { sc, edges } = sceneOf(doc);
-    const spokes = S.junctionEdges(edges).filter(e => e.junction);
-    const pos = S.layout(sc.model).pos;
-    const pts = S.junctionPoints(spokes, pos, S.L);
-    assert.equal(pts.size, new Set(spokes.map(s => s.junction)).size);
-    assert.ok(pts.size > 0);
-    for (const { x } of pts.values()) for (const b of pos.values()) assert.ok(!(x >= b.x && x <= b.x + b.w), `x ${x} in box`);
-  }
+  const doc = loadSample('junction.json');
+  const { sc, edges } = sceneOf(doc);
+  const spokes = S.junctionEdges(edges).filter(e => e.junction);
+  const pos = S.layout(sc.model).pos;
+  const pts = S.junctionPoints(spokes, pos, S.L);
+  assert.equal(pts.size, 1);
+  const { x } = pts.get('junction:/chatter');
+  for (const b of pos.values()) assert.ok(!(x >= b.x && x <= b.x + b.w), `x ${x} lies inside a box at ${b.x}`);
+  // junction.json has one host: all nodes share a column, the junction lies well right of every box
+  for (const b of pos.values()) assert.ok(x >= b.x + b.w + 100);
 });
-
 test('junctionPoints: x follows the writers, writers to the left or to the right', () => {
-  const rects = new Map([['/w', { x: 100, y: 0, w: 190, h: 46 }], ['/r1', { x: 400, y: 0, w: 190, h: 46 }], ['/r2', { x: 400, y: 66, w: 190, h: 46 }]]);
-  const ps = [jpair('/t', '/w', '/r1'), jpair('/t', '/w', '/r2')];
-  const pts = S.junctionPoints(S.junctionEdges(ps.map(p => jedge([p]))), rects, S.L);
-  assert.deepEqual(pts.get('junction:/t'), { x: 290 + S.L.colGap / 2, y: (23 + 23 + 89) / 3 });
-  const flipped = new Map([['/w', { x: 400, y: 0, w: 190, h: 46 }], ['/r1', { x: 100, y: 0, w: 190, h: 46 }], ['/r2', { x: 100, y: 66, w: 190, h: 46 }]]);
-  const p2 = S.junctionPoints(S.junctionEdges(ps.map(p => jedge([p]))), flipped, S.L);
+  const ps = jtopic('/t', ['/w1', '/w2'], ['/r1', '/r2', '/r3']);
+  const rects = new Map([['/w1', { x: 100, y: 0, w: 190, h: 46 }], ['/w2', { x: 100, y: 66, w: 190, h: 46 }],
+    ['/r1', { x: 400, y: 0, w: 190, h: 46 }], ['/r2', { x: 400, y: 66, w: 190, h: 46 }], ['/r3', { x: 400, y: 132, w: 190, h: 46 }]]);
+  const pts = S.junctionPoints(S.junctionEdges(jedges(ps)), rects, S.L);
+  assert.deepEqual(pts.get('junction:/t'), { x: 290 + S.L.colGap / 2, y: (23 + 89 + 23 + 89 + 155) / 5 });
+  const flipped = new Map([...rects].map(([id, b]) => [id, { ...b, x: b.x === 100 ? 400 : 100 }]));
+  const p2 = S.junctionPoints(S.junctionEdges(jedges(ps)), flipped, S.L);
   assert.equal(p2.get('junction:/t').x, 400 - S.L.colGap / 2);
 });
-
+test('junctionPoints: writers and readers in one column put the junction right of every box', () => {
+  const ps = jtopic('/t', ['/w1', '/w2'], ['/r1', '/r2', '/r3']);
+  const rects = new Map(['/w1', '/w2', '/r1', '/r2', '/r3'].map((id, i) => [id, { x: 100, y: i * 66, w: 190, h: 46 }]));
+  const { x } = S.junctionPoints(S.junctionEdges(jedges(ps)), rects, S.L).get('junction:/t');
+  for (const b of rects.values()) assert.ok(x >= b.x + b.w + 100, `x ${x} clears the box ending at ${b.x + b.w}`);
+});
 test('junctionPoints: junctions on the same x keep 16 px apart', () => {
-  const rects = new Map([['/w', { x: 100, y: 0, w: 190, h: 46 }], ['/r1', { x: 400, y: 0, w: 190, h: 46 }], ['/r2', { x: 400, y: 0, w: 190, h: 46 }]]);
-  const ps = ['/t', '/u', '/v'].flatMap(t => [jpair(t, '/w', '/r1'), jpair(t, '/w', '/r2')]);
-  const pts = [...S.junctionPoints(S.junctionEdges(ps.map(p => jedge([p]))), rects, S.L).values()].sort((a, b) => a.y - b.y);
+  const rects = new Map([['/w1', { x: 100, y: 0, w: 190, h: 46 }], ['/w2', { x: 100, y: 0, w: 190, h: 46 }],
+    ['/r1', { x: 400, y: 0, w: 190, h: 46 }], ['/r2', { x: 400, y: 0, w: 190, h: 46 }], ['/r3', { x: 400, y: 0, w: 190, h: 46 }]]);
+  const ps = ['/t', '/u', '/v'].flatMap(t => jtopic(t, ['/w1', '/w2'], ['/r1', '/r2', '/r3']));
+  const pts = [...S.junctionPoints(S.junctionEdges(jedges(ps)), rects, S.L).values()].sort((a, b) => a.y - b.y);
   assert.equal(pts.length, 3);
   for (let i = 1; i < pts.length; i++) assert.ok(pts[i].y - pts[i - 1].y >= 16);
 });

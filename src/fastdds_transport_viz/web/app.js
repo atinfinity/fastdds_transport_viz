@@ -259,6 +259,8 @@
     // no getTotalLength / getPointAtLength, which forced one layout per arrow (#136)
     // a frame edge (#499) ends at the side of the frame, at the height of the node at its other end
     const frameBox = new Map(processBoxes.filter(b => b.nodes > 1).map(b => [b.process.key, b]));
+    // parallel spokes of a node run further apart than parallel arrows: their pills (19 px high) must not touch
+    const JUNCTION_SPOKE_SPREAD = 1.8;
     const jpoints = junctionPoints(edges, pos, L);
     const endRect = (id, other) => {
       if (id.startsWith('junction:')) { const j = jpoints.get(id); return { x: j.x, y: j.y, w: 0, h: 0 }; }
@@ -268,12 +270,13 @@
       const mid = o.y + o.h / 2 - L.nodeH / 2;
       return { x: box.x, w: box.w, h: L.nodeH, y: Math.max(box.y, Math.min(box.y + box.h - L.nodeH, mid)) };
     };
-    for (const e of edges) { e.curve = edgeCurve(endRect(e.source, e.target), endRect(e.target, e.source), e.k); e.mid = edgeMidpoint(e.curve); }
-    for (const e of edges) e.path = edgePathD(inWidthMode(e) ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
+    for (const e of edges) { e.curve = edgeCurve(endRect(e.source, e.target), endRect(e.target, e.source), e.junction ? e.k * JUNCTION_SPOKE_SPREAD : e.k); e.mid = edgeMidpoint(e.curve); }
+    for (const e of edges) e.path = edgePathD(inWidthMode(e) && !(e.junction && e.dir === 'out') ? shortenCurve(e.curve, ARROWHEAD) : e.curve);
     // select, not selectAll: it hands the new edge to the kept paths, which hold the one of the last render
     for (const p of ['halo', 'main', 'hit']) edgesAll.select(`path.${p}`).attr('d', d => d.path);
     edgesAll.select('path.main').attr('stroke', d => d.client ? 'var(--c-none)' : COLORS[d.transport])
-      .attr('marker-end', d => `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client || d.dir === 'out' ? 'NONE' : d.transport})`)
+      // an out spoke (writer -> junction) has no arrowhead: the arrow points at the readers
+      .attr('marker-end', d => d.junction && d.dir === 'out' ? null : `url(#arrow-${inWidthMode(d) ? 'fixed-' : ''}${d.ghost || d.client || d.dir === 'out' ? 'NONE' : d.transport})`)
       .style('stroke-width', lineWidth);
     edgesAll.select('path.halo').style('stroke-width', d => (lineWidth(d) === null ? null : lineWidth(d) + (d.mark === ' ' ? 5 : 7)));
     // no <title> in the detailed view, whose arrows have no tooltip
@@ -1107,7 +1110,7 @@
       const seen = new Set();
       const pairs = spokes.flatMap(e => e.pairs).filter(vp => !seen.has(vp.id) && seen.add(vp.id));
       const tr = [...new Set(spokes.map(e => e.transport))].join(', ');
-      panel.html(`<h2 class="pairtitle">${escapeHtml(sel.id.slice(9))}</h2><div>${pairs.length} pair(s), ${tr}</div>` +
+      panel.html(`<h2 class="pairtitle topictitle">${escapeHtml(sel.id.slice(9))}</h2><div>${pairs.length} pair(s), ${tr}</div>` +
         pairs.map(vp => pairCard(vp, false, scene.marks)).join(''));
     } else if (sel.kind === 'cell') {
       const c = cellOf(scene, sel.id);

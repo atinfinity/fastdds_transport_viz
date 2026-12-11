@@ -323,27 +323,35 @@
     return out;
   }
   // ---------------------------------------------------------------- topic junctions (#504)
-  /** A topic with at least this many distinct nodes (writers and readers) is drawn through one junction point. */
+  /** A topic needs at least this many distinct nodes (writers and readers) for a junction; the real test is `spokes < arrows`. */
   const JUNCTION_MIN = 3;
   /**
-   * Replaces the arrows of every topic with `JUNCTION_MIN` or more distinct nodes by spokes: one
-   * per node, role (`out` writes, `in` reads) and transport, between the node and the pseudo
-   * end `junction:<topic>`. Only plain topic edges are touched (no frame, ghost, client or quiet
-   * edge); a bundle of several topics keeps the pairs of the others under its own id. Without
-   * such a topic the input array itself is returned. `marks` and `doc` as in sceneEdges.
+   * Replaces the arrows of a topic by spokes when that draws fewer lines: the topic has at least
+   * `JUNCTION_MIN` distinct nodes and strictly fewer spokes (distinct node, role, transport) than
+   * arrows (drawn edges carrying one of its pairs). So 2 writers x 3 readers (5 against 6) gets a
+   * junction, but 1 x m, 2 x 2 and a topic whose transports split its spokes keep one arrow per
+   * pair. A spoke runs between a node and the pseudo end `junction:<topic>`; `out` writes, `in`
+   * reads. Only plain topic edges are touched (no frame, ghost, client or quiet edge); a bundle of
+   * several topics keeps the pairs of the others under its own id. Without such a topic the input
+   * array itself is returned. `marks` and `doc` as in sceneEdges.
    */
   function junctionEdges(edges, { marks = new Map(), doc = null } = {}) {
     const plain = e => e.pairs && e.pairs.length && !e.frame && !e.ghost && !e.client && !e.quiet;
-    const nodesOf = new Map();   // topic -> distinct node ids
+    const stat = new Map();   // topic -> { nodes, spokes, arrows }
     for (const e of edges) {
       if (!plain(e)) continue;
+      const seen = new Set();
       for (const vp of e.pairs) {
         const t = vp.topic.topic;
-        if (!nodesOf.has(t)) nodesOf.set(t, new Set());
-        nodesOf.get(t).add(e.source).add(e.target);
+        if (!stat.has(t)) stat.set(t, { nodes: new Set(), spokes: new Set(), arrows: 0 });
+        const st = stat.get(t);
+        st.nodes.add(e.source).add(e.target);
+        st.spokes.add(`${e.source}|out|${e.transport}`).add(`${e.target}|in|${e.transport}`);
+        if (!seen.has(t)) { seen.add(t); st.arrows++; }
       }
     }
-    const topics = new Set([...nodesOf].filter(([, n]) => n.size >= JUNCTION_MIN).map(([t]) => t));
+    const topics = new Set([...stat].filter(([, st]) => st.nodes.size >= JUNCTION_MIN && st.spokes.size < st.arrows)
+      .map(([t]) => t));
     if (!topics.size) return edges;
     const rank = (best, vp) => { const m = markOf(vp, marks); return MARK_RANK[m] > MARK_RANK[best] ? m : best; };
     const out = [];
@@ -393,10 +401,11 @@
     }
     return out;
   }
+  const JUNCTION_SAME_COLUMN_REACH = 40 + 80;   // the same-column bulge of edgeCurve + a pill with its margins
   /**
    * The point of every junction of `spokes`: a Map `junction:<topic>` -> {x, y}. x lies in the
    * gap beside the writers (right of the rightmost writer box when the writers sit left of the
-   * readers, else left of the leftmost), y at the mean centre of all its node boxes. Junctions
+   * readers, else left of the leftmost; right of all boxes when both groups share a column), y at the mean centre of all its node boxes. Junctions
    * on the same x less than 16 px apart are moved down in steps of 16. `rects` maps node id ->
    * {x, y, w, h}; nodes without a box are ignored.
    */
@@ -418,7 +427,12 @@
       if (!all.length) continue;
       const ws = boxes(writers).length ? boxes(writers) : all;
       const rs = boxes(readers).length ? boxes(readers) : all;
-      const x = mean(ws.map(cx)) < mean(rs.map(cx))
+      // writers and readers in one column (their x ranges overlap): the junction lies right of every box,
+      // as far out as a same-column arrow bulges (edgeCurve) plus room for a pill on each spoke
+      const sameColumn = ws.some(w => rs.some(r => w.x < r.x + r.w && r.x < w.x + w.w));
+      const x = sameColumn
+        ? Math.max(...all.map(b => b.x + b.w)) + JUNCTION_SAME_COLUMN_REACH
+        : mean(ws.map(cx)) < mean(rs.map(cx))
         ? Math.max(...ws.map(b => b.x + b.w)) + Lc.colGap / 2
         : Math.min(...ws.map(b => b.x)) - Lc.colGap / 2;
       let y = mean(all.map(b => b.y + b.h / 2));

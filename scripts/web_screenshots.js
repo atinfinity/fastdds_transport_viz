@@ -4,8 +4,11 @@
 // Screenshots of the web viewer for the documentation and for pull requests (#436), through the
 // zero-dependency CDP driver of the browser tests (headless Chrome from the PATH). Not part of CI.
 //
-//   node scripts/web_screenshots.js docs        # docs/images/web-viewer-{graph,table}.jpg, web/sample/sample.json
-//   node scripts/web_screenshots.js pr [OUTDIR] # light and dark, graph and table (default .dev-flow/pr)
+//   node scripts/web_screenshots.js docs        # docs/images/web-viewer-{graph,table}.jpg (web/sample/sample.json) and
+//                                                # web-viewer-junction.jpg (web/sample/junction.json, junction clicked)
+//   node scripts/web_screenshots.js pr [OUTDIR] # light and dark, graph, table and junction (default .dev-flow/pr)
+//   node scripts/web_screenshots.js junction [OUTDIR]   # only junction-{light,dark}.jpg (#504); on a viewer without
+//                                                # junctions (main, FTV_WEB_ROOT) it shoots the same document as arrows
 //   node scripts/web_screenshots.js dense [OUTDIR [SRC]]   # a dense process (#499): summary, node selected, ?inside=show
 //                                                # (default OUTDIR .dev-flow/pr; SRC a document under web/ or a URL,
 //                                                # default web/test/dense_fixture.js; files are dense-{hidden,node,shown}.jpg)
@@ -50,6 +53,10 @@ const clickEdge = page => page.evaluate(`(() => {
     [d.source, d.target].includes('/listener')).node();
   if (!el) throw new Error('no /talker - /listener edge');
   el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
+/** Click the topic junction of web/sample/junction.json (#504); main's viewer has none, it shows the graph as it is. */
+const clickJunction = page => page.evaluate(`(() => {
+  const el = document.querySelector('#graph g.junction');
+  if (el) el.dispatchEvent(new MouseEvent('click', {bubbles: true})); })()`);
 const openTable = page => page.evaluate(`document.querySelector('.tab[data-view=table]').click()`);
 
 /** Select a node of a process frame (FTV_DENSE_NODE names one, else the first of a summarised process). */
@@ -84,6 +91,12 @@ const serveFile = file => new Promise(resolve => {
     fs.createReadStream(file).pipe(res);
   }).listen(0, '127.0.0.1', () => resolve({url: `http://127.0.0.1:${srv.address().port}/doc.json`, close: () => srv.close()}));
 });
+/** The viewer URL of web/sample/junction.json of THIS checkout (served with CORS: ROOT may be main, without the file). */
+const junctionUrl = async server => {
+  const file = serveFile(path.join(REPO, 'web/sample/junction.json'));
+  const f = await file;
+  return {url: `${server.origin}/index.html?src=${encodeURIComponent(f.url)}&view=detailed`, close: f.close};
+};
 async function main() {
   const [mode, a, b] = process.argv.slice(2);
   const server = await staticServer.start();
@@ -94,6 +107,10 @@ async function main() {
       const img = path.join(REPO, 'docs/images');
       await shoot(browser, sample, path.join(img, 'web-viewer-graph.jpg'), {width: 1280, height: 860, prepare: clickEdge});
       await shoot(browser, sample, path.join(img, 'web-viewer-table.jpg'), {width: 1800, height: 420, scale: 1, prepare: openTable});
+      const j = await junctionUrl(server);
+      try {
+        await shoot(browser, j.url, path.join(img, 'web-viewer-junction.jpg'), {width: 1000, height: 520, prepare: clickJunction});
+      } finally { j.close(); }
     } else if (mode === 'pr') {
       const dir = a || path.join(REPO, '.dev-flow/pr');
       for (const scheme of ['light', 'dark']) {
@@ -102,6 +119,22 @@ async function main() {
         await shoot(browser, sample, path.join(dir, `table-${scheme}.jpg`),
           {width: 1440, height: 900, scale: 1, scheme, prepare: openTable});
       }
+      const j = await junctionUrl(server);
+      try {
+        for (const scheme of ['light', 'dark']) {
+          await shoot(browser, j.url, path.join(dir, `junction-${scheme}.jpg`),
+            {width: 1440, height: 900, scale: 1, scheme, prepare: clickJunction});
+        }
+      } finally { j.close(); }
+    } else if (mode === 'junction') {
+      const dir = a || path.join(REPO, '.dev-flow/pr');
+      const j = await junctionUrl(server);
+      try {
+        for (const scheme of ['light', 'dark']) {
+          await shoot(browser, j.url, path.join(dir, `junction-${scheme}.jpg`),
+            {width: 1440, height: 900, scale: 1, scheme, prepare: clickJunction});
+        }
+      } finally { j.close(); }
     } else if (mode === 'dense' || mode === 'dense-matrix') {
       const dir = a || path.join(REPO, '.dev-flow/pr');
       let src = b;
@@ -147,7 +180,7 @@ async function main() {
     } else if (mode === 'live' && a && b) {
       await shoot(browser, a, b, {width: 1000, height: 430, prepare: () => sleep(8000)});
     } else {
-      throw new Error('usage: web_screenshots.js docs | pr [OUTDIR] | dense|dense-matrix|nondense [OUTDIR [SRC]] | live SRC OUT.jpg');
+      throw new Error('usage: web_screenshots.js docs | pr|junction [OUTDIR] | dense|dense-matrix|nondense [OUTDIR [SRC]] | live SRC OUT.jpg');
     }
   } finally {
     await browser.close();

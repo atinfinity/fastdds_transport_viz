@@ -359,5 +359,6 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 /* heading: a small label, then a large title that is not upper-cased */
 #panel h2.pairtitle { margin: 16px 28px 4px 0; font-size: 18px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--fg); }
 #panel h2.pairtitle::before { content: 'PAIR'; display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+#panel h2.pairtitle.topictitle::before { content: "TOPIC"; }
 #panel h2 { margin-right: 32px; }
 #panel details.reason > summary > .tag { align-self: center; line-height: 16px; margin: 0; }
