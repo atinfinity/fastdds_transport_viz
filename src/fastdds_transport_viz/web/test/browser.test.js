@@ -2340,6 +2340,8 @@ test('fit: a replay step keeps the zoom the user chose', replayOpts, () => brows
   await settle();
   assert.equal(await page.evaluate(TX), chosen);
 }));
+// a node click goes through render, not setDocument: this guards the early return of fitOnce (fitPending is already
+// false), not the fitPending condition of setDocument
 test('fit: selecting a node keeps the zoom the user chose', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
   const chosen = await userZoom(page);
@@ -2358,8 +2360,8 @@ test('fit: opening another document (Open, Compare) fits it again, or resets to 
   const fitted = await page.evaluate(TX);
   assert.ok(await page.evaluate(K) < 1);
   await userZoom(page);
-  await openDoc(page, denseDoc(), DENSE_READY);
-  assert.equal(await page.evaluate(TX), fitted);
+  await openDoc(page, denseDoc(), DENSE_READY);   // true already: wait for the fit itself
+  await page.waitFor(`${TX} === ${JSON.stringify(fitted)}`, 'the same fit again');
   assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
   // Open: a graph that fits is back at the identity transform
   await openDoc(page, sample, 'document.querySelector("#graph g.node") && !document.querySelector("#graph g.process text.summary")');
@@ -2374,13 +2376,16 @@ test('fit: opening another document (Open, Compare) fits it again, or resets to 
   await page.waitFor(`${K} < 1`, 'the compared document fitted');
   assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
 }));
+/** The header counts the topics of the document shown, whichever tab is open (only that tab is drawn). */
+const HAS_TOPICS = doc => `document.getElementById("meta").textContent.includes(${JSON.stringify(`${doc.topics.length} topics`)})`;
 test('fit: a document opened while the Table or the Problems tab is shown is fitted when the Graph is first shown', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
   await small(page, 1000, 700);
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
   for (const tab of ['table', 'problems']) {
     await openTab(page, 'graph');
     await openTab(page, tab);
-    await openDoc(page, denseDoc(), 'document.title.includes("x.json")');
+    await openDoc(page, denseDoc(), HAS_TOPICS(denseDoc()));
+    assert.equal(await page.evaluate(TX), IDENTITY, "not fitted while another tab is shown");
     await openTab(page, 'graph');
     await page.waitFor(`${K} < 1`, `the graph fitted after the ${tab} tab`);
     assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
@@ -2390,7 +2395,7 @@ test('fit: a document opened while the Table or the Problems tab is shown is fit
     await settle();
     assert.equal(await page.evaluate(TX), fitted);
     await setChecked(page, '#filter-internal', true);
-    await openDoc(page, sample, 'document.title.includes("x.json")');
+    await openDoc(page, sample, HAS_TOPICS(sample));
   }
 }));
 // ------------------------------------------------------------------ a matrix cell whose pairs were all removed (#514)

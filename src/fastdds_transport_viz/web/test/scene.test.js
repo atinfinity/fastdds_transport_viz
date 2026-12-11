@@ -1016,7 +1016,7 @@ const snapshotOf = Sx => {
   return JSON.parse(JSON.stringify(out));   // as it reads back from the file: no undefined, no Map
 };
 if (process.env.REGEN_SCENE_SNAPSHOT) {
-  fs.writeFileSync(SNAPSHOT_FILE, `${JSON.stringify(snapshotOf(require(path.resolve(__dirname, '..', process.env.REGEN_SCENE_SNAPSHOT))), null, 0)}\n`);
+  fs.writeFileSync(SNAPSHOT_FILE, `${JSON.stringify(snapshotOf(require(path.resolve(__dirname, '..', process.env.REGEN_SCENE_SNAPSHOT))), null, 1)}\n`);
 }
 test('layout and drawnEdges without matrices equal the stored output from before #510 (#514)', () => {
   const stored = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
