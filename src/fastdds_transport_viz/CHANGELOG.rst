@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``fastdds_transport_viz_cli.testing`` adds ``assert_transport``, ``assert_policy``, ``check`` and
+  ``assert_no_problems`` for unittest, pytest and launch_testing: they run ``transport_viz check`` /
+  ``doctor`` with ``--json`` (the verdict is the binary's, not Python's), run again while the system
+  starts and tell a failed assertion from a tool that cannot answer (``docs/testing.md`` and ``.ja.md``).
 * The docs have a section on Docker and Kubernetes configurations (``docs/how-it-works.md`` and
   ``.ja.md``, linked from ``docs/pitfalls.md``): one container, ``--ipc=host``, ``container:``
   network and IPC namespaces and the ``host`` modes, with the transport measured with Docker (the
