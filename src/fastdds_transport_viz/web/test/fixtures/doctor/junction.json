@@ -1,0 +1,77 @@
+{
+  "doctor_version": 1,
+  "pairs": 6,
+  "problems": [
+    {
+      "code": "reader-no-shm-locator",
+      "description": "The reader's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+      "pairs": 6,
+      "remedy": "Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.",
+      "severity": "warning",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "shm-stale-files",
+      "description": "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
+      "pairs": 0,
+      "remedy": "Run 'fastdds shm clean' to remove the files whose owner is gone.",
+      "severity": "warning",
+      "topics": []
+    },
+    {
+      "code": "common-udpv4-locator",
+      "description": "The reader announces a UDPv4 locator and the writer speaks UDPv4.",
+      "pairs": 6,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "datasharing-disabled-writer",
+      "description": "The writer announces data-sharing OFF (explicitly disabled, or AUTO resolved to OFF because the type is unbounded / the history memory policy is not preallocated).",
+      "pairs": 6,
+      "remedy": "Enable data-sharing on the writer: <data_sharing><kind>AUTOMATIC</kind> in its data_writer XML profile, a bounded (fixed-size) message type and a PREALLOCATED or PREALLOCATED_WITH_REALLOC <historyMemoryPolicy>.",
+      "severity": "info",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "measured-udpv4-traffic",
+      "description": "Statistics show RTPS packets from the writer's participant to the reader's UDPv4 locator.",
+      "pairs": 6,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "same-host-guid",
+      "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
+      "pairs": 6,
+      "remedy": null,
+      "severity": "info",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
+      "code": "no-traffic-observed",
+      "description": "The writer's participant publishes statistics but sent no packets to any locator of the reader during the observation window. On a large system it can also mean that the tool did not receive the samples that would have shown the traffic: the document-level stats-samples-lost warning and stats.samples_lost say whether any were lost (the counters are shared by all statistics readers, so the loss cannot be attributed to this pair).",
+      "pairs": 1,
+      "remedy": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
+      "severity": "info",
+      "topics": [
+        "/chatter"
+      ]
+    }
+  ],
+  "stats": false,
+  "topics": 1,
+  "worst": "warning"
+}
