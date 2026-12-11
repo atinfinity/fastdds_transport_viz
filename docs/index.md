@@ -18,7 +18,8 @@ selected one (above: the detailed view, with the details pane on the right). The
   to change, and [`whatif`](cli.md#whatif-predict-a-setting) predicts what a setting would. For zero-copy: [data-sharing](data-sharing.md).
 - **Use it in CI.** [`check`](how-it-works.md#check-a-policy-of-expected-transports) asserts a
   policy of expected transports, [`diff`](how-it-works.md#comparing-two-snapshots) compares two
-  runs; both have [exit statuses](cli.md#exit-statuses).
+  runs; both have [exit statuses](cli.md#exit-statuses). In a test, use the helpers of
+  [asserting transports in tests](testing.md).
 - **Look at it in the browser.** [Web viewer](web-viewer.md): graph, table, problems, live mode
   and recordings.
 - **Know how it decides.** [How it works](how-it-works.md): the decision rules and the reason
@@ -32,17 +33,18 @@ selected one (above: the detailed view, with the details pane on the right). The
 - [Getting started](getting-started.md) — build (native or Docker), first run, `--stats`, watch mode, web viewer, first checks
 - [Command line](cli.md) — synopsis, output, the options of `list`, exit statuses
 - [Troubleshooting by symptom](troubleshooting.md) — from what the tool prints, the reason codes, to the section that deals with them
-- [Common pitfalls](pitfalls.md) — seven common problems: how to reproduce, recognize and fix them
+- [Common pitfalls](pitfalls.md) — eight common problems: how to reproduce, recognize and fix them
 - [Compared with other tools](comparison.md) — Fast DDS Monitor, `ros2 doctor`, `rqt_graph`, `ros2 topic hz` / `bw`, and which to use when
 - [How it works](how-it-works.md) — decision rules, reason codes, hosts and addresses, where to run it, watch mode
 - [Measured transports (`--stats`)](statistics.md) — statistics topics, enabling them, the 10-instance pitfall
+- [Asserting transports in tests](testing.md) — `fastdds_transport_viz_cli.testing`: assert a transport or a policy from unittest, pytest or `launch_testing`
 - [Prediction accuracy](prediction-accuracy.md) — how often the prediction matched the measurement: 159 of 159 verifiable participant pairs on Jazzy, and the limits of that number
 - [Data-sharing (zero-copy)](data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
 - [Web viewer](web-viewer.md) — graph view and a topic-grouped table of `--json` output in the browser, live mode (`transport_viz_web`) and its history, recording and replay (`--record`), Prometheus `/metrics`, JSON schema
 - [rqt panel](rqt.md) — the pairs, their transports and their problems next to the other panels of rqt
 - [Foxglove extension](foxglove.md) — the pair table of the documents on `/transport_viz/document`, live or from a bag, in a Foxglove panel
 - [MCP server](mcp.md) — `ros2 transport mcp`: the pairs, the problems and their remedies for an assistant
-- [Glossary](glossary.md) — eight terms, one line each
+- [Glossary](glossary.md) — nine terms, one line each
 - [Limitations](limitations.md) — what the tool does not cover, what it was verified on
 - [Architecture](architecture.md) — components, the flow of one run, data model, Fast DDS 2.14/3.x layer, extension points
 - [Development, verification and tests](development.md) — Docker environment, packages, verification nodes, multi-container scenarios, tests, scale harness, release procedure, roadmap

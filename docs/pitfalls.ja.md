@@ -1,8 +1,8 @@
 # よくある落とし穴
 
-> 英語版が正です。この文書は 2026-12-03 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-12 時点の英語版に対応しています。
 
-「ROS 2 が動かない」ように見える 7 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
+「ROS 2 が動かない」ように見える 8 つの問題を、症状から引けるようにまとめました。各節では、再現手順、
 ツールの表示、対処、直ったことの確認方法を示します。ツールがどう判定しているかは
 [仕組み](how-it-works.ja.md)、各コードの説明は `ros2 transport codes` を参照してください。理由コードから探すときは
 [症状から引く](troubleshooting.ja.md) を参照してください。
@@ -18,7 +18,7 @@
 | data-sharing のはずなのに `SHM` と表示される | [Data-sharing](#data-sharing-expected-shm-shown) |
 | クラッシュしたノードのファイルで `/dev/shm` が埋まっていく | [残ったファイル](#stale-files-of-killed-nodes) |
 
-8 つ目の節は [discovery](#when-discovery-is-the-load) についてです。participant の数を数えるコードが 1 つあり、
+9 つ目の節は [discovery](#when-discovery-is-the-load) についてです。participant の数を数えるコードが 1 つあり、
 もう 1 つは、測った通信の大半が discovery であることを知らせます。3 つ目は、このホストのノードが無線インターフェースで
 マルチキャストの discovery を使っていることを知らせます。
 

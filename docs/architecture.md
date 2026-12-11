@@ -38,7 +38,7 @@ flowchart LR
     SNAP --> DEC --> RT & RJ & RC
     RT --> TTY["terminal / --watch"]
     RJ --> CLI["ros2 transport (execs the binary)"]
-    RJ --> WEB["transport_viz_web → web/index.html"]
+    RJ --> WEB["transport_viz_web → src/fastdds_transport_viz/web/index.html"]
     RJ --> RQT["rqt_transport_viz (rqt panel)"]
     RC --> CSV["--csv: spreadsheets, pandas"]
 ```
@@ -46,7 +46,7 @@ flowchart LR
 Three packages:
 
 - `fastdds_transport_viz` (C++): everything above, the `transport_viz` binary, the
-  verification nodes and `transport_viz_web` (installed from `web/serve.py`).
+  verification nodes and `transport_viz_web` (installed from `src/fastdds_transport_viz/web/serve.py`).
 - `fastdds_transport_viz_cli` (Python): the `ros2 transport` command. It mirrors the binary's options
   for ros2cli's argument parser and then `execv`s the binary, so output, colors, `--watch`
   terminal handling and exit codes are the binary's. `mcp` runs the binary per call, and `bag`
@@ -437,12 +437,14 @@ src/fastdds_transport_viz/
                                    schema and diff tests), launch/ (launch tests, _common.py, _tty.py,
                                    large_shm_stats.xml.in -> share/<pkg>/test/large_shm_stats.xml
                                    when BUILD_TESTING)
-web/                               static viewer (index.html, app.js, model.js, verdicts.js, scene.js,
+  web/                             static viewer (index.html, app.js, model.js, verdicts.js, scene.js,
                                    replay.js (recording timeline, #82), style.css, vendor/d3),
                                    serve.py (transport_viz_web; --record FILE tees the JSON Lines
                                    for replay), sample/, test/ (Node unit tests of model, scene
                                    and replay; browser.test.js / live.test.js drive headless
                                    Chrome over CDP, cdp.js)
+                                   (the `web` at the repository root is a symlink to this
+                                   directory, so `web/...` paths still resolve)
 schema/                            JSON Schema for --json output
 scripts/                           integration_test.sh (Docker scenarios),
                                    check_integration_shards.sh (its CI shards), render_examples.sh +
