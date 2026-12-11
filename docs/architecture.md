@@ -433,7 +433,7 @@ src/fastdds_transport_viz/
                                    rmw_check, observers with real participants), pytest (CLI
                                    arguments and diff, json schema, installed statistics
                                    profiles, web serve, scale_measure, overhead_measure,
-                                   multicast stamping report, launch helpers), fixtures/ (JSON documents for the
+                                   benchmark_report, multicast stamping report, launch helpers), fixtures/ (JSON documents for the
                                    schema and diff tests), launch/ (launch tests, _common.py, _tty.py,
                                    large_shm_stats.xml.in -> share/<pkg>/test/large_shm_stats.xml
                                    when BUILD_TESTING)
@@ -452,6 +452,8 @@ scripts/                           integration_test.sh (Docker scenarios),
                                    readme_gif.js (the README GIF, #517), coverage.sh (gcovr line
                                    coverage), scale_test.sh + scale_measure.py + scale_viewer.js
                                    (scale verification, #74), overhead_measure.py (#261),
+                                   transport_benchmark.py + benchmark_report.py (+ tools/bench, the
+                                   benchmark's pub/sub node, outside the colcon build),
                                    multicast_stamping_test.sh +
                                    multicast_stamping_report.py + whitelist_profile.py (the #130
                                    multicast stamping rig), build_docs.py (this site, #243),

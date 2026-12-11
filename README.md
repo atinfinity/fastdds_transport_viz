@@ -120,6 +120,7 @@ How the prediction fares on real stacks: Nav2 and MoveIt 2 in one container each
 unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Predicted against measured:
 159 of 159 verifiable participant pairs agree on Jazzy, 1314 pairs could not be checked
 ([Prediction accuracy](docs/prediction-accuracy.md)).
+What each transport costs in latency and CPU, measured on the same host: [Transport benchmark results](docs/verification-log.md#transport-benchmark-results).
 
 ## Roadmap
 

@@ -120,6 +120,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ([Stack results](docs/verification-log.md#stack-results-v1))。予測と実測の比較では、Jazzy で検証できた
 participant 対 159 件がすべて一致し、1314 ペアは検証できませんでした
 ([予測の精度](docs/prediction-accuracy.ja.md))。
+同じホストで測った、transport ごとのレイテンシと CPU のコストは [Transport benchmark results](docs/verification-log.md#transport-benchmark-results) にあります。
 
 ## ロードマップ
 
