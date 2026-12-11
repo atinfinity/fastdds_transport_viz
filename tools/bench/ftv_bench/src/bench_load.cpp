@@ -18,7 +18,7 @@
 // and a sub with --dump FILE writes its latency samples there as text: nanoseconds, one per
 // line, in arrival order.
 //
-//   bench_load pub|sub --topic NAME --size 1k|64k|1m|4m --hz HZ [--loan] [--dump FILE]
+//   bench_load pub|sub --topic NAME --size 1k|64k|1m|4m [--hz HZ] [--loan] [--dump FILE]  (--hz: pub only)
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -41,7 +41,7 @@
 namespace
 {
 constexpr char USAGE[] =
-  "usage: bench_load pub|sub --topic NAME --size 1k|64k|1m|4m --hz HZ [--loan] [--dump FILE]\n";
+  "usage: bench_load pub|sub --topic NAME --size 1k|64k|1m|4m [--hz HZ] [--loan] [--dump FILE]\n";
 std::atomic<bool> g_reset{false};
 std::atomic<int64_t> g_reset_ns{0};   // when SIGUSR1 arrived: older messages are not counted
 int64_t monotonic_ns()
@@ -83,7 +83,9 @@ Options parse(int argc, char ** argv)
     }
   }
   const bool size_ok = o.size == "1k" || o.size == "64k" || o.size == "1m" || o.size == "4m";
-  if ((o.mode != "pub" && o.mode != "sub") || o.topic.empty() || !size_ok || o.hz <= 0.0) {
+  if ((o.mode != "pub" && o.mode != "sub") || o.topic.empty() || !size_ok ||
+    (o.mode == "pub" && o.hz <= 0.0))
+  {
     std::fputs(USAGE, stderr);
     std::exit(2);
   }
