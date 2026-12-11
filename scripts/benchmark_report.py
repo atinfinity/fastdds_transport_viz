@@ -24,6 +24,8 @@ Three tables (p50, p99, CPU), rows are sizes. A missing, unsupported or repeat-l
   ratios     UDPv4 / SHM and UDPv4 / DS of p50, p99 and CPU (medians); CPU prints
              "no difference" when the min-max ranges overlap
   *          marks a cell whose received/sent over all repeats is below 99%
+  †          marks a cell with a repeat whose `other_cores` (busy cores of the rest of the
+             host during the window) exceeds BUSY_CORES
 Exit status: 0, 1 if the document cannot be read, 2 for a usage error.
 """
 import argparse
@@ -35,6 +37,7 @@ COLUMNS = [('udpv4', 'UDPv4'), ('shm', 'SHM'), ('ds', 'data-sharing'),
            ('ds_loan', 'data-sharing + loan')]
 RATIOS = [('udpv4', 'shm', 'UDPv4 ÷ SHM'), ('udpv4', 'ds', 'UDPv4 ÷ DS')]
 MIN_DELIVERY = 0.99
+BUSY_CORES = 2.0
 NA = 'n/a'
 NO_DIFFERENCE = 'no difference'
 def load(path):
@@ -74,6 +77,10 @@ def delivery(repeats):
     if sent <= 0:
         return None
     return sum(r.get('received') or 0 for r in repeats) / sent
+def busy_repeats(cell):
+    """1-based numbers of the repeats whose other_cores exceeds BUSY_CORES."""
+    return [i for i, r in enumerate(cell.get('repeats') or [], 1)
+            if (r.get('other_cores') or 0) > BUSY_CORES]
 def stats(cell):
     """The numbers of one cell, or None if it has no data (missing, unsupported)."""
     if not cell or not cell.get('supported', True) or not cell.get('repeats'):
@@ -148,7 +155,7 @@ def tables_and_notes(document):
     cells = index(document)
     sizes = sorted({size for size, _ in cells})
     tables = {m: [] for m, _ in METRICS}
-    lost, notes, mismatch = [], [], []
+    lost, notes, mismatch, busy = [], [], [], []
     for size in sizes:
         st = {}
         rows = {m: [size_label(size)] for m, _ in METRICS}
@@ -165,6 +172,10 @@ def tables_and_notes(document):
             if s['delivery'] is not None and s['delivery'] < MIN_DELIVERY:
                 mark = ' *'
                 lost.append(f'{label} at {size_label(size)}: {100 * s["delivery"]:.1f}%')
+            bad = busy_repeats(cell)
+            if bad:
+                mark += ' †'
+                busy.append(f'{label} at {size_label(size)} (' + ', '.join(f'r{i}' for i in bad) + ')')
             for m, _ in METRICS:
                 rows[m].append(metric_text(m, s) + mark)
             exp, obs = cell.get('expected_transport'), cell.get('observed_transport')
@@ -178,6 +189,9 @@ def tables_and_notes(document):
     footnotes = []
     if lost:
         footnotes.append('\\* received/sent below 99%: ' + '; '.join(lost))
+    if busy:
+        footnotes.append(f'† host busy during a repeat (other cores > {BUSY_CORES:g}): '
+                         + '; '.join(busy))
     if mismatch:
         footnotes.append('Transport mismatch (not the intended transport): ' + '; '.join(mismatch))
     if notes:

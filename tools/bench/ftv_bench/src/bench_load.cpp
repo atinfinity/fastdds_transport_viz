@@ -136,6 +136,9 @@ int run(const Options & o, rclcpp::Node::SharedPtr node)
     }
     timer = node->create_wall_timer(
       std::chrono::nanoseconds(static_cast<int64_t>(1e9 / o.hz)), [&]() {
+        // The publisher applies a reset at its next timer tick, and the subscriber's reset
+        // time is taken after the publisher's: a skew of at most one period (33 ms at 30 Hz),
+        // which only shifts which samples fall in the window.
         reset_if_asked();
         if (loaning) {
           auto loaned = pub->borrow_loaned_message();

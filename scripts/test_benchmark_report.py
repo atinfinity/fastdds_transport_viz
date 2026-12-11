@@ -109,6 +109,28 @@ class BenchmarkReport(unittest.TestCase):
         self.assertNotIn('SHM at 1 MiB: ', text)
         ok = br.markdown(doc(cell(1024, 'udpv4', [repeat(100, 99)])))
         self.assertNotIn('below 99%', ok)
+    def test_busy_marker(self):
+        busy = dict(repeat(), other_cores=3.5)
+        calm = dict(repeat(), other_cores=0.5)
+        d = doc(cell(1048576, 'udpv4', [calm, busy, busy]), cell(1048576, 'shm', [calm]))
+        text = br.markdown(d)
+        self.assertIn('| 1 MiB | 2.0 µs † | 2.0 µs |', text)
+        self.assertIn('† host busy during a repeat (other cores > 2): UDPv4 at 1 MiB (r2, r3)',
+                      text)
+        self.assertNotIn('SHM at 1 MiB (', text)
+
+    def test_busy_and_loss_markers(self):
+        d = doc(cell(1024, 'udpv4', [dict(repeat(sent=100, received=90), other_cores=4.0)]))
+        text = br.markdown(d)
+        self.assertIn('| 1 KiB | 2.0 µs * † |', text)
+        self.assertIn('received/sent below 99%', text)
+        self.assertIn('† host busy', text)
+
+    def test_no_busy_marker(self):
+        d = doc(cell(1024, 'udpv4', [dict(repeat(), other_cores=2.0), repeat()]))
+        text = br.markdown(d)
+        self.assertNotIn('†', text)
+
     def test_cpu_overlap_is_no_difference(self):
         udp = [repeat(pub=0.0009, sub=0.0009), repeat(pub=0.0012, sub=0.0012)]
         shm = [repeat(pub=0.0010, sub=0.0010), repeat(pub=0.0011, sub=0.0011)]

@@ -381,10 +381,10 @@ run starts the longest first
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
   transport of the test fixture.
-- `test_benchmark_report` (pytest, `scripts/test_benchmark_report.py`, also run directly in CI): the
+- `scripts/test_benchmark_report.py` (not part of the colcon tests; CI runs it directly): the
   arithmetic and tables of `scripts/benchmark_report.py` (percentiles at the ends and for one
   sample, pooling the repeats, median (min-max), the ratios, "no difference" where ranges
-  overlap, `n/a` columns, the footnote for cells below 99 % received).
+  overlap, `n/a` columns, the footnotes for cells below 99 % received and for repeats on a busy host).
 - `test_scale_measure` / `test_overhead_measure` / `test_multicast_stamping_report` (pytest, the
   scripts loaded from the source tree, skipped without it): the budget judgement of
   `scripts/scale_measure.py --judge` (#167: named failures with value and limit, the frame

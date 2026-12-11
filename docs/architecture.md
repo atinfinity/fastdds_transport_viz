@@ -433,7 +433,7 @@ src/fastdds_transport_viz/
                                    rmw_check, observers with real participants), pytest (CLI
                                    arguments and diff, json schema, installed statistics
                                    profiles, web serve, scale_measure, overhead_measure,
-                                   benchmark_report, multicast stamping report, launch helpers), fixtures/ (JSON documents for the
+                                   multicast stamping report, launch helpers), fixtures/ (JSON documents for the
                                    schema and diff tests), launch/ (launch tests, _common.py, _tty.py,
                                    large_shm_stats.xml.in -> share/<pkg>/test/large_shm_stats.xml
                                    when BUILD_TESTING)
