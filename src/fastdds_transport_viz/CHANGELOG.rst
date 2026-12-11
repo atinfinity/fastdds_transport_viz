@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer: the panel of an arrow or bundle with a multicast locator says it is
+  sent once on the wire but counted in full on every arrow and bundle that reaches a reader of the
+  group, so the widths can add up to more than the wire traffic (#508). The counting is unchanged.
 * A troubleshooting page, ``docs/troubleshooting.md`` (and ``.ja.md``), from what the tool prints to
   the reason codes and the section that deals with them (#521); a test checks that every code of
   ``ros2 transport codes`` is on both pages. No change to the tool itself.
