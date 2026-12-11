@@ -324,6 +324,20 @@
       rect.setAttribute('x', box.x - 8); rect.setAttribute('y', box.y - 1);
       rect.setAttribute('width', box.width + 16); rect.setAttribute('height', box.height + 2);
     }
+    // a spoke pill is painted above every arrow: the pills of the spokes are copied into a layer after all arrow groups
+    // (an arrow group paints its pill only above its own paths); the originals stay, hidden, for measuring
+    const top = root.selectAll('g.pilltop').data([0]).join('g').attr('class', 'pilltop').attr('pointer-events', 'none').raise();
+    top.selectAll('*').remove();
+    for (const { rect } of pills) {
+      const edgeG = rect.parentNode, text = edgeG.querySelector('text');
+      if (!edgeG.__data__.junction) continue;
+      const copy = top.append('g').attr('class', 'pillcopy').node();
+      copy.__src = edgeG;
+      copy.appendChild(rect.cloneNode(true));
+      copy.appendChild(text.cloneNode(true));
+      rect.style.visibility = 'hidden'; text.style.visibility = 'hidden';
+    }
+    syncPillCopies();
 
     // the junction points: one dot per topic, named once; a warning ring when a pair of it has one
     const junctions = [...jpoints].map(([id, pt]) => {
@@ -346,6 +360,20 @@
       .attr('transform', d => `translate(${d.x},${d.y})`);
     jAll.select('text').text(d => d.topic);
     jAll.select('title').text(d => `${d.topic}\n${d.pubs} pub, ${d.subs} sub, ${d.pairs} pairs`);
+    // the topic label of a junction stays centred above its dot, lifted in 4px steps until it clears every pill and
+    // node box by a margin; measured from the drawn boxes, so it holds for any font
+    const clearBoxes = [...pills.map(({ rect }) => ({ x: +rect.getAttribute('x'), y: +rect.getAttribute('y'),
+      w: +rect.getAttribute('width'), h: +rect.getAttribute('height') })),
+      ...[...pos.values()].map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h }))].filter(b => b.w > 0);
+    jAll.each(function (d) {
+      const t = this.querySelector('text');
+      t.setAttribute('y', -10);
+      const bb = t.getBBox(), M = 4, STEP = 4;
+      for (let lift = 0; lift < 120; lift += STEP) {
+        const x0 = d.x + bb.x - M, x1 = d.x + bb.x + bb.width + M, y0 = d.y + bb.y - lift - M, y1 = d.y + bb.y + bb.height - lift + M;
+        if (!clearBoxes.some(b => b.x < x1 && x0 < b.x + b.w && b.y < y1 && y0 < b.y + b.h)) { t.setAttribute('y', -10 - lift); break; }
+      }
+    });
     const hideInternal = state.filter.hideInternal;
     const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
     const nodeData = [...model.nodes.values()].filter(n => !mkeys.has(n.process_key)).map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
@@ -1336,11 +1364,18 @@
 
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
+  /** A pill copy (layer `pilltop`) carries the classes of its spoke's edge group (selected, focus, warn, ...), so it dims with it. */
+  function syncPillCopies() {
+    root.selectAll('g.pilltop g.pillcopy').each(function () {
+      this.setAttribute('class', `pillcopy ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
+    });
+  }
   /** The classes of the graph for the selection: `selected`, `focus`, and `dim` on the root. */
   function applyFocus() {
     state.focus = focusOf();
     root.classed('dim', !!state.focus);
     outlineSelected(root.selectAll('g.edge').attr('class', edgeClass));
+    syncPillCopies();
     root.selectAll('g.node').attr('class', nodeClass);
     root.selectAll('g.junction').attr('class', junctionClass);
     // the cells and the labels of a matrix follow the selection without a new render (#510)
