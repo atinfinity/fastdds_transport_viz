@@ -178,6 +178,8 @@ class Runner:
             pub.alive()
             sub.alive()
             tool.alive()
+            if os.path.exists(dump):
+                os.unlink(dump)   # never read the samples of the previous cell
             if column == 'ds_loan':
                 pub.err.seek(0)
                 if b'can_loan_messages() is false' in pub.err.read():
@@ -210,6 +212,8 @@ class Runner:
                     if 'Failed to create segment' in text:
                         raise Failure(f'{column}:{size_key}: "Failed to create segment" '
                                       '(/dev/shm too small?)')
+            if sub.p.returncode not in (0, None) and not os.path.exists(dump):
+                raise Failure(f'{column}:{size_key}: bench_load sub could not write the samples')
             if not pub_out or not sub_out:
                 raise Failure(f'{column}:{size_key}: no RESULT line from bench_load')
             if column == 'ds_loan' and not pub_out['loan']:
@@ -256,7 +260,7 @@ def environment(args):
     info = om.host_info()
     info.update({
         'hz': args.hz, 'window_s': args.window, 'settle_s': args.settle,
-        'repeats': args.repeats, 'cpus': args.cpus or None, 'qos': 'reliable, KEEP_LAST 10',
+        'repeats': args.repeats, 'pin_cpus': args.cpus or None, 'qos': 'reliable, KEEP_LAST 10',
         'image': args.image or os.environ.get('BENCH_IMAGE'),
         'ros_domain_id': os.environ.get('ROS_DOMAIN_ID', '62'),
         'dev_shm_free_mb': round(shutil.disk_usage('/dev/shm').free / 1048576),
@@ -279,7 +283,7 @@ def main():
     ap.add_argument('--cpus', default='2,3', help='CPUs of the publisher and the subscriber; '
                     'empty for no pinning')
     ap.add_argument('--no-build', action='store_true', help='use the existing install/bench')
-    ap.add_argument('--image', default='', help='image digest to record (or $BENCH_IMAGE)')
+    ap.add_argument('--image', default='', help='image digest to record (or $BENCH_IMAGE); pass it, or the record has none')
     ap.add_argument('--expect-override', default='',
                     help='expect this transport (UDPv4, SHM, DATA_SHARING) in every cell: '
                          'to see the verification fail')
@@ -339,6 +343,8 @@ def main():
         failed = str(e)
     except KeyboardInterrupt:
         failed = 'interrupted'
+    except Exception as e:   # a dead child, an unreadable dump: keep the repeats already taken
+        failed = f'{type(e).__name__}: {e}'
     finally:
         runner.stop_all()
     if failed:

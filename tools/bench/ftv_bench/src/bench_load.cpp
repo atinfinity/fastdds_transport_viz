@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <string>
 #include <utility>
@@ -42,6 +43,7 @@ namespace
 constexpr char USAGE[] =
   "usage: bench_load pub|sub --topic NAME --size 1k|64k|1m|4m --hz HZ [--loan] [--dump FILE]\n";
 std::atomic<bool> g_reset{false};
+std::atomic<int64_t> g_reset_ns{0};   // when SIGUSR1 arrived: older messages are not counted
 int64_t monotonic_ns()
 {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -114,6 +116,9 @@ int run(const Options & o, rclcpp::Node::SharedPtr node)
       o.topic, qos, [&](const Msg & m) {
         const int64_t now = monotonic_ns();
         reset_if_asked();
+        if (m.stamp_ns < g_reset_ns.load()) {
+          return;   // sent before the reset: the publisher did not count it
+        }
         ++received;
         latencies.push_back(now - m.stamp_ns);
       });
@@ -166,7 +171,13 @@ int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);  // also makes SIGINT/SIGTERM end rclcpp::spin
   const Options o = parse(argc, argv);
-  std::signal(SIGUSR1, [](int) {g_reset = true;});
+  std::signal(
+    SIGUSR1, [](int) {
+      timespec ts;
+      clock_gettime(CLOCK_MONOTONIC, &ts);
+      g_reset_ns = static_cast<int64_t>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+      g_reset = true;
+    });
   // one node name per topic and mode: pub and sub of one cell share a container
   std::string name = "bench_load_" + o.mode + "_" + o.topic;
   for (auto & c : name) {

@@ -13,6 +13,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import benchmark_report as br  # noqa: E402
+import transport_benchmark as tb  # noqa: E402
 EXPECTED = {'udpv4': 'UDPv4', 'shm': 'SHM', 'ds': 'DS', 'ds_loan': 'DS'}
 def repeat(sent=100, received=100, pub=0.001, sub=0.001, lat=(1000, 2000, 3000)):
     return {'sent': sent, 'received': received, 'cpu_pub_s': pub, 'cpu_sub_s': sub,
@@ -134,5 +135,31 @@ class BenchmarkReport(unittest.TestCase):
             self.assertEqual(br.main(['x', os.path.join(self.dir, 'none.json')]), 1)
             self.assertEqual(br.main(['x', self.write('l.json', [1])]), 1)
             self.assertEqual(br.main(['x']), 2)
+
+
+class TransportBenchmarkParsing(unittest.TestCase):
+    def test_parse_cells(self):
+        self.assertEqual(tb.parse_cells("udpv4:1k,shm:4m"), [("udpv4", "1k"), ("shm", "4m")])
+        self.assertEqual(len(tb.parse_cells("")), 16)
+        with self.assertRaises(ValueError):
+            tb.parse_cells("udp:1k")
+        with self.assertRaises(ValueError):
+            tb.parse_cells("shm:2k")
+
+    def test_result_line(self):
+        text = "x\nbench_load RESULT mode=pub topic=/t size=1k sent=10 received=0 elapsed_s=1.500 loan=1\n"
+        self.assertEqual(tb.result_line(text), {"mode": "pub", "sent": 10, "received": 0,
+                                                "elapsed_s": 1.5, "loan": 1})
+        self.assertEqual(tb.result_line("nothing"), {})
+
+    def test_observed_transport(self):
+        def frame(transport, topic=tb.TOPIC):
+            return json.dumps({"topics": [{"topic": topic, "pairs": [{"transport": transport}]}]})
+        self.assertEqual(tb.observed_transport(frame("UDPv4") + "\n" + frame("SHM")), "SHM")
+        self.assertEqual(tb.observed_transport(frame("SHM") + "\n{cut"), "SHM")
+        self.assertIsNone(tb.observed_transport(frame("SHM", "/other")))
+        self.assertIsNone(tb.observed_transport(""))
+
+
 if __name__ == '__main__':
     unittest.main()
