@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-> 英語版が正です。この文書は 2026-12-01 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
 [![CI](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/ci.yml)
 [![Coverage](https://coveralls.io/repos/github/atinfinity/fastdds_transport_viz/badge.svg?branch=main)](https://coveralls.io/github/atinfinity/fastdds_transport_viz?branch=main)
@@ -119,6 +119,19 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ([Stack results](docs/verification-log.md#stack-results-v1))。予測と実測の比較では、Jazzy で検証できた
 participant 対 159 件がすべて一致し、1314 ペアは検証できませんでした
 ([予測の精度](docs/prediction-accuracy.ja.md))。
+
+## ロードマップ
+
+未対応のものをテーマ別に挙げます。正は
+[issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues) で、全体は
+[Roadmap](docs/development.md#roadmap) (英語) にあります。
+
+- 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。
+- upstream への報告: Fast DDS と eProsima へ ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)、[#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)、[#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。
+- Web viewer の描画: 複数の publisher / subscriber を持つトピックを 1 つの junction にまとめること、チャネル経路の割り当て ([#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504)、[#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505))。
+- Foxglove パネル: ペアごとのトランスポートを表示 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。
+- Rolling: `rmw_fastrtps` が `FASTRTPS_DEFAULT_PROFILES_FILE` を読まなくなった件 ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329))。
+- DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49))。
 
 ## 品質宣言
 

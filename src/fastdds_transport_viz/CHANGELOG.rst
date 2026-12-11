@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* A ``CITATION.cff`` at the repository root (its version follows the release), and a Roadmap
+  summary in the README and ``README.ja.md``. No change to the tool itself.
 * ``fastdds_transport_viz_cli.testing`` adds ``assert_transport``, ``assert_policy``, ``check`` and
   ``assert_no_problems`` for unittest, pytest and launch_testing: they run ``transport_viz check`` /
   ``doctor`` with ``--json`` (the verdict is the binary's, not Python's), run again while the system

@@ -1052,7 +1052,7 @@ by hand, later versions by release-please
    merge a commit to `main` with a `Release-As: X.Y.Z` footer. List the breaking changes at
    the top of the `Forthcoming` sections.
 3. **Roadmap.** Update the [Roadmap](#roadmap) below: the Done entries, the Open list and its
-   "As of" date. The READMEs and the getting-started pages name no version: they link the
+   "As of" date, and the summary in the Roadmap section of both READMEs. The READMEs and the getting-started pages name no version: they link the
    newest release and point to Forthcoming for what came after it.
 4. Merge steps 1 to 3 in one ordinary pull request.
 5. **Check the release pull request.** Wait for the run of that merge. The release pull request
@@ -1120,7 +1120,7 @@ Releasing into the ROS build farm with `bloom-release` is not done yet
 
 ## Roadmap
 
-As of 2026-12-05. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
+As of 2026-12-11. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
 is the source of truth; update this list when closing an issue.
 
 Done:
@@ -1248,10 +1248,15 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 - Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)
 - Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
 - Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
-- CI: cut the pull request wall clock — [#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)
+- Web viewer: draw a topic with several publishers or subscribers as one junction — [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504)
+- Web viewer: keep arrows off node boxes with channel routing — [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505)
 
 `priority/3-low`:
 
 - DDS Security (SROS2) — [#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)
 - Report to eProsima: Easy Mode hides endpoints from a host without a node of their type — [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)
-- Verify `discovery-multicast-over-wifi` on real Wi-Fi, multi-interface and IPv6 hosts — [#387](https://github.com/atinfinity/fastdds_transport_viz/issues/387)
+
+No priority label:
+
+- Foxglove extension panel with the transport of each pair — [#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)
+- Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` — [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)

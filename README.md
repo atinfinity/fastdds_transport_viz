@@ -120,6 +120,18 @@ unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Pre
 159 of 159 verifiable participant pairs agree on Jazzy, 1314 pairs could not be checked
 ([Prediction accuracy](docs/prediction-accuracy.md)).
 
+## Roadmap
+
+What is open, by theme. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
+is the source of truth; the full list is in the [Roadmap](docs/development.md#roadmap).
+
+- Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
+- Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).
+- Web viewer drawing: one junction for a topic with several publishers or subscribers, and channel routing ([#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504), [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505)).
+- Foxglove panel with the transport of each pair ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
+- Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)).
+- DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)).
+
 ## Quality declaration
 
 [REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md), [`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md).
