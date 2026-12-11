@@ -4,7 +4,7 @@
 
 これらのツールはそれぞれ別の問いに答えるもので、併用できます。2026-11-30 に、Fast DDS Monitor
 4.2.0 (オープンソースの Community 版のドキュメントとソースを確認。実行はしておらず、Pro 版は調べていません)、ros2cli 0.32 (Jazzy) と 0.40 (Lyrical)、
-rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。
+rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。2026-12-11 には ros2_tracing (README と設計文書、および Jazzy の tracetools 8.2.6。実行はしていません) についても確認しました。
 
 | ツール | 分かること | 分からないこと |
 |---|---|---|
@@ -12,6 +12,7 @@ rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。
 | `ros2 doctor` | プラットフォーム、パッケージ、ネットワークインターフェース、RMW。publisher / subscriber の全ペアの QoS 互換性 | locator、transport、共有メモリ、既存のペアの通信量 (`ros2 doctor hello` は、自身のメッセージでホスト間の疎通を確認します) |
 | `rqt_graph` | どのノードがどのトピックでつながっているか。エッジのツールチップに QoS。QoS や型が合わないトピックは赤で表示 | 接続が何で運ばれているか、そのレート、遅延、欠落 |
 | `ros2 topic hz` / `bw` | コマンド自身が作る subscription が受け取るレートと帯域 | 既存のペアのこと。既存のペアは変わらず (Jazzy で実測)、新しいペアは別の transport を使うことがあります |
+| [ros2_tracing](https://github.com/ros2/ros2_tracing) | rclcpp / rcl / rmw の LTTng トレースポイントから、コールバックの実行時間、コールバック間の時間、メッセージの経過時間とサイズ。rclcpp のプロセス内通信も含む | Fast DDS の内部 (locator、メッセージがどの transport で運ばれたか)。ノードの起動前にトレースセッションを開始しておく必要がある |
 | `ros2 transport` (このツール) | ペアごとの transport と、その reason code と対処。`--stats` で実測値 | [後述](#このツールの限界) |
 
 ## 使い分け
@@ -22,6 +23,7 @@ rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。
 - ペアが SHM、UDP、TCP、data-sharing のどれを使うか、その理由と、何を変えればよいか:
   `ros2 transport list -v --advise`、`ros2 transport doctor`、`ros2 transport advise`。
   CI では `ros2 transport check`
+- コールバックやノード間で時間がどこにかかっているか: ros2_tracing (ノードより先にトレースを開始する)
 - 数時間にわたるグラフとアラート: Fast DDS Monitor
 
 ## このツールの限界

@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The comparison page (``docs/comparison.md`` and ``.ja.md``) adds ros2_tracing: it answers callback
+  durations, time between callbacks and message age and size from LTTng tracepoints in rclcpp / rcl /
+  rmw, and does not see inside Fast DDS or which transport carried a message. No change to the tool
+  itself.
 * The docs say that rclcpp intra-process communication (``use_intra_process_comms``) is not seen:
   the tool's ``intra-process`` is Fast DDS delivery inside one process, and such a pair looks the
   same with the rclcpp feature on and off, measured on Jazzy (README, ``docs/how-it-works.md``,
