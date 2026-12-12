@@ -24,6 +24,11 @@
     UDPv4: 'var(--c-udpv4)', UDPv6: 'var(--c-udpv6)', TCPv4: 'var(--c-tcp)', TCPv6: 'var(--c-tcp)',
     SHM: 'var(--c-shm)', DATA_SHARING: 'var(--c-ds)', NONE: 'var(--c-none)',
   };
+  // the darker fill of a transport's badge and pill, white text on it (#566); COLORS stays for edges, strokes and the legend
+  const FILLS = {
+    UDPv4: 'var(--f-udpv4)', UDPv6: 'var(--f-udpv6)', TCPv4: 'var(--f-tcp)', TCPv6: 'var(--f-tcp)',
+    SHM: 'var(--f-shm)', DATA_SHARING: 'var(--f-ds)', NONE: 'var(--f-none)',
+  };
   // the text tone of a transport's hue (AA on the chip's surface); the pill keeps the hue itself
   const TEXT_TONES = {
     UDPv4: 'var(--tx-udpv4)', UDPv6: 'var(--tx-udpv6)', TCPv4: 'var(--tx-tcp)', TCPv6: 'var(--tx-tcp)',
@@ -373,7 +378,7 @@
       const tp = this.querySelector('tspan.tp');
       const rect = this.querySelector('rect.tpbg');
       rect.style.display = tp ? null : 'none';
-      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.8' : null; pills.push({ tp, rect }); }
+      if (tp) { rect.setAttribute('fill', FILLS[d.transport]); if (d.confidence === 'likely') { rect.style.stroke = 'var(--fg)'; rect.style.strokeDasharray = '3 2'; rect.style.strokeWidth = '1'; } pills.push({ tp, rect }); }
     });
     for (const p of pills) p.box = p.tp.getBBox();
     for (const { rect, box } of pills) {
@@ -790,7 +795,7 @@
         (row.collapsed ? ` <span class="muted">(${row.count} pair${row.count === 1 ? '' : 's'})</span>` : '');
     }
     if (c.key === 'verdict') return levelHtml(topicVerdict(g.members, state.doc));
-    if (c.key === 'transport') return g.transports.map(t => `<span class="badge transport" style="background:${COLORS[t]}">${t}</span>`).join(' ');
+    if (c.key === 'transport') return g.transports.map(t => `<span class="badge transport" style="background:${FILLS[t]}">${t}</span>`).join(' ');
     return escapeHtml(c.group(g));
   }
 
@@ -955,7 +960,7 @@
   function badge(pair) {
     const t = pair.transport;
     const cls = `badge transport ${pair.confidence === 'likely' ? 'likely' : ''}`;
-    return `<span class="${cls}" style="background:${pair.confidence === 'likely' ? `color-mix(in srgb, ${COLORS[t]} 80%, var(--panel))` : COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
+    return `<span class="${cls}" style="background:${FILLS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
       ((pair.warnings || []).length ? ` <span class="badge warn${warnErr([{ pair }]) ? ' warn-error' : ''}">!</span>` : '');
   }
 
@@ -1118,7 +1123,7 @@
       return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>${key.startsWith('measured:') ? 'what was announced and measured' : 'what the endpoints announce'}</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
     };
     const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
-    const chip = transport => `<span class="badge transport" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;
+    const chip = transport => `<span class="badge transport" style="background:${FILLS[transport] || FILLS.NONE}">${escapeHtml(transport)}</span>`;
     // one table and its walk as a list; `prefix` keeps the open fact lists of the two apart
     const listOf = (table, walked, prefix, endHtml) => {
       const items = [];

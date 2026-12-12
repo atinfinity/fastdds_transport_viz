@@ -112,7 +112,7 @@ test('graph: the transport of an arrow label sits on a pill like the badge of th
       holds: x <= b.x && y <= b.y && x + r.width.baseVal.value >= b.x + b.width && y + r.height.baseVal.value >= b.y + b.height };
   })`);
   assert.ok(pills.length > 0, 'the fixture has labelled arrows');
-  for (const p of pills) { assert.equal(p.fill, p.want); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
+  for (const p of pills) { assert.equal(p.fill, p.want.replace('--c-', '--f-')); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
 }));
 
 test('graph: an arrow has the warn halo when a pair of it has a verdict of warning or error', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
