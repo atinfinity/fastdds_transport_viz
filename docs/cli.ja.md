@@ -1003,7 +1003,7 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
 |---|---|
 | 0 | 1 つ以上のエージェントが文書を返した (`state` が `connected` または `incompatible`) |
 | 1 | どのエージェントも応答しなかった |
-| 2 | 引数の誤り (`--agent` が無い、`http://HOST[:PORT]` でない URL、`--samples` が 1 未満、`--timeout` が正でない、同じ `--agent` の重複) |
+| 2 | 引数の誤り (`--agent` が無い、`http://HOST[:PORT]` でない URL、`--samples` が 1 未満、`--timeout` または `--poll` が正でない、`--port` が 0〜65535 の範囲外、同じ `--agent` の重複) |
 
 ### 配信モード {#transport_viz_hosts-serving}
 
@@ -1018,6 +1018,8 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
 | `/hosts/<id>/latest.json` | 1 つのエージェントの文書をそのまま返す。不明な `id` は 404、そのエージェントがまだ文書を持たないときは 503 |
 | それ以外 (`/` を含む) | 404。viewer はまだ無い |
 
-ホストの `state` は、`incompatible` のほかに、`connected` (直近の GET が成功)、`stale` (直近の GET は失敗したが
-前の文書を保持していて結合に使っている)、`unreachable` (文書が無い) のどれかです。サーバーに認証も暗号化も無いため、
+ホストの `state` は、`incompatible` のほかに、`connected` (文書が更新され続けている。判断できるほど文書が無い間や、
+文書の間隔の 3 倍以内の GET 失敗も `connected` のまま)、`stale` (GET は成功しているが、文書の間隔の 3 倍を超えて文書が
+進まない。結合には使われる)、`unreachable` (まだ文書が無い、または GET の失敗が文書の間隔の 3 倍を超えて続いた。文書は捨てる)
+のどれかです。サーバーに認証も暗号化も無いため、
 ループバックでない `--bind` を指定すると標準エラーに警告が出ます。既定のままにするか、SSH トンネルを使ってください。

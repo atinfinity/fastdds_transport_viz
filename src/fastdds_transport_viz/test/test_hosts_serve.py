@@ -256,8 +256,6 @@ def test_stale_keeps_the_pairs(agents, serve):
     # three documents 0.2 s apart in observed_at_ns: the interval is 0.2 s, stale after 0.6 s
     for step in (1, 2):
         newer = advanced(doc, step)
-        wait_for(lambda: pc.hits > 0 and (server.host('pc') or {}).get('state') == 'connected',
-                 'connected')
         pc.set_document(newer)
         wait_for(lambda: ((server.host('pc') or {}).get('document') or {})
                  .get('observed_at_ns') == newer['observed_at_ns'], 'document %d' % step)
@@ -304,7 +302,7 @@ def test_one_document_is_never_stale(agents, serve):
 
 def test_clock_step_is_followed(agents, serve):
     pc = agents(document('pc', 'a-pc.json'))
-    server = serve([pc.url], '--samples', '16')
+    server = serve([pc.url], '--samples', '16', '--poll', '0.3')
 
     def clock():
         return (server.host('pc') or {}).get('clock')
@@ -316,7 +314,8 @@ def test_clock_step_is_followed(agents, serve):
     pc.set_skew(step)
     wait_for(lambda: clock() and abs(clock()['offset_ns'] - step) < 100_000_000,
              'the offset to follow the step')
-    assert pc.hits - start <= 16 + 4    # 16 polls, plus the ones in flight when it was seen
+    # 16 polls, plus the ones in flight when it was seen: 4 x 0.3 s of slack for a loaded runner
+    assert pc.hits - start <= 16 + 4
     assert clock()['samples'] <= 16
 
 

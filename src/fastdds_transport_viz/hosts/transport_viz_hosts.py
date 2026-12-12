@@ -257,33 +257,36 @@ def make_handler(hub):
 def serve(args):
     """Poll the agents and serve the merge until interrupted; return the exit status."""
     hub = Hub(args.agent, args.samples, args.poll, args.timeout)
-    if not tvh.is_loopback(args.bind):
-        sys.stderr.write(tvh.bind_warning('transport_viz_hosts', args.bind) + '\n')
-    try:
-        server = ThreadingHTTPServer((args.bind, args.port), make_handler(hub))
-    except OSError as e:
-        sys.stderr.write('transport_viz_hosts: cannot listen on %s:%d: %s\n'
-                         % (args.bind, args.port, e))
-        return 1
-    server.daemon_threads = True
-    # SIGTERM and SIGHUP take the Ctrl-C path, so that they end the process with status 0.
+    # SIGTERM and SIGHUP take the Ctrl-C path, so that they end the process with status 0,
+    # also when one arrives before the server runs.
     for name in ('SIGTERM', 'SIGHUP'):
         signum = getattr(signal, name, None)
         if signum is not None:
             signal.signal(signum, signal.default_int_handler)
-    sys.stderr.write('transport_viz_hosts: no viewer is served; the API only\n')
-    host, port = server.server_address[:2]
-    print('transport_viz_hosts: listening on http://%s:%d/'
-          % ('[%s]' % host if ':' in host else host, port), flush=True)
-    hub.start()
+    server = None
     try:
+        if not tvh.is_loopback(args.bind):
+            sys.stderr.write(tvh.bind_warning('transport_viz_hosts', args.bind) + '\n')
+        try:
+            server = ThreadingHTTPServer((args.bind, args.port), make_handler(hub))
+        except OSError as e:
+            sys.stderr.write('transport_viz_hosts: cannot listen on %s:%d: %s\n'
+                             % (args.bind, args.port, e))
+            return 1
+        server.daemon_threads = True
+        sys.stderr.write('transport_viz_hosts: no viewer is served; the API only\n')
+        host, port = server.server_address[:2]
+        print('transport_viz_hosts: listening on http://%s:%d/'
+              % ('[%s]' % host if ':' in host else host, port), flush=True)
+        hub.start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         hub.stop.set()
         hub.stream.end('transport_viz_hosts stopped')
-        server.server_close()
+        if server is not None:
+            server.server_close()
     return 0
 
 

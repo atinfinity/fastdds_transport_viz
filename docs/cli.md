@@ -1065,7 +1065,7 @@ A host that cannot be used does not stop the others: it appears in `hosts` with 
 |---|---|
 | 0 | at least one agent answered with a document (state `connected` or `incompatible`) |
 | 1 | no agent answered |
-| 2 | bad arguments (no `--agent`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive, the same `--agent` twice) |
+| 2 | bad arguments (no `--agent`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` or `--poll` not positive, `--port` outside 0-65535, the same `--agent` twice) |
 
 ### Serving mode {#transport_viz_hosts-serving}
 
@@ -1080,7 +1080,9 @@ estimate across polls; `--samples` is then the number of recent GETs the estimat
 | `/hosts/<id>/latest.json` | the document of one agent, unchanged; 404 for an unknown `id`, 503 while that agent has no document |
 | anything else, including `/` | 404: there is no viewer yet |
 
-A host `state` is `connected` (the last GET worked), `stale` (the last GET failed but an earlier document is kept
-and still merged) or `unreachable` (no document), besides `incompatible`. The server has no authentication or
+A host `state` is `connected` (documents keep arriving, or too few of them to judge: a failed GET within
+3 x the interval between documents does not change it), `stale` (GETs work but the document has not advanced for
+more than 3 x that interval; it is still merged) or `unreachable` (no document yet, or GETs have failed for more
+than 3 x that interval; the document is dropped), besides `incompatible`. The server has no authentication or
 encryption: a `--bind` that is not a loopback address prints a warning on stderr, so keep the default or use an
 SSH tunnel.
