@@ -104,6 +104,26 @@ ros2 transport graph DOCUMENT.json|- [--format mermaid|dot] [--topic REGEX] [--n
 `unbag` は[その逆](#unbag-a-bag-back-as-a-recording)、
 `graph` は[文書の図](#graph-a-document-as-mermaid-or-dot)です。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    DDS["DDS ドメイン"]
+    LIST["list"]
+    DOC["文書<br/>(--json)"]
+    REC["録画<br/>(--watch --json)"]
+    BAGDIR["rosbag2 の bag"]
+    READ["diff / whatif / graph"]
+    DIAG["doctor / check / advise"]
+    DDS -->|"観測"| LIST
+    LIST -->|"--watch --json"| REC
+    REC -->|"bag"| BAGDIR
+    BAGDIR -->|"unbag"| REC
+    LIST -->|"--json"| DOC
+    DOC -->|"読む (観測しない)"| READ
+    DOC -->|"渡せば観測しない"| DIAG
+    DDS -.->|"文書が無ければ<br/>観測する"| DIAG
+```
+
 ## 出力
 
 ### simple 表示と detailed 表示 {#simple-and-detailed}
