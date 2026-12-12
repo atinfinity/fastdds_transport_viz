@@ -56,7 +56,8 @@ keeps calling in a loop. Open `index.html?src=sample/services.json` to see the `
 `junction.json` is hand-made for [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504):
 the one UDPv4 `/chatter` pair of `sample.json` cloned (a script swapped the node names, GUIDs and
 host) into 2 writers (`/talker_1`, `/talker_2`) x 3 readers (`/listener_1` .. `/listener_3`) on one
-host, 6 pairs, all measured, with `rtps-packets-lost` on the first. A topic of that shape is the smallest one
+host, 6 pairs, all measured, with `rtps-packets-lost` on the first (its 2 lost and 2 resent packets, and the topic's
+totals, are set by hand: the document has no `traffic` or `statistics` to derive them from). A topic of that shape is the smallest one
 the viewer draws through a junction (5 spokes instead of 6 arrows); `statistics`, `decision_rules` and
 `reason_code_severities` are left out, so it is an older document for the **Problems** tab like
 `services.json`. Open `index.html?src=sample/junction.json` to see it.

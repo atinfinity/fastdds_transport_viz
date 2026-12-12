@@ -237,7 +237,7 @@
    "is_ros_topic": true,
    "kind": "topic",
    "latency_s": 0.00020958337500000002,
-   "lost_packets": 0,
+   "lost_packets": 2,
    "pairs": [
     {
      "confidence": "certain",
@@ -788,7 +788,7 @@
      ]
     }
    ],
-   "resent_datas": 0,
+   "resent_datas": 2,
    "throughput_bytes_per_s": null,
    "topic": "/chatter",
    "type": "std_msgs/msg/String",
