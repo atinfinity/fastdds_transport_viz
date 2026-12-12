@@ -58,8 +58,8 @@ Facts about the document that matter for this design:
   (`src/fastdds_transport_viz/src/main.cpp`, lines 1192, 1225 and 1398;
   `src/fastdds_transport_viz/src/render_json.cpp`, lines 378-391). `own_participants` is
   only a count used by the discovery load numbers, not a statement about the whole document.
-  In its own document, every local participant has only `127.0.0.1` in
-  `metatraffic_locators` (P0). The real addresses of a host appear only in the documents of
+  In its own document, every local participant has only `127.0.0.1`, or
+  none, in `metatraffic_locators` (P0). The real addresses of a host appear only in the documents of
   the other hosts.
 - The JSON root has `schema_version: 1`, `observed_at`, `observed_at_ns` and
   `local_host_id` (`src/fastdds_transport_viz/src/render_json.cpp`, lines 236-245). The
@@ -94,7 +94,7 @@ to the aggregator only.
                      |
              +-------v--------+
              | transport_viz_ |   merges the latest document of each agent
-             | hosts          |   (name is provisional)
+             | hosts          |
              | (aggregator)   |
              +---+--------+---+
                  |        |
@@ -127,8 +127,7 @@ produced it.
 
 ## Aggregation
 
-Decision: pull over HTTP, in a new Python executable (provisional name
-`transport_viz_hosts`, standard-library `urllib` only).
+Decision: pull over HTTP, in a new Python executable (`transport_viz_hosts`, standard-library `urllib` only).
 
 - It takes `--agent URL` more than once.
 - It subscribes to `/events` of each agent and also fetches `/latest.json` on a timer. The
@@ -151,7 +150,7 @@ suffix, `-` and the first 6 hex digits of the SHA-256 of the URL (for example
 `jetson-3fa9c1`). The page shows the id, with the URL on hover, so duplicates are told
 apart, and the aggregator logs a warning naming both URLs. The id is not stable if a name changes from unique to duplicate; `key` is the stable
 identifier. `host_id` is not a key, because it is a
-16-bit hash that collides
+16-bit value that collides
 ([host-id-match-but-ip-differs](how-it-works.md#hosts-and-addresses),
 [#477](https://github.com/atinfinity/fastdds_transport_viz/issues/477),
 [#482](https://github.com/atinfinity/fastdds_transport_viz/issues/482)).
@@ -310,8 +309,8 @@ Each phase becomes one issue after review.
 |-------------|---------|
 | Aggregate over the `--publish` ROS topic | It needs discovery to work between the hosts, which is what fails in cases like [#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397). It puts a large `String` into the domain that is being observed. It gives no round trip, so clock skew cannot be estimated. |
 | HTTP client inside the C++ CLI | Needs a new runtime dependency such as libcurl. |
-| The agent reports its own locators or addresses | P0: its own document shows only `127.0.0.1`, so the agent cannot learn them there. Addresses come from the peer documents. |
-| `host_id` as the key | It is a 16-bit hash and collides. |
+| The agent reports its own locators or addresses | P0: its own document shows only `127.0.0.1`, so the agent cannot learn them there. Addresses come from the peer documents. Reading the interfaces from the OS in the agent is not used either: the standard library cannot list them, and whether they match peer locators is not decided before P2. |
+| `host_id` as the key | It is a 16-bit value and collides. |
 | Correct `LATENCY` with the estimated offset | The error of the estimate is as large as the value on Wi-Fi. |
 | Merged document as a superset of `schema_version` 1 | Mixes two kinds of document under one version number. |
 
@@ -326,7 +325,8 @@ Decided on [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539
 3. The merged document gets its own `merged_schema_version`, as in this design.
 4. `agent.name` defaults to the host name; a duplicate warns and gets a URL-hash suffix in
    the agent id.
-5. On a `host_id` collision, P1 does not merge and shows the documents side by side.
+5. On a `host_id` collision, the aggregator (P2) does not merge and shows the documents side by side;
+   matching by address is decided later.
 6. The C++ CLI gets no multi-host view; no HTTP client dependency is added.
 
 ### Open items
