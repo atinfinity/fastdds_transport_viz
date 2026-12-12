@@ -742,14 +742,32 @@
     return { ...report, rows };
   }
 
+  /** Errors and warnings in view; info and a missing severity count as neither. An unknown severity is an error, as in levelClass. */
+  function problemCounts(report) {
+    let error = 0, warning = 0;
+    for (const p of report.problems) {
+      if (p.severity === null || p.severity === 'info') continue;
+      if (p.severity === 'warning') warning++; else error++;
+    }
+    return { error, warning };
+  }
+
   /** The tab's count: errors and warnings in view; none for a document without severities. */
   function renderProblemsTab(report) {
-    const n = report.problems.filter(p => p.severity !== null && p.severity !== 'info').length;
+    const { error, warning } = problemCounts(report);
+    const n = error + warning;
     const counted = !report.legacy && n > 0;
-    d3.select('#problems-tab').html(counted ? `Problems<span class="count">${n}</span>` : 'Problems')
-      .attr('aria-label', report.legacy ? 'Problems' : `Problems (${n})`)
+    const parts = [error, warning].filter(x => x > 0);
+    const detail = [error > 0 ? plural(error, 'error') : null, warning > 0 ? plural(warning, 'warning') : null].filter(Boolean);
+    d3.select('#problems-tab').html(counted ? `Problems<span class="count ${error > 0 ? 'error' : 'warning'}">${parts.join(' · ')}</span>` : 'Problems')
+      .attr('aria-label', report.legacy ? 'Problems' : counted ? `Problems (${detail.join(', ')})` : 'Problems (0)')
       .attr('title', report.legacy ? 'The document was written before severities: its problems cannot be counted' :
-        `${plural(n, 'error or warning code')} in view`);
+        `${counted ? detail.join(', ') : 'No errors or warnings'} in view`);
+    const sum = d3.select('#problems-summary');
+    const show = counted && state.view !== 'problems';
+    sum.attr('hidden', show ? null : true).text(detail.join(' \u00b7 '))
+      .classed('error', error > 0).classed('warning', error === 0 && warning > 0)
+      .attr('title', show ? `${detail.join(', ')} in view: open the Problems tab` : null);
   }
 
   function renderProblemTools(report) {
@@ -1541,6 +1559,7 @@
     d3.select('#meta').html([`${mg.doc.hosts.length} hosts`, `${rows.length} pairs`, `${rows.filter(r => r.warn).length} flagged`]
       .map(t => `<span class="stat">${escapeHtml(t)}</span>`).join(''));
     document.getElementById('status').hidden = true;
+    document.getElementById('problems-summary').hidden = true;
     renderMergedTable(rows);
     renderMergedPanel(rows);
     return true;
@@ -2202,6 +2221,7 @@
     if (state.before) { state.changes = diffDocuments(state.before, state.doc, state.key); render(); }
   });
   d3.select('#load-sample').on('click', () => loadSample());
+  d3.select('#problems-summary').on('click', () => { state.view = 'problems'; render(); });
   d3.selectAll('.tab').on('click', function () {
     if (this.dataset.view === 'merged') { showMergedTable(); return; }
     state.view = this.dataset.view; render();

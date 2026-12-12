@@ -264,6 +264,11 @@ header .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
 header .tabs .tab { border-color: transparent; background: transparent; }
 header .tabs .tab.active { background: var(--panel); color: var(--fg); border-color: var(--line); font-weight: 600; }
 .tab .count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--server-bg); color: var(--lvl-warning); }
+.tab .count.error { background: var(--warn); color: var(--on-accent); }
+.tab .count.warning { background: var(--lvl-warning); color: var(--panel); }
+header #problems-summary { white-space: nowrap; }
+header #problems-summary.error { border-color: var(--warn); color: var(--warn); }
+header #problems-summary.warning { border-color: var(--lvl-warning); color: var(--lvl-warning); }
 header .status > summary.stale { background: var(--server-bg); border-color: var(--server-line); color: var(--lvl-warning); }
 header .actions { display: flex; align-items: center; gap: 8px; }
 header .switch { margin-right: 0; padding: 3px; border-radius: 8px; background: var(--surface); }
