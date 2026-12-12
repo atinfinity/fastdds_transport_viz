@@ -95,7 +95,9 @@ Lyrical の `rmw_fastrtps_cpp` は、`uint8[]` のフィールドを持つトピ
 flowchart LR
     L["likely (DATA_SHARING?)<br/>両方が data-sharing を<br/>広告し、domain id に<br/>共通部分がある<br/>(または片方が<br/>広告していない)"]
     SPLIT["NONE (certain)<br/>shm-ipc-namespace-split"]
-    INTRA["intra-process<br/>likely のままで<br/>certain にならない<br/>(writer の participant<br/>からパケットを<br/>実測した場合を除く)"]
+    INTRA["intra-process<br/>likely のままで<br/>certain にならない"]
+    STATS{"HISTORY_LATENCY が<br/>配送を証明するか?"}
+    DC{"すべての reader が<br/>data-sharing か?"}
     C1["certain<br/>datasharing-confirmed-no-traffic"]
     C2["certain<br/>datasharing-confirmed-no-data-submessages"]
     MIX["likely<br/>datasharing-ambiguous-mixed-readers"]
@@ -104,12 +106,15 @@ flowchart LR
     NODEL["datasharing-no-delivery-observed"]
     L -->|"writer と reader が<br/>別々の IPC 名前空間に<br/>あり、ツールが<br/>判別できるとき"| SPLIT
     L -->|"writer と reader が<br/>同じプロセス"| INTRA
-    L -->|"--stats: HISTORY_LATENCY<br/>が配送を証明し、<br/>reader の locator に<br/>パケットが届いていない"| C1
-    L -->|"--stats: HISTORY_LATENCY<br/>が配送を証明し、<br/>writer の DATA_COUNT が<br/>増えていない"| C2
-    L -->|"writer が data-sharing<br/>でない reader も<br/>担当している"| MIX
-    L -->|"すべての reader が<br/>data-sharing で、<br/>それでも DATA_COUNT<br/>が増える"| USED
-    L -->|"DATA_COUNT_TOPIC が<br/>ない、または配送の<br/>証明がまだなく、<br/>リンクに<br/>トラフィックがある"| AMB
-    L -->|"トラフィックも<br/>配送の証明もない"| NODEL
+    L -->|"それ以外で、<br/>--stats あり"| STATS
+    INTRA -.->|"writer の participant<br/>からパケットを実測"| STATS
+    STATS -->|"はい、かつ reader の<br/>locator にパケットが<br/>届いていない"| C1
+    STATS -->|"はい、<br/>DATA_COUNT_TOPIC あり"| DC
+    DC -->|"いいえ: DATA_COUNT に<br/>両方の経路が混ざる"| MIX
+    DC -->|"はい、DATA_COUNT が<br/>増えていない"| C2
+    DC -->|"はい、それでも<br/>DATA_COUNT が増える"| USED
+    STATS -->|"それ以外で、<br/>リンクにトラフィック"| AMB
+    STATS -->|"トラフィックも<br/>配送の証明もない"| NODEL
 ```
 
 両エンドポイントが data-sharing を広告し、domain id に共通部分があれば (または少なくとも片方が
