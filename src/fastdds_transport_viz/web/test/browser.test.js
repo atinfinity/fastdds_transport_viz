@@ -1537,6 +1537,51 @@ test('loading: ?sample=1 shows the sample with a SAMPLE chip that another docume
   assert.equal(await page.count('#meta .stat.sample'), 0);
 }));
 
+test('loading: after an error, Load sample or another ?src hides the error and leaves the empty state (#566)', opts, () => browser.withPage(url('?src=test/fixtures/not_json.json'), async (page) => {
+  await loadError(page);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);
+  const before = await page.render();
+  await page.click('#load-sample-empty');
+  await page.waitForRender(before, 'the sample');
+  assert.equal(await page.evaluate('document.getElementById("load-error").hidden'), true);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+  await page.goto(url('?src=sample/nope.json'));
+  page.allow(/Failed to load resource/);
+  await loadError(page);
+  await page.goto(url('?src=sample/sample.json'));
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  assert.equal(await page.evaluate('document.getElementById("load-error").hidden'), true);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+}));
+
+test('loading: a ?src JSON that is not a document is an error in the main area, not an alert (#566)', opts, () => browser.withPage(url('?src=test/fixtures/decision_rules.json'), async (page) => {
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /Failed to load test\/fixtures\/decision_rules\.json: Not a transport_viz --json document/);
+  assert.equal((text.match(/decision_rules\.json/g) || []).length, 1);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);
+}));
+
+test('loading: a diff whose before is not a document names the cause, not the network (#566)', opts, () => browser.withPage(url('?src=test/fixtures/decision_rules.json&diff=sample/sample.json'), async (page) => {
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /the before document is not a transport_viz --json document/);
+  assert.doesNotMatch(text, /request did not complete|CORS/);
+}));
+
+test('loading: a file that is not a document leaves the sample and its chip alone (#566)', opts, () => browser.withPage(url('?sample=1'), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  await page.evaluate(`(() => {
+    window.alert = () => {};
+    const dt = new DataTransfer();
+    dt.items.add(new File(['{"a": 1}'], 'other.json', { type: 'application/json' }));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, cancelable: true }));
+  })()`);
+  await new Promise(r => setTimeout(r, 300));
+  await page.click('#width-bytes');   // any re-render
+  assert.equal(await page.text('#meta .stat.sample'), 'SAMPLE');
+}));
+
 test('loading: from file:// a failed ?src names file://, over HTTP it does not (#566)', opts, () => browser.withPage(
   `${require('node:url').pathToFileURL(path.join(__dirname, '..', 'index.html'))}?src=sample/sample.json&view=detailed`, async (page) => {
     page.allow(/Failed to load resource|Fetch API cannot load|Not allowed to load/);

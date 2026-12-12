@@ -1463,8 +1463,11 @@
    * is shown as it is.
    */
   function setDocument(doc, sourceName, keepSelection, opts = {}) {
-    sampleActive = sampleRequested; sampleRequested = false;
-    document.getElementById('load-error').hidden = true;
+    const accepted = MERGED.isMerged(doc) || isDocument(doc);   // a refused file leaves the sample (and its chip) as it was
+    if (accepted) {
+      sampleActive = sampleRequested; sampleRequested = false;
+      document.getElementById('load-error').hidden = true;
+    }
     if (MERGED.isMerged(doc)) { showMerged(doc, sourceName, opts); return; }
     if (!opts.fromMerged) {   // a single-host document replaces the merged one
       mg.doc = null; mg.host = null; mg.sel = null;
@@ -1944,7 +1947,11 @@
       if (token !== replay.token) return;
       let doc;
       try { doc = JSON.parse(text); } catch (e) { parseError = e; }
-      if (!parseError) { setDocument(doc, name); return; }   // it reports a JSON that is not a document
+      if (!parseError) {
+        if (fromUrl && !isDocument(doc) && !MERGED.isMerged(doc)) fail(`Not a transport_viz --json document (schema_version 1): ${name}`, 'doc');
+        else setDocument(doc, name);   // it reports a JSON that is not a document
+        return;
+      }
     }
     scanRecording(blob, name, token, { fromUrl, frame, fail, parseError });
   }
@@ -2221,7 +2228,7 @@
   function loadFailedText(url, e) {
     if (e.kind === 'http') return `Failed to load ${url}: the server answered ${e.message}.`;
     if (e.kind === 'json' || e instanceof SyntaxError) return `Failed to load ${url}: it is not valid JSON (${e.message.replace(/^Invalid JSON: /, '')}).`;
-    if (e.kind === 'doc') return `Failed to load ${url}: ${e.message}`;
+    if (e.kind === 'doc') return `Failed to load ${url}: ${e.message.endsWith(`: ${url}`) ? e.message.slice(0, -`: ${url}`.length) : e.message}`;
     if (location.protocol === 'file:') {
       return `Failed to load ${url}: browsers block fetch from a file:// page. Serve this folder over HTTP (for example python3 -m http.server in web/), or use Open… or drop the file.`;
     }
@@ -2230,6 +2237,7 @@
 
   function loadFailed(url, e) {
     const box = document.getElementById('load-error');
+    sampleRequested = false;
     box.textContent = loadFailedText(url, e);
     box.hidden = false;
     emptyWanted = true;
@@ -2250,7 +2258,7 @@
     stopReplay();
     Promise.all([fetchDocument(beforeUrl), fetchDocument(afterUrl)])
       .then(([b, a]) => {
-        if (!isDocument(b)) throw new Error(`${beforeUrl} is not a transport_viz --json document`);
+        if (!isDocument(b)) throw Object.assign(new Error('the before document is not a transport_viz --json document (schema_version 1)'), { kind: 'doc' });
         setDocument(a, `${beforeUrl} vs ${afterUrl}`, false, { before: b });
       })
       .catch(e => loadFailed(`${beforeUrl} / ${afterUrl}`, e));
