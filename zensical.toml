@@ -23,6 +23,7 @@ nav = [
     { "Common pitfalls" = "pitfalls.md" },
     { "Measured transports (--stats)" = "statistics.md" },
     { "Data-sharing (zero-copy)" = "data-sharing.md" },
+    { "Multiple hosts" = "multiple-hosts.md" },
   ] },
   { "Automate (CI)" = [
     { "Asserting transports in tests" = "testing.md" },
@@ -125,6 +126,7 @@ custom_fences = [
 "Measured transports (--stats)" = "実測 transport (--stats)"
 "Prediction accuracy" = "予測の精度"
 "Data-sharing (zero-copy)" = "Data-sharing (zero-copy) 配送"
+"Multiple hosts" = "複数のホスト"
 "Web viewer" = "Web viewer"
 "rqt panel" = "rqt パネル"
 "Foxglove extension" = "Foxglove 拡張"
