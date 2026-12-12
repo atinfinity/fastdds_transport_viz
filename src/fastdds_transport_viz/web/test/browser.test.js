@@ -2215,8 +2215,15 @@ test('graph: a selection dims the rest, clearing it brings it back (#436)', opts
   await page.waitForRender(before, 'the edge panel');
   assert.equal(await page.count('.root.dim'), 1);
   assert.equal(await page.count('.node.focus'), 2, 'both ends keep their look');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus)")).opacity'), '0.75');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus")).opacity'), '1');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus) rect")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".edge:not(.focus) path.main")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus rect")).opacity'), '1');
+  // the faded items keep their text at full strength, so it stays AA (#566)
+  const textOpacity = `[...document.querySelectorAll('.root.dim .node:not(.focus), .root.dim .edge:not(.focus), .root.dim .labelcopy:not(.focus), .root.dim .pillcopy:not(.focus)')]
+    .flatMap(g => [...g.querySelectorAll('text, rect.tpbg')]).map(t => { let o = 1; for (let x = t; x && x.tagName !== 'svg'; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; })`;
+  const ops = await page.evaluate(`JSON.stringify(${textOpacity})`);
+  assert.ok(JSON.parse(ops).length > 0, 'faded items with text');
+  assert.deepEqual([...new Set(JSON.parse(ops))], [1], 'text and pills are not faded: ' + ops);
   const before2 = await page.render();
   await page.click('#graph');
   await page.waitForRender(before2, 'the cleared selection');

@@ -311,7 +311,8 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .zone.tool rect { stroke: var(--accent); stroke-dasharray: 6 4; fill: color-mix(in srgb, var(--accent) 5%, transparent); }
 .node rect { stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); }
 .node.focus rect { stroke: var(--accent); stroke-width: 2; }
-.root.dim .node:not(.focus), .root.dim .edge:not(.focus), .root.dim .pillcopy:not(.focus), .root.dim .labelcopy:not(.focus), .root.dim .junction:not(.focus) { opacity: .75; }
+/* a selection fades the shapes of the rest, never their text or pills, which keep AA contrast */
+.root.dim .node:not(.focus) rect, .root.dim .edge:not(.focus) path.main, .root.dim .junction:not(.focus) circle.dot { opacity: .75; }
 .node text.name { fill: var(--fg); }
 
 /* the detail pane (#436): a verdict card, How to fix, the measured grid, why in folded rows, the endpoints */
