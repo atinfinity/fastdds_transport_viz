@@ -1016,7 +1016,9 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
 | `/merged.json` | 結合した文書。最初の結合ができるまでは 503 |
 | `/merged/events` | Server-Sent Events。`observed_at_ns` 以外が変わったときだけ結合した文書を送る |
 | `/hosts/<id>/latest.json` | 1 つのエージェントの文書をそのまま返す。不明な `id` は 404、そのエージェントがまだ文書を持たないときは 503 |
-| それ以外 (`/` を含む) | 404。viewer はまだ無い |
+| `/` | web viewer が見つかる場合 (ソースツリー隣の `web/` かインストールした `share/<pkg>/web`) は `/index.html?live=merged` へ 302。見つからない場合は説明文付きの 404 |
+| viewer の静的ファイル (`/index.html`、`/merged.js` など) | viewer が見つかる場合は読み取り専用で配信する。インストールが除外するもの (`serve.py`、`README.md`、`test/`、`*.d.ts`) は 404 |
+| それ以外 (`/latest.json`、`/events`、`/metrics` を含む) | 404 |
 
 ホストの `state` は、`incompatible` のほかに、`connected` (文書が更新され続けている。文書の間隔の
 3 倍以内の GET 失敗では `connected` のまま)、`stale` (GET は成功しているが、文書の間隔の 3 倍を超えて文書が

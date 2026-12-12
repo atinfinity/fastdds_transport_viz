@@ -167,6 +167,11 @@ def copy_tool(root, with_web):
         (web / 'merged.js').write_text('var merged = 1;')
         (web / 'latest.json').write_text('{}')
         (web / 'events').write_text('x')
+        (web / 'serve.py').write_text('x')
+        (web / 'README.md').write_text('x')
+        (web / 'types.d.ts').write_text('x')
+        (web / 'test').mkdir()
+        (web / 'test' / 'a.test.js').write_text('x')
     return hosts / 'transport_viz_hosts.py'
 
 
@@ -381,6 +386,13 @@ def test_viewer_is_served_when_installed(agents, serve, tmp_path):
     server.wait_state('pc', 'connected')
     assert server.get('/merged.json')[0] == 200
     assert 'no viewer' not in server.stderr
+
+
+@pytest.mark.parametrize('path', ['/serve.py', '/README.md', '/types.d.ts', '/test/a.test.js'])
+def test_viewer_does_not_serve_what_the_install_excludes(agents, serve, tmp_path, path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    assert server.get(path)[0] == 404
 
 
 @pytest.mark.parametrize('path', ['/../hosts/transport_viz_hosts.py', '/%2e%2e/hosts/x.py',

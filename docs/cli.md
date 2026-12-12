@@ -1078,7 +1078,9 @@ estimate across polls; `--samples` is then the number of recent GETs the estimat
 | `/merged.json` | the merged document; 503 until the first merge exists |
 | `/merged/events` | Server-Sent Events: the merged document, sent again only when it changed apart from `observed_at_ns` |
 | `/hosts/<id>/latest.json` | the document of one agent, unchanged; 404 for an unknown `id`, 503 while that agent has no document |
-| anything else, including `/` | 404: there is no viewer yet |
+| `/` | 302 to `/index.html?live=merged` when the web viewer is found (`web/` next to the source tree or the installed `share/<pkg>/web`); 404 with a text note otherwise |
+| the viewer's static files (`/index.html`, `/merged.js`, ...) | served read-only when the viewer is found; what the install excludes (`serve.py`, `README.md`, `test/`, `*.d.ts`) is 404 |
+| anything else, including `/latest.json`, `/events`, `/metrics` | 404 |
 
 A host `state` is `connected` (documents keep arriving; a failed GET within 3 x the interval between
 documents does not change it), `stale` (GETs work but the document has not advanced for

@@ -18,7 +18,8 @@ changed or once a second. ``/merged.json``, ``/merged/events`` (Server-Sent Even
 only when the merge changed apart from ``observed_at_ns``) and ``/hosts/<id>/latest.json``
 (the document of one agent, unchanged) are served. When the web viewer is installed (``web/``
 next to the source tree, or ``share/<pkg>/web`` of the install) ``/`` redirects to it and its
-files are served read-only; everything else answers 404. There is no authentication: keep the default loopback bind unless the network is trusted.
+files are served read-only; everything else answers 404. There is no authentication: keep
+the default loopback bind unless the network is trusted.
 """
 import argparse
 import http.client
@@ -54,6 +55,7 @@ CONTENT_TYPES = {
     '.map': 'application/json',
     '.ts': 'text/plain; charset=utf-8',
 }
+NOT_SERVED = ('serve.py', 'README.md', 'test')  # what the install of web/ excludes (CMake)
 NO_VIEWER = 'viewer not installed (FTV_INSTALL_WEB=OFF); /merged.json is available\n'
 
 
@@ -74,6 +76,8 @@ def static_file(web_dir, path):
         return None
     parts = name.split('/')[1:]
     if any(p in ('', '.', '..') for p in parts):
+        return None
+    if parts[0] in NOT_SERVED or parts[-1].endswith('.d.ts'):
         return None
     full = os.path.realpath(os.path.join(web_dir, *parts))
     if os.path.commonpath([web_dir, full]) != web_dir or not os.path.isfile(full):

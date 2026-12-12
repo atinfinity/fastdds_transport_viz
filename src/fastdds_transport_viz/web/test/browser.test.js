@@ -2800,6 +2800,16 @@ test('merged: ?src= a merged document shows the hosts band and the Merged table'
   assert.equal(await page.evaluate(hidden('graph-view')), true);
 }));
 
+test('merged: opening a schema 1 document after a merged one hides the hosts band and the Merged tab', opts, () => browser.withPage(url('?src=fixtures/hosts/expected/a.merged.json'), async (page) => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'hosts', 'expected', 'a.merged.json'), 'utf8'));
+  await page.waitFor('document.querySelectorAll("#merged-body tr").length > 0', 'the Merged table');
+  assert.equal(await page.evaluate(hidden('hosts')), false);
+  await openDoc(page, doc.hosts.find(h => h.document).document, `!document.getElementById("graph-view").hasAttribute("hidden")`);
+  assert.equal(await page.evaluate(hidden('hosts')), true);
+  assert.equal(await page.evaluate(hidden('merged-tab')), true);
+  assert.equal(await page.evaluate(hidden('merged-view')), true);
+}));
+
 test('merged: a host chip shows that host document in the existing views, and the way back to Merged', opts, () => browser.withPage(url('?src=fixtures/hosts/expected/a.merged.json'), async (page) => {
   const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'hosts', 'expected', 'a.merged.json'), 'utf8'));
   const ROWS = 'document.querySelectorAll("#merged-body tr").length';
