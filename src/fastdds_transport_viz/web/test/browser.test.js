@@ -1299,7 +1299,7 @@ test('motion: on reduced motion a fresh row, edge and pill do not animate and an
   assert.equal(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
   assert.equal(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
   assert.equal(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
-  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"), '0s');
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge path.main')).transitionDuration"), '0s');
 }));
 
 test('motion: with no preference a fresh element animates once and an arrow fades, and a comparison marks nothing fresh (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json&diff=sample/shm_split.json'), async (page) => {
@@ -1310,7 +1310,7 @@ test('motion: with no preference a fresh element animates once and an arrow fade
   assert.notEqual(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
   assert.notEqual(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
   assert.notEqual(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
-  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"));
+  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge path.main')).transitionDuration"));
   assert.ok(dur >= 0.1 && dur <= 0.15, `transition ${dur}s`);
 }));
 
@@ -3239,6 +3239,40 @@ test('graph: the labels copied above the nodes stay visible after a re-render, s
     assert.deepEqual(m.hidden, []);
   } finally { await page.close(); }
 });
+
+for (const [file, want, re, internal] of [['easy_mode.json', 'a client edge', /\bclient\b.*path\.main/, false], ['sample_all.json', 'a junction dot', /circle\.dot/, true]]) {
+  test(`graph: a selection fades every other shape by the same factor, on top of its own opacity, ${file} (#566)`, opts, async () => {
+    const page = await browser.open(null);
+    try {
+      await page.goto(url(`?src=sample/${file}`));
+      if (internal) {   // the ROS internal topics bring a junction that only some edges pass through
+        const before = await page.render();
+        await setChecked(page, '#filter-internal', false);
+        await page.waitForRender(before, 'the internal topics to render');
+      }
+      const shapes = `[...document.querySelectorAll('#graph .node rect, #graph .edge path:not(.hit), #graph .junction circle:not(.hit)')]
+        .filter(e => getComputedStyle(e).display !== 'none')`;
+      const base = JSON.parse(await page.evaluate(`JSON.stringify(${shapes}.map(e => +getComputedStyle(e).opacity))`));
+      // select each edge in turn until the faded rest holds the shape this sample is here for
+      let after, dimmed;
+      const n = await page.count('#graph g.edge');
+      for (let k = 0; k < n; k++) {
+        const before = await page.render();
+        await page.evaluate(`document.querySelectorAll('#graph g.edge')[${k}].dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+        await page.waitForRender(before, 'the edge panel');
+        await new Promise(r => setTimeout(r, 300));   // past the fade transition
+        after = JSON.parse(await page.evaluate(`JSON.stringify(${shapes}.map(e => ({ o: +getComputedStyle(e).opacity,
+          focus: !!e.closest('.focus'), cls: (e.closest('g.node, g.edge, g.junction').getAttribute('class') || '').replace(/\\s+/g, ' ') + ' ' + e.tagName + '.' + (e.getAttribute('class') || '') })))`));
+        dimmed = after.map((a, i) => ({ ...a, base: base[i] })).filter(a => !a.focus);
+        if (dimmed.some(a => re.test(a.cls))) break;
+      }
+      assert.equal(await page.count('#graph .root.dim'), 1);
+      assert.equal(after.length, base.length);
+      assert.ok(dimmed.some(a => re.test(a.cls)), `${want} among the faded ones: ${JSON.stringify(dimmed.map(a => a.cls))}`);
+      for (const a of dimmed) assert.ok(Math.abs(a.o - a.base * 0.75) < 0.01, `${a.cls}: ${a.o} for ${a.base} * .75`);
+    } finally { await page.close(); }
+  });
+}
 
 test('graph: the fit on load leaves room for the legend, services.json at 1280x800 (#566)', opts, async () => {
   const page = await browser.open(null);

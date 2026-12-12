@@ -159,18 +159,18 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .node .unmatched { fill: var(--muted); font-size: 11px; }
 .node text.tag { fill: var(--muted); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
 .node.server rect { fill: var(--server-bg); stroke: var(--server-line); stroke-dasharray: 3 3; }
-.edge.client path.main { stroke-dasharray: 2 4; stroke-width: 1.5; opacity: .8; }
+.edge.client path.main { stroke-dasharray: 2 4; stroke-width: 1.5; opacity: calc(.8 * var(--dim, 1)); }
 .edge.client.selected path.main { stroke-width: 3; }
 .edge path { fill: none; stroke-width: 2.5; cursor: pointer; }
 .edge.likely path { stroke-dasharray: 6 4; }
-.edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 10; opacity: .6; }
+.edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 10; opacity: calc(.6 * var(--dim, 1)); }
 .edge.warn:where(.warn-error) path.halo { stroke: var(--warn); }
 .edge path.hit { stroke: transparent; stroke-width: 14; }
 .edge.selected path.main { stroke-width: 4.5; }
 /* arrow width = measured bytes/s (#255) */
-.edge.nomeasure path.main { opacity: .45; }
+.edge.nomeasure path.main { opacity: calc(.45 * var(--dim, 1)); }
 .edge.nomeasure.selected path.main { stroke-width: 2.5; }
-.edge path.outline { stroke: var(--accent); stroke-dasharray: none; opacity: .5; }
+.edge path.outline { stroke: var(--accent); stroke-dasharray: none; opacity: calc(.5 * var(--dim, 1)); }
 .edge text, .pilltop text, .labeltop text { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 /* table */
 #pairs-table { border-collapse: collapse; width: 100%; background: var(--panel); }
@@ -241,9 +241,9 @@ body[data-detail=simple]:not([data-more]) .fold:not(.kept):not(:focus-within) { 
 #panel .change { margin: 4px 0; padding: 4px 6px; border-radius: 4px; background: var(--change-bg); }
 #panel .change.added { background: var(--added-bg); }
 #panel .change.removed { background: var(--removed-bg); color: var(--muted); }
-.edge.added path.halo { stroke: var(--c-shm); stroke-width: 9; opacity: .35; }
-.edge.changed path.halo { stroke: var(--c-ds); stroke-width: 9; opacity: .4; }
-.edge.removed path.main { stroke: var(--muted); stroke-dasharray: 2 5; opacity: .8; }
+.edge.added path.halo { stroke: var(--c-shm); stroke-width: 9; opacity: calc(.35 * var(--dim, 1)); }
+.edge.changed path.halo { stroke: var(--c-ds); stroke-width: 9; opacity: calc(.4 * var(--dim, 1)); }
+.edge.removed path.main { stroke: var(--muted); stroke-dasharray: 2 5; opacity: calc(.8 * var(--dim, 1)); }
 .edge.removed text, .pillcopy.removed text, .labelcopy.removed text { fill: var(--muted); font-style: italic; }
 .legend .sw.added { border-top-color: var(--c-shm); border-top-width: 6px; opacity: .5; }
 .legend .sw.changed { border-top-color: var(--c-ds); border-top-width: 6px; opacity: .5; }
@@ -300,7 +300,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .edge.removed text .topic, .labelcopy.removed text .topic { fill: var(--muted); }
 .junction circle.dot { fill: var(--muted); stroke: var(--bg); stroke-width: 1.5; }
 .junction circle.hit { fill: transparent; cursor: pointer; }
-.junction circle.halo { display: none; fill: none; stroke: var(--warn); stroke-width: 3; opacity: .5; }
+.junction circle.halo { display: none; fill: none; stroke: var(--warn); stroke-width: 3; opacity: calc(.5 * var(--dim, 1)); }
 .junction.warn circle.halo { display: inline; stroke: var(--lvl-warning); }
 .junction.warn.warn-error circle.halo { stroke: var(--warn); }
 .junction.selected circle.dot { fill: var(--accent); }
@@ -312,7 +312,8 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 .node rect { stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); }
 .node.focus rect { stroke: var(--accent); stroke-width: 2; }
 /* a selection fades the shapes of the rest, never their text or pills, which keep AA contrast */
-.root.dim .node:not(.focus) rect, .root.dim .edge:not(.focus) path.main, .root.dim .junction:not(.focus) circle.dot { opacity: .75; }
+.root.dim .node:not(.focus), .root.dim .edge:not(.focus), .root.dim .junction:not(.focus) { --dim: .75; }
+.node rect, .edge path, .junction circle { opacity: var(--dim, 1); }
 .node text.name { fill: var(--fg); }
 
 /* the detail pane (#436): a verdict card, How to fix, the measured grid, why in folded rows, the endpoints */
@@ -421,7 +422,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
   tr.fresh td { animation: fresh-row .6s ease-out; }
   .edge.fresh path.halo { animation: fresh-halo .6s ease-out; }
   .tab .count.flash { animation: flash-count .45s ease-out; }
-  .node, .edge, .pillcopy, .labelcopy, .junction { transition: opacity .12s; }
+  .node rect, .edge path, .junction circle { transition: opacity .12s; }
   @keyframes fresh-row { from { background: var(--added-bg); } }
   @keyframes fresh-halo { from { opacity: .9; } }
   @keyframes flash-count { from { transform: scale(1.25); } }
