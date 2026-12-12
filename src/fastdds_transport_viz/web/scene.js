@@ -707,38 +707,70 @@
   const MIDPOINT_SAMPLES = 16;
 
   /**
-   * Edge labels that do not overlap (#566). `boxes` are label rectangles {x, y, w, h} (top left), `fixed: true` for a
-   * text that must stay (a junction's name). Boxes that intersect form a cluster; a cluster is stacked in order of y
-   * (`gap` between) and placed so that the total move is least (the mean of its members' own places), so labels move
-   * up and down; a cluster with a fixed box keeps that box where it is. Clusters that now touch are merged, until none
-   * does. x never changes. Returns the dy of every box (0 for a fixed one); the input is not changed.
+   * Edge labels that do not overlap (#566). `boxes` are label rectangles {x, y, w, h} (top left), `fixed: true` for an
+   * obstacle that must stay (a junction's name, a node). Movable boxes that intersect form a cluster; a cluster is
+   * stacked in order of y (`gap` between) and centred on the mean of its members' own places, so labels move up and
+   * down; a member that would land on a fixed box is moved to the nearer free side of it (the fixed boxes are hard
+   * intervals, never moved, and overlaps among them are left as they are). Clusters that now touch are merged, until
+   * none does. x never changes. Sorted by y and swept: O(n log n) a pass. Returns the dy of every box (0 for a fixed
+   * one); the input is not changed.
    */
   function spreadLabels(boxes, gap = 2) {
     const n = boxes.length;
+    const mov = [], fixed = [];
+    boxes.forEach((b, i) => (b.fixed ? fixed : mov).push(i));
+    fixed.sort((i, j) => boxes[i].y - boxes[j].y || i - j);
     const y = boxes.map(b => b.y);
     const root = boxes.map((b, i) => i);
     const find = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
-    const hit = (i, j) => boxes[i].x < boxes[j].x + boxes[j].w + gap && boxes[j].x < boxes[i].x + boxes[i].w + gap
-      && y[i] < y[j] + boxes[j].h + gap && y[j] < y[i] + boxes[i].h + gap;
-    for (let merged = true; merged;) {
-      merged = false;
-      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-        if (find(i) !== find(j) && hit(i, j)) { root[find(i)] = find(j); merged = true; }
+    const xHit = (i, j) => boxes[i].x < boxes[j].x + boxes[j].w + gap && boxes[j].x < boxes[i].x + boxes[i].w + gap;
+    // a sweep over the movable boxes in order of y: unions the ones that touch; true when a union was new
+    const sweep = () => {
+      const order = mov.slice().sort((i, j) => y[i] - y[j] || i - j);
+      let merged = false;
+      for (let a = 0; a < order.length; a++) {
+        const i = order[a];
+        for (let b = a + 1; b < order.length && y[order[b]] < y[i] + boxes[i].h + gap; b++) {
+          const j = order[b];
+          if (xHit(i, j) && find(i) !== find(j)) { root[find(i)] = find(j); merged = true; }
+        }
       }
-      if (!merged) break;
+      return merged;
+    };
+    // the y nearest to `want` (not above `floor`) at which box i clears every fixed box over its x
+    const clear = (i, want, floor) => {
+      const near = fixed.filter(f => xHit(i, f));
+      const h = boxes[i].h;
+      let yy = Math.max(want, floor), upOk = true;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const f of near) {
+          const fb = boxes[f];
+          if (yy < fb.y + fb.h + gap && fb.y < yy + h + gap) {
+            const up = fb.y - h - gap;
+            // the side nearer to where the label wants to be; up only if the cluster above it leaves room
+            if (upOk && up >= floor && want - up < fb.y + fb.h + gap - want) yy = up;
+            else { yy = fb.y + fb.h + gap; upOk = false; }   // once pushed down it never goes up again: ends
+            moved = true;
+          }
+        }
+      }
+      return yy;
+    };
+    const place = () => {
       const groups = new Map();
-      for (let i = 0; i < n; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+      for (const i of mov) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
       for (const g of groups.values()) {
-        if (g.length < 2) continue;
         g.sort((i, j) => boxes[i].y - boxes[j].y || boxes[i].x - boxes[j].x || i - j);
-        const off = [];
         let top = 0;
-        for (const i of g) { off.push(top); top += boxes[i].h + gap; }
-        const pin = g.findIndex(i => boxes[i].fixed);
-        const start = pin >= 0 ? boxes[g[pin]].y - off[pin] : g.reduce((s, i, k) => s + boxes[i].y - off[k], 0) / g.length;
-        g.forEach((i, k) => { y[i] = start + off[k]; });
+        const off = g.map(i => { const o = top; top += boxes[i].h + gap; return o; });
+        const start = g.reduce((s, i, k) => s + boxes[i].y - off[k], 0) / g.length;
+        let floor = -Infinity;
+        g.forEach((i, k) => { y[i] = clear(i, start + off[k], floor); floor = y[i] + boxes[i].h + gap; });
       }
-    }
+    };
+    sweep();
+    do place(); while (sweep());
     return boxes.map((b, i) => (b.fixed ? 0 : y[i] - b.y));
   }
   /**

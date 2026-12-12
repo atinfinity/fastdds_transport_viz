@@ -1278,3 +1278,25 @@ test('spreadLabels: no two edge labels of sample_all.json (internal topics shown
   assert.ok(max(mine) <= 140, `max move ${max(mine)}`);
   assert.deepEqual(S.spreadLabels([{ x: 0, y: 0, w: 10, h: 10 }, { x: 50, y: 0, w: 10, h: 10 }]), [0, 0]);
 });
+
+test('spreadLabels: several fixed boxes never move and no label lands on one (#566)', () => {
+  const fx = [{ x: 0, y: 100, w: 60, h: 20, fixed: true }, { x: 20, y: 110, w: 60, h: 20, fixed: true }];   // overlap each other
+  const labels = [90, 95, 100, 105, 115, 125, 135].map(y => ({ x: 10, y, w: 50, h: 19 }));
+  const all = [...labels, ...fx];
+  const dy = S.spreadLabels(all);
+  assert.deepEqual(dy.slice(labels.length), [0, 0], 'fixed boxes keep their y');
+  const placed = all.map((b, i) => ({ ...b, y: b.y + dy[i] }));
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (let i = 0; i < labels.length; i++) {
+    for (const f of placed.slice(labels.length)) assert.ok(!hit(placed[i], f), `label ${i} on a fixed box`);
+    for (let j = i + 1; j < labels.length; j++) assert.ok(!hit(placed[i], placed[j]), `labels ${i} and ${j}`);
+  }
+});
+
+test('spreadLabels: 2000 boxes are spread quickly (sort and sweep)', () => {
+  const boxes = Array.from({ length: 2000 }, (_, i) => ({ x: (i % 10) * 30, y: (i * 7) % 3000, w: 80, h: 19, fixed: i % 50 === 0 }));
+  const t0 = Date.now();
+  const dy = S.spreadLabels(boxes);
+  assert.ok(Date.now() - t0 < 200, `took ${Date.now() - t0} ms`);
+  assert.equal(dy.length, 2000);
+});

@@ -110,6 +110,7 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 #panel .path-measured > li.skipped { border-left-style: dotted; }
 #panel :is(.path, .path-measured) summary { color: var(--muted); cursor: pointer; }
 .badge { display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; color: var(--on-accent); background: var(--c-none); }
+.badge.transport { color: var(--on-pill); }
 .badge.likely { opacity: .75; }
 /* a warning is an amber triangle with the !, an error the red square */
 .badge.warn { background: var(--lvl-warning); border-radius: 0; padding: 3px 5px 0; line-height: 1; font-weight: 700;

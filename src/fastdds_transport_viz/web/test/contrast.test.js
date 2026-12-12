@@ -29,3 +29,15 @@ for (const [theme, v] of [['light', light], ['dark', dark]]) {
     }
   });
 }
+
+test('the transport badges of the table and the panel use the pill ink, not white (#566)', () => {
+  const rule = css.match(/\.badge\.transport\s*\{([^}]*)\}/);
+  assert.ok(rule, 'a .badge.transport rule');
+  assert.equal(vars(rule[1].replace(/(^|;)\s*color/, '$1--color'))['--color'], 'var(--on-pill)');
+  // every transport badge the viewer builds carries the class (their background is the --c-* hue, checked above)
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const badges = app.match(/class="badge(?! transport)[^"]*"\s+style="background:/g) || [];
+  assert.equal(badges.length, 0, 'a badge with a hue background must be class "badge transport": ' + badges.join());
+  assert.equal((app.match(/class="badge transport[^"]*" style="background:\$\{COLORS/g) || []).length, 2);
+  assert.ok(app.includes('const cls = `badge transport '), 'the panel badge');
+});

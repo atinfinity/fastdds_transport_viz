@@ -360,14 +360,13 @@
     // the names of the junctions stay where they are (centred above the dot) and are obstacles the labels move around
     const jnames = [];
     const probe = root.append('g').attr('class', 'junction');
-    for (const [id, pt] of jpoints) {
-      const t = probe.append('text').attr('text-anchor', 'middle').attr('y', -10).text(id.slice(9)).node();
-      const bb = t.getBBox();
-      jnames.push({ x: pt.x + bb.x - 4, y: pt.y + bb.y - 4, w: bb.width + 8, h: bb.height + 8, fixed: true });
-      t.remove();
-    }
+    const probes = [...jpoints].map(([id, pt]) => ({ pt, t: probe.append('text').attr('text-anchor', 'middle').attr('y', -10).text(id.slice(9)).node() }));
+    for (const p of probes) p.bb = p.t.getBBox();   // all appended, then all measured: one layout (#136)
+    for (const { pt, bb } of probes) jnames.push({ x: pt.x + bb.x - 4, y: pt.y + bb.y - 4, w: bb.width + 8, h: bb.height + 8, fixed: true });
     probe.remove();
-    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames]);
+    // the node boxes are obstacles too: a label that moved is never hidden under a node drawn after it
+    const nodeBoxes = [...pos.values()].map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, fixed: true }));
+    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames, ...nodeBoxes]);
     spread.forEach(({ el }, i) => { if (dys[i]) el.setAttribute('y', +el.getAttribute('y') + dys[i]); });
     // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
     const pills = [];
@@ -776,7 +775,7 @@
         (row.collapsed ? ` <span class="muted">(${row.count} pair${row.count === 1 ? '' : 's'})</span>` : '');
     }
     if (c.key === 'verdict') return levelHtml(topicVerdict(g.members, state.doc));
-    if (c.key === 'transport') return g.transports.map(t => `<span class="badge" style="background:${COLORS[t]}">${t}</span>`).join(' ');
+    if (c.key === 'transport') return g.transports.map(t => `<span class="badge transport" style="background:${COLORS[t]}">${t}</span>`).join(' ');
     return escapeHtml(c.group(g));
   }
 
@@ -940,7 +939,7 @@
 
   function badge(pair) {
     const t = pair.transport;
-    const cls = `badge ${pair.confidence === 'likely' ? 'likely' : ''}`;
+    const cls = `badge transport ${pair.confidence === 'likely' ? 'likely' : ''}`;
     return `<span class="${cls}" style="background:${COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
       ((pair.warnings || []).length ? ` <span class="badge warn${warnErr([{ pair }]) ? ' warn-error' : ''}">!</span>` : '');
   }
@@ -1104,7 +1103,7 @@
       return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>${key.startsWith('measured:') ? 'what was announced and measured' : 'what the endpoints announce'}</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
     };
     const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
-    const chip = transport => `<span class="badge" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;
+    const chip = transport => `<span class="badge transport" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;
     // one table and its walk as a list; `prefix` keeps the open fact lists of the two apart
     const listOf = (table, walked, prefix, endHtml) => {
       const items = [];
@@ -1333,9 +1332,9 @@
       (nodes.some(n => n.ipc === 'tool') ? item('tool', "the tool's IPC namespace") : '');
   }
 
-  /** The pairs the filters let through, whatever the transport boxes say. */
+  /** The pairs the filters (and changes only) let through, whatever the transport boxes say. */
   function viewPairs() {
-    return state.model ? visiblePairs(state.model, { ...state.filter, transports: new Set(TRANSPORTS) }) : [];
+    return state.model ? visibleScene(state.model, { ...state.filter, transports: new Set(TRANSPORTS) }, state.changesOnly, currentDecorations()).pairs : [];
   }
 
   function renderToolbar() {

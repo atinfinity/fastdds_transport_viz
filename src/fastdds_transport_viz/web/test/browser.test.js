@@ -857,6 +857,14 @@ test('diff: ?src and ?diff compare two documents, by node key and by guid key', 
   const changed = await page.count('#graph g.edge');
   assert.ok(changed > 0 && changed < all, `"changes only" narrows the graph (${changed} of ${all})`);
   assert.equal(await page.count('#graph g.edge:not(.added):not(.changed):not(.removed)'), 0);
+  // the counts of the header follow "changes only" too (#566)
+  const pairsOf = async () => +(await page.text('#meta')).match(/(\d+) (?:of \d+ )?pairs/)[1];
+  const narrowed = await pairsOf();
+  mark = await page.render();
+  await setChecked(page, '#filter-changes', false);
+  await page.waitForRender(mark, '"changes only" off');
+  const wide = await pairsOf();
+  assert.ok(narrowed > 0 && narrowed < wide, `the pair count follows "changes only" (${narrowed} vs ${wide})`);
 }));
 
 test('diff: a document that carries its own changes shows them without a before', opts, () => browser.withPage(url('?src=sample/diff.json'), async (page) => {
@@ -2461,7 +2469,9 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
       if (overlap(a.r, f[part])) hits.push(`${mode}: ${a.id} (${a.what} ${a.r.map(Math.round)}) over ${part} ${f[part].map(Math.round)}, frame ${f.frame.map(Math.round)}`);
     return hits;
   };
-  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved');
+  // the labels of the lines may be spread (#566), but none is left under a node
+  const underNode = async () => { const m = await page.evaluate(MEASURE); return m.arrows.filter(a => a.what === 'text' && m.nodes.some(n => overlap(a.r, n.r))).map(a => a.id); };
+  assert.deepEqual(await underNode(), [], 'no label of the lines is on a node');
   const hits = await check('lines');
   await sw516(page, 'matrix');
   await page.waitFor(MATRIX_READY, 'the matrix');
@@ -2480,7 +2490,7 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
   // back to lines: no label moved
   await sw516(page, 'lines');
   await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
-  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved after the round trip');
+  assert.deepEqual(await underNode(), [], 'no label of the lines is on a node after the round trip');
 }));
 test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
@@ -3177,12 +3187,27 @@ test('graph: edge labels do not overlap, sample_all with the internal topics sho
   } finally { await page.close(); }
 });
 
-test('graph: after the fit the legend does not cover a node, services.json at 1280x800 (#566)', opts, async () => {
+test('graph: the fit on load leaves room for the legend, services.json at 1280x800 (#566)', opts, async () => {
   const page = await browser.open(null);
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.goto(url('?src=sample/services.json'));
     await page.render();
+    // the fit on load: everything drawn (nodes, arrows, labels, pills) ends above the legend
+    const fit = await page.evaluate(`({ drawn: document.querySelector('svg g.root').getBoundingClientRect().bottom,
+      legendTop: document.querySelector('#legend').getBoundingClientRect().top })`);
+    assert.ok(fit.drawn <= fit.legendTop, JSON.stringify(fit));
+  } finally { await page.close(); }
+});
+
+test('graph: after the fit the legend does not cover a node, sample_all.json with the internal topics shown at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);   // the internal topics shown; the fit of the load stays (fitOnce)
+    await page.waitForRender(before, 'the internal topics to render');
     const m = await page.evaluate(`(() => {
       const lg = document.querySelector('#legend').getBoundingClientRect();
       const ns = [...document.querySelectorAll('g.node')].map(n => n.getBoundingClientRect());
