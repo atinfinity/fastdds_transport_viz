@@ -85,8 +85,8 @@ extern "C" void on_teardown_segv(int signal_number)
 {
   (void)signal_number;
   static const char msg[] =
-    "warning: SIGSEGV in the Fast DDS teardown at exit ignored; the output was complete "
-    "(fixed in Fast DDS 3.6.3, #559)\n";
+    "warning: SIGSEGV at exit after complete output ignored; likely the Fast DDS TypeLookup "
+    "teardown race (fixed in Fast DDS 3.6.3, #559)\n";
   ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
   (void)ignored;
   _exit(g_teardown_rc);

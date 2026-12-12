@@ -30,8 +30,8 @@ Forthcoming
   load on arm64 before, 2 in 2000 after): it happens in a Fast DDS 3.x TypeLookup thread while a
   participant is deleted, after the output was written; see the next item.
 * Fix the rare exit status 139 (245 through ``ros2 run``; SIGSEGV) after complete output on
-  Fast DDS 3.x before 3.6.3 (3.2.x: before 3.2.6) (#559): deleting a participant there can SIGSEGV in a TypeLookup thread
-  (fixed upstream by eProsima/Fast-DDS@3b4966787c). After the output is flushed, a SIGSEGV of the
+  Fast DDS 3.x before 3.6.3 (3.2.x: before 3.2.6) (#559): deleting a participant there can
+  SIGSEGV in a TypeLookup thread (fixed upstream by eProsima/Fast-DDS@3b4966787c). After the output is flushed, a SIGSEGV of the
   teardown ends the process with the run's own status and a ``warning:`` line on stderr.
 * ``transport_viz_web`` stops cleanly on SIGINT, SIGTERM and SIGHUP (part of #559): the handler
   asks the server to shut down instead of raising, which Python could drop inside a weakref

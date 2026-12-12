@@ -738,6 +738,13 @@ among the choices) exits 2 for every command, and an RMW that cannot be loaded w
 starts exits 1. The details are in
 the sections of [How it works](how-it-works.md) linked below.
 
+On Fast DDS 3.x before 3.6.3 (3.2.x: before 3.2.6), deleting a participant at exit can crash
+in a TypeLookup thread (SIGSEGV) after the output is complete. The tool then exits with the
+status of the run, as in the table, and prints `warning: SIGSEGV at exit after complete output
+ignored` on stderr. The participant stays in the graph of the other nodes until its lease
+expires (20 s by default), and a few shared memory files may stay in `/dev/shm`:
+`fastdds shm clean` removes them.
+
 ## `diff`: compare two documents
 
 `ros2 transport diff BEFORE.json AFTER.json` compares two saved `--json` documents (change
