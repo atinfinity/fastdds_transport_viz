@@ -13,6 +13,16 @@
       ]
     },
     {
+      "code": "rtps-packets-lost",
+      "description": "The reader's participant reported RTPS packets from the writer's participant to the reader's unicast locators as lost (RTPS_LOST, sequence-number gaps) during the observation: the link drops packets. The count covers all traffic between the two participants (other topics and discovery included), so every pair between them shows it. Reliable pairs recover the samples by resends (RESENT_DATAS), best-effort pairs lose them.",
+      "pairs": 1,
+      "remedy": "Check the link (Wi-Fi, MTU, switch), raise the socket buffers (<sendBufferSize> / <receiveBufferSize> of the transport descriptor, net.core.rmem_max), and use RELIABLE reliability where samples must not be lost.",
+      "severity": "warning",
+      "topics": [
+        "/chatter"
+      ]
+    },
+    {
       "code": "shm-stale-files",
       "description": "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
       "pairs": 0,
@@ -55,16 +65,6 @@
       "description": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
       "pairs": 6,
       "remedy": null,
-      "severity": "info",
-      "topics": [
-        "/chatter"
-      ]
-    },
-    {
-      "code": "no-traffic-observed",
-      "description": "The writer's participant publishes statistics but sent no packets to any locator of the reader during the observation window. On a large system it can also mean that the tool did not receive the samples that would have shown the traffic: the document-level stats-samples-lost warning and stats.samples_lost say whether any were lost (the counters are shared by all statistics readers, so the loss cannot be attributed to this pair).",
-      "pairs": 1,
-      "remedy": "Make the writer publish during the observation (an idle topic has nothing to measure), or use a longer --timeout.",
       "severity": "info",
       "topics": [
         "/chatter"

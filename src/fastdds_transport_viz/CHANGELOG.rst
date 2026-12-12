@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer Problems tab and junction sample (#566): a document written before severities lists
+  only its warnings until the ``reason`` kind is ticked, so normal reasons such as
+  ``both-shm-locators`` are no longer shown as problems; ``web/sample/junction.json`` no longer says
+  that no packet was seen on a pair with 12 measured packets.
 * Web viewer graph legibility (#566): the pair and topic counts in the header and the transport
   filter counts follow the view (the topic, node and internal-topic filters, and changes only in a
   comparison), an unmatched endpoint count has its own muted line on the node, the transport badges and

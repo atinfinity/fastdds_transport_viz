@@ -1394,6 +1394,41 @@ test('problems: a document without severities says so and counts nothing as a se
   assert.equal(await page.count('#problems-tools [data-level=error]'), 0);
 }));
 
+test('problems: a document without severities lists its warnings only until the reasons are ticked (#566)', opts, () => browser.withPage(url('?src=sample/services.json'), async (page) => {
+  await openTab(page, 'problems');
+  const codes = () => page.evaluate(`[...document.querySelectorAll('#problems-body tr')].map(tr => tr.dataset.code)`);
+  assert.ok(!(await codes()).includes('both-shm-locators'));
+  assert.equal(await page.evaluate(`document.querySelector('#problems-tools [data-level=reason]').checked`), false);
+  assert.match(await page.text('#problems-note'), /Reasons are hidden; tick "reason"/);
+  await setChecked(page, '#problems-tools [data-level=reason]', true);
+  assert.ok((await codes()).includes('both-shm-locators'));
+  const note = await page.text('#problems-note');
+  assert.doesNotMatch(note, /Reasons are hidden/);
+  assert.match(note, /written before severities/);
+  assert.doesNotMatch(note, /The counts (cover the view|are those of)/);   // a legacy note keeps out the counts sentence
+}));
+
+test('problems: diff_before.json lists no both-shm-locators until the reasons are ticked (#566)', opts, () => browser.withPage(url('?src=sample/diff_before.json'), async (page) => {
+  await openTab(page, 'problems');
+  const codes = () => page.evaluate(`[...document.querySelectorAll('#problems-body tr')].map(tr => tr.dataset.code)`);
+  assert.ok(!(await codes()).includes('both-shm-locators'));
+  await setChecked(page, '#problems-tools [data-level=reason]', true);
+  assert.ok((await codes()).includes('both-shm-locators'));
+}));
+
+test('problems: junction.json, without severities, still lists its warnings by default (#566)', opts, () => browser.withPage(url('?src=sample/junction.json'), async (page) => {
+  await openTab(page, 'problems');
+  const codes = await page.evaluate(`[...document.querySelectorAll('#problems-body tr')].map(tr => tr.dataset.code)`);
+  assert.ok(codes.includes('rtps-packets-lost'), codes.join());
+}));
+
+test('problems: a document with severities keeps its listing (#566)', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  await openTab(page, 'problems');
+  assert.ok((await page.count('#problems-body tr')) > 0);
+  assert.equal(await page.count('#problems-tools [data-level=reason]'), 0);
+  assert.doesNotMatch(await page.text('#problems-note'), /Reasons are hidden/);
+}));
+
 test('problems: the comparison marks codes that appeared and went away; a diff file counts its changed pairs', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
   const before = load('shm_split.json');
   const after = structuredClone(before);

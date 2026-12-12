@@ -155,6 +155,7 @@
   "no-matching-reader": "No subscription was discovered for this topic.",
   "no-traffic-observed": "The writer's participant publishes statistics but sent no packets to any locator of the reader during the observation window. On a large system it can also mean that the tool did not receive the samples that would have shown the traffic: the document-level stats-samples-lost warning and stats.samples_lost say whether any were lost (the counters are shared by all statistics readers, so the loss cannot be attributed to this pair).",
   "reader-no-shm-locator": "The reader's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM).",
+  "rtps-packets-lost": "The reader's participant reported RTPS packets from the writer's participant to the reader's unicast locators as lost (RTPS_LOST, sequence-number gaps) during the observation: the link drops packets. The count covers all traffic between the two participants (other topics and discovery included), so every pair between them shows it. Reliable pairs recover the samples by resends (RESENT_DATAS), best-effort pairs lose them.",
   "same-host-guid": "Writer and reader GUID prefixes share the same first 4 bytes, which is how Fast DDS decides both participants run on the same host.",
   "shm-stale-files": "Fast DDS files in the shared-memory directory whose lock nobody holds: their owner process ended without cleaning up (a crash or a kill). They keep consuming /dev/shm.",
   "writer-no-shm-locator": "The writer's participant announces no SHM locator: SHM transport is not instantiated on its side (e.g. FASTDDS_BUILTIN_TRANSPORTS=UDPv4, or an XML profile without SHM)."
@@ -237,7 +238,7 @@
    "is_ros_topic": true,
    "kind": "topic",
    "latency_s": 0.00020958337500000002,
-   "lost_packets": 0,
+   "lost_packets": 2,
    "pairs": [
     {
      "confidence": "certain",
@@ -279,9 +280,9 @@
        "acknacks": 3,
        "gaps": 0,
        "heartbeats": 3,
-       "lost_packets": 0,
+       "lost_packets": 2,
        "nackfrags": 0,
-       "resent_datas": 0
+       "resent_datas": 2
       },
       "throughput_bytes_per_s": null,
       "transports": [
@@ -292,8 +293,8 @@
       "common-udpv4-locator",
       "datasharing-disabled-writer",
       "measured-udpv4-traffic",
-      "no-traffic-observed",
       "reader-no-shm-locator",
+      "rtps-packets-lost",
       "same-host-guid"
      ],
      "reader_guid": "01.0f.40.ec.12.00.00.00.00.00.00.00|00.00.14.04",
@@ -308,7 +309,7 @@
      ],
      "transport": "UDPv4",
      "warnings": [
-      "no-traffic-observed"
+      "rtps-packets-lost"
      ],
      "writer_guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
      "writer_host": "hosta0000001",
@@ -788,7 +789,7 @@
      ]
     }
    ],
-   "resent_datas": 0,
+   "resent_datas": 2,
    "throughput_bytes_per_s": null,
    "topic": "/chatter",
    "type": "std_msgs/msg/String",

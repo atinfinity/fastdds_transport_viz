@@ -825,6 +825,31 @@ test('compareCells: numbers numerically, missing values last both ways (#144)', 
 // ------------------------------------------------------------------ problems (#256)
 
 const SAMPLES = fs.readdirSync(path.join(__dirname, '..', 'sample')).filter(n => n.endsWith('.json'));
+test('no sample pair has a measured-*-traffic reason together with no-traffic-observed (#566)', () => {
+  for (const name of SAMPLES) {
+    const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', name), 'utf8'));
+    for (const t of doc.topics || []) for (const p of t.pairs || []) {
+      const codes = [...(p.reasons || []), ...(p.warnings || []), ...(p.problem_codes || [])];
+      const measured = codes.some(c => /^measured-.*-traffic$/.test(c));
+      assert.ok(!(measured && codes.includes('no-traffic-observed')), `${name} ${t.topic} ${p.writer_node}->${p.reader_node}`);
+    }
+  }
+});
+
+test('a sample topic counts the lost and resent packets of its pairs (#566)', () => {
+  // the analyzer adds each pair's statistics to the topic once (a shared one is not counted twice),
+  // so a topic total lies between its largest pair and the sum of its pairs
+  for (const name of SAMPLES) {
+    const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample', name), 'utf8'));
+    for (const t of doc.topics || []) for (const [topicKey, pairKey] of [['lost_packets', 'lost_packets'], ['resent_datas', 'resent_datas']]) {
+      if (typeof t[topicKey] !== 'number') continue;
+      const each = (t.pairs || []).map(p => p.measured?.reliability?.[pairKey] ?? 0);
+      const sum = each.reduce((a, b) => a + b, 0), max = Math.max(0, ...each);
+      assert.ok(t[topicKey] >= max && t[topicKey] <= sum, `${name} ${t.topic} ${topicKey} ${t[topicKey]} for pairs ${each.join(',')}`);
+    }
+  }
+});
+
 const doctorOf = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'doctor', name), 'utf8'));
 const problemsIn = (doc, filter) => M.problemsOf(doc, filter ? M.visiblePairs(M.buildModel(doc), filter) : M.buildModel(doc).pairs, filter);
 const brief = r => r.problems.map(p => ({ code: p.code, severity: p.severity, pairs: p.pairs, topics: p.topics }));

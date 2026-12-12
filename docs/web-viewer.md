@@ -293,8 +293,9 @@ says so:
 - `doctor` without `--all` leaves out what is not a ROS topic. The viewer has no such filter.
 
 A document written before these fields existed has no severities. The tab then shows no
-number, lists the raw reasons and warnings under **Found as** `reason` or `warning`, and says
-that the counts may differ from `doctor`, which leaves out a code that another one explains.
+number, lists the raw warnings under **Found as** `warning`, and says that the counts may differ
+from `doctor`, which leaves out a code that another one explains. Its raw reasons, normal ones
+such as `both-shm-locators` among them, are hidden until **Found as** `reason` is ticked.
 
 A code that appeared is marked `+`, and one that went away leaves a row marked `-`: in live
 mode for three frames (the first frame of a restarted server is compared with nothing), and in a

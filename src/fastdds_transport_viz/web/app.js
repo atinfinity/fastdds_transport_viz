@@ -55,7 +55,7 @@
     before: null, changes: null, hold: null, previousLive: null, key: 'node', changesOnly: false,
     // the Problems tab (#256): what is listed; which codes appeared and went away, over the
     // whole documents ({added, removed}, null when there is nothing to compare), held in live mode
-    severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
+    severities: new Set(['error', 'warning']), kinds: new Set(['warning']),
     problemMarks: null, problemsIncomparable: false,
     fresh: null, freshProblems: null,   // the newest live frame's own changes / new codes: drawn with `fresh` (#563)
     newDoc: false, flashOk: false, pillFlash: false, pillTotal: 0,
@@ -884,8 +884,10 @@
   /** What the counts are over, and what they are not: the tab never differs from doctor unsaid. */
   function problemsNote(report) {
     const parts = [`${report.pairs} of ${plural(report.totalPairs, 'pair')} in view.`];
-    if (report.legacy) parts.push('This document was written before severities: the codes are its raw reasons and warnings, and the counts may differ from doctor, which leaves out the codes another one explains.');
-    else if (report.complete) parts.push('The counts are those of transport_viz doctor --all on this document.');
+    if (report.legacy) {
+      parts.push('This document was written before severities: the codes are its raw reasons and warnings, and the counts may differ from doctor, which leaves out the codes another one explains.');
+      if (!state.kinds.has('reason')) parts.push('Reasons are hidden; tick "reason" above to show them.');
+    } else if (report.complete) parts.push('The counts are those of transport_viz doctor --all on this document.');
     else parts.push('The counts cover the view; transport_viz doctor --all on this document counts all of it (clear the filters and show the internal topics for the same).');
     if (state.problemsIncomparable) parts.push('Only one of the two documents has severities, so the problems that appeared or went away are not marked.');
     return parts.join(' ');
@@ -1393,7 +1395,7 @@
     d3.select('#width-group').classed('kept', widthOn());
     d3.select('#table-tools').classed('kept', state.collapsed.size > 0);
     const asSet = (set, values) => set.size === values.length && values.every(v => set.has(v));
-    d3.select('#problems-tools').classed('kept', !asSet(state.severities, ['error', 'warning']) || !asSet(state.kinds, ['warning', 'reason']));
+    d3.select('#problems-tools').classed('kept', !asSet(state.severities, ['error', 'warning']) || !asSet(state.kinds, ['warning']));
     d3.select('#more').attr('aria-expanded', String(state.more));
     d3.selectAll('#detail button').attr('aria-checked', function () { return String(this.dataset.detail === state.detail); })
       .attr('tabindex', function () { return this.dataset.detail === state.detail ? '0' : '-1'; });
