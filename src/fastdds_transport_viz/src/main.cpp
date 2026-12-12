@@ -2570,8 +2570,8 @@ int main(int argc, char ** argv)
     if (g_rclcpp_initialized && !rclcpp::ok()) {
       // SIGINT/SIGTERM shut the context down while the node was being created: that is the
       // interrupted run, not a failure of rclcpp::init or of the node
-      std::cerr << "transport_viz " << o.command
-                << ": interrupted before the observation ended\n";
+      std::cerr << "transport_viz " << o.command << ": interrupted before the observation ended ("
+                << fastdds_transport_viz::printable(e.what()) << ")\n";
       return 3;
     }
     std::cerr << "transport_viz " << o.command << ": " << fastdds_transport_viz::printable(e.what())
