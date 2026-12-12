@@ -1572,12 +1572,15 @@ test('loading: a diff whose before is not a document names the cause, not the ne
 test('loading: a file that is not a document leaves the sample and its chip alone (#566)', opts, () => browser.withPage(url('?sample=1'), async (page) => {
   await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
   await page.evaluate(`(() => {
-    window.alert = () => {};
+    window.__alerts = [];
+    window.alert = (m) => window.__alerts.push(String(m));
     const dt = new DataTransfer();
     dt.items.add(new File(['{"a": 1}'], 'other.json', { type: 'application/json' }));
     document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, cancelable: true }));
   })()`);
-  await new Promise(r => setTimeout(r, 300));
+  // the file reached the loader and was turned down, once
+  await page.waitFor('window.__alerts.length > 0', 'the rejection');
+  assert.equal(await page.evaluate('window.__alerts.length'), 1);
   await page.click('#width-bytes');   // any re-render
   assert.equal(await page.text('#meta .stat.sample'), 'SAMPLE');
 }));
