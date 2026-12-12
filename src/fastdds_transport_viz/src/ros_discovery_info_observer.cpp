@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdio>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -203,17 +202,6 @@ dds::DomainParticipant * create_participant_without_shm(dds::DomainParticipant *
 }
 #endif
 
-// Report a failed delete_* call on stderr; a destructor must not throw.
-template<typename ReturnCode>
-void check_delete(const char * what, const ReturnCode & ret)
-{
-  if (!retcode_ok(ret)) {
-    std::fprintf(
-      stderr, "fastdds_transport_viz: %s failed (return code %d)\n", what,
-      retcode_value(ret));
-  }
-}
-
 }  // namespace
 
 dds::TypeSupport RosDiscoveryInfoObserver::make_type_support()
@@ -270,16 +258,16 @@ void RosDiscoveryInfoObserver::release()
 {
   // the entities are created without listeners, so there is nothing to detach
   if (reader_ != nullptr) {
-    check_delete("delete_datareader", subscriber_->delete_datareader(reader_));
+    warn_if_failed("delete_datareader", subscriber_->delete_datareader(reader_));
   }
   if (subscriber_ != nullptr) {
-    check_delete("delete_subscriber", participant_->delete_subscriber(subscriber_));
+    warn_if_failed("delete_subscriber", participant_->delete_subscriber(subscriber_));
   }
   if (topic_ != nullptr) {
-    check_delete("delete_topic", participant_->delete_topic(topic_));
+    warn_if_failed("delete_topic", participant_->delete_topic(topic_));
   }
   if (owned_participant_ != nullptr) {
-    check_delete(
+    warn_if_failed(
       "delete_participant",
       dds::DomainParticipantFactory::get_instance()->delete_participant(owned_participant_));
   }

@@ -595,16 +595,10 @@ DiscoveryObserver::~DiscoveryObserver()
 {
   if (participant_ != nullptr) {
     // detach this (the listener) first, so no callback can reach a half-destroyed observer
-    if (!retcode_ok(participant_->set_listener(nullptr))) {
-      std::fprintf(stderr, "fastdds_transport_viz: failed to detach the participant listener\n");
-    }
-    const auto ret = dds::DomainParticipantFactory::get_instance()->delete_participant(
-      participant_);
-    if (!retcode_ok(ret)) {
-      std::fprintf(
-        stderr, "fastdds_transport_viz: delete_participant failed (return code %d)\n",
-        retcode_value(ret));
-    }
+    warn_if_failed("set_listener(nullptr)", participant_->set_listener(nullptr));
+    warn_if_failed(
+      "delete_participant",
+      dds::DomainParticipantFactory::get_instance()->delete_participant(participant_));
   }
 }
 

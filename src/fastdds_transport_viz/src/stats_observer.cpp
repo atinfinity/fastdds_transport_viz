@@ -172,11 +172,15 @@ StatsObserver::~StatsObserver()
       &rtps_lost_, &resent_datas_, &heartbeat_count_, &gap_count_, &acknack_count_,
       &nackfrag_count_})
   {
-    if (r->reader) {subscriber_->delete_datareader(r->reader);}
-    if (r->topic && r->owns_topic) {participant_->delete_topic(r->topic);}
+    if (r->reader) {
+      warn_if_failed("delete_datareader", subscriber_->delete_datareader(r->reader));
+    }
+    if (r->topic && r->owns_topic) {
+      warn_if_failed("delete_topic", participant_->delete_topic(r->topic));
+    }
   }
   if (subscriber_) {
-    participant_->delete_subscriber(subscriber_);
+    warn_if_failed("delete_subscriber", participant_->delete_subscriber(subscriber_));
   }
 }
 

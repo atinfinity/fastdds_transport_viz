@@ -7,6 +7,7 @@
 #define FASTDDS_TRANSPORT_VIZ__FASTDDS_COMPAT_HPP_
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 #if __has_include(<fastdds/config.hpp>)
@@ -125,6 +126,17 @@ inline int retcode_value(const eprosima::fastrtps::types::ReturnCode_t & code)
   return static_cast<int>(code());
 }
 #endif
+
+/// Print one stderr line when a Fast DDS call made during teardown does not return OK.
+/// Never throws, so destructors can use it.
+template<typename ReturnCode>
+void warn_if_failed(const char * what, const ReturnCode & ret)
+{
+  if (!retcode_ok(ret)) {
+    std::fprintf(
+      stderr, "warning: %s failed at exit (return code %d)\n", what, retcode_value(ret));
+  }
+}
 
 /// Accessors over the discovery data of a remote endpoint (2.x: WriterProxyData /
 /// ReaderProxyData; 3.x: PublicationBuiltinTopicData / SubscriptionBuiltinTopicData).
