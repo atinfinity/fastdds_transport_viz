@@ -331,6 +331,24 @@ viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.
 `transport_viz --watch --json` をサブプロセスとして実行し、viewer と、新しい文書ごとの
 Server-Sent Events ストリームを配信します。
 
+<!-- keep in sync with the text below -->
+```mermaid
+sequenceDiagram
+    participant B as ブラウザ
+    participant W as transport_viz_web
+    participant T as transport_viz --watch --json
+    W->>T: サブプロセスとして実行
+    B->>W: GET / (index.html?live=1 へリダイレクト)
+    B->>W: /events に接続
+    W-->>B: 最新の文書をすぐ送る
+    loop 新しい文書ごと
+        T-->>W: 文書 (1 行)
+        W-->>B: /events で文書を送る
+    end
+    B->>W: GET /latest.json
+    W-->>B: 最新の文書
+```
+
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1
 # transport_viz_web: listening on http://127.0.0.1:8765/  (serving .../share/fastdds_transport_viz/web)

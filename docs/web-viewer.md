@@ -367,6 +367,24 @@ clears, like the CLI's `--watch`.
 `transport_viz --watch --json` as a subprocess and serves the viewer together with a
 Server-Sent Events stream of every new document:
 
+<!-- keep in sync with the text below -->
+```mermaid
+sequenceDiagram
+    participant B as browser
+    participant W as transport_viz_web
+    participant T as transport_viz --watch --json
+    W->>T: runs as a subprocess
+    B->>W: GET / (redirects to index.html?live=1)
+    B->>W: connects to /events
+    W-->>B: latest document at once
+    loop every new document
+        T-->>W: document (one line)
+        W-->>B: document over /events
+    end
+    B->>W: GET /latest.json
+    W-->>B: most recent document
+```
+
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1
 # transport_viz_web: listening on http://127.0.0.1:8765/  (serving .../share/fastdds_transport_viz/web)

@@ -18,6 +18,10 @@ Forthcoming
 * ``docs/statistics.md``, ``pitfalls.md`` and ``data-sharing.md`` and their ``.ja.md`` have
   three diagrams (#546): the statistics topics and what they feed, the pitfalls by symptom
   and the confidence of a data-sharing verdict. No change to the tool itself.
+* ``docs/cli.md``, ``web-viewer.md`` and ``getting-started.md`` and their ``.ja.md`` have one
+  diagram each (#546): how the subcommands relate through the ``--json`` document, the live mode
+  of the web viewer and the five steps of getting started; ``docs/multi-host-design.md`` draws its
+  overview as Mermaid. No change to the tool itself.
 
 2.11.0 (2026-12-11)
 -------------------

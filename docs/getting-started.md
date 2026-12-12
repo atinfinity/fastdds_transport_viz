@@ -7,6 +7,20 @@ and Rolling) or `rmw_fastrtps_dynamic_cpp` (Humble, Jazzy and Lyrical; Rolling n
 ships it). How it differs from `ros2 doctor`, `rqt_graph` and Fast DDS Monitor is in
 [Compared with other tools](comparison.md).
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    S1["1. Build it"]
+    S2["2. First run<br/>ros2 transport list"]
+    S3["3. Measure<br/>--stats"]
+    S4["4. Keep watching<br/>--watch"]
+    S5["5. See it in the browser<br/>transport_viz_web"]
+    S1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 --> S5
+```
+
 | ROS 2 distribution | Fast DDS | Notes |
 |---|---|---|
 | Humble (Ubuntu 22.04) | 2.6 | prediction only: the Humble binary has no statistics module, so `--stats` measures nothing; same-host peers show only their SHM locator (see [how-it-works](how-it-works.md#fast-dds-26-ros-2-humble)) |

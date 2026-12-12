@@ -104,6 +104,26 @@ a server for assistants, described in [MCP server](mcp.md), the
 [the way back](#unbag-a-bag-back-as-a-recording) and the
 [drawing of a document](#graph-a-document-as-mermaid-or-dot).
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    DDS["DDS domain"]
+    LIST["list"]
+    DOC["document<br/>(--json)"]
+    REC["recording<br/>(--watch --json)"]
+    BAGDIR["rosbag2 bag"]
+    READ["diff / whatif / graph"]
+    DIAG["doctor / check / advise"]
+    DDS -->|"observes"| LIST
+    LIST -->|"--watch --json"| REC
+    REC -->|"bag"| BAGDIR
+    BAGDIR -->|"unbag"| REC
+    LIST -->|"--json"| DOC
+    DOC -->|"read it, observe nothing"| READ
+    DOC -->|"if given, observe nothing"| DIAG
+    DDS -.->|"observe it when<br/>no document is given"| DIAG
+```
+
 ## What it prints
 
 ### Simple and detailed

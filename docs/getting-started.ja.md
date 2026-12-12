@@ -7,6 +7,20 @@
 `rmw_fastrtps_cpp` (Jazzy、Lyrical、Rolling の既定 RMW) か `rmw_fastrtps_dynamic_cpp` (Humble、Jazzy、Lyrical。Rolling には含まれなくなりました) を使っている必要があります。
 `ros2 doctor`、`rqt_graph`、Fast DDS Monitor との違いは[他のツールとの違い](comparison.ja.md)を参照してください。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    S1["1. ビルド"]
+    S2["2. 最初の実行<br/>ros2 transport list"]
+    S3["3. 実測する<br/>--stats"]
+    S4["4. 見続ける<br/>--watch"]
+    S5["5. ブラウザで見る<br/>transport_viz_web"]
+    S1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 --> S5
+```
+
 | ROS 2 ディストリビューション | Fast DDS | 備考 |
 |---|---|---|
 | Humble (Ubuntu 22.04) | 2.6 | 予測のみ: Humble のバイナリには statistics モジュールが無く `--stats` は何も測れない。同一ホストの相手は SHM locator しか見えない ([仕組み](how-it-works.ja.md#fast-dds-26-ros-2-humble) 参照) |

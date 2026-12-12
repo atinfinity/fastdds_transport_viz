@@ -81,26 +81,26 @@ Facts about the document that matter for this design:
 One agent per host. One aggregator that pulls from the agents. The viewer and the CLI talk
 to the aggregator only.
 
-```
- host A (PC)                 host B (Jetson)            host C
-+------------------+        +------------------+       +------------------+
-| transport_viz_web|        | transport_viz_web|       | transport_viz_web|
-|  (agent)         |        |  (agent)         |       |  (agent)         |
-| /latest.json     |        | /latest.json     |       | /latest.json     |
-| /events          |        | /events          |       | /events          |
-+--------^---------+        +--------^---------+       +--------^---------+
-         |  HTTP GET (pull)         |                          |
-         +-----------+--------------+--------------------------+
-                     |
-             +-------v--------+
-             | transport_viz_ |   merges the latest document of each agent
-             | hosts          |
-             | (aggregator)   |
-             +---+--------+---+
-                 |        |
-     /merged.json  /merged/events          --json, text table
-                 |        |
-          web viewer    CLI / rqt / Foxglove / MCP
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart TB
+    subgraph HA["host A (PC)"]
+        AA["transport_viz_web (agent)<br/>/latest.json<br/>/events"]
+    end
+    subgraph HB["host B (Jetson)"]
+        AB["transport_viz_web (agent)<br/>/latest.json<br/>/events"]
+    end
+    subgraph HC["host C"]
+        AC["transport_viz_web (agent)<br/>/latest.json<br/>/events"]
+    end
+    AGG["transport_viz_hosts (aggregator)<br/>merges the latest document of each agent"]
+    VIEW["web viewer"]
+    CLI["CLI / rqt / Foxglove / MCP"]
+    AA -->|"pulled by HTTP GET"| AGG
+    AB -->|"pulled by HTTP GET"| AGG
+    AC -->|"pulled by HTTP GET"| AGG
+    AGG -->|"/merged.json, /merged/events"| VIEW
+    AGG -->|"--json, text table"| CLI
 ```
 
 The aggregator can run on any of the hosts or on a laptop. Agents never talk to each other.
