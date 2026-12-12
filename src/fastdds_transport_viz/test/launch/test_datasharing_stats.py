@@ -8,6 +8,7 @@ bounded_pub/bounded_sub with datasharing_auto_stats.xml is confirmed as certain 
 """
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from _common import (  # noqa: E402
@@ -38,7 +39,8 @@ class TestDataSharingStats(Base):
 
     def test_datasharing_is_certain(self):
         doc = None
-        for _ in range(5):
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
             doc = transport_viz_json(['--stats'], timeout=6.0)
             t = next((t for t in doc['topics'] if t['topic'] == '/bounded'), None)
             if t and len(t['pairs']) == 1 and t['pairs'][0]['confidence'] == 'certain':

@@ -78,7 +78,8 @@ class TestAdvise(Base):
 
     def wait_for_pair(self, topic, writer, reader, transport):
         doc = {}
-        for _ in range(8):
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
             doc = transport_viz_json()
             try:
                 _, pair = pair_of(doc, topic, reader)

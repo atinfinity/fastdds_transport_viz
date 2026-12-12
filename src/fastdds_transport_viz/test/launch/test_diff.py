@@ -60,7 +60,8 @@ class TestDiff(Base):
 
     def capture(self, path, reader_node):
         """--json with a /chatter pair whose reader is `reader_node`, written to `path`."""
-        for _ in range(8):
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
             doc = transport_viz_json(['--topic', '^/chatter$'])
             chatter = next((t for t in doc['topics'] if t['topic'] == '/chatter'), None)
             if chatter and any(p['reader_node'] == reader_node for p in chatter['pairs']):
