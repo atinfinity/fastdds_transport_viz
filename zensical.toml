@@ -11,6 +11,8 @@ repo_name = "atinfinity/fastdds_transport_viz"
 edit_uri = "edit/main/docs/"
 docs_dir = "docs"
 site_dir = "site"
+# Left navigation: section headings set apart from their pages.
+extra_css = ["stylesheets/extra.css"]
 
 nav = [
   { "Home" = "index.md" },
