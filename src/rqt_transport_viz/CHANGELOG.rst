@@ -2,6 +2,11 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The event stream bounds Qt's read buffer to 1 MiB (part of #559): a stream the panel does not
+  keep up with now pushes back on ``transport_viz_web`` instead of growing in memory.
+
 2.11.0 (2026-12-11)
 -------------------
 * No changes.
