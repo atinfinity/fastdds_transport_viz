@@ -1253,6 +1253,29 @@ test('problems: no summary for a document without severities, and the browser is
   assert.equal(await page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
 }));
 
+/** Add `cls` to the first `host` and read the animation of the first `sel` under it (the host itself when sel is empty). */
+const animationOf = (host, cls, sel = '') => `(() => { const h = document.querySelector(${JSON.stringify(host)}); h.classList.add(...${JSON.stringify(cls)}); return getComputedStyle(${sel ? `h.querySelector(${JSON.stringify(sel)})` : 'h'}).animationName; })()`;
+
+test('motion: on reduced motion a fresh row, edge and pill do not animate and an arrow does not transition (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  await page.evaluate("(document.querySelector('.tab[data-view=\"table\"]').click(), true)");
+  assert.equal(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
+  assert.equal(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
+  assert.equal(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"), '0s');
+}));
+
+test('motion: with no preference a fresh element animates once and an arrow fades, and a comparison marks nothing fresh (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json&diff=sample/shm_split.json'), async (page) => {
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  assert.equal(await page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), false);
+  assert.equal(await page.evaluate("document.querySelectorAll('.fresh, .flash').length"), 0, 'only a live frame is fresh');
+  await page.evaluate("(document.querySelector('.tab[data-view=\"table\"]').click(), true)");
+  assert.notEqual(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
+  assert.notEqual(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
+  assert.notEqual(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
+  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"));
+  assert.ok(dur >= 0.1 && dur <= 0.15, `transition ${dur}s`);
+}));
+
 test('problems: the rows of doctor --all, severities behind their checkboxes', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
   const golden = doctorRows('shm_split.json');
   const serious = golden.filter(r => r[0] !== 'info');

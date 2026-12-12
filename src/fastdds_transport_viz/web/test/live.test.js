@@ -466,6 +466,61 @@ test('live mode: a problem that appears or goes away is marked for three frames 
   }
 });
 
+test('live mode: the newest frame lights what changed, with a class that the next frame takes away (#563)', opts, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-fresh-'));
+  const stepFile = path.join(dir, 'step');
+  const step = value => fs.writeFileSync(stepFile, String(value));
+  const code = 'shm-ipc-namespace-split';
+  const split = load('shm_split.json');
+  const healed = structuredClone(split);
+  for (const tp of healed.topics) for (const p of tp.pairs) p.problem_codes = p.problem_codes.filter(c => c !== code);
+  const unchanged = structuredClone(load('diff.json'));
+  delete unchanged.changes;
+  // frame-0 and frame-1 are the same pairs but for the split, frame-2 and frame-3 a diff and the same without its changes
+  const docs = [healed, split, split, load('diff_before.json'), load('diff.json'), unchanged];
+  const files = docs.map((doc, i) => {
+    const file = path.join(dir, `frame${i}.json`);
+    fs.writeFileSync(file, JSON.stringify(doc));
+    return file;
+  });
+  const browser = await cdp.launch();
+  const server = await startServer(stepFile, files);
+  const page = await browser.open(`${server.base}/index.html?view=detailed&live=1`);
+  const frame = async i => {
+    step(i);
+    await page.waitFor(`document.getElementById("meta").textContent.includes("frame-${i}")`, `frame ${i} on screen`);
+  };
+  const fresh = sel => page.evaluate(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  const problemRow = 'tr.fresh[data-code="shm-ipc-namespace-split"]';
+  try {
+    await frame(0);
+    assert.equal(await fresh('.fresh, .flash'), 0, 'the first frame lights nothing');
+    await frame(1);
+    assert.equal(await fresh('#problems-tab .count.flash'), 1, 'the count went up');
+    await page.evaluate(`(document.querySelector('.tab[data-view="problems"]').click(), true)`);
+    assert.equal(await fresh(`#problems-body ${problemRow}`), 1, 'the new problem is lit');
+    await frame(2);
+    assert.equal(await fresh(`#problems-body ${problemRow}`), 0, 'the next frame takes it away');
+    assert.equal(await fresh('#problems-tab .count.flash'), 0);
+    await frame(3);
+    await page.evaluate(`(document.querySelector('.tab[data-view="graph"]').click(), true)`);
+    await frame(4);
+    assert.ok(await fresh('#graph g.edge.fresh') > 0, 'a changed arrow is lit');
+    assert.ok(await fresh('#graph g.edge.fresh.added, #graph g.edge.fresh.changed') > 0);
+    await page.evaluate(`(document.querySelector('.tab[data-view="table"]').click(), true)`);
+    assert.ok(await fresh('#pairs-body tr.fresh') > 0, 'a changed pair row is lit');
+    await frame(5);
+    await page.evaluate(`(document.querySelector('.tab[data-view="graph"]').click(), true)`);
+    assert.equal(await page.evaluate("[...document.querySelectorAll('.fresh')].map(e => e.tagName + ' ' + e.getAttribute('class')).join('|')"), '', 'the next frame takes them away');
+    page.checkErrors();
+  } finally {
+    await page.close();
+    await browser.close();
+    await server.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('live mode: a restarted server is not compared with the stream before it (#256)', opts, async (t) => {
   const code = 'shm-ipc-namespace-split';
   const split = load('shm_split.json');

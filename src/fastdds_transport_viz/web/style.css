@@ -404,3 +404,15 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #merged-table .badge.flag.unknown { background: var(--warn); }
 #panel .mviews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #panel .mviews .vcard { flex: 1 1 140px; }
+
+/* Motion (#563): what the newest live frame changed lights up once, and the dim of a focus fades. Nothing loops, nothing moves
+   the layout; a reader who asked for reduced motion gets none of it (the classes stay, the rules do not apply). */
+@media (prefers-reduced-motion: no-preference) {
+  tr.fresh td { animation: fresh-row .6s ease-out; }
+  .edge.fresh path.halo { animation: fresh-halo .6s ease-out; }
+  .tab .count.flash { animation: flash-count .45s ease-out; }
+  .node, .edge, .pillcopy, .junction { transition: opacity .12s; }
+  @keyframes fresh-row { from { background: var(--added-bg); } }
+  @keyframes fresh-halo { from { opacity: .9; } }
+  @keyframes flash-count { from { transform: scale(1.25); } }
+}
