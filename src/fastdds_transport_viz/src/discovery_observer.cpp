@@ -594,7 +594,11 @@ uint32_t DiscoveryObserver::spdp_multicast_port() const
 DiscoveryObserver::~DiscoveryObserver()
 {
   if (participant_ != nullptr) {
-    dds::DomainParticipantFactory::get_instance()->delete_participant(participant_);
+    // detach this (the listener) first, so no callback can reach a half-destroyed observer
+    warn_if_failed("set_listener(nullptr)", participant_->set_listener(nullptr));
+    warn_if_failed(
+      "delete_participant",
+      dds::DomainParticipantFactory::get_instance()->delete_participant(participant_));
   }
 }
 

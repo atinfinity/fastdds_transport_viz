@@ -4,6 +4,12 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Exit hardening (#559): the discovery participant's listener is detached before the participant is
+  deleted, and a failed ``set_listener``/``delete_*`` call at exit (discovery, statistics and
+  ``ros_discovery_info`` observers) prints one ``warning:`` line on stderr instead of passing
+  silently. This does not fix the rare SIGSEGV at exit (7 in 2000 runs of ``--timeout 0.3`` under
+  load on arm64 before, 2 in 2000 after): it happens in a Fast DDS 3.x TypeLookup thread while a
+  participant is deleted, after the output was written, and stays open in #559.
 * ``transport_viz_web`` stops cleanly on SIGINT, SIGTERM and SIGHUP (part of #559): the handler
   asks the server to shut down instead of raising, which Python could drop inside a weakref
   callback and leave the server running; a stop by signal exits 0 without the ``stream ended`` line.

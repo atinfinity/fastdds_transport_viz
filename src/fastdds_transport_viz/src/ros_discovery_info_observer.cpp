@@ -256,11 +256,20 @@ RosDiscoveryInfoObserver::~RosDiscoveryInfoObserver()
 
 void RosDiscoveryInfoObserver::release()
 {
-  if (reader_ != nullptr) {subscriber_->delete_datareader(reader_);}
-  if (subscriber_ != nullptr) {participant_->delete_subscriber(subscriber_);}
-  if (topic_ != nullptr) {participant_->delete_topic(topic_);}
+  // the entities are created without listeners, so there is nothing to detach
+  if (reader_ != nullptr) {
+    warn_if_failed("delete_datareader", subscriber_->delete_datareader(reader_));
+  }
+  if (subscriber_ != nullptr) {
+    warn_if_failed("delete_subscriber", participant_->delete_subscriber(subscriber_));
+  }
+  if (topic_ != nullptr) {
+    warn_if_failed("delete_topic", participant_->delete_topic(topic_));
+  }
   if (owned_participant_ != nullptr) {
-    dds::DomainParticipantFactory::get_instance()->delete_participant(owned_participant_);
+    warn_if_failed(
+      "delete_participant",
+      dds::DomainParticipantFactory::get_instance()->delete_participant(owned_participant_));
   }
   reader_ = nullptr;
   subscriber_ = nullptr;
