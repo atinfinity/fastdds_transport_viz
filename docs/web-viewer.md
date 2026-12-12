@@ -486,7 +486,7 @@ stay as `transport_viz` wrote them. `/latest.json` also answers, with 200 and wi
 `X-Transport-Viz-Time-Ns: <time.time_ns() of this host>`, taken just before the headers are
 sent; no other path has it.
 
-With a `--bind` that is not a loopback address (`127.0.0.1`, `::1`, `localhost`), the server prints one
+With a `--bind` that is not a loopback address (`127.0.0.1`, `localhost`), the server prints one
 warning line to stderr at start and still starts: it has no authentication.
 
 ### Pages of another origin

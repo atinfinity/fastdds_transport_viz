@@ -815,7 +815,7 @@ def test_empty_agent_name_is_rejected(tmp_path):
     assert result.returncode == 2 and '--agent-name' in result.stderr
 
 
-def test_agent_validates_against_schema():
+def test_agent_validates_against_schema(tmp_path):
     schema = json.loads((PKG.parents[1] / 'schema' / 'transport_viz.schema.json').read_text())
     agent = schema['properties']['agent']
     assert agent['required'] == ['name', 'boot_id']
@@ -824,21 +824,29 @@ def test_agent_validates_against_schema():
     doc = json.loads(SAMPLE.read_text())
     jsonschema.validate(doc, schema)
     jsonschema.validate({**doc, 'agent': {'name': 'h', 'boot_id': 'ab'}}, schema)
+    proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / 'p'), str(tmp_path / 'm')))
+    try:
+        served = _wait_doc(base)[1]
+    finally:
+        proc.kill()
+        proc.wait()
+    assert 'agent' in served
+    jsonschema.validate(served, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({**doc, 'agent': {'name': 'h'}}, schema)
 
 
 @pytest.mark.parametrize('bind', ['127.0.0.1', 'localhost'])
 def test_loopback_bind_has_no_warning(tmp_path, bind):
-    proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / 'p'), str(tmp_path / 'm')))
-    proc.kill()
-    proc.wait()
     fake = tmp_path / 'fake_transport_viz.py'
+    fake.write_text(FAKE_FOREVER)
+    fake.chmod(0o755)
     proc = subprocess.Popen([sys.executable, str(SERVE), '--port', '0', '--bind', bind,
                              '--transport-viz', str(fake), str(SAMPLE), str(tmp_path / 'p'), str(tmp_path / 'm')],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         assert 'listening on' in proc.stdout.readline()
+        assert 'metrics:' in _stderr_line(proc, 'metrics:')
         proc.terminate()
         assert 'not a loopback' not in proc.stderr.read()
     finally:

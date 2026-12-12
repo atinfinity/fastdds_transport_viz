@@ -191,7 +191,7 @@ Read from source:
   bytes.
 - Hash and fold: MD5 over those addresses, then the 16-byte digest is read as 8 big-endian
   16-bit words and XORed into one `uint16`. The first prefix byte of the host part is the
-  XOR of the odd-numbered digest bytes and the second is the XOR of the even-numbered ones,
+  XOR of the digest bytes at indices 1, 3, …, 15 (0-based) and the second is the XOR of the ones at indices 0, 2, …, 14,
   so the byte order is swapped compared with a plain XOR of the digest.
 - With no non-loopback IPv4 address, the value is the same on every such host
   (`7f 01`).
