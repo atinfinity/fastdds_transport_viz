@@ -2,7 +2,7 @@
 
 This page is for nodes that run in containers or Kubernetes Pods when the transport is not the one you expected.
 
-Short answer: nodes in the same container, with `--network=host --ipc=host`, with `--network=container:A --ipc=container:A`, or in one Pod get `SHM`. Anything that splits the IPC namespace but shares the network gets `NONE`: the host id matches, so Fast DDS selects shared memory, and nothing arrives.
+Short answer: nodes in the same container, with `--network=host --ipc=host` or with `--network=container:A --ipc=container:A` get `SHM` (two containers of one Pod are predicted to, not measured). Nodes in separate network namespaces get `UDPv4`, whether or not they share `/dev/shm`. Anything that shares the network but splits the IPC namespace gets `NONE`: the host id matches, so Fast DDS selects shared memory, and nothing arrives. The tool reports it as `shm-ipc-namespace-split` when it can tell (see [Split IPC namespaces](#split-ipc-namespaces)).
 
 ## Run the tool where the nodes run {#run-the-tool-where-the-nodes-run}
 
@@ -64,8 +64,7 @@ data-sharing as well for a data-sharing pair (`data_sharing` OFF in its QoS prof
 When neither can be told, for example with the tool in a third IPC namespace and
 different port numbers on the two sides, the pair stays `SHM` (or `DATA_SHARING`), and
 `shm-not-visible` on the shared-memory line is the only hint. The node names of both sides
-are still shown: the tool reads them over UDP (see "Node names and the tool's own
-footprint" above, [#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112)).
+are still shown: the tool reads them over UDP (see [Node names and the tool's own footprint](how-it-works.md#node-names-and-the-tools-own-footprint), [#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112)).
 
 With `--stats` the writer's SHM traffic on such a pair is expected (it writes into the
 port file in its own `/dev/shm`; a data-sharing writer still sends heartbeats), so the pair

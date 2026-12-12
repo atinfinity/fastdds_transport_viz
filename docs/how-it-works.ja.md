@@ -748,7 +748,7 @@ participant の数)、`proof` (そのポートの held なロックが根拠に�
 
 ### IPC 名前空間の分断 {#split-ipc-namespaces}
 
-ネットワークを共有し `/dev/shm` を共有しないコンテナのペアを、ツールは `NONE`、`shm-ipc-namespace-split` と報告します。全文は[コンテナと Kubernetes](containers.ja.md#split-ipc-namespaces)にあります。
+ネットワークを共有し `/dev/shm` を共有しないコンテナのペアは `NONE` になり、ツールは判別できれば `shm-ipc-namespace-split` と報告します。全文は[コンテナと Kubernetes](containers.ja.md#split-ipc-namespaces)にあります。
 
 ## Docker と Kubernetes の構成 {#docker-and-kubernetes-configurations}
 

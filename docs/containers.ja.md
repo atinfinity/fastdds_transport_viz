@@ -4,7 +4,7 @@
 
 このページは、ノードをコンテナや Kubernetes の Pod で動かしていて、transport が想定と違う場合のためのものです。
 
-先に答えを言うと、同じコンテナ、`--network=host --ipc=host`、`--network=container:A --ipc=container:A`、1 つの Pod のノードは `SHM` になります。ネットワークは共有しても IPC 名前空間を分けると `NONE` になります。ホスト id が同じなので Fast DDS は共有メモリを選び、何も届かないためです。
+先に答えを言うと、同じコンテナ、`--network=host --ipc=host`、`--network=container:A --ipc=container:A` のノードは `SHM` になります (1 つの Pod の 2 つのコンテナも `SHM` と予測していますが、測定はしていません)。ネットワーク名前空間が別のノードは、`/dev/shm` を共有していても `UDPv4` です。ネットワークは共有しても IPC 名前空間を分けると `NONE` になります。ホスト id が同じなので Fast DDS は共有メモリを選び、何も届かないためです。ツールは判別できれば `shm-ipc-namespace-split` と報告します ([IPC 名前空間の分断](#split-ipc-namespaces) 参照)。
 
 ## ノードと同じ場所でツールを実行する {#run-the-tool-where-the-nodes-run}
 
@@ -64,7 +64,7 @@ data-sharing も無効にします (QoS プロファイルで `data_sharing` を
 どちらも分からない場合 (たとえばツールが 3 つ目の IPC 名前空間にいて、両側のポート番号が違う
 場合) はペアは `SHM` (または `DATA_SHARING`) のままで、手がかりは共有メモリ行の `shm-not-visible`
 だけです。両側のノード名は
-表示されます: ツールは UDP でノード名を読みます (上の「[ノード名とツール自身の痕跡](how-it-works.ja.md#node-names-and-the-tools-own-footprint)」、[#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112))。
+表示されます: ツールは UDP でノード名を読みます (「[ノード名とツール自身の痕跡](how-it-works.ja.md#node-names-and-the-tools-own-footprint)」、[#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112))。
 
 `--stats` 付きでは、このペアで writer の SHM トラフィックが計測されても想定どおり (writer は自分の
 `/dev/shm` のポートファイルに書き込むため。data-sharing の writer もハートビートは送る) なので、ペアは

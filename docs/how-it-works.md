@@ -804,7 +804,7 @@ viewer shows the same in the endpoint panel's `shm` row.
 
 ### Split IPC namespaces
 
-The tool reports a pair of containers that share the network but not `/dev/shm` as `NONE` with `shm-ipc-namespace-split`. The full text is on [Containers and Kubernetes](containers.md#split-ipc-namespaces).
+A pair of containers that share the network but not `/dev/shm` gets `NONE`; the tool reports it with `shm-ipc-namespace-split` when it can tell. The full text is on [Containers and Kubernetes](containers.md#split-ipc-namespaces).
 
 ## Docker and Kubernetes configurations
 
