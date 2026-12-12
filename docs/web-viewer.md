@@ -573,6 +573,47 @@ is about 24 000 series and 7.5 MB, built in about 50 ms - so keep the scrape int
 or above `--interval` and narrow it with `transport_viz_web --topic REGEX` when only
 some topics matter.
 
+## Merged view {#merged-view}
+
+With several hosts, `transport_viz_hosts` (one `transport_viz_web` agent per host,
+[Multi-host design](multi-host-design.md)) serves the viewer next to the merged document:
+
+```
+ros2 run fastdds_transport_viz transport_viz_hosts --agent http://pc:8765 --agent http://jetson:8765
+# open http://127.0.0.1:8766/?live=merged
+```
+
+`?live=merged` follows `/merged/events`. A merged document saved from
+`transport_viz_hosts --json` opens like any other file: `?src=`, drag and drop, or Open….
+The viewer tells it by its `merged_schema_version`. If the viewer is not found (an install
+without the web files), `/` is 404 and `/merged.json` still works.
+
+![merged view](images/web-viewer-merged.jpg)
+
+- **Band.** One chip per host under the header: the host id, its state (`connected`,
+  `stale`, `unreachable`, `incompatible`) and the estimated clock offset to the aggregator,
+  for example `+1.2 ms ± 0.4 ms`; a host that sent no time header has no offset. A `stale` host
+  is still merged, an `unreachable` or `incompatible` one has no document, so its chip
+  cannot be clicked. Warnings of the merge (a `host_id` collision) follow as `⚠` chips.
+  The same document with one host `stale`: ![stale host](images/web-viewer-merged-stale.jpg)
+- **Merged table.** The Merged tab has one row per pair: Topic, Writer, Writer owner,
+  Reader, Reader owner, Transport, Seen by (the hosts that saw it) and Flags
+  (`views-disagree`, `one-sided`, `ambiguous`). A row with a flag is marked as a warning.
+  A node name is shown where the endpoint could be resolved, the GUID is in its tooltip.
+- **Selecting a row** opens the side panel: what each host saw (transport, confidence,
+  problem codes; the authority is marked) side by side, and the writer and the reader end
+  with owner, ownership and `claimed_by`. A click on the row again, or ×, clears it.
+
+  ![a selected row](images/web-viewer-merged-panel.jpg)
+
+  A pair that only one host saw is `one-sided`, and has one view:
+
+  ![a one-sided pair](images/web-viewer-merged-onesided.jpg)
+
+- **A host chip** shows that host's own document in Graph, Table and Problems, as if it
+  were opened alone. The chip stays pressed, the tab Merged stays in the header. A click on
+  the same chip, or on the Merged tab, goes back to the table.
+
 ## Recording and replaying
 
 A transient problem - a pair that falls back to UDPv4 for ten seconds while a node

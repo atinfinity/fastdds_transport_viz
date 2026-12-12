@@ -4,6 +4,12 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Merged view in the web viewer (#558, part of #539): ``transport_viz_hosts`` serves the viewer
+  (``http://127.0.0.1:8766/?live=merged``), and a merged document opens by ``?src=`` or Open….
+  A band shows each host's state (``connected``, ``stale``, ``unreachable``) and clock offset; the
+  Merged tab lists the pairs with ``seen_by`` and the ``views-disagree``, ``one-sided`` and
+  ``ambiguous`` flags, a row opens what each host saw, and a host chip shows that host's document in
+  Graph, Table and Problems.
 * Exit hardening (#559): the discovery participant's listener is detached before the participant is
   deleted, and a failed ``set_listener``/``delete_*`` call at exit (discovery, statistics and
   ``ros_discovery_info`` observers) prints one ``warning:`` line on stderr instead of passing
