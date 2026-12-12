@@ -8,11 +8,11 @@ Forthcoming
   asks the server to shut down instead of raising, which Python could drop inside a weakref
   callback and leave the server running; a stop by signal exits 0 without the ``stream ended`` line.
 * ``transport_viz doctor``/``check``/``advise`` interrupted by a signal while the node is being
-  created say ``interrupted before the observation ended`` (exit status 3) instead of an rcl error
-  (part of #559).
+  created say ``interrupted before the observation ended`` with the error in parentheses (exit
+  status 3) instead of the bare rcl error (part of #559).
 * Tests (part of #559): the ``advise``, ``diff``, ``datasharing_stats`` and ``host_overflow`` launch
-  tests wait on a deadline instead of a fixed number of tries, and ``host_overflow`` has a 180 s
-  ``TIMEOUT``.
+  tests wait up to 60 s each time instead of a fixed number of tries, and their ``TIMEOUT`` holds
+  every wait (``advise`` and ``diff`` 300 s, ``host_overflow`` 180 s).
 * ``transport_viz_hosts`` serves the merge (part of #539): without ``--json`` it keeps running and answers
   ``/merged.json``, ``/merged/events`` (Server-Sent Events) and ``/hosts/<id>/latest.json`` on
   ``--bind``/``--port`` (default 127.0.0.1:8766), polling each agent every ``--poll`` seconds (default 1).

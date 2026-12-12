@@ -169,8 +169,8 @@ def test_latest_json(tmp_path):
 
 @pytest.mark.parametrize('signame', ['SIGTERM', 'SIGHUP', 'SIGINT'])
 def test_signal_reaps_transport_viz(tmp_path, signame):
-    # Ctrl-C unwinds into the cleanup; SIGTERM and SIGHUP have to be made to do the same,
-    # or transport_viz outlives the server that started it (#195).
+    # every one of them has to stop the server and run the cleanup, or transport_viz outlives
+    # the server that started it (#195); none may raise from the handler (#559)
     signum = getattr(signal, signame, None)
     if signum is None:
         pytest.skip(f'{signame} is not available on this platform')

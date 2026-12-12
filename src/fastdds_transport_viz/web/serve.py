@@ -500,7 +500,7 @@ def main(argv=None):
         if stream.ended and not signalled.is_set():
             print(f'transport_viz_web: {stream.ended}', file=sys.stderr)
             rc = 1 if proc.returncode else 0
-    except KeyboardInterrupt:
+    except KeyboardInterrupt:   # a Ctrl-C that came before the handlers above were set
         pass
     finally:
         if proc.poll() is None:
