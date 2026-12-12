@@ -26,7 +26,7 @@ flowchart LR
     EP --> TOOL
     TOOL --> RULES
     RULES --> OUT
-    STAT -.-> RULES
+    STAT -.->|"測定: confirmed / replaced / unchanged"| RULES
 ```
 
 ## 判定ルール {#decision-rules}
@@ -772,7 +772,7 @@ flowchart LR
     WA -->|"書き込む"| PA
     PA -.->|"待ち受ける reader はいない"| RB
     RB --> LOST["reader には何も届かない<br/>どちらの側にも<br/>エラーは出ない"]
-    LOST --> VNONE["NONE、certain<br/>shm-ipc-namespace-split"]
+    LOST -->|"ツールが判別できれば"| VNONE["NONE、certain<br/>shm-ipc-namespace-split"]
     WC -->|"書き込む"| PC
     PC --> RC
     RC --> VSHM["SHM"]

@@ -24,7 +24,7 @@ flowchart LR
     EP --> TOOL
     TOOL --> RULES
     RULES --> OUT
-    STAT -.-> RULES
+    STAT -.->|"measured: confirmed / replaced / unchanged"| RULES
 ```
 
 ## Decision rules
@@ -826,7 +826,7 @@ flowchart LR
     WA -->|"writes"| PA
     PA -.->|"no reader listens on it"| RB
     RB --> LOST["the reader receives nothing<br/>no error on either side"]
-    LOST --> VNONE["NONE, certain<br/>shm-ipc-namespace-split"]
+    LOST -->|"when the tool can tell"| VNONE["NONE, certain<br/>shm-ipc-namespace-split"]
     WC -->|"writes"| PC
     PC --> RC
     RC --> VSHM["SHM"]
