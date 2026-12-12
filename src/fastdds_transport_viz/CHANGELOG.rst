@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz_hosts`` (#556, part of #539): ``transport_viz_hosts --agent http://HOST:8765 --agent ... --json``
+  fetches ``/latest.json`` from the ``transport_viz_web`` of several hosts and prints one merged document
+  (``hosts``, ``participants`` with ownership, ``pairs`` with ``views`` and ``flags``, ``warnings``) with
+  its own schema ``schema/transport_viz_hosts.schema.json`` (``merged_schema_version`` 1). Exit status 0 if
+  an agent answered, 1 if none did, 2 for bad arguments.
 * ``transport_viz_web`` for several hosts (#552, part of #539): ``/latest.json`` answers with
   ``X-Transport-Viz-Time-Ns`` (the host's ``time.time_ns()``), every document of ``/latest.json``
   and ``/events`` has an ``agent`` object (``name``, ``boot_id``; ``--agent-name`` sets the name),

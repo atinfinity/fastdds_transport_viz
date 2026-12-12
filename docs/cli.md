@@ -1006,3 +1006,62 @@ The graph differs from that of the web viewer in three ways:
 Names come from the network or from a document of somebody else. They are written only inside quoted
 labels, with control characters in the visible form of the [text output](#names-with-control-characters) and what
 the format could read as syntax escaped (in Mermaid as `#34;`), and no identifier is made of a name.
+
+## `transport_viz_hosts`: the documents of several hosts as one {#transport_viz_hosts-the-documents-of-several-hosts-as-one}
+
+`transport_viz_hosts` asks the `transport_viz_web` of every host for `/latest.json` and prints one
+merged document ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556), part of
+[#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539)). It is a separate executable, not a
+`ros2 transport` command. Each host runs its own `transport_viz_web` (see the
+[web viewer](web-viewer.md#agent-and-clock-header)); the tool only reads from them and observes nothing itself.
+
+```bash
+ros2 run fastdds_transport_viz transport_viz_hosts \
+    --agent http://192.0.2.10:8765 --agent http://192.0.2.20:8765 --json
+```
+
+| Option | Meaning |
+|---|---|
+| `--agent URL` | `http://HOST[:PORT]` of one agent (port 80 if omitted); repeat for every host. At least one is required, and only `http` is accepted |
+| `--json` | print the merged document once and exit; required for now, because no other output exists yet |
+| `--samples N` | GETs per agent for the clock estimate, default 16 (at least 1) |
+| `--timeout SEC` | socket timeout of one request, default 5 (must be positive) |
+
+The agents are asked in parallel, each over one connection. The answer with the smallest round
+trip gives the clock offset of that host, and the body of the last answer is its document.
+
+The output is one JSON document (its schema is `schema/transport_viz_hosts.schema.json`) with
+`merged_schema_version: 1` and these keys:
+
+- `hosts`: one entry per `--agent`, in the order of the options, with an `id`, the `name` the agent
+  reports, its `state` (`connected`, `unreachable` or `incompatible`, with an `error` for the last two),
+  the `clock` estimate (left out when the agent sends no time header) and the agent's own `document`.
+- `participants`: every DDS participant with its `owner` and `ownership`: `assigned` (one agent
+  owns it), `ambiguous` (several agents claim it) or `unclaimed` (none does), plus `claimed_by` and `seen_by`.
+- `pairs`: the pairs of all agents merged by `(domain, writer GUID, reader GUID)`, with the
+  `views` of the agents, the `authority` (the agent that owns both ends, or null) and `flags`:
+  `views-disagree`, `one-sided` and `ambiguous`.
+- `warnings`: problems of the whole, such as `host-id-collision`.
+
+The rules behind these (who owns a participant, which view counts for a pair, why views are kept and not
+voted on) are in the [multi-host design](multi-host-design.md#merging-pairs).
+
+The agents are reached over plain HTTP, without authentication or encryption. Keep each
+`transport_viz_web` on its default `--bind 127.0.0.1` and reach it through an SSH tunnel, as the
+[web viewer page](web-viewer.md#agent-and-clock-header) advises for a `--bind` that is not loopback:
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 user@192.0.2.10 &
+ssh -N -L 8766:127.0.0.1:8765 user@192.0.2.20 &
+ros2 run fastdds_transport_viz transport_viz_hosts \
+    --agent http://127.0.0.1:8765 --agent http://127.0.0.1:8766 --json
+```
+
+A host that cannot be used does not stop the others: it appears in `hosts` with its `state`, and a line
+`warning: ...` is written to stderr for it, and for agents that report the same name.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | at least one agent answered |
+| 1 | no agent answered |
+| 2 | bad arguments (no `--agent`, no `--json`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive) |
