@@ -4,7 +4,7 @@
 
 理由コードは、判定の根拠になった事実 1 つの名前です (例: `reader-no-shm-locator`)。`!` で始まるものは警告です。`transport_viz --list-codes`、`ros2 transport codes`、JSON 出力の `reason_code_descriptions` / `reason_code_remedies` / `reason_code_severities` の 3 つのキーは、すべて同じ表 (コードごとに説明 1 つと対処 1 つ) から出ています。このページはその全件です。症状からコードを探すには [症状から引く](troubleshooting.ja.md) を、コードの使われ方は [仕組み](how-it-works.ja.md#reason-codes) を見てください。
 
-説明文と対処 (Fix) はツールの出力と同じ英語です。このページは表から生成され、表と食い違うとテストが落ちます ([更新手順](development.md#tests))。
+説明文と対処 (Fix) はツールの出力と同じ英語です。このページは表から生成され、表と食い違うとテストが落ちます ([更新手順](tests-and-ci.md#tests))。
 
 節は `transport_viz doctor` の重大度です。
 

@@ -54,7 +54,12 @@
 - [用語集](glossary.ja.md) — 9 つの用語を 1 行ずつ
 - [制限事項](limitations.ja.md) — 対象外のこと、検証済みの環境
 - [Architecture](architecture.md) (英語) — コンポーネント、1 回の実行の流れ、データモデル、Fast DDS 2.14/3.x の互換層、拡張ポイント
-- [開発・検証・テスト](development.md) (英語) — Docker 環境、パッケージ構成、検証ノード、マルチコンテナのシナリオ、テスト、規模の検証の手順、リリース手順、ロードマップ
+- [開発環境とシナリオ](development.md) (英語) — Docker 環境、パッケージ構成、検証ノード、マルチコンテナのシナリオ
+- [テストと CI](tests-and-ci.md) (英語) — テスト、継続的インテグレーション、品質宣言
+- [規模の検証とベンチマーク](verification.md) (英語) — 規模の検証の手順、オーバーヘッドの測定、transport のベンチマーク
+- [リリース手順](release.md) (英語)
+- [ロードマップ](roadmap.md) (英語)
+- [変更履歴](changelog.md) (英語) — 各パッケージの CHANGELOG.rst と Releases ページ
 - [検証ログ](verification-log.md) (英語) — 日付つきの規模の検証結果と検証の記録
 
 ## プロジェクト {#project}

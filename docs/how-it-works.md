@@ -1049,7 +1049,7 @@ discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 e
   !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
 ```
 
-The 40 are from the [scale verification](development.md#scale-verification)
+The 40 are from the [scale verification](verification.md#scale-verification)
 ([#74](https://github.com/atinfinity/fastdds_transport_viz/issues/74), the "Scale results" of
 the [verification log](verification-log.md)). Its synthetic systems have 10, 20 and 40
 processes of one node each, with 100, 500 and 1000 topics, on one host with 8 CPUs. A

@@ -1,13 +1,13 @@
 # Verification log
 
-Dated measurements behind [development.md](development.md): the rows of the
-[scale harness](development.md#scale-verification) and the hand-run and scripted
+Dated measurements behind [verification.md](verification.md): the rows of the
+[scale harness](verification.md#scale-verification) and the hand-run and scripted
 verifications of the transport rules. New rows are appended at the bottom of each table;
-the how-to (commands, budgets, what each run records) stays in development.md.
+the how-to (commands, budgets, what each run records) stays in verification.md.
 
 ## Budget history
 
-The budgets of [Scale verification](development.md#scale-verification) changed while the
+The budgets of [Scale verification](verification.md#scale-verification) changed while the
 rows below were taken; a row is judged by the rules of its date.
 
 - **`--watch` frame:** the run without `--stats` joined the three runs in [#135](https://github.com/atinfinity/fastdds_transport_viz/issues/135). Before
@@ -117,7 +117,7 @@ The Prometheus endpoint ([#83](https://github.com/atinfinity/fastdds_transport_v
 
 The `limit_p135` document has no pair to draw. First render stays far below 3 s. Until [#136](https://github.com/atinfinity/fastdds_transport_viz/issues/136), each input event (every keystroke, and also a click on an arrow or node) rebuilt the model and rendered every visible arrow again, with one `getTotalLength` per label: a filter that hid most arrows was fast, clearing it rendered them all at about 0.16 ms per arrow, which is the 136 ms of the 2026-09-16 `large` row. Since #136 the model is built once per document, a click only toggles the `selected` classes and re-renders the panel, the label sits at a midpoint computed from the curve's control points, and typing is debounced by 100 ms; on 2026-09-20 clearing a filter on `large` takes 46 ms above the debounce, and a selection 35 ms, of which 33 ms are the two-frame floor of the measurement at 60 Hz. The medium and large documents were regenerated that day, hence their sizes.
 
-The one-shot pair counts below the total are the `--quiet 1` stops described in [Scale verification](development.md#scale-verification)
+The one-shot pair counts below the total are the `--quiet 1` stops described in [Scale verification](verification.md#scale-verification)
 ([#133](https://github.com/atinfinity/fastdds_transport_viz/issues/133)). What falls over first:
 
 - **small** holds every budget.
@@ -223,7 +223,7 @@ python3 scripts/accuracy_report.py --baseline docs/data/accuracy/*.viz.json.gz
 
 ## Overhead results
 
-`scripts/overhead_measure.py` ([Overhead measurement](development.md#overhead-measurement)), summarized in
+`scripts/overhead_measure.py` ([Overhead measurement](verification.md#overhead-measurement)), summarized in
 [What observing costs](statistics.md#what-observing-costs). Variants: **A** without
 `FASTDDS_STATISTICS`, **B** with the documented topics and the installed `statistics.xml`, **C** B
 with `transport_viz --watch --stats --interval 1` matched, **D** as C with
@@ -346,7 +346,7 @@ memory is higher than with Lyrical on x86_64: 14-28 MB for the nodes, 26-34 MB f
 
 ## Transport benchmark results
 
-`scripts/transport_benchmark.py` ([Transport benchmark](development.md#transport-benchmark)): one
+`scripts/transport_benchmark.py` ([Transport benchmark](verification.md#transport-benchmark)): one
 publisher and one subscriber of `ftv_bench` on the same host, 16 cells (UDPv4, SHM, data-sharing and
 data-sharing with loaned messages, at 1 KiB, 64 KiB, 1 MiB and 4 MiB). Reliable, KEEP_LAST 10, 30 Hz.
 Each cell is 5 repeats of a 30 s window after 5 s of settling; the latency percentiles are taken over

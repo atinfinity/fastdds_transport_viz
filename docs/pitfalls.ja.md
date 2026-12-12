@@ -630,7 +630,7 @@ warning  discovery-participants-high  environment
          fix: Have fewer participants (the nodes of one process share one: a component container, or a launch file that composes them), or use a Discovery Server, whose clients exchange discovery data with the server and not with each other: ROS_DISCOVERY_SERVER=<ip>:<port> on every node, or ROS2_EASY_MODE=<ip> on Kilted and later.
 ```
 
-39 プロセスではこの行は出ず、`doctor` は 0 で終わります。40 は、[規模の検証](development.md#scale-verification) で、
+39 プロセスではこの行は出ず、`doctor` は 0 で終わります。40 は、[規模の検証](verification.md#scale-verification) で、
 測ったすべてのディストリビューションで発見がツールの当時の既定の待ち時間 3 秒 (現在は 6 秒) に達した最小の規模です。20 では、測った 2 つのうち Lyrical が達し、Jazzy は
 達しませんでした ([数の由来](how-it-works.ja.md#discovery-load))。下の表の
 最初の 2 行を検討する価値があるという兆候であり、何かがおかしいという証明ではありません。
