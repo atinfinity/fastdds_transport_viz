@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer empty state and load errors (#566): opened with no ``?src=``, ``?sample=`` or ``?live=``
+  the page is empty, with Open…, Load sample and a drop hint, instead of showing the sample as if it
+  were the reader's own capture (``?sample=1`` opens it, with a SAMPLE chip). A failed load is
+  shown in a box above the graph with the real cause: the HTTP status, invalid JSON, or the
+  ``file://`` limit only when the page is on ``file://``.
 * Fix the web viewer graph not marking a pair whose verdict is a warning or an error (#566): an
   edge, a junction spoke and the red mark now follow the verdict that Table and Problems show, so a
   pair warned only by a reason-code severity gets the warning halo too; the halo is darker and wider.
