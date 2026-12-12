@@ -2,6 +2,12 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The event stream bounds Qt's read buffer to 1 MiB (part of #559): Qt no longer reads ahead
+  without limit, so an answer that is not a stream (``text/plain``, an HTTP error) is closed after
+  at most 1 MiB, and a stream the panel does not keep up with pushes back on ``transport_viz_web``.
+
 2.11.0 (2026-12-11)
 -------------------
 * No changes.

@@ -105,6 +105,9 @@ class Stream(QObject):
         self._events = Events()
         self._connected = False
         reply = self._manager.get(request)
+        # bound what Qt buffers ahead of _read: unbounded, Qt keeps reading a stream that is not
+        # consumed and the server never sees the client fall behind (#559)
+        reply.setReadBufferSize(1 << 20)
         reply.readyRead.connect(self._read)
         reply.finished.connect(self._finished)
         self._reply = reply

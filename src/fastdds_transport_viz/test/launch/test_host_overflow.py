@@ -60,6 +60,19 @@ class TestHostOverflow(Base):
                 proc.kill()
         return proc.returncode, out, err
 
+    def observe_stopped_until_overflow(self, args, pid, overflowing):
+        """Repeat observe_stopped until `overflowing` finds the subscriber, for up to 60 s."""
+        deadline = time.monotonic() + 60   # twice per test: keep both inside the ctest TIMEOUT
+        while True:
+            code, out, err = self.observe_stopped(args, pid)
+            try:
+                found = overflowing(json.loads(out))
+            except (ValueError, KeyError, TypeError):
+                found = False
+            if found or time.monotonic() >= deadline:
+                return code, out, err
+            time.sleep(3)   # the subscriber is running again; let it drain before the next try
+
     def test_drops_belong_to_the_stopped_subscriber(self, sub):
         if not ipv4_beyond_loopback():
             # `docker run --network none`: the tool lays no drops to a participant where there is
@@ -67,7 +80,9 @@ class TestHostOverflow(Base):
             self.skipTest('needs an IPv4 address besides the loopback one')
         time.sleep(3)
         pid = sub.process_details['pid']
-        code, out, err = self.observe_stopped(['--json'], pid)
+        code, out, err = self.observe_stopped_until_overflow(
+            ['--json'], pid,
+            lambda d: any('/large_array_sub' in o['nodes'] for o in d['host']['overflows']))
         self.assertEqual(code, 0, err)
         doc = json.loads(out)
         host = doc['host']
@@ -85,7 +100,11 @@ class TestHostOverflow(Base):
         self.assertNotIn('/listener', overflows)
         self.assertNotIn('/large_array_pub', overflows)
 
-        code, out, err = self.observe_stopped(['doctor', '--json'], pid)
+        code, out, err = self.observe_stopped_until_overflow(
+            ['doctor', '--json'], pid,
+            lambda d: any('/large_array_sub' in o['nodes'] for p in d['problems']
+                          if p['code'] == 'udp-receive-buffer-overflow'
+                          for o in p['overflows']))
         report = json.loads(out)
         problem = {p['code']: p for p in report['problems']}['udp-receive-buffer-overflow']
         self.assertIn('/large_array_sub', [n for o in problem['overflows'] for n in o['nodes']])

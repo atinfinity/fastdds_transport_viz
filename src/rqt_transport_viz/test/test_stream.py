@@ -80,6 +80,20 @@ def test_documents(serve, seen):
     assert set(server.requests) == {'/events'}      # Qt may send it again (#439)
 
 
+def test_a_document_over_the_read_buffer_comes_through(serve, seen):
+    big = {'a': 'x' * (2 << 20)}
+
+    def answer(handler, n):
+        head(handler)
+        event(handler, 'document', big, 1)
+        server.wait()
+
+    server = serve(answer)
+    seen.start(server.url + '/events')
+    qt.wait_until(lambda: len(seen.got) == 1, timeout=30)
+    assert seen.got == [big] and sum(seen.bad) == 0
+
+
 def test_an_event_that_is_no_document(serve, seen):
     def answer(handler, n):
         head(handler)
