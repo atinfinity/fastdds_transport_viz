@@ -11,7 +11,7 @@
 | `transport_viz --json` | `schema_version`、`schema/transport_viz.schema.json` ([JSON スキーマ](#json-schema)) |
 | `--watch --json`、`--record` | 1 行に 1 文書 (JSON Lines) ([ストリーム](#watch-json-stream)) |
 | `diff --json` | `changes` ([diff](cli.ja.md#diff-compare-two-documents)) |
-| `advise` | `schema/transport_viz_advise.schema.json` ([advise](cli.ja.md#advise-configuration-to-apply)) |
+| `advise --json` | `advise_version`、`schema/transport_viz_advise.schema.json` ([advise](cli.ja.md#advise-configuration-to-apply)) |
 | `transport_viz_hosts` | `merged_schema_version`、`schema/transport_viz_hosts.schema.json` ([transport_viz_hosts](cli.ja.md#transport_viz_hosts-the-documents-of-several-hosts-as-one)) |
 | `agent` オブジェクト | `/latest.json` と `/events` の文書のルート ([agent オブジェクトと時刻ヘッダ](server.ja.md#agent-and-clock-header)) |
 

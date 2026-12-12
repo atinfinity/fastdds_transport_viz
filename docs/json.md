@@ -9,7 +9,7 @@ This page collects the contract of the JSON documents the tool emits.
 | `transport_viz --json` | `schema_version`, `schema/transport_viz.schema.json` ([JSON schema](#json-schema)) |
 | `--watch --json`, `--record` | one document per line (JSON Lines) ([stream](#watch-json-stream)) |
 | `diff --json` | `changes` ([diff](cli.md#diff-compare-two-documents)) |
-| `advise` | `schema/transport_viz_advise.schema.json` ([advise](cli.md#advise-configuration-to-apply)) |
+| `advise --json` | `advise_version`, `schema/transport_viz_advise.schema.json` ([advise](cli.md#advise-configuration-to-apply)) |
 | `transport_viz_hosts` | `merged_schema_version`, `schema/transport_viz_hosts.schema.json` ([transport_viz_hosts](cli.md#transport_viz_hosts-the-documents-of-several-hosts-as-one)) |
 | `agent` object | root of the documents of `/latest.json` and `/events` ([Agent object and clock header](server.md#agent-and-clock-header)) |
 
