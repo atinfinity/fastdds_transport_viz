@@ -373,6 +373,9 @@ def test_transport_viz_web(tmp_path, seen):
         base = re.search(r'listening on (http://[^/]+)/', server.stdout.readline()).group(1)
         seen.start(source.events_url(base))
         qt.wait_until(lambda: len(seen.got) >= 2)
+        # the server adds who produced the documents (#552); the rest passes through as it is
+        agents = [got.pop('agent') for got in seen.got[:2]]
+        assert agents[0] == agents[1] and set(agents[0]) == {'name', 'boot_id'}
         assert seen.got[0] == seen.got[1] == document
         # its transport_viz ends, and it says so before it ends itself: the end here too
         qt.wait_until(lambda: seen.why)
