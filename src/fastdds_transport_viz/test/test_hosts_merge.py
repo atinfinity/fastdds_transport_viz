@@ -320,8 +320,8 @@ def test_hosts_import_the_standard_library_only():
     assert HOSTS / 'transport_viz_merge.py' in sources
     for path in sources:
         extra = imports_of(path) - set(sys.stdlib_module_names)
-        # transport_viz_hosts imports its sibling, which is installed next to it
-        extra -= {'transport_viz_merge'}
+        # transport_viz_hosts imports its siblings, which is installed next to it
+        extra -= {'transport_viz_merge', 'transport_viz_httpd'}
         assert not extra, (path, extra)
 
 

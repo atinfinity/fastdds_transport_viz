@@ -271,6 +271,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
   ament_add_pytest_test(test_hosts_merge test/test_hosts_merge.py)
   ament_add_pytest_test(test_hosts_cli test/test_hosts_cli.py)
+  ament_add_pytest_test(test_hosts_serve test/test_hosts_serve.py)
   # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
   # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
   # pytest-xdist spreads its tests over four processes where it is installed (a test_depend,

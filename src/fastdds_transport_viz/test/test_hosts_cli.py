@@ -1,80 +1,18 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """hosts/transport_viz_hosts.py against fake agents: clock, states, names and exit codes."""
-import http.server
 import json
 import pathlib
 import socket
 import subprocess
 import sys
-import threading
 import time
 
+from hosts_agents import Agent, check_schema, document
 import pytest
-
-try:
-    import jsonschema
-except ImportError:  # the schema check is skipped where jsonschema is not installed
-    jsonschema = None
 
 PKG = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = PKG / 'hosts' / 'transport_viz_hosts.py'
-SCHEMA = PKG.parents[1] / 'schema' / 'transport_viz_hosts.schema.json'
-FIXTURES = PKG / 'test' / 'fixtures' / 'hosts'
-
-
-def check_schema(merged):
-    if jsonschema is None:
-        return
-    validator = (getattr(jsonschema, 'Draft202012Validator', None) or
-                 jsonschema.validators.validator_for(
-                     {'$schema': 'http://json-schema.org/draft-07/schema#'}))
-    validator(json.loads(SCHEMA.read_text())).validate(merged)
-
-
-def document(name, fixture):
-    doc = json.loads((FIXTURES / fixture).read_text())
-    doc['agent'] = {'name': name, 'boot_id': 'boot-' + name}
-    return doc
-
-
-class Agent:
-    """A fake agent on 127.0.0.1: answers /latest.json the way serve.py does."""
-
-    def __init__(self, doc, status=200, time_header=True, delay=0.0, skew_ns=0):
-        agent = self
-        self.hits = 0
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            protocol_version = 'HTTP/1.1'
-
-            def do_GET(self):
-                agent.hits += 1
-                time.sleep(delay)
-                body = json.dumps(doc).encode() if status == 200 else b'no document yet'
-                try:
-                    self.send_response(status)
-                    self.send_header('Content-Type', 'application/json')
-                    self.send_header('Content-Length', str(len(body)))
-                    if time_header:
-                        self.send_header('X-Transport-Viz-Time-Ns',
-                                         str(time.time_ns() + skew_ns))
-                    self.end_headers()
-                    self.wfile.write(body)
-                except OSError:
-                    pass
-
-            def log_message(self, *args):
-                pass
-
-        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.server.daemon_threads = True
-        self.url = 'http://127.0.0.1:%d' % self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
 
 
 @pytest.fixture
@@ -224,16 +162,10 @@ def test_duplicate_names_get_suffixed_ids_and_a_warning(agents):
     assert [h['id'] for h in merged2['hosts']] == ids[::-1]
 
 
-def test_missing_json_exits_2(agents):
-    a = agents(document('pc', 'a-pc.json'))
-    done = run('--agent', a.url)
-    assert done.returncode == 2
-    assert '--json' in done.stderr
-    assert a.hits == 0
-
-
 @pytest.mark.parametrize('args', [
-    [], ['--json'], ['--agent', 'https://127.0.0.1:1', '--json'],
+    [], ['--json'], ['--agent', 'http://127.0.0.1:1', '--poll', '0'],
+    ['--agent', 'http://127.0.0.1:1', '--port', '70000'],
+    ['--agent', 'https://127.0.0.1:1', '--json'],
     ['--agent', 'http://127.0.0.1:1', '--json', '--samples', '0'],
     ['--agent', 'http://127.0.0.1:1', '--json', '--timeout', '0'],
 ])
@@ -258,4 +190,4 @@ def test_imports_only_the_standard_library():
             names.update(a.name.split('.')[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom):
             names.add(node.module.split('.')[0])
-    assert names - set(sys.stdlib_module_names) == {'transport_viz_merge'}
+    assert names - set(sys.stdlib_module_names) == {'transport_viz_httpd', 'transport_viz_merge'}
