@@ -2,7 +2,7 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
 """
-Fetch the documents of several transport_viz agents and merge them (#556).
+Fetch the documents of several transport_viz agents and merge them (#556, #558).
 
 ``transport_viz_hosts --agent URL [--agent URL ...] --json`` asks every agent (the
 ``transport_viz_web`` of each host) for ``/latest.json`` and prints one merged document. Per
@@ -10,11 +10,21 @@ agent it uses one connection and ``--samples`` GETs: the sample with the smalles
 gives the clock offset, the body of the last one is the document. The agents are asked in
 parallel. Exit status: 0 if at least one agent answered with a document (connected or
 incompatible), 1 if none did, 2 for bad arguments.
+
+Without ``--json`` it stays up and serves the merge over HTTP (default 127.0.0.1:8766): one
+thread per agent polls ``/latest.json`` every ``--poll`` seconds over a keep-alive connection
+and keeps its clock estimate across polls, one thread merges when an agent's document
+changed or once a second. ``/merged.json``, ``/merged/events`` (Server-Sent Events, pushed
+only when the merge changed apart from ``observed_at_ns``) and ``/hosts/<id>/latest.json``
+(the document of one agent, unchanged) are served; everything else answers 404. There is no
+authentication: keep the default loopback bind unless the network is trusted.
 """
 import argparse
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -23,11 +33,16 @@ import urllib.parse
 # The merge library is installed next to this script (and sits next to it in the source tree),
 # so the directory of the script itself is the one place to look, symlink-install included.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import transport_viz_httpd as tvh  # noqa: E402
 import transport_viz_merge as tvm  # noqa: E402
 
 TIME_HEADER = 'X-Transport-Viz-Time-Ns'
 DEFAULT_SAMPLES = 16
 DEFAULT_TIMEOUT = 5.0
+DEFAULT_PORT = 8766
+DEFAULT_POLL = 1.0
+MERGE_PERIOD = 1.0
+NO_VIEWER = 'viewer not installed (FTV_INSTALL_WEB=OFF); /merged.json is available\n'
 
 
 def parse_agent(url):
@@ -36,6 +51,28 @@ def parse_agent(url):
     if parts.scheme != 'http' or not parts.hostname:
         raise ValueError('only http://HOST[:PORT] is supported: %r' % url)
     return parts.hostname, parts.port or 80
+
+
+def sample_once(conn, estimator):
+    """
+    GET /latest.json once on ``conn``, feed the clock sample to ``estimator``, return the body.
+
+    Raises OSError, http.client.HTTPException or ValueError when the request or the body fails.
+    """
+    w0, m0 = time.time_ns(), time.monotonic_ns()
+    conn.request('GET', '/latest.json')
+    response = conn.getresponse()
+    w1, m1 = time.time_ns(), time.monotonic_ns()
+    body = response.read()
+    if response.status != 200:
+        raise OSError('HTTP %d %s' % (response.status, response.reason))
+    stamp = response.getheader(TIME_HEADER)
+    if stamp is not None:
+        try:
+            estimator.add(int(stamp), w0, w1, m0, m1)
+        except ValueError:
+            pass
+    return json.loads(body.decode('utf-8'))
 
 
 def fetch(url, samples, timeout):
@@ -55,20 +92,7 @@ def fetch(url, samples, timeout):
         for i in range(max(samples, 1)):
             if i and time.monotonic() - first > timeout:
                 break  # the whole sampling is bounded by the timeout too
-            w0, m0 = time.time_ns(), time.monotonic_ns()
-            conn.request('GET', '/latest.json')
-            response = conn.getresponse()
-            w1, m1 = time.time_ns(), time.monotonic_ns()
-            body = response.read()
-            if response.status != 200:
-                raise OSError('HTTP %d %s' % (response.status, response.reason))
-            stamp = response.getheader(TIME_HEADER)
-            if stamp is not None:
-                try:
-                    estimator.add(int(stamp), w0, w1, m0, m1)
-                except ValueError:
-                    pass
-            document = json.loads(body.decode('utf-8'))
+            document = sample_once(conn, estimator)
     except (OSError, http.client.HTTPException, ValueError) as e:
         return {'key': url, 'name': name, 'state': 'unreachable',
                 'error': '%s: %s' % (type(e).__name__, e) if str(e) else type(e).__name__}
@@ -100,6 +124,173 @@ def fetch_all(urls, samples, timeout):
     return results
 
 
+class Hub:
+    """The trackers of all agents, the latest merge and the stream of merged documents."""
+
+    def __init__(self, urls, samples, poll, timeout):
+        """Prepare one tracker and one clock estimator per URL."""
+        self.urls = urls
+        self.samples = samples
+        self.poll = poll
+        self.timeout = timeout
+        self.trackers = []
+        for url in urls:
+            host, port = parse_agent(url)
+            self.trackers.append(tvm.HostTracker(url, '%s:%d' % (host, port)))
+        self.lock = threading.Lock()
+        self.changed = threading.Event()
+        self.stop = threading.Event()
+        self.stream = tvh.Stream()
+        self.current = None     # the latest merge, refreshed every round
+        self._last_pushed = None
+
+    def poll_agent(self, i):
+        """Poll one agent until stopped: GET /latest.json, track it, wake the merger."""
+        url, tracker = self.urls[i], self.trackers[i]
+        host, port = parse_agent(url)
+        estimator = tvm.ClockEstimator(self.samples)
+        conn = None
+        while not self.stop.is_set():
+            try:
+                if conn is None:
+                    conn = http.client.HTTPConnection(host, port, timeout=self.timeout)
+                document = sample_once(conn, estimator)
+                if not isinstance(document, dict):
+                    raise ValueError('the document is not a JSON object')
+                with self.lock:
+                    agent = document.get('agent')
+                    if isinstance(agent, dict) and agent.get('name'):
+                        tracker.name = str(agent['name'])
+                    tracker.success(document, estimator.best(), time.monotonic_ns())
+            except (OSError, http.client.HTTPException, ValueError) as e:
+                if conn is not None:
+                    conn.close()
+                conn = None     # the next round connects anew
+                text = '%s: %s' % (type(e).__name__, e) if str(e) else type(e).__name__
+                with self.lock:
+                    tracker.failure(text, time.monotonic_ns())
+            self.changed.set()
+            self.stop.wait(self.poll)
+        if conn is not None:
+            conn.close()
+
+    def merge_once(self):
+        """Merge the trackers now; push to the stream when the result changed."""
+        with self.lock:
+            hosts = [t.host(time.monotonic_ns()) for t in self.trackers]
+        merged = tvm.merge(hosts, time.time_ns())
+        compare = {k: v for k, v in merged.items() if k != 'observed_at_ns'}
+        with self.lock:
+            self.current = merged
+            push = compare != self._last_pushed
+            self._last_pushed = compare
+        if push:
+            self.stream.push(merged)
+
+    def merge_loop(self):
+        """Merge when an agent updated or every ``MERGE_PERIOD`` seconds, until stopped."""
+        while not self.stop.is_set():
+            self.changed.clear()    # a wake-up during the merge is kept for the next round
+            self.merge_once()
+            self.changed.wait(MERGE_PERIOD)
+
+    def start(self):
+        """Start the poller threads and the merge thread (all daemon threads)."""
+        for i in range(len(self.urls)):
+            threading.Thread(target=self.poll_agent, args=(i,), daemon=True).start()
+        threading.Thread(target=self.merge_loop, daemon=True).start()
+
+    def host_document(self, host_id):
+        """Return (status, document) for /hosts/<id>/latest.json."""
+        with self.lock:
+            merged = self.current
+        for entry in (merged or {}).get('hosts', []):
+            if entry['id'] == host_id:
+                if 'document' in entry:
+                    return 200, entry['document']
+                return 503, None
+        return 404, None
+
+
+def make_handler(hub):
+    """Return the request handler class serving ``hub``."""
+
+    class Handler(BaseHTTPRequestHandler):
+
+        def do_GET(self):
+            path = urllib.parse.urlsplit(self.path).path
+            if path == '/merged.json':
+                with hub.lock:
+                    merged = hub.current
+                if merged is None:
+                    self.reply(503, 'no merged document yet\n')
+                else:
+                    tvh.send_json(self, merged)
+            elif path == '/merged/events':
+                tvh.serve_event_stream(self, hub.stream)
+            elif path.startswith('/hosts/') and path.endswith('/latest.json'):
+                host_id = urllib.parse.unquote(path[len('/hosts/'):-len('/latest.json')])
+                status, document = hub.host_document(host_id)
+                if status == 200:
+                    tvh.send_json(self, document)
+                elif status == 503:
+                    self.reply(503, 'no document yet\n')
+                else:
+                    self.reply(404, 'unknown host id\n')
+            else:
+                self.reply(404, NO_VIEWER)
+
+        def reply(self, status, text):
+            body = text.encode()
+            self.send_response(status)
+            self.send_header('Content-Type', 'text/plain; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def serve(args):
+    """Poll the agents and serve the merge until interrupted; return the exit status."""
+    hub = Hub(args.agent, args.samples, args.poll, args.timeout)
+    # SIGTERM and SIGHUP take the Ctrl-C path, so that they end the process with status 0,
+    # also when one arrives before the server runs.
+    for name in ('SIGTERM', 'SIGHUP'):
+        signum = getattr(signal, name, None)
+        if signum is not None:
+            signal.signal(signum, signal.default_int_handler)
+    server = None
+    try:
+        if not tvh.is_loopback(args.bind):
+            sys.stderr.write(tvh.bind_warning('transport_viz_hosts', args.bind) + '\n')
+        try:
+            server = ThreadingHTTPServer((args.bind, args.port), make_handler(hub))
+        except OSError as e:
+            sys.stderr.write('transport_viz_hosts: cannot listen on %s:%d: %s\n'
+                             % (args.bind, args.port, e))
+            return 1
+        server.daemon_threads = True
+        sys.stderr.write('transport_viz_hosts: no viewer is served; the API only\n')
+        host, port = server.server_address[:2]
+        print('transport_viz_hosts: listening on http://%s:%d/'
+              % ('[%s]' % host if ':' in host else host, port), flush=True)
+        hub.start()
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        hub.stop.set()
+        hub.stream.end('transport_viz_hosts stopped')
+        if server is not None:
+            server.server_close()
+    return 0
+
+
 def build_parser():
     """Return the argument parser."""
     parser = argparse.ArgumentParser(
@@ -109,9 +300,19 @@ def build_parser():
     parser.add_argument('--agent', action='append', default=[], metavar='URL',
                         help='http://HOST[:PORT] of an agent; repeat for every host')
     parser.add_argument('--json', action='store_true',
-                        help='print the merged document once and exit (required for now)')
+                        help='print the merged document once and exit; without it the tool '
+                             'keeps running and serves the merge over HTTP')
+    parser.add_argument('--bind', default='127.0.0.1', metavar='ADDR',
+                        help='address to listen on (default %(default)s); the server has no '
+                             'authentication')
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT, metavar='N',
+                        help='port to listen on, 0 for a free one (default %(default)s)')
+    parser.add_argument('--poll', type=float, default=DEFAULT_POLL, metavar='SEC',
+                        help='seconds between the GETs of one agent when serving '
+                             '(default %(default)s)')
     parser.add_argument('--samples', type=int, default=DEFAULT_SAMPLES, metavar='N',
-                        help='GETs per agent for the clock estimate (default %(default)s)')
+                        help='GETs per agent for the clock estimate; when serving, the number '
+                             'of recent GETs the estimate looks at (default %(default)s)')
     parser.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT, metavar='SEC',
                         help='socket timeout of one request; no new sample is taken once '
                              'this long has passed since the first request '
@@ -125,12 +326,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not args.agent:
         parser.error('at least one --agent URL is required')
-    if not args.json:
-        parser.error('--json is required: only the single merged document is available yet')
     if args.samples < 1:
         parser.error('--samples must be at least 1')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
+    if args.poll <= 0:
+        parser.error('--poll must be positive')
+    if not 0 <= args.port <= 65535:
+        parser.error('--port must be between 0 and 65535')
     seen = set()
     for url in args.agent:
         key = url[:-1] if url.endswith('/') else url
@@ -141,6 +344,8 @@ def main(argv=None):
             parse_agent(url)
         except ValueError as e:
             parser.error(str(e))
+    if not args.json:
+        return serve(args)
     hosts = fetch_all(args.agent, args.samples, args.timeout)
     merged = tvm.merge(hosts, time.time_ns())
     ids = {}

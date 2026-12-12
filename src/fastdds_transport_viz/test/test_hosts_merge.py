@@ -320,8 +320,8 @@ def test_hosts_import_the_standard_library_only():
     assert HOSTS / 'transport_viz_merge.py' in sources
     for path in sources:
         extra = imports_of(path) - set(sys.stdlib_module_names)
-        # transport_viz_hosts imports its sibling, which is installed next to it
-        extra -= {'transport_viz_merge'}
+        # transport_viz_hosts imports its siblings, which is installed next to it
+        extra -= {'transport_viz_merge', 'transport_viz_httpd'}
         assert not extra, (path, extra)
 
 
@@ -330,3 +330,90 @@ def test_the_merge_does_not_change_its_input():
     before = copy.deepcopy(hosts)
     merge_lib.merge(hosts, NOW_NS)
     assert hosts == before
+
+
+# HostTracker with injected times (all in ns).
+SEC = 1_000_000_000
+
+
+def doc(observed_s, boot='boot-1'):
+    return {'schema_version': 1, 'observed_at_ns': observed_s * SEC,
+            'agent': {'name': 'x', 'boot_id': boot}}
+
+
+def tracker_with(n, boot='boot-1'):
+    """Return a tracker that got ``n`` documents 1 s apart, the last one at t = n - 1 s."""
+    t = merge_lib.HostTracker('http://h:1', 'h')
+    for i in range(n):
+        t.success(doc(100 + i, boot), None, i * SEC)
+    return t
+
+
+def test_tracker_connected_while_documents_arrive():
+    t = tracker_with(3)
+    assert t.interval_ns() == SEC
+    assert t.host(2 * SEC)['state'] == 'connected'
+    assert t.host(5 * SEC)['state'] == 'connected'  # exactly 3 x interval is not over
+
+
+def test_tracker_stale_keeps_document_when_get_succeeds():
+    t = tracker_with(3)
+    assert t.success(doc(102), None, 6 * SEC) is False  # the same document again
+    entry = t.host(6 * SEC)
+    assert entry['state'] == 'stale' and entry['document']['observed_at_ns'] == 102 * SEC
+    assert merge_lib.merge([entry], NOW_NS)['hosts'][0]['state'] == 'stale'
+
+
+def test_tracker_unreachable_drops_document_after_three_intervals():
+    t = tracker_with(3)
+    t.failure('timed out', 4 * SEC)
+    assert t.host(4 * SEC)['state'] == 'connected'  # within 3 x interval
+    t.failure('timed out', 6 * SEC)
+    entry = t.host(6 * SEC)
+    assert entry['state'] == 'unreachable' and 'document' not in entry
+    assert entry['error'] == 'timed out'
+
+
+def test_tracker_recovers_to_connected():
+    t = tracker_with(3)
+    t.failure('refused', 7 * SEC)
+    assert t.host(7 * SEC)['state'] == 'unreachable'
+    assert t.success(doc(110), None, 8 * SEC) is True
+    entry = t.host(8 * SEC)
+    assert entry['state'] == 'connected' and 'error' not in entry
+    t.success(doc(102), None, 20 * SEC)
+    t.success(doc(103), None, 20 * SEC)
+    assert t.host(20 * SEC)['state'] == 'connected'
+
+
+def test_tracker_one_document_never_stale_and_failure_is_immediate():
+    t = tracker_with(1)
+    assert t.interval_ns() is None
+    assert t.host(1000 * SEC)['state'] == 'connected'
+    t.failure('refused', 1001 * SEC)
+    entry = t.host(1001 * SEC)
+    assert entry['state'] == 'unreachable' and entry['error'] == 'refused'
+
+
+def test_tracker_without_any_document_is_unreachable():
+    t = merge_lib.HostTracker('http://h:1', 'h')
+    assert t.host(0)['state'] == 'unreachable'
+    t.failure('refused', 0)
+    assert t.host(0)['error'] == 'refused'
+
+
+def test_tracker_interval_is_median_of_last_eight_gaps():
+    t = merge_lib.HostTracker('http://h:1', 'h')
+    observed = [0, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110]
+    for i, o in enumerate(observed):
+        t.success(doc(o), None, i * SEC)
+    assert t.interval_ns() == SEC  # the early gap of 100 s fell out of the window
+
+
+def test_tracker_boot_id_change_drops_only_the_interval_history():
+    t = tracker_with(3)
+    t.success(doc(5000, 'boot-2'), None, 3 * SEC)
+    assert t.interval_ns() is None
+    assert t.host(100 * SEC)['state'] == 'connected'  # one document: no stale
+    t.success(doc(5010, 'boot-2'), None, 4 * SEC)
+    assert t.interval_ns() == 10 * SEC

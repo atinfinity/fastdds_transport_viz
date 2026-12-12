@@ -1,0 +1,378 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+"""transport_viz_hosts as a server (no --json): API, SSE, states, clock, bind and signals."""
+import copy
+import http.client
+import json
+import pathlib
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+from hosts_agents import Agent, check_schema, document
+import pytest
+
+PKG = pathlib.Path(__file__).resolve().parents[1]
+SCRIPT = PKG / 'hosts' / 'transport_viz_hosts.py'
+DEADLINE = 15.0     # generous: CI runners are loaded and the polls are 0.1 s apart
+
+
+def wait_for(predicate, what, deadline=DEADLINE):
+    """Poll ``predicate`` until it returns something true; fail with ``what`` otherwise."""
+    end = time.monotonic() + deadline
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.monotonic() > end:
+            pytest.fail('timed out waiting for ' + what)
+        time.sleep(0.05)
+
+
+class Server:
+    """A transport_viz_hosts process serving on a free port."""
+
+    def __init__(self, urls, *extra, bind=None):
+        args = [sys.executable, str(SCRIPT), '--port', '0', '--poll', '0.1']
+        if bind:
+            args += ['--bind', bind]
+        for url in urls:
+            args += ['--agent', url]
+        self.proc = subprocess.Popen(args + list(extra), stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True)
+        self.errors = []
+        threading.Thread(target=self._drain_stderr, daemon=True).start()
+        line = []
+        reader = threading.Thread(target=lambda: line.append(self.proc.stdout.readline()),
+                                  daemon=True)
+        reader.start()
+        reader.join(DEADLINE)
+        assert line and line[0], 'no listening line; stderr: %s' % ''.join(self.errors)
+        self.listening = line[0].strip()
+        prefix = 'transport_viz_hosts: listening on http://'
+        assert self.listening.startswith(prefix), self.listening
+        self.bound, port = self.listening[len(prefix):].rstrip('/').rsplit(':', 1)
+        self.port = int(port)
+
+    def _drain_stderr(self):
+        for text in self.proc.stderr:
+            self.errors.append(text)
+
+    @property
+    def stderr(self):
+        return ''.join(self.errors)
+
+    def get(self, path, timeout=10):
+        """Return (status, headers, body bytes) of a GET to 127.0.0.1."""
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=timeout)
+        try:
+            conn.request('GET', path)
+            response = conn.getresponse()
+            return response.status, response, response.read()
+        finally:
+            conn.close()
+
+    def merged(self):
+        status, _, body = self.get('/merged.json')
+        return json.loads(body) if status == 200 else None
+
+    def host(self, host_id):
+        """Return the entry of ``hosts[]`` called ``host_id`` in the current merge."""
+        merged = self.merged()
+        for entry in (merged or {}).get('hosts', []):
+            if entry['id'] == host_id:
+                return entry
+        return None
+
+    def wait_state(self, host_id, state):
+        return wait_for(lambda: (self.host(host_id) or {}).get('state') == state and
+                        self.host(host_id), '%s to be %s' % (host_id, state))
+
+    def stop(self):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.proc.stdout.close()
+
+
+class Sse:
+    """A reader of /merged/events that collects the raw text and the parsed events."""
+
+    def __init__(self, server):
+        self.conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=30)
+        self.conn.request('GET', '/merged/events')
+        self.response = self.conn.getresponse()
+        self.raw = ''
+        self.events = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        event = {}
+        try:
+            for line in self.response:
+                text = line.decode()
+                self.raw += text
+                text = text.rstrip('\n')
+                if text == '':
+                    if 'data' in event:
+                        self.events.append(event)
+                    event = {}
+                elif ': ' in text and not text.startswith(':'):
+                    key, value = text.split(': ', 1)
+                    event[key] = json.loads(value) if key == 'data' else value
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+
+    def documents(self):
+        return [e for e in list(self.events) if e.get('event') == 'document']
+
+    def close(self):
+        try:
+            self.conn.close()
+        except OSError:
+            pass
+
+
+@pytest.fixture
+def agents():
+    made = []
+
+    def make(*args, **kwargs):
+        made.append(Agent(*args, **kwargs))
+        return made[-1]
+
+    yield make
+    for a in made:
+        a.close()
+
+
+@pytest.fixture
+def serve():
+    made = []
+    streams = []
+
+    def make(*args, **kwargs):
+        made.append(Server(*args, **kwargs))
+        return made[-1]
+
+    make.sse = lambda server: streams.append(Sse(server)) or streams[-1]
+    yield make
+    for s in streams:
+        s.close()
+    for s in made:
+        s.stop()
+
+
+def advanced(doc, steps, interval_ns=200_000_000):
+    """Return a copy of ``doc`` observed ``steps`` intervals later."""
+    doc = copy.deepcopy(doc)
+    doc['observed_at_ns'] += steps * interval_ns
+    return doc
+
+
+def test_merged_json_follows_the_schema(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    jet = agents(document('jetson', 'a-jetson.json'))
+    server = serve([pc.url, jet.url])
+    assert server.listening == 'transport_viz_hosts: listening on http://127.0.0.1:%d/' % \
+        server.port
+    server.wait_state('pc', 'connected')
+    server.wait_state('jetson', 'connected')
+    status, response, body = server.get('/merged.json')
+    assert status == 200
+    assert response.getheader('Cache-Control') == 'no-store'
+    assert response.getheader('Content-Type') == 'application/json'
+    merged = json.loads(body)
+    check_schema(merged)
+    assert merged['merged_schema_version'] == 1
+    assert [h['id'] for h in merged['hosts']] == ['pc', 'jetson']
+    assert [p for p in merged['pairs'] if p['topic'] == '/chatter']
+    assert 'clock' in merged['hosts'][0]
+
+
+def test_events_stream(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    sse = serve.sse(server)
+    wait_for(lambda: sse.documents(), 'the first document event')
+    assert sse.raw.startswith('retry: 1000\n')
+    server.wait_state('pc', 'connected')
+    wait_for(lambda: any((e['data']['hosts'][0].get('document') or {}).get('observed_at_ns') ==
+                         doc['observed_at_ns'] for e in sse.documents()),
+             'the connected document in the stream')
+    before = len(sse.documents())
+    newer = advanced(doc, 1)
+    pc.set_document(newer)
+    wait_for(lambda: (sse.documents()[-1]['data']['hosts'][0].get('document') or {})
+             .get('observed_at_ns') == newer['observed_at_ns'], 'the new document in the stream')
+    ids = [int(e['id']) for e in sse.documents()]
+    assert len(ids) > before
+    assert ids == sorted(set(ids)) and ids[0] >= 1
+    assert all(e['data']['merged_schema_version'] == 1 for e in sse.documents())
+
+
+def test_no_event_without_a_change(agents, serve):
+    # no time header: the clock estimate would change the merge with every round trip
+    pc = agents(document('pc', 'a-pc.json'), time_header=False)
+    server = serve([pc.url])
+    sse = serve.sse(server)
+    server.wait_state('pc', 'connected')
+    wait_for(lambda: sse.documents() and
+             sse.documents()[-1]['data']['hosts'][0]['state'] == 'connected', 'connected event')
+    count = len(sse.documents())
+    hits = pc.hits
+    # about 1.5 s of polls and at least one merge round without any change
+    wait_for(lambda: pc.hits >= hits + 15, 'more polls')
+    time.sleep(1.2)
+    assert len(sse.documents()) == count
+
+
+def test_host_route(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    down = agents(document('jetson', 'a-jetson.json'), status=503)
+    server = serve([pc.url, down.url])
+    server.wait_state('pc', 'connected')
+    status, response, body = server.get('/hosts/pc/latest.json')
+    assert status == 200
+    assert json.loads(body) == doc
+    assert server.get('/hosts/nobody/latest.json')[0] == 404
+    server.wait_state('127.0.0.1:%d' % down.port, 'unreachable')
+    assert server.get('/hosts/127.0.0.1:%d/latest.json' % down.port)[0] == 503
+
+
+def test_stale_keeps_the_pairs(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    # three documents 0.2 s apart in observed_at_ns: the interval is 0.2 s, stale after 0.6 s
+    for step in (1, 2):
+        newer = advanced(doc, step)
+        pc.set_document(newer)
+        wait_for(lambda: ((server.host('pc') or {}).get('document') or {})
+                 .get('observed_at_ns') == newer['observed_at_ns'], 'document %d' % step)
+    entry = server.wait_state('pc', 'stale')
+    assert 'error' not in entry
+    merged = server.merged()
+    check_schema(merged)
+    assert [p for p in merged['pairs'] if p['topic'] == '/chatter']
+
+
+def test_unreachable_drops_the_pairs_and_comes_back(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    last = doc
+    for step in (1, 2):
+        last = advanced(doc, step)
+        pc.set_document(last)
+        wait_for(lambda: ((server.host('pc') or {}).get('document') or {})
+                 .get('observed_at_ns') == last['observed_at_ns'], 'document %d' % step)
+    assert server.merged()['pairs']
+    pc.stop()
+    entry = server.wait_state('pc', 'unreachable')
+    assert entry['error']
+    assert 'document' not in entry
+    merged = server.merged()
+    check_schema(merged)
+    assert merged['pairs'] == []
+    pc.set_document(advanced(doc, 3))
+    pc.start()
+    entry = server.wait_state('pc', 'connected')
+    assert 'error' not in entry
+    assert server.merged()['pairs']
+
+
+def test_one_document_is_never_stale(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    hits = pc.hits
+    wait_for(lambda: pc.hits >= hits + 20, 'polls')   # about 2 s: far beyond any 3 x interval
+    assert server.host('pc')['state'] == 'connected'
+
+
+def test_clock_step_is_followed(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], '--samples', '16', '--poll', '0.3')
+
+    def clock():
+        return (server.host('pc') or {}).get('clock')
+
+    wait_for(lambda: clock() and clock()['samples'] == 16, 'a full window of samples')
+    assert abs(clock()['offset_ns']) < 100_000_000
+    step = 5_000_000_000
+    start = pc.hits
+    pc.set_skew(step)
+    wait_for(lambda: clock() and abs(clock()['offset_ns'] - step) < 100_000_000,
+             'the offset to follow the step')
+    # 16 polls, plus the ones in flight when it was seen: 4 x 0.3 s of slack for a loaded runner
+    assert pc.hits - start <= 16 + 4
+    assert clock()['samples'] <= 16
+
+
+def test_default_bind_is_loopback_without_warning(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    assert server.bound == '127.0.0.1'
+    assert 'not a loopback' not in server.stderr
+
+
+def test_non_loopback_bind_warns_once_and_starts(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], bind='0.0.0.0')
+    assert server.bound == '0.0.0.0'
+    server.wait_state('pc', 'connected')
+    assert server.stderr.count('not a loopback') == 1
+
+
+@pytest.mark.parametrize('path', ['/', '/index.html', '/latest.json', '/events', '/metrics',
+                                  '/nothing'])
+def test_other_paths_are_404(agents, serve, path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    status, response, body = server.get(path)
+    assert status == 404
+    assert response.getheader('Content-Type').startswith('text/plain')
+    assert b'viewer not installed' in body and b'/merged.json' in body
+
+
+def test_agents_down_does_not_stop_the_server(serve):
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    server = serve(['http://127.0.0.1:%d' % port])
+    entry = server.wait_state('127.0.0.1:%d' % port, 'unreachable')
+    assert entry['error']
+    time.sleep(0.5)
+    assert server.proc.poll() is None
+    check_schema(server.merged())
+
+
+@pytest.mark.skipif(not hasattr(signal, 'SIGHUP'), reason='no SIGHUP on this platform')
+@pytest.mark.parametrize('name', ['SIGINT', 'SIGTERM', 'SIGHUP'])
+def test_signals_exit_0(agents, serve, name):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    server.proc.send_signal(getattr(signal, name))
+    assert server.proc.wait(DEADLINE) == 0
+
+
+def test_port_in_use_exits_1(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    done = subprocess.run([sys.executable, str(SCRIPT), '--agent', pc.url,
+                           '--port', str(server.port)], capture_output=True, text=True,
+                          timeout=30)
+    assert done.returncode == 1
+    assert 'cannot listen' in done.stderr
