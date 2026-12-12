@@ -118,7 +118,7 @@ another RMW, another operating system or a load test. What other tools are for:
 
 How the prediction fares on real stacks: Nav2 and MoveIt 2 in one container each, 0 % of the pairs
 unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Predicted against measured:
-159 of 159 verifiable participant pairs agree on Jazzy, 1314 pairs could not be checked
+159 of 159 verifiable participant pairs agree on Jazzy, 1314 pairs could not be checked (mostly intra-process pairs, which put nothing on a transport to measure)
 ([Prediction accuracy](docs/prediction-accuracy.md)).
 What each transport costs in latency and CPU, measured on the same host: [Transport benchmark results](docs/verification-log.md#transport-benchmark-results).
 
@@ -129,7 +129,7 @@ is the source of truth; the full list is in the [Roadmap](docs/development.md#ro
 
 - Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
 - Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).
-- Foxglove panel with the transport of each pair ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
+- Foxglove panel with the transport of each pair: built; what is left is a check by hand in the Foxglove app ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)).
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)).
 

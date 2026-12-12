@@ -385,7 +385,9 @@ also writes every document to FILE as JSON Lines, which the viewer replays with 
 (`web/replay.js`, [#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82)). Standard library
 only, so it installs with the package.
 
-Showing several hosts in one view is a proposal: see [Multi-host design](multi-host-design.md).
+Showing several hosts in one view is built: `transport_viz_hosts` merges the documents of
+several hosts ([cli.md](cli.md#transport_viz_hosts-the-documents-of-several-hosts-as-one)) and the web viewer
+has a [Merged view](web-viewer.md#merged-view). What is left is in [Multi-host design](multi-host-design.md#phases).
 
 ## Repository layout
 

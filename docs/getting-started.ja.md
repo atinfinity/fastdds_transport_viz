@@ -1,6 +1,6 @@
 # はじめに
 
-> 英語版が正です。この文書は 2026-12-12 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
 このページでは、素の ROS 2 環境から、最初の `ros2 transport list`、statistics、web viewer
 までを通します。動作環境は Linux です。ツールは Fast DDS を観測するので、観測対象のノードは
@@ -28,7 +28,7 @@ flowchart LR
 | Lyrical (Ubuntu 26.04) | 3.6 | 現行 LTS |
 | Rolling | 3.x | ベストエフォート (CI は失敗を許容) |
 
-Kilted は 1.0.0 までの対応で、2026 年 12 月に EOL を迎えるため 1.1.0 以降は対象外です。
+Kilted は 1.0.0 までの対応で、EOL が 2026 年 12 月のため 1.1.0 以降は対象外です。
 `1.0.0` タグは Kilted でもビルドでき、動作します。
 
 ## 1. ビルド
@@ -227,7 +227,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 # Humble と Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
-# Kilted 以降 (Fast DDS 3.x):
+# Lyrical 以降 (Fast DDS 3.x):
 export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
 ros2 run demo_nodes_cpp talker &
 ros2 run demo_nodes_cpp listener &
