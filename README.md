@@ -107,16 +107,18 @@ another RMW, another operating system or a load test. What other tools are for:
 
 ## Documentation
 
+Documentation site: <https://atinfinity.github.io/fastdds_transport_viz/>
+
 | Page | What is in it |
 |---|---|
-| [Getting started](docs/getting-started.md) | build (native or Docker), first run, first checks |
-| [Troubleshooting by symptom](docs/troubleshooting.md) | from what the tool prints, the reason codes, to the section that deals with them |
-| [Common pitfalls](docs/pitfalls.md) | eight common problems: how to reproduce, recognize and fix them |
-| [Command line](docs/cli.md) | synopsis, output, the options of `list`, exit statuses |
-| [How it works](docs/how-it-works.md) | decision rules and reason codes |
-| [Asserting transports in tests](docs/testing.md) | `assert_transport` and `check` for unittest, pytest and `launch_testing` |
-| [Web viewer](docs/web-viewer.md) | graph, table, live mode, recordings |
-| [All pages](docs/index.md#all-pages) | data-sharing, measuring, comparison with other tools, development |
+| [Getting started](https://atinfinity.github.io/fastdds_transport_viz/getting-started/) | build (native or Docker), first run, first checks |
+| [Troubleshooting by symptom](https://atinfinity.github.io/fastdds_transport_viz/troubleshooting/) | from what the tool prints, the reason codes, to the section that deals with them |
+| [Common pitfalls](https://atinfinity.github.io/fastdds_transport_viz/pitfalls/) | eight common problems: how to reproduce, recognize and fix them |
+| [Command line](https://atinfinity.github.io/fastdds_transport_viz/cli/) | synopsis, output, the options of `list`, exit statuses |
+| [How it works](https://atinfinity.github.io/fastdds_transport_viz/how-it-works/) | decision rules and reason codes |
+| [Asserting transports in tests](https://atinfinity.github.io/fastdds_transport_viz/testing/) | `assert_transport` and `check` for unittest, pytest and `launch_testing` |
+| [Web viewer](https://atinfinity.github.io/fastdds_transport_viz/web-viewer/) | graph, table, live mode, recordings |
+| [All pages](https://atinfinity.github.io/fastdds_transport_viz/#all-pages) | data-sharing, measuring, comparison with other tools, development |
 | [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) | how to contribute, how to report a vulnerability |
 
 How the prediction fares on real stacks: Nav2 and MoveIt 2 in one container each, 0 % of the pairs
@@ -127,7 +129,7 @@ unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Pre
 ## Roadmap
 
 What is open, by theme. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
-is the source of truth; the full list is in the [Roadmap](docs/development.md#roadmap).
+is the source of truth; the full list is in the [Roadmap](https://atinfinity.github.io/fastdds_transport_viz/roadmap/).
 
 - Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
 - Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).

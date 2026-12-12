@@ -844,7 +844,7 @@ bool parse(int argc, char ** argv, Options & o)
   return true;
 }
 
-/// FTV_PROFILE=1 (development only, docs/development.md "Scale verification"): one JSON line
+/// FTV_PROFILE=1 (development only, docs/verification.md "Scale verification"): one JSON line
 /// per phase on stderr, e.g. {"ftv_profile":"summarize","ms":12.3,"topics":512,"pairs":4870}.
 class Profiler
 {

@@ -1,4 +1,4 @@
-// Web viewer timings for the scale verification (#74, docs/development.md "Scale verification").
+// Web viewer timings for the scale verification (#74, docs/verification.md "Scale verification").
 // Paste into the DevTools console (or Claude in Chrome) of any page served from the repository
 // root, e.g. http://localhost:8000/web/index.html, after setting SRC:
 //

@@ -2,7 +2,7 @@
 
 A reason code is the name of one fact behind a verdict, such as `reader-no-shm-locator`. A warning is a code prefixed with `!`. The same table of codes, with one description and one remedy each, is behind `transport_viz --list-codes`, `ros2 transport codes` and the `reason_code_descriptions` / `reason_code_remedies` / `reason_code_severities` keys of the JSON output. This page lists all of it. To go from a symptom to the codes, use [Troubleshooting by symptom](troubleshooting.md); for how the codes are used, see [How it works](how-it-works.md#reason-codes).
 
-The descriptions and remedies below are the text the tool prints. The page is generated from the table, and a test fails when the two differ ([how to update it](development.md#tests)).
+The descriptions and remedies below are the text the tool prints. The page is generated from the table, and a test fails when the two differ ([how to update it](tests-and-ci.md#tests)).
 
 The sections are the severities of `transport_viz doctor`:
 

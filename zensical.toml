@@ -51,9 +51,14 @@ nav = [
     { "Verification log" = "verification-log.md" },
   ] },
   { "Project" = [
+    { "Roadmap" = "roadmap.md" },
+    { "Changelog" = "changelog.md" },
     { "Architecture" = "architecture.md" },
-    { "Development, verification and tests" = "development.md" },
     { "Multi-host design" = "multi-host-design.md" },
+    { "Development environment and scenarios" = "development.md" },
+    { "Tests and continuous integration" = "tests-and-ci.md" },
+    { "Scale verification and benchmarks" = "verification.md" },
+    { "Release procedure" = "release.md" },
   ] },
 ]
 
@@ -148,6 +153,11 @@ site_description = "ROS 2 の各トピックが Fast DDS のどの transport で
 "Glossary" = "用語集"
 "Limitations" = "制限事項"
 "Architecture" = "Architecture (英語)"
-"Development, verification and tests" = "開発・検証・テスト (英語)"
+"Roadmap" = "ロードマップ (英語)"
+"Changelog" = "変更履歴 (英語)"
+"Development environment and scenarios" = "開発環境とシナリオ (英語)"
+"Tests and continuous integration" = "テストと CI (英語)"
+"Scale verification and benchmarks" = "規模の検証とベンチマーク (英語)"
+"Release procedure" = "リリース手順 (英語)"
 "Verification log" = "検証ログ (英語)"
 "Multi-host design" = "Multi-host design (英語)"

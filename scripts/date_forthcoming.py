@@ -160,7 +160,7 @@ def main(argv):
                 print(f'::error file={path},title=CHANGELOG not dated::{path}: {reason}')
     if refused:
         print(f'date_forthcoming: {refused} of {len(paths)} files refused, none written; see '
-              '"Release procedure" in docs/development.md', file=sys.stderr)
+              '"Release procedure" in docs/release.md', file=sys.stderr)
         return 1
     if not results:
         reason = (f'no file has anything to date as {version}: none has a `Forthcoming` section '

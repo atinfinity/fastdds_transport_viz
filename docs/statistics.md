@@ -221,7 +221,7 @@ column reads `none(intra-process)` or `<kind> (intra-process)`, the pair is left
 `stats.pairs_delivered` and therefore out of `stats.pairs_delivered_unmeasured`,
 `stats.pairs_delivered_absent`, `rtps-sent-absent` and the denominator of
 `stats_watch_coverage` (the `--watch` statistics coverage budget of the
-[scale verification](development.md#scale-verification)), and it raises no warning of its own.
+[scale verification](verification.md#scale-verification)), and it raises no warning of its own.
 Without a delivery proof it gets `no-traffic-observed`, like any pair with nothing measured.
 Measured packets override the prediction: when the writer's participant sent packets to the
 reader's locators during the observation (a custom `<prefix>`, a Fast DDS built with
@@ -330,7 +330,7 @@ endpoints on a multicast locator, for the
 profiles themselves live once in `config/statistics_writers.xml.in`): use the
 installed files, on the machine of the observed nodes. 500 ms is the longest of 100 ms,
 250 ms, 500 ms and 1 s that kept the `--watch` coverage at 1.0 on the medium rung of the
-[scale verification](development.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the profiles line of your
+[scale verification](verification.md#scale-verification) (1 s reads 0.21). Use the profile on the observed nodes of every distro, with the profiles line of your
 distribution and the `FASTDDS_STATISTICS` line of
 [the previous section](#pitfall-the-10-instance-limit).
 
@@ -540,7 +540,7 @@ How to read them:
 - **On aarch64** (a Jetson Orin NX, Lyrical, otherwise idle) the shape is the same: statistics cost 14-36 % more CPU per message while nobody reads them and 2.0 to 2.3 times the CPU of statistics off with `--watch --stats`; the tool takes 2.9-11.7 % of a core (3.9 % with `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` at 1000 Hz) and 70-74 MB, `--watch` without `--stats` 0.6 % and 66 MB. Its tables are in [verification-log.md](verification-log.md#overhead-results).
 - Not measured: the maximum throughput, the latency between hosts (it would contain the clock offset), data-sharing and same-process pairs, best-effort, services, other topic lists and `--interval` values, Discovery Server, and the browser (the viewer's frame times are in [Scale results](verification-log.md#scale-results)). Humble's Fast DDS has no statistics.
 
-To measure your own host, see [development.md](development.md#overhead-measurement).
+To measure your own host, see [verification.md](verification.md#overhead-measurement).
 
 ## Implementation notes
 
