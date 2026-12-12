@@ -130,7 +130,7 @@ Level 3 has no testing requirement. The package has, all run by `colcon test` in
 - the linters of `ament_lint_common` (cpplint, uncrustify, cppcheck, flake8, pep257, lint_cmake, xmllint), with `ament_copyright` disabled as explained above.
 
 Coverage is tracked (line coverage of the C++ code, 92 % at the time of writing) and reported for every pull request, with no gate.
-Multi-container scenarios, the web viewer's browser tests and a scale ladder (up to thousands of pairs, with fixed budgets judged at the `medium` rung) are described in [`docs/development.md`](../../docs/development.md).
+Multi-container scenarios, the web viewer's browser tests and a scale ladder (up to thousands of pairs, with fixed budgets judged at the `medium` rung) are described in [`docs/development.md`](../../docs/development.md), [`docs/tests-and-ci.md`](../../docs/tests-and-ci.md) and [`docs/verification.md`](../../docs/verification.md).
 
 ## Dependencies [5]
 

@@ -240,7 +240,7 @@ jobs:
           npm ci
           npm run package
           [[ -f "$FOXE" ]] || { echo "::error::npm run package wrote no $FOXE"; exit 1; }
-      # A tag pushed by hand before its release exists (docs/development.md) gets five minutes.
+      # A tag pushed by hand before its release exists (docs/release.md) gets five minutes.
       - name: Upload to the release
         if: steps.check.outputs.foxe != ''
         working-directory: foxglove

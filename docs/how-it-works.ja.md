@@ -963,7 +963,7 @@ discovery: 40 participants (SIMPLE) in 40 processes on 1 host, 1560 pairs, 820 e
   !discovery-participants-high: 40 or more SIMPLE participants, each discovers every other one
 ```
 
-40 という数は [規模の検証](development.md#scale-verification)
+40 という数は [規模の検証](verification.md#scale-verification)
 ([#74](https://github.com/atinfinity/fastdds_transport_viz/issues/74)、[検証ログ](verification-log.md) の
 "Scale results") から決めました。検証用の合成システムは、8 CPU のホスト 1 台の上の、ノード 1 つのプロセス
 10、20、40 個と、トピック 100、500、1000 個です。起動したばかりの participant は、仕事を始める前にほかのすべてを

@@ -209,7 +209,7 @@ DATA サブメッセージを数える `DATA_COUNT` も同様です)。一方で
 data-sharing のペアと同じ扱いにします。配送の証拠があれば `MEASURED` 列は `none(intra-process)`
 または `<kind> (intra-process)` と表示し、ペアは `stats.pairs_delivered` から外れ、したがって
 `stats.pairs_delivered_unmeasured`、`stats.pairs_delivered_absent`、`rtps-sent-absent`、
-`stats_watch_coverage` ([規模の検証](development.md#scale-verification)の `--watch` statistics
+`stats_watch_coverage` ([規模の検証](verification.md#scale-verification)の `--watch` statistics
 coverage の予算) の分母からも外れます。ペア単位の警告も付きません。
 配送の証拠が無ければ、何も実測されなかった他のペアと同じく `no-traffic-observed` が付きます。
 実測パケットは予測に優先します。観測中に writer の participant が reader の locator 宛てにパケットを
@@ -308,7 +308,7 @@ lost は 1 つも報告されず、`RTPS_SENT` のインスタンスが多いと
 `config/*.xml.in` からビルド対象の Fast DDS 向けに生成します (writer のプロファイル自体は
 `config/statistics_writers.xml.in` の 1 か所にだけあります)。観測対象ノードのマシンにインストール
 されたファイルを使ってください。500 ms は 100 ms、250 ms、500 ms、1 s のうち、
-[規模の検証](development.md#scale-verification)の medium の規模で `--watch` のカバレッジを 1.0 に保てた最長の値です (1 s では 0.21)。どのディストリでも、
+[規模の検証](verification.md#scale-verification)の medium の規模で `--watch` のカバレッジを 1.0 に保てた最長の値です (1 s では 0.21)。どのディストリでも、
 [前の節](#pitfall-the-10-instance-limit)のうち、ご使用のディストリのプロファイルの行と `FASTDDS_STATISTICS` の行で、観測対象ノードにこのプロファイルを適用してください。
 
 ## 同梱プロファイルが writer に対して変えているもの {#what-the-shipped-profiles-change-on-the-writers}
@@ -510,7 +510,7 @@ subscription のコールバックまで、ツールの CPU は 1 コアに対�
 - **aarch64** (Jetson Orin NX、Lyrical、他の負荷なし) でも傾向は同じです。statistics は誰も読まない間で 1 メッセージあたり 14〜36 % 多く CPU を使い、`--watch --stats` がいると statistics 無効の 2.0〜2.3 倍になります。ツールは 1 コアの 2.9〜11.7 % (1000 Hz で `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` だけなら 3.9 %) と 70〜74 MB、`--stats` なしの `--watch` は 0.6 % と 66 MB です。表は [verification-log.md](verification-log.md#overhead-results) にあります。
 - 測っていないもの: 最大スループット、ホスト間の遅延 (クロックのずれが入ります)、data-sharing と同一プロセスのペア、best-effort、サービス、他のトピックの一覧と `--interval` の値、Discovery Server、ブラウザ (ビューアのフレーム時間は [Scale results](verification-log.md#scale-results))。Humble の Fast DDS には statistics がありません。
 
-自分のホストで測る方法は [development.md](development.md#overhead-measurement) にあります。
+自分のホストで測る方法は [verification.md](verification.md#overhead-measurement) にあります。
 
 ## 実装メモ {#implementation-notes}
 

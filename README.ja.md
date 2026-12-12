@@ -107,16 +107,18 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 
 ## ドキュメント
 
+ドキュメントサイト: <https://atinfinity.github.io/fastdds_transport_viz/ja/>
+
 | ページ | 内容 |
 |---|---|
-| [はじめに](docs/getting-started.ja.md) | ビルド (ネイティブ / Docker)、最初の実行、最初の確認事項 |
-| [症状から引く](docs/troubleshooting.ja.md) | ツールの表示、理由コードから、対処のある節へ引く |
-| [よくある落とし穴](docs/pitfalls.ja.md) | よくある 8 つの問題の再現、見分け方、対処 |
-| [コマンドライン](docs/cli.ja.md) | 書式、出力、`list` のオプション、終了コード |
-| [仕組み](docs/how-it-works.ja.md) | 判定ルールと理由コード |
-| [テストでトランスポートを検証する](docs/testing.ja.md) | unittest、pytest、`launch_testing` 向けの `assert_transport` と `check` |
-| [Web viewer](docs/web-viewer.ja.md) | グラフ、表、ライブモード、録画 |
-| [すべてのページ](docs/index.ja.md#すべてのページ) | data-sharing、実測、他のツールとの違い、開発 |
+| [はじめに](https://atinfinity.github.io/fastdds_transport_viz/ja/getting-started/) | ビルド (ネイティブ / Docker)、最初の実行、最初の確認事項 |
+| [症状から引く](https://atinfinity.github.io/fastdds_transport_viz/ja/troubleshooting/) | ツールの表示、理由コードから、対処のある節へ引く |
+| [よくある落とし穴](https://atinfinity.github.io/fastdds_transport_viz/ja/pitfalls/) | よくある 8 つの問題の再現、見分け方、対処 |
+| [コマンドライン](https://atinfinity.github.io/fastdds_transport_viz/ja/cli/) | 書式、出力、`list` のオプション、終了コード |
+| [仕組み](https://atinfinity.github.io/fastdds_transport_viz/ja/how-it-works/) | 判定ルールと理由コード |
+| [テストでトランスポートを検証する](https://atinfinity.github.io/fastdds_transport_viz/ja/testing/) | unittest、pytest、`launch_testing` 向けの `assert_transport` と `check` |
+| [Web viewer](https://atinfinity.github.io/fastdds_transport_viz/ja/web-viewer/) | グラフ、表、ライブモード、録画 |
+| [すべてのページ](https://atinfinity.github.io/fastdds_transport_viz/ja/#all-pages) | data-sharing、実測、他のツールとの違い、開発 |
 | [Contributing](CONTRIBUTING.md)、[Security](SECURITY.md) (英語) | 貢献の方法、脆弱性の報告方法 |
 
 実際のスタックでの結果: Nav2 と MoveIt 2 をそれぞれ 1 つのコンテナで動かすと、意図しない UDP のペアは 0 % でした
@@ -128,7 +130,7 @@ participant 対 159 件がすべて一致し、1314 ペアは検証できませ�
 
 未対応のものをテーマ別に挙げます。正は
 [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues) で、全体は
-[Roadmap](docs/development.md#roadmap) (英語) にあります。
+[Roadmap](https://atinfinity.github.io/fastdds_transport_viz/ja/roadmap/) (英語) にあります。
 
 - 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。
 - upstream への報告: Fast DDS と eProsima へ ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)、[#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)、[#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。

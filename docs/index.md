@@ -52,7 +52,12 @@ selected one (above: the detailed view, with the details pane on the right). The
 - [Glossary](glossary.md) — nine terms, one line each
 - [Limitations](limitations.md) — what the tool does not cover, what it was verified on
 - [Architecture](architecture.md) — components, the flow of one run, data model, Fast DDS 2.14/3.x layer, extension points
-- [Development, verification and tests](development.md) — Docker environment, packages, verification nodes, multi-container scenarios, tests, scale harness, release procedure, roadmap
+- [Development environment and scenarios](development.md) — Docker environment, packages, verification nodes, multi-container scenarios
+- [Tests and continuous integration](tests-and-ci.md) — tests, continuous integration, quality declaration
+- [Scale verification and benchmarks](verification.md) — scale harness, overhead measurement, transport benchmark
+- [Release procedure](release.md) — how a release is made
+- [Roadmap](roadmap.md) — what is done and what is open
+- [Changelog](changelog.md) — the CHANGELOG.rst of each package and the Releases page
 - [Verification log](verification-log.md) — dated scale results and verification runs
 
 ## Project

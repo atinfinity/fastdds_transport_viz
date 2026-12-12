@@ -12,12 +12,12 @@ reproduce a transport/verdict issue. Usage questions not covered by the
 
 ## Development environment
 
-See [docs/development.md](docs/development.md) for the full picture: the
+See [docs/development.md](docs/development.md) (with [tests-and-ci.md](docs/tests-and-ci.md), [verification.md](docs/verification.md) and [release.md](docs/release.md)) for the full picture: the
 [Docker environment](docs/development.md#docker-environment),
 [multi-container scenarios](docs/development.md#multi-container-scenarios),
 [verification nodes](docs/development.md#verification-nodes),
-[tests](docs/development.md#tests) and
-[continuous integration](docs/development.md#continuous-integration); the package layout is
+[tests](docs/tests-and-ci.md#tests) and
+[continuous integration](docs/tests-and-ci.md#continuous-integration); the package layout is
 in [docs/architecture.md](docs/architecture.md#repository-layout). The short version:
 
 ```
@@ -43,7 +43,7 @@ CI also builds the repository the way the ROS build farm does: dependencies from
 clean `ros:<distro>`, then no network, whole-repository `colcon build` and `colcon test`, and each
 package built alone from its own directory. Run it before a change that adds a dependency or moves
 a file: `scripts/offline_build_test.sh jazzy` (needs Docker; see
-[docs/development.md](docs/development.md#continuous-integration)).
+[docs/tests-and-ci.md](docs/tests-and-ci.md#continuous-integration)).
 
 A change that alters behavior updates the documentation (`README*.md`, `docs/*.md`, `--help`
 text) and `CHANGELOG.rst` in the same pull request, with the Japanese pages (`*.ja.md`) kept in
