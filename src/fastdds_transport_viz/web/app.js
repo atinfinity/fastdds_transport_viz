@@ -763,7 +763,8 @@
     const counted = !report.legacy && n > 0;
     const parts = [error, warning].filter(x => x > 0);
     const detail = [error > 0 ? plural(error, 'error') : null, warning > 0 ? plural(warning, 'warning') : null].filter(Boolean);
-    if (state.newDoc) { state.pillFlash = state.flashOk && n > state.pillTotal; state.newDoc = false; }
+    state.pillFlash = state.newDoc && state.flashOk && n > state.pillTotal;   // only a render that takes a new document may flash
+    state.newDoc = false;
     state.pillTotal = n;
     const tab = d3.select('#problems-tab');
     const inner = counted ? `Problems<span class="count ${error > 0 ? 'error' : 'warning'}${state.pillFlash ? ' flash' : ''}">${parts.join(' · ')}</span>` : 'Problems';
@@ -2239,7 +2240,7 @@
   d3.select('#problems-summary').on('click', () => { state.view = 'problems'; render(); });
   d3.selectAll('.tab').on('click', function () {
     if (this.dataset.view === 'merged') { showMergedTable(); return; }
-    state.view = this.dataset.view; render();
+    state.view = this.dataset.view; state.fresh = null; render();   // a view shown late does not play the newest frame's animation again
   });
   // typing re-renders once per pause of FILTER_DEBOUNCE_MS, or at once on Enter / blur (#136)
   const FILTER_DEBOUNCE_MS = 100;
