@@ -1502,7 +1502,18 @@
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
       .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));
     renderPanel(state.scene);
+    revealSelectedRows();
     rendered();
+  }
+
+  /** Below 900px a selection shrinks the view and moves it up: keep the selected row visible once the layout settles. */
+  function revealSelectedRows() {
+    if (!window.matchMedia('(max-width: 899px)').matches) return;
+    requestAnimationFrame(() => {
+      for (const row of document.querySelectorAll('#pairs-body tr[aria-selected="true"], #problems-body tr[aria-selected="true"]')) {
+        if (row.getClientRects().length) row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
   }
 
   function isDocument(doc) { return doc && doc.schema_version === 1 && Array.isArray(doc.topics); }

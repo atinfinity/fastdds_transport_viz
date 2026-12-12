@@ -3107,9 +3107,10 @@ test('keyboard: a tab focused by the mouse leaves the arrows to the timeline; on
 const RECT = sel => `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; })()`;
 for (const [w, h] of [[390, 844], [768, 1000], [1280, 800]]) {
   const narrow = w < 900;
-  test(`narrow: ${w}x${h} the detail pane ${narrow ? 'is collapsed while nothing is selected and sits under the view once selected' : 'stays beside the view'}`, opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+  test(`narrow: ${w}x${h} the detail pane ${narrow ? 'is collapsed while nothing is selected and sits under the view once selected' : 'stays beside the view'}`, opts, () => browser.withPage(url('?src=sample/sample_all.json'), async page => {
     await small(page, w, h);
-    await openDoc(page, sample, 'document.querySelector("#graph g.node")');
+    await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
+    await setChecked(page, '#filter-internal', false);   // a tall table: the last row starts behind the panel without revealSelectedRows
     const graph = await page.evaluate(RECT('#graph-view'));
     if (narrow) {
       assert.ok(graph.width >= 0.9 * w, `graph width ${graph.width} of ${w}`);
@@ -3123,9 +3124,15 @@ for (const [w, h] of [[390, 844], [768, 1000], [1280, 800]]) {
     const table = await page.evaluate(RECT('#table-view'));
     if (narrow) assert.ok(table.width >= 0.9 * w, `table width ${table.width} of ${w}`);
     assert.deepEqual((await page.evaluate(HEADERS)).filter(Boolean).slice(0, 2), ['Topic', 'Transport']);
-    await page.click('#pairs-body tr:not(.topic)');
+    const rowCount = await page.evaluate(`document.querySelectorAll('#pairs-body tr:not(.topic)').length`);
+    if (narrow) assert.ok(rowCount >= 20, `a tall table (${rowCount} rows)`);
+    const last = await page.evaluate(`(() => { const rows = [...document.querySelectorAll('#pairs-body tr:not(.topic)')]; rows.forEach((r, i) => r.dataset.t566 = i); return rows.length - 1; })()`);
+    await page.click(`#pairs-body tr[data-t566="${narrow ? last : 0}"]`);
     await page.waitFor('document.querySelector("#panel h2")', 'the panel');
     const main = await page.evaluate(RECT('#table-view'));
+    if (narrow) {
+      await page.waitFor(`(() => { const r = document.querySelector('#pairs-body tr[aria-selected=true]').getBoundingClientRect(), v = document.querySelector('#table-view').getBoundingClientRect(); return r.top >= v.top - 1 && r.bottom <= v.bottom + 1; })()`, 'the selected row inside the view');
+    }
     const panel = await page.evaluate(RECT('#panel'));
     assert.ok(panel.width > 0 && panel.bottom > panel.top, 'the panel is visible');
     if (narrow) {
