@@ -232,8 +232,8 @@ if(BUILD_TESTING)
   # Each launch test runs on a ROS domain of its own (#265), so that CTest can run them in
   # parallel (CI sets CTEST_PARALLEL_LEVEL) without one test's nodes showing up in another's
   # document. Domains are handed out from 10 upward in the order below, skipping the ones a
-  # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 200-205
-  # test_observers) and staying at or below 101: higher domains put the RTPS ports in Linux's
+  # test or gtest picks itself (71 test_easy_mode, 73 test_shm_own_ports, 96-101
+  # test_observers) and staying at or below 95: higher domains put the RTPS ports in Linux's
   # ephemeral range. Domain 0 is left to the pytest and CLI tests (1-4 to the pytest-xdist
   # workers of test_cli_args), and 9 to the tests of the Python
   # packages, which CI runs beside these (.github/actions/colcon-build-test). A new launch test goes
@@ -244,7 +244,7 @@ if(BUILD_TESTING)
     while(domain EQUAL 71 OR domain EQUAL 73)
       math(EXPR domain "${domain} + 1")
     endwhile()
-    if(domain GREATER 101)
+    if(domain GREATER 95)
       message(FATAL_ERROR "no ROS domain left for ${file} (#265)")
     endif()
     add_launch_test(${file} ${ARGN} ENV ROS_DOMAIN_ID=${domain})
@@ -278,6 +278,7 @@ if(BUILD_TESTING)
   endif()
   ament_add_pytest_test(test_cli_args test/test_cli_args.py TIMEOUT 300 ${ftv_pytest_xdist_env})
   ament_add_pytest_test(test_stats_profiles test/test_stats_profiles.py)
+  ament_add_pytest_test(test_domain_range test/test_domain_range.py)
   ament_add_pytest_test(test_scale_measure test/test_scale_measure.py)
   ament_add_pytest_test(test_overhead_measure test/test_overhead_measure.py)
   ament_add_pytest_test(test_multicast_stamping_report test/test_multicast_stamping_report.py)

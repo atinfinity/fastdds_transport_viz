@@ -268,11 +268,12 @@ runs four at a time, and CI eight, in containers started with `--shm-size=512m`
 ([#265](https://github.com/atinfinity/fastdds_transport_viz/issues/265)). Every launch test
 gets a ROS domain of its own for that: `ftv_add_launch_test` in `CMakeLists.txt` passes
 `ROS_DOMAIN_ID` 10, 11, ... in the order of the file (skipping 71 and 73, which
-`test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 101,
-above which the RTPS ports fall into Linux's ephemeral range), and the nodes, the tool and
+`test_easy_mode.py` and `test_shm_own_ports.py` set themselves, and staying at or below 95,
+because 96-101 are `test_observers`' and above 101 the RTPS ports fall into Linux's ephemeral
+range, which `test_domain_range.py` enforces for every test source, #554), and the nodes, the tool and
 every process a test starts inherit it. Domain 0 is left to the pytest tests and the
 `fastdds_transport_viz_cli` package, 1-4 to the pytest-xdist workers of `test_cli_args`
-(one each), and `test_observers` uses 200-205. CI runs the tests of the Python packages
+(one each), and `test_observers` uses 96-101. CI runs the tests of the Python packages
 beside the C++ package's, on domain 9, which no test of the C++ package uses. A new launch test is added with
 `ftv_add_launch_test` and works on whatever domain it is given: it assumes neither domain 0
 nor its ports. Only a test that has to set `ROS_DOMAIN_ID` itself is added with
@@ -450,7 +451,7 @@ run starts the longest first
   initial peers and the discovery protocol of `fixtures/profile_discovery.xml`.
   `launch/test_host_overflow.py` stops a real subscriber and expects its drops; no test assumes
   that a counter of the machine is zero.
-- `test_observers`: gtest with real Fast DDS participants on domain 200 (no ROS nodes):
+- `test_observers`: gtest with real Fast DDS participants on domains 96-101 (no ROS nodes):
   locator and QoS conversions, participant creation failure (a death test with an invalid
   lease configuration), the statistics observer reusing an existing topic and rejecting a
   content-filtered topic under a statistics topic name.

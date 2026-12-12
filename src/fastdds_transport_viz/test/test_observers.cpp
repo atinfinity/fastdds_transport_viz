@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The Fast DDS-facing helpers and the observers' error paths with real participants
-// (domains 200-205, clear of the launch tests' domains 10-101, #265).
+// (domains 96-101, clear of the launch tests' domains 10-95; none above 101, whose RTPS
+// ports fall in Linux's ephemeral range, #554).
 
 #include <unistd.h>
 
@@ -223,7 +224,7 @@ TEST(DiscoveryObserver, ParticipantCreationFailureThrows)
     .leaseDuration;
     std::fprintf(stderr, "child: default lease %d s\n", static_cast<int>(lease.seconds));
     try {
-      DiscoveryObserver obs(202);
+      DiscoveryObserver obs(98);
     } catch (const std::runtime_error & e) {
       std::fprintf(stderr, "caught: %s\n", e.what());
       ::unlink(path);
@@ -236,12 +237,12 @@ TEST(DiscoveryObserver, ParticipantCreationFailureThrows)
 
 TEST(DiscoveryObserver, ValidDomainStartsEmpty)
 {
-  DiscoveryObserver obs(200);
+  DiscoveryObserver obs(96);
   ASSERT_NE(obs.participant(), nullptr);
   EXPECT_EQ(obs.event_count(), 0u);
   EXPECT_TRUE(obs.snapshot().empty());
   // The default port parameters (#387): 7400 + 250 x domain.
-  EXPECT_EQ(obs.spdp_multicast_port(), 7400u + 250u * 200u);
+  EXPECT_EQ(obs.spdp_multicast_port(), 7400u + 250u * 96u);
   const auto id = obs.local_host_id();
   EXPECT_EQ(id[0], obs.participant()->guid().guidPrefix.value[0]);
   EXPECT_EQ(id[3], obs.participant()->guid().guidPrefix.value[3]);
@@ -418,18 +419,18 @@ TEST(DiscoveryOptions, APeerThatDoesNotResolveThrowsAndChangesNothing)
 TEST(DiscoveryObserver, TakesTheDiscoveryOptions)
 {
   const DiscoveryOptions o(RMW_AUTOMATIC_DISCOVERY_RANGE_SUBNET, {"192.0.2.7"});
-  DiscoveryObserver obs(200, o.options);
+  DiscoveryObserver obs(96, o.options);
   ASSERT_NE(obs.participant(), nullptr);
   const auto peers = initial_peers(obs.participant()->get_qos());
   EXPECT_NE(std::find(peers.begin(), peers.end(), "192.0.2.7:0"), peers.end());
   EXPECT_NE(std::find(peers.begin(), peers.end(), "239.255.0.1:0"), peers.end());
-  EXPECT_TRUE(initial_peers(DiscoveryObserver(201).participant()->get_qos()).empty());
+  EXPECT_TRUE(initial_peers(DiscoveryObserver(97).participant()->get_qos()).empty());
 }
 #endif
 
 TEST(StatsObserver, ReusesAnExistingTopicAndRejectsANonTopicDescription)
 {
-  DiscoveryObserver obs(201);
+  DiscoveryObserver obs(97);
   auto * participant = obs.participant();
   ASSERT_NE(participant, nullptr);
 
@@ -469,7 +470,7 @@ TEST(StatsObserver, ReusesAnExistingTopicAndRejectsANonTopicDescription)
 TEST(StatsObserver, ReadersAnnounceNoShmLocator)
 {
   // a same-host writer in another IPC namespace would pick SHM and lose its statistics (#106)
-  DiscoveryObserver obs(202);
+  DiscoveryObserver obs(98);
   StatsObserver stats(obs.participant());
   std::vector<fdds::DataReader *> readers;
   ASSERT_NE(stats.subscriber(), nullptr);
@@ -514,13 +515,13 @@ TEST(StatsObserver, ReadersAnnounceNoShmLocator)
 TEST(RosDiscoveryInfoObserver, ReaderAnnouncesNoShmLocator)
 {
   // a same-host node in another IPC namespace would write its samples into its own /dev/shm
-  DiscoveryObserver obs(203);
+  DiscoveryObserver obs(99);
   RosDiscoveryInfoObserver names(obs.participant());
   ASSERT_NE(names.reader(), nullptr);
 #if FTV_SAME_HOST_LOCATORS_FILTERED
   // Fast DDS 2.6 would give the raw participant only a same-host node's SHM locator
   EXPECT_NE(names.participant(), obs.participant());
-  EXPECT_EQ(names.participant()->get_domain_id(), 203u);
+  EXPECT_EQ(names.participant()->get_domain_id(), 99u);
 #else
   EXPECT_EQ(names.participant(), obs.participant());
 #endif
@@ -552,17 +553,17 @@ TEST(StatsObserver, SourcesArePublishersNotParticipantsNamedInASample)
 #if !FTV_HAS_STATISTICS
   GTEST_SKIP() << "Fast DDS built without the statistics module";
 #else
-  DiscoveryObserver obs(205);
+  DiscoveryObserver obs(101);
   StatsObserver stats(obs.participant());
 
   // a writer on a participant without statistics, its reader on one with HISTORY_LATENCY:
   // the reader's reports name the writer, which must not count as a statistics source
   auto * factory = fdds::DomainParticipantFactory::get_instance();
-  auto * plain = factory->create_participant(205, fdds::PARTICIPANT_QOS_DEFAULT);
+  auto * plain = factory->create_participant(101, fdds::PARTICIPANT_QOS_DEFAULT);
   fdds::DomainParticipantQos stats_qos = fdds::PARTICIPANT_QOS_DEFAULT;
   stats_qos.properties().properties().emplace_back(
     "fastdds.statistics", "HISTORY_LATENCY_TOPIC;RTPS_LOST_TOPIC");
-  auto * reporting = factory->create_participant(205, stats_qos);
+  auto * reporting = factory->create_participant(101, stats_qos);
   ASSERT_NE(plain, nullptr);
   ASSERT_NE(reporting, nullptr);
 
@@ -634,12 +635,12 @@ TEST(StatsObserver, SourcesArePublishersNotParticipantsNamedInASample)
 
 TEST(RosDiscoveryInfoObserver, ReadsWhatAnRmwWrites)
 {
-  DiscoveryObserver obs(204);
+  DiscoveryObserver obs(100);
   RosDiscoveryInfoObserver names(obs.participant());
 
   // a stand-in for another process's rmw: same topic, type and QoS as rmw_dds_common's writer
   auto * factory = fdds::DomainParticipantFactory::get_instance();
-  auto * node = factory->create_participant(204, fdds::PARTICIPANT_QOS_DEFAULT);
+  auto * node = factory->create_participant(100, fdds::PARTICIPANT_QOS_DEFAULT);
   ASSERT_NE(node, nullptr);
   auto type = RosDiscoveryInfoObserver::make_type_support();
   type.register_type(node);
@@ -867,7 +868,7 @@ bool all_filtered_out(const std::shared_ptr<KeepLog::Kept> & kept, const std::st
   auto udp = std::make_shared<eprosima::fastdds::rtps::UDPv4TransportDescriptor>();
   udp->interfaceWhiteList.push_back(whitelist);
   qos.transport().user_transports.push_back(udp);
-  auto * participant = factory->create_participant(205, qos);
+  auto * participant = factory->create_participant(101, qos);
   if (participant != nullptr) {factory->delete_participant(participant);}
   fdds::Log::Flush();
   std::lock_guard<std::mutex> lock(kept->mutex);
