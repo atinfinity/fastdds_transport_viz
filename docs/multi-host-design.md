@@ -134,8 +134,20 @@ Decision: pull over HTTP, in a new Python executable (`transport_viz_hosts`, sta
   `/latest.json` `--samples` times (16 by default), keeps the sample with the smallest
   round-trip time, prints one merged document and exits. Agents are fetched in parallel.
   Only `http://` URLs are accepted.
-- Subscribing to `/events` and fetching `/latest.json` on a timer is the resident mode
-  (P3). It keeps the newest document of each agent and merges them.
+- Without `--json` it stays up as the resident mode (P3, server part implemented). One thread
+  per agent fetches `/latest.json` every `--poll` seconds (1 by default) over a keep-alive
+  connection, and one thread merges when a document changed or once a second. It does not
+  subscribe to the agents' `/events`: the poll also yields the clock samples. It serves the
+  merge over HTTP on `--bind` / `--port` (127.0.0.1:8766 by default):
+
+  | Route | Content |
+  |-------|---------|
+  | `/merged.json` | The latest merged document (503 before the first merge). |
+  | `/merged/events` | Server-Sent Events; a merged document is pushed only when it changed apart from `observed_at_ns`. |
+  | `/hosts/<id>/latest.json` | The document of one agent, unchanged (404 for an unknown id, 503 before its first document). |
+
+  Everything else answers 404. There is no authentication; a non-loopback `--bind` prints a
+  warning. SIGINT, SIGTERM and SIGHUP stop it with status 0.
 
 Why not DDS: the agents may run different distributions (Humble, Jazzy, Lyrical) and the
 point of the tool is to find out when discovery does not work. An aggregator that needs
@@ -265,11 +277,15 @@ No PTP is assumed. Clocks of the hosts can differ by milliseconds or more
 `latency-clock-skew-suspected` in [How it works](how-it-works.md)).
 
 Alignment. The aggregator orders documents by its own monotonic receive time. For each
-agent it uses the newest document. In the resident mode (P3), a document older than 3 x the
-agent's interval is shown as `stale`. The aggregator takes the interval from the gaps between
-the `observed_at_ns` values of consecutive documents of that agent (the agent's `--interval`
-is in neither the document nor a header). Until two documents have arrived, no `stale` is
-shown. The single run of P2 never sets `stale`; the value exists in the schema only.
+agent it uses the newest document. In the resident mode (P3), when more than 3 x the agent's
+interval of monotonic time has passed since its last new document, the host is no longer
+`connected`: it is `stale` if the last GET succeeded (the old document is kept) and
+`unreachable` if it failed (the document is dropped and `error` is set). Failed GETs within
+that time change nothing. The aggregator takes the interval as the median of the last 8 gaps
+between the `observed_at_ns` values of consecutive documents of that agent (the agent's
+`--interval` is in neither the document nor a header). Until two documents have arrived, no
+`stale` is shown, and a failed GET is `unreachable` at once. A new `boot_id` (agent restart)
+drops only the interval history. The single run of P2 never sets `stale`.
 
 Clock offset. For each GET the aggregator reads `T` from `X-Transport-Viz-Time-Ns` (the
 agent's wall clock) and records two clocks of its own: `w0` and `w1`, the wall clock
@@ -285,8 +301,9 @@ error  = +/- rtt / 2
 
 One sample is not enough on Wi-Fi. P0 (RTT 4 to 200 ms): a single estimate was off by up
 to about 100 ms, while the five lowest-RTT samples (3.6 to 6.5 ms) agreed within 1.5 ms. So
-the aggregator does not use one estimate per GET. Of the last 16 periodic GETs it keeps the
-sample with the smallest RTT, and shows the `rtt / 2` of that sample as the error.
+the aggregator does not use one estimate per GET. Of the last 16 periodic GETs (`--samples`;
+the estimator of each agent lives across polls) it keeps the sample with the smallest RTT,
+and shows the `rtt / 2` of that sample as the error.
 
 The page shows `offset +/- error` per host. It does not use the offset to correct
 `LATENCY` of cross-host pairs. It shows the estimate next to the value. On Wi-Fi the
@@ -404,7 +421,7 @@ Each phase becomes one issue after review.
 | P0 | Done (PC + Jetson Orin NX, `main` at 7d8c684; [results](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883)). Pair GUIDs match at both ends. The agent's own participants show only `127.0.0.1`, so the agent does not report addresses. A pair seen by one side only is not working (`one-sided`). One time sample is not enough on Wi-Fi, so the lowest-RTT sample is kept. The derivation of `host_id` could not be reproduced, and a collision across hosts was not forced (P1 read the source, see [Host identity](#where-the-host-part-comes-from)). |
 | P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. The source of Fast DDS (2.14.x and 3.x) was read for how `host_id` is derived; the result is under Host identity. |
 | P2 | Done in [#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556). Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures (selected P0 documents become fixtures). Includes the `one-sided` flag, the lowest-RTT clock estimate, and the decision on matching by address. |
-| P3 | Web viewer. |
+| P3 | Web viewer. The server part (resident `transport_viz_hosts`: `/merged.json`, `/merged/events`, `/hosts/<id>/latest.json`, `stale` / `unreachable`, clock estimate across polls) is implemented; the viewer is not yet. |
 | P4 | rqt, Foxglove and MCP; user guide with Japanese translation; verification log on three distributions. |
 
 ## Alternatives considered

@@ -1023,7 +1023,8 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
 | Option | Meaning |
 |---|---|
 | `--agent URL` | `http://HOST[:PORT]` of one agent (port 80 if omitted); repeat for every host. At least one is required, only `http` is accepted, and the same URL twice (apart from a trailing `/`) is an error |
-| `--json` | print the merged document once and exit; required for now, because no other output exists yet |
+| `--json` | print the merged document once and exit; without it the tool keeps running and [serves](#transport_viz_hosts-serving) the merge over HTTP |
+| `--bind ADDR` / `--port N` / `--poll SEC` | serving mode only: address (default `127.0.0.1`), port (default 8766, 0 for a free one) and seconds between the GETs of one agent (default 1) |
 | `--samples N` | GETs per agent for the clock estimate, default 16 (at least 1); sampling stops early, keeping the samples taken, once `--timeout` has passed since the first request |
 | `--timeout SEC` | socket timeout of one request, and the time budget for taking samples from one agent, default 5 (must be positive); an agent that answers normally takes at most about twice this (the timeout applies to each socket operation, so one that sends very slowly can take longer) |
 
@@ -1064,4 +1065,22 @@ A host that cannot be used does not stop the others: it appears in `hosts` with 
 |---|---|
 | 0 | at least one agent answered with a document (state `connected` or `incompatible`) |
 | 1 | no agent answered |
-| 2 | bad arguments (no `--agent`, no `--json`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive, the same `--agent` twice) |
+| 2 | bad arguments (no `--agent`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive, the same `--agent` twice) |
+
+### Serving mode {#transport_viz_hosts-serving}
+
+Without `--json`, `transport_viz_hosts` stays up and serves the merge over HTTP on `--bind`:`--port`
+(default `127.0.0.1:8766`). One thread per agent polls `/latest.json` every `--poll` seconds and keeps its clock
+estimate across polls; `--samples` is then the number of recent GETs the estimate looks at.
+
+| Route | Answer |
+|---|---|
+| `/merged.json` | the merged document; 503 until the first merge exists |
+| `/merged/events` | Server-Sent Events: the merged document, sent again only when it changed apart from `observed_at_ns` |
+| `/hosts/<id>/latest.json` | the document of one agent, unchanged; 404 for an unknown `id`, 503 while that agent has no document |
+| anything else, including `/` | 404: there is no viewer yet |
+
+A host `state` is `connected` (the last GET worked), `stale` (the last GET failed but an earlier document is kept
+and still merged) or `unreachable` (no document), besides `incompatible`. The server has no authentication or
+encryption: a `--bind` that is not a loopback address prints a warning on stderr, so keep the default or use an
+SSH tunnel.

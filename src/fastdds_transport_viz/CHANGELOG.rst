@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz_hosts`` serves the merge (part of #539): without ``--json`` it keeps running and answers
+  ``/merged.json``, ``/merged/events`` (Server-Sent Events) and ``/hosts/<id>/latest.json`` on
+  ``--bind``/``--port`` (default 127.0.0.1:8766), polling each agent every ``--poll`` seconds (default 1).
+  A host is ``connected``, ``stale`` (last GET failed, document kept) or ``unreachable``. A ``--bind`` that
+  is not loopback prints a warning; there is no viewer yet, so ``/`` is 404.
 * ``transport_viz_hosts`` (#556, part of #539): ``transport_viz_hosts --agent http://HOST:8765 --agent ... --json``
   fetches ``/latest.json`` from the ``transport_viz_web`` of several hosts and prints one merged document
   (``hosts``, ``participants`` with ownership, ``pairs`` with ``views`` and ``flags``, ``warnings``) with
