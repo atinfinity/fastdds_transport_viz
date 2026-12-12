@@ -154,7 +154,7 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 .edge.client.selected path.main { stroke-width: 3; }
 .edge path { fill: none; stroke-width: 2.5; cursor: pointer; }
 .edge.likely path { stroke-dasharray: 6 4; }
-.edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 7; opacity: .35; }
+.edge.warn path.halo { stroke: var(--lvl-warning); stroke-width: 10; opacity: .6; }
 .edge.warn:where(.warn-error) path.halo { stroke: var(--warn); }
 .edge path.hit { stroke: transparent; stroke-width: 14; }
 .edge.selected path.main { stroke-width: 4.5; }
