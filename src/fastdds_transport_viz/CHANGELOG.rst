@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.12.0 (2026-12-12)
+-------------------
 * Merged view in the web viewer (#558, part of #539): ``transport_viz_hosts`` serves the viewer
   (``http://127.0.0.1:8766/?live=merged``), and a merged document opens by ``?src=`` or Open….
   A band shows each host's state (``connected``, ``stale``, ``unreachable``) and clock offset; the
