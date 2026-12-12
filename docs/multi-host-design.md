@@ -1,15 +1,16 @@
 # Multi-host design
 
-**Status:** Proposal — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
+**Status:** P0 done (PC + Jetson, main@7d8c684), P1 next — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
 
 How to show the transports of several hosts in one place, for example a PC and a Jetson on
 the same domain. Nothing here is built yet. Every statement about the tool as it is today
 links to the page or the source that backs it. Every statement about the future is a
 proposal and can change in review.
 
-The design rests on a few premises about Fast DDS that no one has checked on real
-hardware. They are listed in [Phases](#phases). Phase P0 checks them on a PC and a Jetson
-before any code is written. If P0 shows that a premise is false, this page changes first.
+The design rests on a few premises about Fast DDS. Phase P0 checked them on a PC and a
+Jetson Orin NX before any code was written; the results are in the
+[P0 comment on #539](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883) and are summarised in [Phases](#phases). Two premises turned out
+false or only partly true, and this page has been changed to match.
 
 ## Goal and non-goals
 
@@ -37,7 +38,7 @@ namespace).
 | Part of the document | Where it comes from | Other hosts |
 |----------------------|---------------------|-------------|
 | Endpoints, locators, QoS | Fast DDS discovery | Visible, if discovery reaches the tool |
-| `host_id` | First 4 bytes of the tool's own GUID prefix (`src/fastdds_transport_viz/src/discovery_observer.cpp`, lines 582-585) | Other hosts carry their own `host_id` |
+| `host_id` | First 4 bytes of the tool's own GUID prefix (`src/fastdds_transport_viz/src/discovery_observer.cpp`, lines 582-585). How Fast DDS derives it is not verified: P0 could not reproduce it from the interface addresses | Other hosts carry their own `host_id` |
 | Host name, process | `--stats` (`PHYSICAL_DATA` topic), see [Hosts and addresses](how-it-works.md#hosts-and-addresses) | Visible with `--stats` |
 | `shm` (shared memory) | The `/dev/shm` of the tool's host | Empty for endpoints of other hosts (`src/fastdds_transport_viz/include/fastdds_transport_viz/model.hpp`, line 126) |
 | `host` (kernel counters) | `/proc` of the tool's network namespace | Not available |
@@ -45,9 +46,10 @@ namespace).
 
 Facts about the document that matter for this design:
 
-- `host_id` is a 16-bit hash of the IPv4 addresses of the running interfaces (Fast DDS
-  2.14.6 and 3.6.2 at least). It is not a host name and not a machine id. Two hosts can
-  collide, which the tool reports as `host-id-match-but-ip-differs`. See
+- `host_id` is a 16-bit value taken from the GUID prefix. Its derivation is not verified:
+  P0 could not reproduce it with an MD5 or XOR over the interface addresses, in several
+  orders. It is not a host name and not a machine id. Two hosts can collide, which the tool
+  reports as `host-id-match-but-ip-differs`. See
   [Hosts and addresses](how-it-works.md#hosts-and-addresses).
 - Two endpoints count as "on the same host" only when their `host_id` is equal
   (`src/fastdds_transport_viz/src/decision.cpp`, lines 274-279 and 617-620).
@@ -56,7 +58,9 @@ Facts about the document that matter for this design:
   (`src/fastdds_transport_viz/src/main.cpp`, lines 1192, 1225 and 1398;
   `src/fastdds_transport_viz/src/render_json.cpp`, lines 378-391). `own_participants` is
   only a count used by the discovery load numbers, not a statement about the whole document.
-  So an agent already tells an aggregator which addresses its own host uses.
+  In its own document, every local participant has only `127.0.0.1` in
+  `metatraffic_locators` (P0). The real addresses of a host appear only in the documents of
+  the other hosts.
 - The JSON root has `schema_version: 1`, `observed_at`, `observed_at_ns` and
   `local_host_id` (`src/fastdds_transport_viz/src/render_json.cpp`, lines 236-245). The
   schema rule is: keys may be added freely, a breaking change bumps `schema_version`
@@ -112,11 +116,14 @@ Three additions, all additive:
 | Addition | What it is | Why |
 |----------|------------|-----|
 | Response header `X-Transport-Viz-Time-Ns` | The agent's wall-clock time when it answers, in nanoseconds | Lets the aggregator estimate the clock offset, see [Time and clock skew](#time-and-clock-skew) |
-| `agent` object at the document root | `{ "name": "...", "boot_id": "..." }` | A stable display name, and a value that changes when the agent restarts |
-| `--token-file FILE` (optional) | Bearer token for the agent's HTTP endpoints | See [Security](#security) |
+| `agent` object at the document root | `{ "name": "...", "boot_id": "..." }`. `boot_id` is a random value made at each start of the agent process. It is not the OS boot id | A display name, and a value that changes when the agent restarts |
+| Warning for a non-loopback `--bind` | One line on stderr at start; the server still starts | See [Security](#security). P1 |
 
 `agent.name` defaults to the host name and can be set with `--agent-name`. The agent stays
-read-only.
+read-only. The agent does not report its own addresses, because its own document cannot
+tell them (P0). `--token-file` (a Bearer token) is not part of P1; it is for a later phase.
+A file written with `--record` does not get `agent`: it keeps the document as `transport_viz`
+produced it.
 
 ## Aggregation
 
@@ -155,14 +162,12 @@ A participant belongs to the agent whose document says `host_id == local_host_id
 | Claims for a participant | Result |
 |--------------------------|--------|
 | Exactly one agent | Assigned to that agent |
-| More than one agent | Warning `host-id-collision`, owner is `ambiguous`; its pairs are not merged and each agent's view is shown side by side |
+| More than one agent | Warning `host-id-collision`, owner is `ambiguous`; its pairs are not merged and each agent's view is shown side by side. Two agents on one host (P0: two host-network containers) also land here; they are told apart by agent id |
 | No agent | Shown as seen from other hosts only (`seen_by` lists who) |
 
-The aggregator never picks one side silently. Whether "show side by side" is enough, or the
-aggregator should settle it by comparing IP addresses, is an open question. Matching by
-locator can use the `metatraffic_locators` of the agent's own participant (`own: true`) in
-its document, so `agent` needs no addition for it. P0 checks on real hosts that these
-locators carry the addresses the other hosts see.
+The aggregator never picks one side silently. If an address is needed, it is taken from
+the peer documents, not from the agent's own participant (P0: that shows only `127.0.0.1`).
+Whether matching by address resolves a collision is decided in P2.
 
 ## Merging pairs
 
@@ -172,7 +177,7 @@ The key of a pair is `(domain, writer GUID, reader GUID)`.
 |------|------|
 | Writer and reader on the same host | The agent of that host is the authority. Only it can see its `/dev/shm` and IPC namespaces. |
 | Writer and reader on different hosts | Take the sender's facts from the writer's agent and the receiver's facts from the reader's agent. If the two verdicts differ, keep both and mark the pair `views-disagree`. |
-| Only one agent sees the pair | Keep it, with `seen_by` naming that agent ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397)). |
+| Only one agent sees the pair | Keep it, with `seen_by` naming that agent ([#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397)), and the flag `one-sided`. A one-sided pair is never shown as working, even when its verdict is a transport: in P0 (c) one side had `LOCALHOST` discovery, judged `UDPv4`, and no sample arrived. |
 | `shm` and `host` (kernel counters) | Never merged. Kept per host. |
 
 Why no vote or overwrite: the evidence is local. A majority or a "latest wins" rule would
@@ -192,8 +197,8 @@ document nor a header). Until two documents have arrived, no `stale` is shown.
 
 Clock offset. For each GET the aggregator reads `T` from `X-Transport-Viz-Time-Ns` (the
 agent's wall clock) and records two clocks of its own: `w0` and `w1`, the wall clock
-(`time_ns`) at send and at receive, and `m0` and `m1`, the monotonic clock at the same two
-moments. The round trip comes from the monotonic clock, so a step of the wall clock during
+(`time_ns`) at send and when the response headers arrive (the body transfer is not part of
+the round trip), and `m0` and `m1`, the monotonic clock at the same two moments. The round trip comes from the monotonic clock, so a step of the wall clock during
 the request does not change it; only the midpoint is compared with `T`:
 
 ```
@@ -201,6 +206,11 @@ rtt    = m1 - m0
 offset = T - (w0 + w1) / 2        # agent clock minus aggregator clock
 error  = +/- rtt / 2
 ```
+
+One sample is not enough on Wi-Fi. P0 (RTT 4 to 200 ms): a single estimate was off by up
+to about 100 ms, while the five lowest-RTT samples (3.6 to 6.5 ms) agreed within 1.5 ms. So
+the aggregator does not use one estimate per GET. Of the last 16 periodic GETs it keeps the
+sample with the smallest RTT, and shows the `rtt / 2` of that sample as the error.
 
 The page shows `offset +/- error` per host. It does not use the offset to correct
 `LATENCY` of cross-host pairs. It shows the estimate next to the value. On Wi-Fi the
@@ -214,8 +224,8 @@ Anyone who can reach the port can read them.
 - The default bind stays `127.0.0.1`
   ([web-viewer.md](web-viewer.md#live-mode), `serve.py`, line 465). For several hosts, use
   `--bind` with the IP of one interface, or an SSH tunnel.
-- `--token-file` (optional) turns on a Bearer token, checked with `hmac.compare_digest`.
-- A non-loopback bind without a token prints a warning at start. It does not refuse to
+- `--token-file` (a Bearer token) is for a later phase. P1 has no authentication.
+- A non-loopback bind prints a warning at start (P1). It does not refuse to
   start, so users of `--bind 0.0.0.0` today are not broken.
 - No TLS. Tunnel or VPN.
 - The browser talks to the aggregator only, so agents need no `--allow-origin`. CORS
@@ -275,7 +285,7 @@ MCP server can use it as it is.
 }
 ```
 
-The values are made up. `seen_by` holds agent ids. A GUID is `prefix|entity`. The exact keys
+The values are made up. `seen_by` holds agent ids. `flags` holds `views-disagree`, or `one-sided` for a pair that only one agent sees. A GUID is `prefix|entity`. The exact keys
 are for P2 to settle.
 
 Rules. Only `schema_version` 1 is accepted from an agent. A host with another version is
@@ -288,9 +298,9 @@ Each phase becomes one issue after review.
 
 | Phase | Content |
 |-------|---------|
-| P0 | On a PC and a Jetson, check the premises: that the writer and reader GUIDs match at both ends, what the view looks like when `host_id` collides, what the view looks like when only one side's discovery works, and how accurate the time header is. **These premises are unverified today.** They come from the docs and from reading the source. The Fast DDS derivation of `host_id` was not checked in its source. |
-| P1 | The three additions to the agent. |
-| P2 | Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures. |
+| P0 | Done (PC + Jetson Orin NX, `main` at 7d8c684; [results](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883)). Pair GUIDs match at both ends. The agent's own participants show only `127.0.0.1`, so the agent does not report addresses. A pair seen by one side only is not working (`one-sided`). One time sample is not enough on Wi-Fi, so the lowest-RTT sample is kept. The derivation of `host_id` is unverified, and a collision across hosts was not forced. |
+| P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. Also read the Fast DDS source (2.14.x and 3.x) for how `host_id` is derived, and record it here. |
+| P2 | Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures (selected P0 documents become fixtures). Includes the `one-sided` flag, the lowest-RTT clock estimate, and the decision on matching by address. |
 | P3 | Web viewer. |
 | P4 | rqt, Foxglove and MCP; user guide with Japanese translation; verification log on three distributions. |
 
@@ -300,24 +310,26 @@ Each phase becomes one issue after review.
 |-------------|---------|
 | Aggregate over the `--publish` ROS topic | It needs discovery to work between the hosts, which is what fails in cases like [#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397). It puts a large `String` into the domain that is being observed. It gives no round trip, so clock skew cannot be estimated. |
 | HTTP client inside the C++ CLI | Needs a new runtime dependency such as libcurl. |
+| The agent reports its own locators or addresses | P0: its own document shows only `127.0.0.1`, so the agent cannot learn them there. Addresses come from the peer documents. |
 | `host_id` as the key | It is a 16-bit hash and collides. |
 | Correct `LATENCY` with the estimated offset | The error of the estimate is as large as the value on Wi-Fi. |
 | Merged document as a superset of `schema_version` 1 | Mixes two kinds of document under one version number. |
 
-## Open questions
+## Decisions
 
-For the maintainer:
+Decided on [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539):
 
-1. Should the aggregator be a new executable (`transport_viz_hosts`), or an option of
-   `transport_viz_web` such as `--agent URL`? What should it be called?
-2. Should `--token-file` be in P1, or only the warning for a non-loopback bind?
-3. Is a separate schema (`merged_schema_version`) right? A superset of `schema_version` 1 was
-   rejected.
-4. Is host name a good default for `agent.name`? Cloned Jetson images can share a name.
-   A duplicate gets a warning, and the agent ids get a URL-hash suffix (see
-   [Host identity](#host-identity)).
-5. When `host_id` collides, is "do not merge, show side by side" enough, or should the
-   design go on to resolve it by matching the locators of each agent's own participant
-   against IP addresses? P0 checks the locators on real hosts.
-6. Does the C++ CLI need a multi-host view? If so, the HTTP client dependency needs
-   approval.
+1. The aggregator is a new executable, `transport_viz_hosts`. `transport_viz_web` stays
+   single-host.
+2. P1 has no `--token-file`; it warns when bound to a non-loopback address. A token comes in
+   a later phase.
+3. The merged document gets its own `merged_schema_version`, as in this design.
+4. `agent.name` defaults to the host name; a duplicate warns and gets a URL-hash suffix in
+   the agent id.
+5. On a `host_id` collision, P1 does not merge and shows the documents side by side.
+6. The C++ CLI gets no multi-host view; no HTTP client dependency is added.
+
+### Open items
+
+- How Fast DDS derives `host_id` (P1 reads the source).
+- Whether matching by address resolves a `host_id` collision (decided in P2).
