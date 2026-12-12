@@ -66,4 +66,12 @@ for (const [theme, v] of [['light', light], ['dark', dark]]) {
     assert.match(ruleVars('.badge.kind'), /background:\s*var\(--f-none\)/);
     assert.ok(ratio(v['--on-pill'], v['--f-none']) >= 4.5, `${theme} kind ${ratio(v['--on-pill'], v['--f-none']).toFixed(2)}`);
   });
+  test(`the flag badges, the error badge and warning rows of the merged view are AA in the ${theme} theme (#566)`, () => {
+    // the panel colour is the text of every badge on the warning and error hues, the error badge inheriting it from .badge.warn
+    assert.match(css, /#merged-table \.badge\.flag\s*\{[^}]*color:\s*var\(--panel\)/);
+    for (const bg of ['--lvl-warning', '--warn']) {
+      assert.ok(ratio(v['--panel'], v[bg]) >= 4.5, `${theme} panel on ${bg} ${ratio(v['--panel'], v[bg]).toFixed(2)}`);
+    }
+    assert.ok(ratio(v['--lvl-warning'], v['--server-bg']) >= 4.5, `${theme} warning row ${ratio(v['--lvl-warning'], v['--server-bg']).toFixed(2)}`);
+  });
 }
