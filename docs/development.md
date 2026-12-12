@@ -381,6 +381,10 @@ run starts the longest first
   templates (#152, #154, #159): a profile for every statistics alias, the writer QoS the
   statistics module expects, `heartbeat_period` only on Fast DDS 3.x, and the large-SHM
   transport of the test fixture.
+- `scripts/test_benchmark_report.py` (not part of the colcon tests; CI runs it directly): the
+  arithmetic and tables of `scripts/benchmark_report.py` (percentiles at the ends and for one
+  sample, pooling the repeats, median (min-max), the ratios, "no difference" where ranges
+  overlap, `n/a` columns, the footnotes for cells below 99 % received and for repeats on a busy host).
 - `test_scale_measure` / `test_overhead_measure` / `test_multicast_stamping_report` (pytest, the
   scripts loaded from the source tree, skipped without it): the budget judgement of
   `scripts/scale_measure.py --judge` (#167: named failures with value and limit, the frame
@@ -911,6 +915,32 @@ It prints two Markdown tables and writes every run to `build/overhead/overhead.j
 61 unless set. With `--network host` pass `--skip-net`: the bytes of the interfaces are then those
 of the whole host. `--repeats`, `--window` and `--cells` make a shorter trial. The results are in
 [verification-log.md](verification-log.md#overhead-results).
+
+## Transport benchmark
+
+`scripts/transport_benchmark.py` measures latency and CPU per message of one publisher and one
+subscriber on four transports (UDPv4, SHM, data-sharing, data-sharing with loaned messages) at
+1 KiB, 64 KiB, 1 MiB and 4 MiB: 16 cells, 5 repeats of a 30 s window at 30 Hz after 5 s of settling,
+each process pinned to its own CPU (`--cpus`, default `2,3`). It uses the pub/sub node in
+`tools/bench/ftv_bench`, which `colcon build` of the main workspace does not pick up: the script
+builds it into `build/bench` itself. Before each cell it checks, with the tool, that the pair uses
+the transport the cell is meant to test, and stops otherwise. It takes about 50 minutes, judges
+nothing and does not run in CI. Build the main package first, in the same image (the entrypoint
+sources the build), then run in a container of its own with a `/dev/shm` of 1 GiB:
+
+```bash
+docker run --rm --init --shm-size=1g -v $PWD:/ws -w /ws fastdds_transport_viz:jazzy \
+  python3 scripts/transport_benchmark.py --out docs/data/benchmark
+```
+
+It prints three Markdown tables (p50, p99, CPU per message) and writes every run to
+`docs/data/benchmark/<distro>.json.gz`; `python3 scripts/benchmark_report.py <file>` prints the
+tables again. `ROS_DOMAIN_ID` is 62 unless set. Pass the image digest with `--image` or
+`$BENCH_IMAGE`, or the record has none. `--repeats`, `--window`, `--settle`, `--hz` and
+`--cells COLUMN:SIZE,...` (columns `udpv4 shm ds ds_loan`, sizes `1k 64k 1m 4m`) make a shorter
+trial; `--no-build` uses the existing `install/bench`. `--expect-override UDPv4|SHM|DATA_SHARING`
+expects that transport in every cell, to see the verification fail. The results are in
+[verification-log.md](verification-log.md#transport-benchmark-results).
 
 ## Quality declaration
 
