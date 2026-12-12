@@ -57,32 +57,13 @@ import time
 import urllib.parse
 import uuid
 
-
-class Stream:
-    """Latest document plus a condition variable for SSE subscribers."""
-
-    def __init__(self):
-        self.latest = None
-        self.seq = 0
-        self.ended = None          # message once the producer has stopped
-        self.cond = threading.Condition()
-
-    def push(self, doc):
-        with self.cond:
-            self.latest = doc
-            self.seq += 1
-            self.cond.notify_all()
-
-    def end(self, message):
-        with self.cond:
-            self.ended = message
-            self.cond.notify_all()
-
-    def wait(self, seen_seq, timeout):
-        """Block until a newer document exists or the stream ended; return (seq, latest, ended)."""
-        with self.cond:
-            self.cond.wait_for(lambda: self.seq != seen_seq or self.ended is not None, timeout)
-            return self.seq, self.latest, self.ended
+# transport_viz_httpd sits next to this script when installed (lib/<pkg>) and in ../hosts in
+# the repo; the real path also serves a symlink install
+_HERE = os.path.dirname(os.path.realpath(__file__))
+for _dir in (os.path.join(_HERE, '..', 'hosts'), _HERE):
+    sys.path.insert(0, _dir)
+from transport_viz_httpd import (  # noqa: E402,F401
+    Stream, bind_warning, is_loopback, send_json, send_sse, serve_event_stream)
 
 
 def pump(proc, stream, verbose, record=None, agent=None):
@@ -320,16 +301,6 @@ def agent_name(value):
     return value
 
 
-def is_loopback(bind):
-    """True for localhost and loopback addresses; a name that is neither is not trusted."""
-    if bind.lower().rstrip('.') == 'localhost':
-        return True
-    try:
-        return ipaddress.ip_address(bind.split('%', 1)[0]).is_loopback
-    except ValueError:
-        return False
-
-
 def make_handler(web_dir, stream, verbose, allow_origins=()):
     allow_origins = frozenset(allow_origins)
 
@@ -407,13 +378,7 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
             if latest is None:
                 self.send_error(503, 'no document received from transport_viz yet')
                 return
-            body = json.dumps(latest).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(body)
+            send_json(self, latest)
 
         def serve_metrics(self):
             # 200 before the first document too: the state series say why nothing else is
@@ -428,40 +393,8 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
             self.end_headers()
             self.wfile.write(body)
 
-        def sse(self, event, data, event_id=None):
-            head = f'id: {event_id}\n' if event_id is not None else ''
-            self.wfile.write(f'{head}event: {event}\ndata: {json.dumps(data)}\n\n'.encode())
-            self.wfile.flush()
-
         def serve_events(self):
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/event-stream')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Connection', 'keep-alive')
-            self.end_headers()
-            # Reconnect a second after a lost connection instead of the browser's default
-            # (3 s in Chrome): the viewer sits next to the system it watches, and the
-            # banner is worth clearing quickly.
-            self.wfile.write(b'retry: 1000\n\n')
-            self.wfile.flush()
-            seen = 0
-            try:
-                while True:
-                    seq, latest, ended = stream.wait(seen, timeout=15)
-                    if seq != seen and latest is not None:
-                        seen = seq
-                        # the id is the document's number in this server's stream: the
-                        # viewer's history counts the documents a slow client skipped
-                        # by its gaps, and a restarted server by its going down (#218)
-                        self.sse('document', latest, seq)
-                    elif ended is None:
-                        self.wfile.write(b': keep-alive\n\n')   # comment line keeps proxies awake
-                        self.wfile.flush()
-                    if ended is not None:
-                        self.sse('status', {'state': 'ended', 'message': ended})
-                        return
-            except (BrokenPipeError, ConnectionResetError):
-                return   # client went away
+            serve_event_stream(self, stream)
 
     return Handler
 
@@ -532,9 +465,7 @@ def main(argv=None):
     print(f'transport_viz_web: listening on http://{host}:{port}/  (serving {web_dir})', flush=True)
     print(f'transport_viz_web: metrics: http://{host}:{port}/metrics', file=sys.stderr)
     if not is_loopback(args.bind):
-        print(f'transport_viz_web: warning: listening on {args.bind}, which is not a loopback address; '
-              'the server has no authentication, so anyone who can reach it reads the documents',
-              file=sys.stderr)
+        print(bind_warning('transport_viz_web', args.bind), file=sys.stderr)
     if args.allow_origin:
         print(f'transport_viz_web: allowing the origins {" ".join(args.allow_origin)}', file=sys.stderr)
 
