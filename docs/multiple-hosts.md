@@ -20,7 +20,7 @@ flagged `one-sided`, one on which the hosts differ `views-disagree`. The
 
 ## 1. Run an agent on every host {#agents}
 
-On each host, start `transport_viz_web` (the [agent](web-viewer.md#agent-and-clock-header)), with
+On each host, start `transport_viz_web` (the [agent](server.md#agent-and-clock-header)), with
 the same options you would give `transport_viz`:
 
 ```bash

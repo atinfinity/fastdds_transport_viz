@@ -64,7 +64,7 @@ foxglove_bridge も使わずに文書を直接読むこともできます。**So
 Foxglove のタイムライン、再生、シークでは動きません。
 
 サーバーは Foxglove アプリにストリームを読ませる必要があります。`--allow-origin` にアプリのオリジンを付けて
-起動します ([別オリジンのページ](web-viewer.ja.md#pages-of-another-origin)):
+起動します ([別オリジンのページ](server.ja.md#pages-of-another-origin)):
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev

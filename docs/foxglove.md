@@ -66,7 +66,7 @@ document when the panel connects and then every new one, each a whole document, 
 shows the newest; Foxglove's timeline, playback and seeking do not move it.
 
 The server has to let the Foxglove app read the stream: start it with `--allow-origin` and the
-origin of the app ([Pages of another origin](web-viewer.md#pages-of-another-origin)):
+origin of the app ([Pages of another origin](server.md#pages-of-another-origin)):
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev

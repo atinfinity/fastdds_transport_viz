@@ -71,7 +71,7 @@ Facts about the document that matter for this design:
   default, has no authentication, and `--allow-origin` enables CORS for `/latest.json` and
   `/events` only, by exact match (`serve.py`, lines 226 and 465). See also
   [Live mode](web-viewer.md#live-mode) and
-  [Pages of another origin](web-viewer.md#pages-of-another-origin).
+  [Pages of another origin](server.md#pages-of-another-origin).
 - `--publish` sends each frame as a `std_msgs/msg/String` on `/transport_viz/document`
   (reliable, keep last 1, volatile). It works with `--watch` only
   (`src/fastdds_transport_viz/src/main.cpp`, lines 354-359 and 1990-1997).
