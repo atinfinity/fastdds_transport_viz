@@ -829,7 +829,7 @@ changes: ~1 changed
 was given; the `shared memory:` lines are left out.) The first lines say on which document it is and how many endpoints
 each setting was applied to.
 
-**Settings.** A `--set` is a key and a value, and after `@` the selectors:
+**Settings.** `--set` can be repeated. A `--set` is a key and a value, and after `@` the selectors:
 
 | Setting | What it edits in each endpoint selected |
 |---|---|
