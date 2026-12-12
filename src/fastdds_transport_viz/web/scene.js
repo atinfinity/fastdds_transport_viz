@@ -531,7 +531,7 @@
   }
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 120 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, unmatchedH: 14, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 120 };
 
   // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
   // Only a process of several nodes takes room for its frame (processTop for the label above,
@@ -574,7 +574,7 @@
    * one of the former. Zones are stacked, or side by side when a stack would have more than
    * `maxRows` rows. `processBoxes` surround the nodes of a process.
    */
-  function layout(model, wide = new Set(), matrices = new Map()) {
+  function layout(model, wide = new Set(), matrices = new Map(), tall = new Set()) {
     let x = L.left;
     const pos = new Map();
     const hostBoxes = [], zoneBoxes = [], processBoxes = [];
@@ -619,10 +619,11 @@
             if (!prev) y += multi(n) ? B.processTop : 0;
             else if (multi(n) && multi(prev) && n.process_key === prev.process_key) y += B.processGap;
             else y += L.nodeGap + (multi(prev) ? B.processPad : 0) + (multi(n) ? B.processTop : 0);
-            const p = { x: zx + pad + colX[c], y, w: L.nodeW, h: L.nodeH };
+            const h = tall.has(n.id) ? L.nodeH + L.unmatchedH : L.nodeH;   // a node with an unmatched line is taller
+            const p = { x: zx + pad + colX[c], y, w: L.nodeW, h };
             pos.set(n.id, p);
             if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
-            y += L.nodeH;
+            y += h;
             prev = n;
           }
           colEnd = Math.max(colEnd, y + (prev && multi(prev) ? B.processPad : 0));
@@ -706,6 +707,76 @@
   const MIDPOINT_SAMPLES = 16;
 
   /**
+   * Edge labels that do not overlap (#566). `boxes` are label rectangles {x, y, w, h} (top left), `fixed: true` for an
+   * obstacle that must stay (a junction's name, a node). Movable boxes that intersect form a cluster; a cluster is
+   * stacked in order of y (`gap` between) and centred on the mean of its members' own places, so labels move up and
+   * down; a member that would land on a fixed box is moved to the nearer free side of it (the fixed boxes are hard
+   * intervals, never moved, and overlaps among them are left as they are). Clusters that now touch are merged, until
+   * none does. x never changes. Sorted by y and swept: O(n log n) a pass. Returns the dy of every box (0 for a fixed
+   * one); the input is not changed.
+   */
+  function spreadLabels(boxes, gap = 2) {
+    const n = boxes.length;
+    const mov = [], fixed = [];
+    boxes.forEach((b, i) => (b.fixed ? fixed : mov).push(i));
+    fixed.sort((i, j) => boxes[i].y - boxes[j].y || i - j);
+    const y = boxes.map(b => b.y);
+    const root = boxes.map((b, i) => i);
+    const find = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+    const xHit = (i, j) => boxes[i].x < boxes[j].x + boxes[j].w + gap && boxes[j].x < boxes[i].x + boxes[i].w + gap;
+    // a sweep over the movable boxes in order of y: unions the ones that touch; true when a union was new
+    const sweep = () => {
+      const order = mov.slice().sort((i, j) => y[i] - y[j] || i - j);
+      let merged = false;
+      for (let a = 0; a < order.length; a++) {
+        const i = order[a];
+        for (let b = a + 1; b < order.length && y[order[b]] < y[i] + boxes[i].h + gap; b++) {
+          const j = order[b];
+          if (xHit(i, j) && find(i) !== find(j)) { root[find(i)] = find(j); merged = true; }
+        }
+      }
+      return merged;
+    };
+    // the y nearest to `want` (not above `floor`) at which box i clears every fixed box over its x
+    const clear = (i, want, floor) => {
+      const near = fixed.filter(f => xHit(i, f));
+      const h = boxes[i].h;
+      let yy = Math.max(want, floor), upOk = true;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const f of near) {
+          const fb = boxes[f];
+          if (yy < fb.y + fb.h + gap && fb.y < yy + h + gap) {
+            const up = fb.y - h - gap;
+            // the side nearer to where the label wants to be; up only if the cluster above it leaves room
+            if (upOk && up >= floor && want - up < fb.y + fb.h + gap - want) yy = up;
+            else { yy = fb.y + fb.h + gap; upOk = false; }   // once pushed down it never goes up again: ends
+            moved = true;
+          }
+        }
+      }
+      // no gap within two label heights: the label stays where it wants to be (or just below the one above it) and may overlap
+      // the fixed box, rather than being thrown far from its arrow
+      const home = Math.max(want, floor);
+      return Math.abs(yy - home) > 2 * h ? home : yy;
+    };
+    const place = () => {
+      const groups = new Map();
+      for (const i of mov) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+      for (const g of groups.values()) {
+        g.sort((i, j) => boxes[i].y - boxes[j].y || boxes[i].x - boxes[j].x || i - j);
+        let top = 0;
+        const off = g.map(i => { const o = top; top += boxes[i].h + gap; return o; });
+        const start = g.reduce((s, i, k) => s + boxes[i].y - off[k], 0) / g.length;
+        let floor = -Infinity;
+        g.forEach((i, k) => { y[i] = clear(i, start + off[k], floor); floor = y[i] + boxes[i].h + gap; });
+      }
+    };
+    sweep();
+    do place(); while (sweep());
+    return boxes.map((b, i) => (b.fixed ? 0 : y[i] - b.y));
+  }
+  /**
    * The point half way along the curve's length, like getPointAtLength(getTotalLength()/2)
    * but from the control points alone: the polyline through 16 samples is within a pixel
    * of the arc on these gently bent curves, and no SVG layout is forced per arrow (#136).
@@ -733,5 +804,5 @@
 
   /** Below this zoom factor edge labels, pills and junction names are hidden (selected / hovered ones stay). */
   const LOD_LABEL_K = 0.6;
-  return { LOD_LABEL_K, L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { LOD_LABEL_K, L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, spreadLabels, bezierAt };
 });

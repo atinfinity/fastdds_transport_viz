@@ -1240,3 +1240,71 @@ test('junctionPoints: junctions on the same x keep 16 px apart', () => {
   assert.equal(pts.length, 3);
   for (let i = 1; i < pts.length; i++) assert.ok(pts[i].y - pts[i - 1].y >= 16);
 });
+
+test('spreadLabels: no two edge labels of sample_all.json (internal topics shown) intersect (#566)', () => {
+  const doc = loadSample('sample_all.json');
+  const { sc, edges } = sceneOf(doc);
+  const { pos } = S.layout(sc.model);
+  const out = S.junctionEdges(edges);
+  const jp = S.junctionPoints(out, pos, S.L);
+  const rect = id => (id.startsWith('junction:') ? { x: jp.get(id).x, y: jp.get(id).y, w: 0, h: 0 } : pos.get(id));
+  const boxes = out.map(e => {
+    const mid = S.edgeMidpoint(S.edgeCurve(rect(e.source), rect(e.target), e.junction ? e.k * 1.8 : e.k));
+    const w = (e.junction ? e.transport.length * 8 : S.edgeLabel(e).length * 7) + 16;   // an estimate of the text and the pill
+    return { x: mid.x - w / 2, y: mid.y - 6 - 15, w, h: 19 };
+  });
+  const hits = bs => { let n = 0; for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const a = bs[i], b = bs[j];
+    if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) n++;
+  } return n; };
+  assert.ok(hits(boxes) > 0, 'the fixture must have labels that collide');
+  // the junction names are fixed obstacles: centred above the dot, about 8 px per character
+  const names = [...jp].map(([id, pt]) => ({ x: pt.x - (id.length - 9) * 4 - 4, y: pt.y - 24, w: (id.length - 9) * 8 + 8, h: 20, fixed: true }));
+  const all = [...boxes, ...names];
+  const dy = S.spreadLabels(all);
+  assert.equal(hits(all.map((b, i) => ({ ...b, y: b.y + dy[i] }))), 0);
+  assert.ok(dy.slice(boxes.length).every(d => d === 0), 'a junction name does not move');
+  assert.ok(dy.slice(0, boxes.length).some(d => d < 0) && dy.some(d => d > 0), 'labels move up and down');
+  // the old method pushed down only: the cluster method moves less
+  const down = bs => { const dys = bs.map(() => 0), placed = [];
+    for (const i of bs.map((b, k) => k).sort((a, b) => bs[a].y - bs[b].y || a - b)) {
+      let y = bs[i].y;
+      for (let h = true; h;) { h = false; for (const q of placed) if (bs[i].x < q.x + q.w + 2 && q.x < bs[i].x + bs[i].w + 2 && y < q.y + q.h + 2 && q.y < y + bs[i].h + 2) { y = q.y + q.h + 2; h = true; } }
+      dys[i] = y - bs[i].y; placed.push({ ...bs[i], y });
+    } return dys; };
+  const mean = ds => ds.reduce((s, d) => s + Math.abs(d), 0) / ds.length, max = ds => Math.max(...ds.map(Math.abs));
+  const mine = dy.slice(0, boxes.length), old = down(boxes);
+  assert.ok(mean(mine) < mean(old) * 0.75, `mean move ${mean(mine)} vs ${mean(old)}`);
+  assert.ok(max(mine) <= 140, `max move ${max(mine)}`);
+  assert.deepEqual(S.spreadLabels([{ x: 0, y: 0, w: 10, h: 10 }, { x: 50, y: 0, w: 10, h: 10 }]), [0, 0]);
+});
+
+test('spreadLabels: several fixed boxes never move and no label lands on one (#566)', () => {
+  const fx = [{ x: 0, y: 100, w: 60, h: 20, fixed: true }, { x: 20, y: 110, w: 60, h: 20, fixed: true }];   // overlap each other
+  const labels = [95, 100, 105].map(y => ({ x: 10, y, w: 50, h: 19 }));
+  const all = [...labels, ...fx];
+  const dy = S.spreadLabels(all);
+  assert.deepEqual(dy.slice(labels.length), [0, 0], 'fixed boxes keep their y');
+  const placed = all.map((b, i) => ({ ...b, y: b.y + dy[i] }));
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (let i = 0; i < labels.length; i++) {
+    for (const f of placed.slice(labels.length)) assert.ok(!hit(placed[i], f), `label ${i} on a fixed box`);
+    for (let j = i + 1; j < labels.length; j++) assert.ok(!hit(placed[i], placed[j]), `labels ${i} and ${j}`);
+  }
+});
+
+test('spreadLabels: a label is not thrown beyond two label heights from where it wants to be, even onto a fixed box (#566)', () => {
+  // a fixed column 400 high: no gap near the label, so it stays at its place (overlapping) instead of going below the column
+  const all = [{ x: 0, y: 100, w: 50, h: 19 }, { x: 0, y: 0, w: 60, h: 400, fixed: true }];
+  const dy = S.spreadLabels(all);
+  assert.equal(dy[0], 0);
+  assert.equal(dy[1], 0);
+});
+
+test('spreadLabels: 2000 boxes are spread quickly (sort and sweep)', () => {
+  const boxes = Array.from({ length: 2000 }, (_, i) => ({ x: (i % 10) * 30, y: (i * 7) % 3000, w: 80, h: 19, fixed: i % 50 === 0 }));
+  const t0 = Date.now();
+  const dy = S.spreadLabels(boxes);
+  assert.ok(Date.now() - t0 < 200, `took ${Date.now() - t0} ms`);
+  assert.equal(dy.length, 2000);
+});

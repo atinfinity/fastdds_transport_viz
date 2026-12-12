@@ -112,7 +112,28 @@ test('graph: the transport of an arrow label sits on a pill like the badge of th
       holds: x <= b.x && y <= b.y && x + r.width.baseVal.value >= b.x + b.width && y + r.height.baseVal.value >= b.y + b.height };
   })`);
   assert.ok(pills.length > 0, 'the fixture has labelled arrows');
-  for (const p of pills) { assert.equal(p.fill, p.want); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
+  for (const p of pills) { assert.equal(p.fill, p.want.replace('--c-', '--f-')); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
+}));
+
+test('graph: a likely pill has a dashed stroke, a certain one none, and a re-render that makes the pair certain clears it (#566)', opts, () => browser.withPage(url('?src=sample/junction.json'), async (page) => {
+  // the spokes of a junction keep their <g.edge> and rect across renders (the id has no confidence)
+  const doc = load('junction.json');
+  const vp = M.buildModel(doc).pairs.find(x => x.topic.topic === '/chatter');
+  vp.pair.confidence = 'likely';
+  const PILLS = `[...document.querySelectorAll("#graph g.edge")].filter(g => g.querySelector("tspan.tp") && g.querySelector("rect.tpbg").style.display !== 'none').map(g => ({ likely: g.classList.contains('likely'), dash: g.querySelector("rect.tpbg").style.strokeDasharray }))`;
+  let before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the document with a likely pair');
+  const got = await page.evaluate(PILLS);
+  assert.ok(got.some(p => p.likely), 'a likely arrow is drawn');
+  assert.ok(got.some(p => !p.likely), 'a certain arrow is drawn');
+  for (const p of got) assert.equal(p.dash !== '', p.likely, JSON.stringify(p));
+  vp.pair.confidence = 'certain';
+  before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the document with the pair certain');
+  const after = await page.evaluate(PILLS);
+  assert.ok(after.length > 0 && after.every(p => !p.likely && p.dash === ''), JSON.stringify(after));
 }));
 
 test('graph: an arrow has the warn halo when a pair of it has a verdict of warning or error', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -133,7 +154,7 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
   assert.equal(await page.evaluate('d3.selectAll("#graph g.edge text").nodes().filter(t => !t.textContent).length'), 0,
     'every arrow carries a label');
   const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
-  assert.ok(chips.includes('domain 0') && chips.includes('4 topics') && chips.includes('28 pairs'), chips.join(' | '));
+  assert.ok(chips.includes('domain 0') && chips.includes('2 of 4 topics') && chips.includes('3 of 28 pairs'), chips.join(' | '));
 }));
 
 test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -857,6 +878,14 @@ test('diff: ?src and ?diff compare two documents, by node key and by guid key', 
   const changed = await page.count('#graph g.edge');
   assert.ok(changed > 0 && changed < all, `"changes only" narrows the graph (${changed} of ${all})`);
   assert.equal(await page.count('#graph g.edge:not(.added):not(.changed):not(.removed)'), 0);
+  // the counts of the header follow "changes only" too (#566)
+  const pairsOf = async () => +(await page.text('#meta')).match(/(\d+) (?:of \d+ )?pairs/)[1];
+  const narrowed = await pairsOf();
+  mark = await page.render();
+  await setChecked(page, '#filter-changes', false);
+  await page.waitForRender(mark, '"changes only" off');
+  const wide = await pairsOf();
+  assert.ok(narrowed > 0 && narrowed < wide, `the pair count follows "changes only" (${narrowed} vs ${wide})`);
 }));
 
 test('diff: a document that carries its own changes shows them without a before', opts, () => browser.withPage(url('?src=sample/diff.json'), async (page) => {
@@ -1270,7 +1299,7 @@ test('motion: on reduced motion a fresh row, edge and pill do not animate and an
   assert.equal(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
   assert.equal(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
   assert.equal(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
-  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"), '0s');
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge path.main')).transitionDuration"), '0s');
 }));
 
 test('motion: with no preference a fresh element animates once and an arrow fades, and a comparison marks nothing fresh (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json&diff=sample/shm_split.json'), async (page) => {
@@ -1281,7 +1310,7 @@ test('motion: with no preference a fresh element animates once and an arrow fade
   assert.notEqual(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
   assert.notEqual(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
   assert.notEqual(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
-  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"));
+  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge path.main')).transitionDuration"));
   assert.ok(dur >= 0.1 && dur <= 0.15, `transition ${dur}s`);
 }));
 
@@ -1491,7 +1520,7 @@ test('drop: dropping a file shows the overlay and loads the document', opts, () 
   assert.equal(await page.evaluate('document.getElementById("drop-overlay").hidden'), true);
   assert.deepEqual(await page.evaluate(NODE_IDS), expected(load('shm_split.json'), filter()).nodes);
   const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
-  assert.ok(chips.includes('3 topics') && chips.includes('5 pairs'), chips.join(' | '));
+  assert.ok(chips.includes('1 of 3 topics') && chips.includes('1 of 5 pairs'), chips.join(' | '));
 }));
 
 const loadError = page => page.waitFor('!document.getElementById("load-error").hidden', 'the load error');
@@ -2142,7 +2171,8 @@ test('pane: a localStorage that refuses is no error (#436)', opts, () => browser
 
 test('chips: the counts add up to the pairs, a switch filters and leaves the URL alone (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const counts = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
-  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.reduce((n, t) => n + t.pairs.length, 0));
+  // the counts follow the view (#566): the internal topics are hidden by default
+  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.filter(t => !M.isInternalTopic(t)).reduce((n, t) => n + t.pairs.length, 0));
   const search = await page.evaluate('location.search');
   const before = await page.render();
   await setTransport(page, 'SHM', false);
@@ -2185,8 +2215,15 @@ test('graph: a selection dims the rest, clearing it brings it back (#436)', opts
   await page.waitForRender(before, 'the edge panel');
   assert.equal(await page.count('.root.dim'), 1);
   assert.equal(await page.count('.node.focus'), 2, 'both ends keep their look');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus)")).opacity'), '0.75');
-  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus")).opacity'), '1');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node:not(.focus) rect")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".edge:not(.focus) path.main")).opacity'), '0.75');
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".node.focus rect")).opacity'), '1');
+  // the faded items keep their text at full strength, so it stays AA (#566)
+  const textOpacity = `[...document.querySelectorAll('.root.dim .node:not(.focus), .root.dim .edge:not(.focus), .root.dim .labelcopy:not(.focus), .root.dim .pillcopy:not(.focus)')]
+    .flatMap(g => [...g.querySelectorAll('text, rect.tpbg')]).map(t => { let o = 1; for (let x = t; x && x.tagName !== 'svg'; x = x.parentElement) o *= +getComputedStyle(x).opacity; return o; })`;
+  const ops = await page.evaluate(`JSON.stringify(${textOpacity})`);
+  assert.ok(JSON.parse(ops).length > 0, 'faded items with text');
+  assert.deepEqual([...new Set(JSON.parse(ops))], [1], 'text and pills are not faded: ' + ops);
   const before2 = await page.render();
   await page.click('#graph');
   await page.waitForRender(before2, 'the cleared selection');
@@ -2460,7 +2497,17 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
       if (overlap(a.r, f[part])) hits.push(`${mode}: ${a.id} (${a.what} ${a.r.map(Math.round)}) over ${part} ${f[part].map(Math.round)}, frame ${f.frame.map(Math.round)}`);
     return hits;
   };
-  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved');
+  // the labels of the lines may be spread (#566), but each stays near its arrow and is painted above the nodes
+  const LABELS = `(() => [...document.querySelectorAll('#graph g.labeltop g.labelcopy')].map(c => {
+    const e = c.__src.__data__, r = c.querySelector('text').getBoundingClientRect();
+    const m = c.getScreenCTM(), nodes = [...document.querySelectorAll('#graph g.node')], top = document.querySelector('#graph g.labeltop');
+    return { id: e.id, dy: Math.abs((r.top + r.bottom) / 2 - (e.mid.y * m.d + m.f)),
+      above: nodes.every(n => n.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  }))()`;
+  const labels = await page.evaluate(LABELS);
+  assert.ok(labels.length > 0, 'labels in the labeltop layer');
+  assert.deepEqual(labels.filter(l => l.dy > 60).map(l => l.id), [], 'every label is within 60 px of its arrow midpoint');
+  assert.ok(labels.every(l => l.above), 'the label layer is painted after every node');
   const hits = await check('lines');
   await sw516(page, 'matrix');
   await page.waitFor(MATRIX_READY, 'the matrix');
@@ -2479,7 +2526,7 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
   // back to lines: no label moved
   await sw516(page, 'lines');
   await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
-  assert.deepEqual((await page.evaluate(MEASURE)).moved, [], 'no label of the lines is moved after the round trip');
+  assert.deepEqual((await page.evaluate(LABELS)).filter(l => l.dy > 60 || !l.above).map(l => l.id), [], 'the labels of the lines are as near their arrows after the round trip');
 }));
 test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
@@ -2630,8 +2677,9 @@ test('fit: a document opened while the Table or the Problems tab is shown is fit
   for (const tab of ['table', 'problems']) {
     await openTab(page, 'graph');
     await openTab(page, tab);
+    const was = await page.evaluate(TX);   // the sample's own fit (it leaves room for the legend, #566)
     await openDoc(page, denseDoc(), HAS_TOPICS(denseDoc()));
-    assert.equal(await page.evaluate(TX), IDENTITY, "not fitted while another tab is shown");
+    assert.equal(await page.evaluate(TX), was, "not fitted while another tab is shown");
     await openTab(page, 'graph');
     await page.waitFor(`${K} < 1`, `the graph fitted after the ${tab} tab`);
     assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
@@ -2901,7 +2949,7 @@ test('warning marks: cell frame, junction halo and halo colors by class; selecte
 }));
 
 // ------------------------------------------------------------------ zoom LOD (#505)
-const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy')]
+const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy, #graph g.labeltop g.labelcopy')]
   .filter(t => getComputedStyle(t).visibility !== 'hidden').length`;
 const WHEEL_BY = dy => `(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: ${dy}, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`;
 test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge keeps its own, zooming back restores them', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
@@ -2916,8 +2964,8 @@ test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge
   await page.evaluate(`(() => { const el = d3.selectAll('#graph g.edge').filter(d => !d.junction).node();
     el.dispatchEvent(new MouseEvent('click', {bubbles: true})); return true; })()`);
   await page.waitFor('document.querySelector("#graph g.edge.selected")', 'a selected edge');
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge.selected text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 1);
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 0);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.labelcopy.selected text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text, #graph g.labelcopy:not(.selected) text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 0);
   await page.evaluate(WHEEL_BY(-600));
   await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
   assert.equal(await page.evaluate(SHOWN_LABELS), full);
@@ -3151,3 +3199,128 @@ test('narrow: the simple table has Transport and Verdict right after Topic', opt
   await page.click('[data-view=table]');
   assert.deepEqual((await page.evaluate(HEADERS)).slice(0, 3), ['Topic', 'Transport', 'Verdict']);
 }));
+
+test('graph: edge labels do not overlap, sample_all with the internal topics shown (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);
+    await page.waitForRender(before, 'the internal topics to render');
+    const n = await page.evaluate(`(() => {
+      // the edge labels (the pill is the transport tspan) and the names of the junctions
+      const r = [...document.querySelectorAll('g.edge text, g.junction text')].filter(t => t.textContent !== '').map(t => t.getBoundingClientRect());
+      let hits = 0;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        const a = r[i], b = r[j];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits++;
+      }
+      return { labels: r.length, hits };
+    })()`);
+    assert.ok(n.labels > 10, 'the labels must be drawn');
+    assert.equal(n.hits, 0);
+  } finally { await page.close(); }
+});
+
+test('graph: the labels copied above the nodes stay visible after a re-render, sample_all.json (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);   // a second render over the same edges
+    await page.waitForRender(before, 'the internal topics to render');
+    const m = await page.evaluate(`(() => {
+      const copies = [...document.querySelectorAll('#graph g.labeltop g.labelcopy text, #graph g.pilltop g.pillcopy text')];
+      return { copies: copies.length, hidden: copies.filter(t => getComputedStyle(t).visibility === 'hidden').map(t => t.textContent) };
+    })()`);
+    assert.ok(m.copies > 10, JSON.stringify(m));
+    assert.deepEqual(m.hidden, []);
+  } finally { await page.close(); }
+});
+
+for (const [file, want, re, internal] of [['easy_mode.json', 'a client edge', /\bclient\b.*path\.main/, false], ['sample_all.json', 'a junction dot', /circle\.dot/, true]]) {
+  test(`graph: a selection fades every other shape by the same factor, on top of its own opacity, ${file} (#566)`, opts, async () => {
+    const page = await browser.open(null);
+    try {
+      await page.goto(url(`?src=sample/${file}`));
+      if (internal) {   // the ROS internal topics bring a junction that only some edges pass through
+        const before = await page.render();
+        await setChecked(page, '#filter-internal', false);
+        await page.waitForRender(before, 'the internal topics to render');
+      }
+      const shapes = `[...document.querySelectorAll('#graph .node rect, #graph .edge path:not(.hit), #graph .junction circle:not(.hit)')]
+        .filter(e => getComputedStyle(e).display !== 'none')`;
+      const base = JSON.parse(await page.evaluate(`JSON.stringify(${shapes}.map(e => +getComputedStyle(e).opacity))`));
+      // select each edge in turn until the faded rest holds the shape this sample is here for
+      let after, dimmed;
+      const n = await page.count('#graph g.edge');
+      for (let k = 0; k < n; k++) {
+        const before = await page.render();
+        await page.evaluate(`document.querySelectorAll('#graph g.edge')[${k}].dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+        await page.waitForRender(before, 'the edge panel');
+        await new Promise(r => setTimeout(r, 300));   // past the fade transition
+        after = JSON.parse(await page.evaluate(`JSON.stringify(${shapes}.map(e => ({ o: +getComputedStyle(e).opacity,
+          focus: !!e.closest('.focus'), cls: (e.closest('g.node, g.edge, g.junction').getAttribute('class') || '').replace(/\\s+/g, ' ') + ' ' + e.tagName + '.' + (e.getAttribute('class') || '') })))`));
+        dimmed = after.map((a, i) => ({ ...a, base: base[i] })).filter(a => !a.focus);
+        if (dimmed.some(a => re.test(a.cls))) break;
+      }
+      assert.equal(await page.count('#graph .root.dim'), 1);
+      assert.equal(after.length, base.length);
+      assert.ok(dimmed.some(a => re.test(a.cls)), `${want} among the faded ones: ${JSON.stringify(dimmed.map(a => a.cls))}`);
+      for (const a of dimmed) assert.ok(Math.abs(a.o - a.base * 0.75) < 0.01, `${a.cls}: ${a.o} for ${a.base} * .75`);
+    } finally { await page.close(); }
+  });
+}
+
+test('graph: the fit on load leaves room for the legend, services.json at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/services.json'));
+    await page.render();
+    // the fit on load: everything drawn (nodes, arrows, labels, pills) ends above the legend
+    const fit = await page.evaluate(`({ drawn: document.querySelector('svg g.root').getBoundingClientRect().bottom,
+      legendTop: document.querySelector('#legend').getBoundingClientRect().top })`);
+    assert.ok(fit.drawn <= fit.legendTop, JSON.stringify(fit));
+  } finally { await page.close(); }
+});
+
+test('graph: the edge labels of sample/services.json stay beside their arrows, above the nodes, at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/services.json'));
+    await page.render();
+    const labels = await page.evaluate(`(() => [...document.querySelectorAll('#graph g.labeltop g.labelcopy')].map(c => {
+      const e = c.__src.__data__, r = c.querySelector('text').getBoundingClientRect(), m = c.getScreenCTM();
+      const nodes = [...document.querySelectorAll('#graph g.node')], top = document.querySelector('#graph g.labeltop');
+      return { id: e.id, dy: Math.abs((r.top + r.bottom) / 2 - (e.mid.y * m.d + m.f)),
+        above: nodes.every(n => n.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    }))()`);
+    assert.ok(labels.length >= 3, 'labels drawn');
+    assert.deepEqual(labels.filter(l => l.dy > 60).map(l => l.id), [], 'every label is within 60 px of its arrow midpoint');
+    assert.ok(labels.every(l => l.above), 'the labels are painted after every node');
+  } finally { await page.close(); }
+});
+
+test('graph: after the fit the legend does not cover a node, sample_all.json with the internal topics shown at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);   // the internal topics shown; the fit of the load stays (fitOnce)
+    await page.waitForRender(before, 'the internal topics to render');
+    const m = await page.evaluate(`(() => {
+      const lg = document.querySelector('#legend').getBoundingClientRect();
+      const ns = [...document.querySelectorAll('g.node')].map(n => n.getBoundingClientRect());
+      const low = ns.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+      return { nodes: ns.length, legendTop: lg.top, bottom: low.bottom, left: low.left, right: low.right, lgL: lg.left, lgR: lg.right };
+    })()`);
+    assert.ok(m.nodes > 0);
+    const overlap = m.left < m.lgR && m.lgL < m.right && m.bottom > m.legendTop - 8;   // with room to breathe
+    assert.equal(overlap, false, JSON.stringify(m));
+  } finally { await page.close(); }
+});

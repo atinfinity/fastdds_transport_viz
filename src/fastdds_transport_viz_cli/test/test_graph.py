@@ -229,7 +229,7 @@ flowchart LR
     n1 -.->|"UDPv4, 1 topic<br/>! udp-a, udp-b"| n2
     linkStyle 0 stroke:#ff7f0e
     linkStyle 1 stroke:#2ca02c
-    linkStyle 2 stroke:#1f77b4,color:#cf222e
+    linkStyle 2 stroke:#2681c4,color:#cf222e
 """
 
 DOT = """\
@@ -247,7 +247,7 @@ digraph transport {
     }
     n0 -> n1 [label="DATA_SHARING, 1 topic", color="#ff7f0e"];
     n1 -> n0 [label="SHM?, 2 topics", color="#2ca02c"];
-    n1 -> n2 [label="UDPv4, 1 topic\\n! udp-a, udp-b", color="#1f77b4", fontcolor="#cf222e", \
+    n1 -> n2 [label="UDPv4, 1 topic\\n! udp-a, udp-b", color="#2681c4", fontcolor="#cf222e", \
 style=dashed];
 }
 """

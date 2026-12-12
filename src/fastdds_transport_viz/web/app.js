@@ -11,11 +11,11 @@
 
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
-  const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex,
+  const { TRANSPORTS, isInternalTopic, visiblePairs, normalizeDocument, buildModel, filterRegex,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, LOD_LABEL_K, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, LOD_LABEL_K, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint, spreadLabels,
     processInsides, drawnEdges, junctionEdges, junctionPoints, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -23,6 +23,16 @@
   const COLORS = {
     UDPv4: 'var(--c-udpv4)', UDPv6: 'var(--c-udpv6)', TCPv4: 'var(--c-tcp)', TCPv6: 'var(--c-tcp)',
     SHM: 'var(--c-shm)', DATA_SHARING: 'var(--c-ds)', NONE: 'var(--c-none)',
+  };
+  // the darker fill of a transport's badge and pill, white text on it (#566); COLORS stays for edges, strokes and the legend
+  const FILLS = {
+    UDPv4: 'var(--f-udpv4)', UDPv6: 'var(--f-udpv6)', TCPv4: 'var(--f-tcp)', TCPv6: 'var(--f-tcp)',
+    SHM: 'var(--f-shm)', DATA_SHARING: 'var(--f-ds)', NONE: 'var(--f-none)',
+  };
+  // the text tone of a transport's hue (AA on the chip's surface); the pill keeps the hue itself
+  const TEXT_TONES = {
+    UDPv4: 'var(--tx-udpv4)', UDPv6: 'var(--tx-udpv6)', TCPv4: 'var(--tx-tcp)', TCPv6: 'var(--tx-tcp)',
+    SHM: 'var(--tx-shm)', DATA_SHARING: 'var(--tx-ds)', NONE: 'var(--tx-none)',
   };
 
   const state = {
@@ -97,8 +107,11 @@
    */
   function fitOnce() {
     if (!state.fitPending) return;
-    const w = svg.node().clientWidth, h = svg.node().clientHeight;
-    if (!w || !h) return;   // not laid out (another tab is shown): wait
+    const w = svg.node().clientWidth, full = svg.node().clientHeight;
+    if (!w || !full) return;   // not laid out (another tab is shown): wait
+    // #566: the legend is an overlay at the bottom of the canvas; the graph is fitted above it
+    const ov = document.querySelector('.overlay');
+    const h = Math.max(1, full - (ov ? ov.offsetHeight + 12 : 0));
     const bb = root.node().getBBox();   // what is drawn: boxes, arrows, labels and pills
     if (!bb.width || !bb.height) return;
     state.fitPending = false;
@@ -209,11 +222,11 @@
     if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
     const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
     // a spoke of a topic junction carries the transport pill only; the topic is named at the junction (#504)
-    if (d.junction) return [{ cls: 'tp', text: tp, color: COLORS[d.transport] }];
+    if (d.junction) return [{ cls: 'tp', text: tp }];
     const i = full.lastIndexOf(` · ${tp}`);
     if (i < 0) return [{ cls: 'topic', text: full }];
     return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
-      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
+      { cls: 'tp', text: tp }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
   }
 
   /**
@@ -254,7 +267,10 @@
     // topics with many endpoints are drawn through a junction point instead of direct arrows (#504)
     const edges = junctionEdges(plain, { marks: scene.marks, doc: widthOn() ? state.doc : null, warnDoc: state.doc });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
-    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
+    const hideInternal = state.filter.hideInternal;
+    const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
+    const tall = new Set([...model.nodes.values()].filter(n => unmatchedCount(n) > 0).map(n => n.id));   // their box has a third line
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices, tall);
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
@@ -340,13 +356,29 @@
       // lifted above the frame (4px: the pill reaches 1px below the text); x stays at the midpoint
       if (tops.length) el.setAttribute('y', d.mid.y - 6 - (bb.y + bb.height - (Math.min(...tops) - 4)));
     }
+    // #566: labels that would overlap (parallel arrows, spokes at one point) are pushed apart; the pill follows its tspan
+    const spread = [];
+    edgesAll.each(function () {
+      const el = this.querySelector('text');
+      if (el.textContent) spread.push({ el, bb: el.getBBox() });
+    });
+    // the names of the junctions stay where they are (centred above the dot) and are obstacles the labels move around
+    const jnames = [];
+    const probe = root.append('g').attr('class', 'junction');
+    const probes = [...jpoints].map(([id, pt]) => ({ pt, t: probe.append('text').attr('text-anchor', 'middle').attr('y', -10).text(id.slice(9)).node() }));
+    for (const p of probes) p.bb = p.t.getBBox();   // all appended, then all measured: one layout (#136)
+    for (const { pt, bb } of probes) jnames.push({ x: pt.x + bb.x - 4, y: pt.y + bb.y - 4, w: bb.width + 8, h: bb.height + 8, fixed: true });
+    probe.remove();
+    // (the nodes are not obstacles: the labels are painted in a layer above them, see labeltop below)
+    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames]);
+    spread.forEach(({ el }, i) => { if (dys[i]) el.setAttribute('y', +el.getAttribute('y') + dys[i]); });
     // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
     const pills = [];
     edgesAll.each(function (d) {
       const tp = this.querySelector('tspan.tp');
       const rect = this.querySelector('rect.tpbg');
       rect.style.display = tp ? null : 'none';
-      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.75' : null; pills.push({ tp, rect }); }
+      if (tp) { rect.setAttribute('fill', FILLS[d.transport]); const likely = d.confidence === 'likely'; rect.style.stroke = likely ? 'var(--fg)' : ''; rect.style.strokeDasharray = likely ? '3 2' : ''; rect.style.strokeWidth = likely ? '1' : ''; pills.push({ tp, rect }); }
     });
     for (const p of pills) p.box = p.tp.getBBox();
     for (const { rect, box } of pills) {
@@ -357,14 +389,29 @@
     // (an arrow group paints its pill only above its own paths); the originals stay, hidden, for measuring
     const top = root.selectAll('g.pilltop').data([0]).join('g').attr('class', 'pilltop').attr('pointer-events', 'none').raise();
     top.selectAll('*').remove();
+    // a re-render reuses the originals, which the last render hid: the copy must not inherit that
+    const shown = el => { el.style.visibility = ''; return el; };
     for (const { rect } of pills) {
       const edgeG = rect.parentNode, text = edgeG.querySelector('text');
       if (!edgeG.__data__.junction) continue;
       const copy = top.append('g').attr('class', 'pillcopy').node();
       copy.__src = edgeG;
-      copy.appendChild(rect.cloneNode(true));
-      copy.appendChild(text.cloneNode(true));
+      copy.appendChild(shown(rect.cloneNode(true)));
+      copy.appendChild(shown(text.cloneNode(true)));
       rect.style.visibility = 'hidden'; text.style.visibility = 'hidden';
+    }
+    // every other label (and its pill) is copied into a layer above the nodes, so a node never hides it; the copy ignores the pointer
+    const ltop = root.selectAll('g.labeltop').data([0]).join('g').attr('class', 'labeltop').attr('pointer-events', 'none');
+    ltop.selectAll('*').remove();
+    for (const g of edgesAll.nodes()) {
+      const text = g.querySelector('text'), rect = g.querySelector('rect.tpbg');
+      if (g.__data__.junction || !text || !text.textContent) continue;
+      const copy = ltop.append('g').attr('class', 'labelcopy').node();
+      copy.__src = g;
+      if (rect && rect.style.display !== 'none') copy.appendChild(shown(rect.cloneNode(true)));
+      copy.appendChild(shown(text.cloneNode(true)));
+      if (rect) rect.style.visibility = 'hidden';
+      text.style.visibility = 'hidden';
     }
     syncPillCopies();
 
@@ -405,8 +452,6 @@
         if (!clearBoxes.some(b => b.x < x1 && x0 < b.x + b.w && b.y < y1 && y0 < b.y + b.h)) { t.setAttribute('y', -10 - lift); break; }
       }
     });
-    const hideInternal = state.filter.hideInternal;
-    const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
     const nodeData = [...model.nodes.values()].filter(n => !mkeys.has(n.process_key)).map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
     const nodeSel = root.selectAll('g.node').data(nodeData, d => d.n.id);
     const nodeEnter = nodeSel.enter().append('g').attr('class', 'node');
@@ -416,6 +461,7 @@
     nodeEnter.append('text').attr('class', 'unmatched');
     nodeEnter.append('text').attr('class', 'tag');
     nodeSel.exit().remove();
+    root.selectAll('g.pilltop, g.labeltop').raise();   // the labels and pills above the nodes
     const nodesAll = nodeEnter.merge(nodeSel)
       .attr('class', nodeClass)
       .attr('transform', d => `translate(${d.p.x},${d.p.y})`)
@@ -423,12 +469,12 @@
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'node', id: d.n.id }); })
       .on('keydown', onActivate((ev, d) => select({ kind: 'node', id: d.n.id })));
     // a Discovery Server is a pill, its second line its first locator instead of a pid
-    nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
+    nodesAll.select('rect').attr('width', L.nodeW).attr('height', d => d.p.h).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
     nodesAll.select('text.proc').attr('x', d => d.n.server ? 18 : 10).attr('y', 36)
       .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process_key && lone.has(d.n.process_key) ? lone.get(d.n.process_key).label : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
-    nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
+    nodesAll.select('text.unmatched').attr('x', d => d.n.server ? 18 : 10).attr('y', 50)
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
     elideNames(nodesAll);
     fitOnce();
@@ -749,7 +795,7 @@
         (row.collapsed ? ` <span class="muted">(${row.count} pair${row.count === 1 ? '' : 's'})</span>` : '');
     }
     if (c.key === 'verdict') return levelHtml(topicVerdict(g.members, state.doc));
-    if (c.key === 'transport') return g.transports.map(t => `<span class="badge" style="background:${COLORS[t]}">${t}</span>`).join(' ');
+    if (c.key === 'transport') return g.transports.map(t => `<span class="badge transport" style="background:${FILLS[t]}">${t}</span>`).join(' ');
     return escapeHtml(c.group(g));
   }
 
@@ -913,8 +959,8 @@
 
   function badge(pair) {
     const t = pair.transport;
-    const cls = `badge ${pair.confidence === 'likely' ? 'likely' : ''}`;
-    return `<span class="${cls}" style="background:${COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
+    const cls = `badge transport ${pair.confidence === 'likely' ? 'likely' : ''}`;
+    return `<span class="${cls}" style="background:${FILLS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
       ((pair.warnings || []).length ? ` <span class="badge warn${warnErr([{ pair }]) ? ' warn-error' : ''}">!</span>` : '');
   }
 
@@ -1077,7 +1123,7 @@
       return rows.length ? `<details data-step="${escapeHtml(key)}"${open.has(key) ? ' open' : ''}><summary>${key.startsWith('measured:') ? 'what was announced and measured' : 'what the endpoints announce'}</summary><dl>${rows.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl></details>` : '';
     };
     const others = (step, taken) => (Array.isArray(step.outcomes) ? step.outcomes : []).filter(o => o && o !== taken).map(o => o.label);
-    const chip = transport => `<span class="badge" style="background:${COLORS[transport] || COLORS.NONE}">${escapeHtml(transport)}</span>`;
+    const chip = transport => `<span class="badge transport" style="background:${FILLS[transport] || FILLS.NONE}">${escapeHtml(transport)}</span>`;
     // one table and its walk as a list; `prefix` keeps the open fact lists of the two apart
     const listOf = (table, walked, prefix, endHtml) => {
       const items = [];
@@ -1306,17 +1352,22 @@
       (nodes.some(n => n.ipc === 'tool') ? item('tool', "the tool's IPC namespace") : '');
   }
 
+  /** The pairs the filters (and changes only) let through, whatever the transport boxes say. */
+  function viewPairs() {
+    return state.model ? visibleScene(state.model, { ...state.filter, transports: new Set(TRANSPORTS) }, state.changesOnly, currentDecorations()).pairs : [];
+  }
+
   function renderToolbar() {
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
       box.selectAll('label').data(TRANSPORTS).enter().append('label')
-        .attr('class', 'chip').style('--chip', t => COLORS[t])
+        .attr('class', 'chip').style('--chip', t => COLORS[t]).style('--chip-tx', t => TEXT_TONES[t] || COLORS[t])
         .html(t => `<input type="checkbox" checked><span class="name">${t}</span><span class="n">0</span>`)
         .select('input').on('change', function (ev, t) { this.checked ? state.filter.transports.add(t) : state.filter.transports.delete(t); render(); });
     }
-    // how many pairs each transport has in the document: the filters do not change it
+    // how many pairs each transport has in the view (#566): the topic, node and internal filters count, the transport boxes themselves do not
     const perTransport = new Map();
-    if (state.doc) for (const tp of state.doc.topics) for (const p of tp.pairs) perTransport.set(p.transport, (perTransport.get(p.transport) || 0) + 1);
+    for (const vp of viewPairs()) perTransport.set(vp.pair.transport, (perTransport.get(vp.pair.transport) || 0) + 1);
     box.selectAll('label').select('.n').text(t => String(perTransport.get(t) || 0));
     d3.select('#legend').html(
       '<span class="item"><span class="sw" style="border-top-color:var(--c-none)"></span>certain</span>' +
@@ -1376,10 +1427,14 @@
     const c = state.changes;
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
     const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
-    announceMeta(`${d.topics.length} topics, ${n} pairs`);
+    const shown = viewPairs();
+    const ofTotal = (k, total, noun) => (k < total ? `${k} of ${total} ${noun}` : `${total} ${noun}`);
+    const topicsText = ofTotal(new Set(shown.map(vp => vp.topic)).size, d.topics.length, 'topics');
+    const pairsText = ofTotal(shown.length, n, 'pairs');
+    announceMeta(`${topicsText}, ${pairsText}`);
     d3.select('#meta').html(
       (sampleActive ? stat('SAMPLE', 'sample') : '') + stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
-      stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
+      stat(escapeHtml(topicsText)) + stat(escapeHtml(pairsText)) +
       stat(statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies)) +
       (vs ? stat(escapeHtml(vs.replace(/^ · /, ''))) : ''));
     // in the simple view a line of the machine is there when it warns (the CLI's rule)
@@ -1458,12 +1513,12 @@
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
   function setCopyHover(edgeG, on) {
-    root.selectAll('g.pilltop g.pillcopy').each(function () { if (this.__src === edgeG) this.classList.toggle('hover', on); });
+    root.selectAll('g.pilltop g.pillcopy, g.labeltop g.labelcopy').each(function () { if (this.__src === edgeG) this.classList.toggle('hover', on); });
   }
   /** A pill copy (layer `pilltop`) carries the classes of its spoke's edge group (selected, focus, warn, ...), so it dims with it. */
   function syncPillCopies() {
-    root.selectAll('g.pilltop g.pillcopy').each(function () {
-      this.setAttribute('class', `pillcopy ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
+    root.selectAll('g.pilltop g.pillcopy, g.labeltop g.labelcopy').each(function () {
+      this.setAttribute('class', `${this.classList.contains('labelcopy') ? 'labelcopy' : 'pillcopy'} ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
       if (this.__src.matches(':hover')) this.classList.add('hover');   // the pointer stays on the spoke across a redraw
     });
   }

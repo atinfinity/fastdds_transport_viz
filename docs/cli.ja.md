@@ -1294,7 +1294,7 @@ flowchart LR
     n4 -->|"UDPv4, 1 topic"| n3
     linkStyle 0 stroke:#ff7f0e
     linkStyle 1 stroke:#2ca02c
-    linkStyle 2 stroke:#1f77b4
+    linkStyle 2 stroke:#2681c4
 ```
 
 `--format dot` では次のとおりです。
@@ -1313,7 +1313,7 @@ digraph transport {
     }
     n0 -> n1 [label="DATA_SHARING, 1 topic", color="#ff7f0e"];
     n4 -> n2 [label="SHM, 1 topic", color="#2ca02c"];
-    n4 -> n3 [label="UDPv4, 1 topic", color="#1f77b4"];
+    n4 -> n3 [label="UDPv4, 1 topic", color="#2681c4"];
 }
 ```
 
