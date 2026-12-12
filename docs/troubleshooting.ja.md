@@ -7,7 +7,7 @@
 
 症状から探し、ツールが表示したコードを引いてください。コードは `ros2 transport --explain` で
 分かり、各コードの文言は `ros2 transport codes` で読めます。「行き先」の列は、扱っている節か設定を指します。
-再現手順のある事例は[よくある落とし穴](pitfalls.ja.md)にあります。
+再現手順のある事例は[よくある落とし穴](pitfalls.ja.md)にあります。全コードの説明と対処は[理由コード](reason-codes.ja.md)にあります。
 
 ## SHM のはずが UDP になる {#shm-not-used}
 

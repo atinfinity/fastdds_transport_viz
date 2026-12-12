@@ -260,7 +260,7 @@ publish していないこと、`none` はその `RTPS_SENT` が reader の loca
 
 すべての判定には機械可読な理由コード (`same-host-guid`、`reader-no-shm-locator` など) が付き、
 必要に応じて `!` で始まる警告も付きます。`--explain` は現在の出力で使われているコードの凡例を
-末尾に付け、`transport_viz --list-codes` は全コードを表示します。見えている症状からコードを探すには [症状から引く](troubleshooting.ja.md) を使います。transport の後ろの `?` は
+末尾に付け、`transport_viz --list-codes` は全コードを表示し、[理由コード一覧](reason-codes.ja.md) は全件を対処つきで載せています。見えている症状からコードを探すには [症状から引く](troubleshooting.ja.md) を使います。transport の後ろの `?` は
 確信度が `certain` ではなく `likely` であることを意味します。
 
 コードは「何が起きたか」を示し、`--advise` は「何を変えるか」を加えます。すべてのコードには
