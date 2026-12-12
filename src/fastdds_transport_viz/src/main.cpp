@@ -11,6 +11,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include <csignal>
+
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -71,6 +73,22 @@
 
 namespace
 {
+
+#if FTV_TYPELOOKUP_TEARDOWN_RACE
+// Exit status of a run whose output is complete, for the SIGSEGV handler of the teardown (#559).
+volatile std::sig_atomic_t g_teardown_rc = 0;
+
+// Fast DDS 3.x before 3.6.3 can SIGSEGV in a TypeLookup thread while a participant is deleted
+// (fixed upstream by 3b4966787c). The output is written by then, so end with its status.
+extern "C" void on_teardown_segv(int)
+{
+  static const char msg[] =
+    "warning: SIGSEGV in the Fast DDS teardown at exit ignored (fixed in Fast DDS 3.6.3, #559)\n";
+  ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
+  (void)ignored;
+  _exit(g_teardown_rc);
+}
+#endif
 
 // Sends fd 1 to fd 2 for the lifetime of the object (or until restore()).
 class StdoutToStderr
@@ -2466,6 +2484,15 @@ int observe(int argc, char ** argv, Options & o)
         }
       }
     }
+#if FTV_TYPELOOKUP_TEARDOWN_RACE
+    // The output is complete and the terminal is restored: a SIGSEGV of the participants'
+    // teardown below ends the process with this status instead (#559).
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    g_teardown_rc = rc;
+    std::signal(SIGSEGV, on_teardown_segv);
+#endif
   }
   rclcpp::shutdown();
   return rc;

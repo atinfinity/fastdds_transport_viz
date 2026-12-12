@@ -29,6 +29,10 @@ Forthcoming
   silently. This does not fix the rare SIGSEGV at exit (7 in 2000 runs of ``--timeout 0.3`` under
   load on arm64 before, 2 in 2000 after): it happens in a Fast DDS 3.x TypeLookup thread while a
   participant is deleted, after the output was written, and stays open in #559.
+* Fix the rare exit status 139 (SIGSEGV) after complete output on Fast DDS 3.x before 3.6.3
+  (3.2.x: before 3.2.6) (#559): deleting a participant there can SIGSEGV in a TypeLookup thread
+  (fixed upstream by eProsima/Fast-DDS@3b4966787c). After the output is flushed, a SIGSEGV of the
+  teardown ends the process with the run's own status and a ``warning:`` line on stderr.
 * ``transport_viz_web`` stops cleanly on SIGINT, SIGTERM and SIGHUP (part of #559): the handler
   asks the server to shut down instead of raising, which Python could drop inside a weakref
   callback and leave the server running; a stop by signal exits 0 without the ``stream ended`` line.
