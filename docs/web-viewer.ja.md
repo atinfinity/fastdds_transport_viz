@@ -526,6 +526,47 @@ scrape_configs:
 組み立てに約 50 ms です。スクレイプ間隔は `--interval` 以上にし、一部のトピックだけで足りるなら
 `transport_viz_web --topic REGEX` で絞ってください。
 
+## 統合ビュー {#merged-view}
+
+複数ホストでは、`transport_viz_hosts` (ホストごとに `transport_viz_web` の agent を 1 つ、
+[Multi-host design](multi-host-design.md)) が、統合した文書と並べて viewer を配信します。
+
+```
+ros2 run fastdds_transport_viz transport_viz_hosts --agent http://pc:8765 --agent http://jetson:8765
+# http://127.0.0.1:8766/?live=merged を開く
+```
+
+`?live=merged` は `/merged/events` を追います。`transport_viz_hosts --json` で保存した統合文書も、
+ほかのファイルと同じように `?src=`、ドラッグ&ドロップ、Open… で開けます。viewer は
+`merged_schema_version` で統合文書と見分けます。viewer が見つからない (web ファイルの無い
+インストール) ときは `/` が 404 で、`/merged.json` は使えます。
+
+![統合ビュー](images/web-viewer-merged.jpg)
+
+- **帯。** ヘッダの下にホストごとのチップが 1 つ並びます。ホスト id、状態 (`connected`、
+  `stale`、`unreachable`、`incompatible`)、集約側との時計のずれの推定値 (例: `+1.2 ms ± 0.4 ms`)
+  です。時刻ヘッダを送らないホストにはずれが出ません。`stale` のホストは統合に残ります。
+  `unreachable` と `incompatible` は文書が無いので、チップは押せません。統合の警告
+  (`host_id` の衝突) は `⚠` のチップで続きます。1 ホストを `stale` にした同じ文書:
+  ![stale のホスト](images/web-viewer-merged-stale.jpg)
+- **Merged 表。** Merged タブはペアごとに 1 行で、列は Topic、Writer、Writer owner、Reader、
+  Reader owner、Transport、Seen by (そのペアを見たホスト)、Flags (`views-disagree`、
+  `one-sided`、`ambiguous`) です。flag のある行は warning として強調します。端点が解決できた
+  ところはノード名を出し、GUID はツールチップにあります。
+- **行を選ぶ** とサイドパネルが開きます。各ホストが見たもの (transport、確信度、problem code。
+  authority に印) が横並びになり、その下に writer 側と reader 側の端点 (owner、ownership、
+  `claimed_by`) が出ます。同じ行をもう一度クリックするか × で解除します。
+
+  ![選んだ行](images/web-viewer-merged-panel.jpg)
+
+  1 つのホストしか見ていないペアは `one-sided` で、view は 1 つです。
+
+  ![one-sided のペア](images/web-viewer-merged-onesided.jpg)
+
+- **ホストのチップ** をクリックすると、そのホスト自身の文書を、単独で開いたときと同じ
+  Graph、Table、Problems で見られます。チップは押された状態のままで、ヘッダには Merged タブが
+  残ります。同じチップか Merged タブをクリックすると表に戻ります。
+
 ## 録画と再生
 
 一時的な問題 (ノードの再起動中に 10 秒だけ UDPv4 に落ちるペアなど) は、誰かが viewer を開く前に

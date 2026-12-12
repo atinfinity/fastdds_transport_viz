@@ -5,6 +5,7 @@ import copy
 import http.client
 import json
 import pathlib
+import shutil
 import signal
 import socket
 import subprocess
@@ -35,8 +36,8 @@ def wait_for(predicate, what, deadline=DEADLINE):
 class Server:
     """A transport_viz_hosts process serving on a free port."""
 
-    def __init__(self, urls, *extra, bind=None):
-        args = [sys.executable, str(SCRIPT), '--port', '0', '--poll', '0.1']
+    def __init__(self, urls, *extra, bind=None, script=SCRIPT):
+        args = [sys.executable, str(script), '--port', '0', '--poll', '0.1']
         if bind:
             args += ['--bind', bind]
         for url in urls:
@@ -151,6 +152,27 @@ def agents():
     yield make
     for a in made:
         a.close()
+
+
+def copy_tool(root, with_web):
+    """Copy the script and its libraries to ``root``/hosts; add ``root``/web when asked."""
+    hosts = root / 'hosts'
+    hosts.mkdir()
+    for name in ('transport_viz_hosts.py', 'transport_viz_httpd.py', 'transport_viz_merge.py'):
+        shutil.copy(PKG / 'hosts' / name, hosts / name)
+    if with_web:
+        web = root / 'web'
+        web.mkdir()
+        (web / 'index.html').write_text('<html>merged</html>')
+        (web / 'merged.js').write_text('var merged = 1;')
+        (web / 'latest.json').write_text('{}')
+        (web / 'events').write_text('x')
+        (web / 'serve.py').write_text('x')
+        (web / 'README.md').write_text('x')
+        (web / 'types.d.ts').write_text('x')
+        (web / 'test').mkdir()
+        (web / 'test' / 'a.test.js').write_text('x')
+    return hosts / 'transport_viz_hosts.py'
 
 
 @pytest.fixture
@@ -337,13 +359,62 @@ def test_non_loopback_bind_warns_once_and_starts(agents, serve):
 
 @pytest.mark.parametrize('path', ['/', '/index.html', '/latest.json', '/events', '/metrics',
                                   '/nothing'])
-def test_other_paths_are_404(agents, serve, path):
+def test_other_paths_are_404(agents, serve, tmp_path, path):
     pc = agents(document('pc', 'a-pc.json'))
-    server = serve([pc.url])
+    server = serve([pc.url], script=copy_tool(tmp_path, False))
     status, response, body = server.get(path)
     assert status == 404
     assert response.getheader('Content-Type').startswith('text/plain')
     assert b'viewer not installed' in body and b'/merged.json' in body
+
+
+def test_viewer_is_served_when_installed(agents, serve, tmp_path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    status, response, _ = server.get('/')
+    assert status == 302
+    assert response.getheader('Location') == '/index.html?live=merged'
+    status, response, body = server.get('/index.html')
+    assert (status, body) == (200, b'<html>merged</html>')
+    assert response.getheader('Content-Type') == 'text/html; charset=utf-8'
+    status, response, body = server.get('/merged.js')
+    assert (status, body) == (200, b'var merged = 1;')
+    assert response.getheader('Content-Type').startswith('text/javascript')
+    assert server.get('/nothing.js')[0] == 404
+    for path in ('/latest.json', '/events', '/metrics'):
+        assert server.get(path)[0] == 404
+    server.wait_state('pc', 'connected')
+    assert server.get('/merged.json')[0] == 200
+    assert 'no viewer' not in server.stderr
+
+
+@pytest.mark.parametrize('path', ['/serve.py', '/README.md', '/types.d.ts', '/test/a.test.js'])
+def test_viewer_does_not_serve_what_the_install_excludes(agents, serve, tmp_path, path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    assert server.get(path)[0] == 404
+
+
+@pytest.mark.parametrize('path', ['/../hosts/transport_viz_hosts.py', '/%2e%2e/hosts/x.py',
+                                  '/%2e%2e%2fhosts%2ftransport_viz_hosts.py',
+                                  '/..%5chosts%5cx.py', '//etc/passwd', '/sub/../index.html'])
+def test_viewer_rejects_traversal(agents, serve, tmp_path, path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    assert server.get(path)[0] in (400, 404)
+
+
+def test_viewer_does_not_follow_symlinks_out(agents, serve, tmp_path):
+    secret = tmp_path / 'secret.txt'
+    secret.write_text('secret')
+    script = copy_tool(tmp_path, True)
+    try:
+        (tmp_path / 'web' / 'link.txt').symlink_to(secret)
+    except OSError:
+        pytest.skip('no symlinks')
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=script)
+    assert server.get('/link.txt')[0] == 404
 
 
 def test_agents_down_does_not_stop_the_server(serve):

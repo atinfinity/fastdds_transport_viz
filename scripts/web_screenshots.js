@@ -18,6 +18,10 @@
 //                                                # path; default env FTV_NONDENSE_SRC or ~/fastdds_transport_viz/build/jazzy/scale/
 //                                                # nav2.viz.json; skipped with a message if missing. FTV_CLIP=1 crops to the first frame.
 //   node scripts/web_screenshots.js live SRC OUT.jpg   # the viewer of a running transport_viz_web, e.g. http://localhost:8765/
+//   node scripts/web_screenshots.js merged [OUTDIR]   # the merged view (#558): docs/images/web-viewer-merged{,-panel,-onesided,-stale}.jpg
+//                                                # from the expected merged documents a, b and c under test/fixtures/hosts/expected/
+//                                                # (a: table + band; b: a row selected; c: a one-sided row) and a with one host stale
+//                                                # (a temporary file). Default OUTDIR docs/images.
 //
 // Set FTV_WEB_ROOT to another checkout (a `git worktree` of main) to shoot its viewer.
 'use strict';
@@ -101,6 +105,17 @@ const junctionUrl = async server => {
   const f = await file;
   return {url: `${server.origin}/index.html?src=${encodeURIComponent(f.url)}&view=detailed`, close: f.close};
 };
+/** Click the n-th row of the Merged table. */
+const clickMergedRow = n => page => page.evaluate(`(() => {
+  const el = document.querySelectorAll('#merged-body tr')[${n}];
+  if (!el) throw new Error('no merged row ${n}');
+  el.click(); })()`);
+/** Click the first Merged row whose flags column holds `flag`. */
+const clickMergedFlag = flag => page => page.evaluate(`(() => {
+  const el = [...document.querySelectorAll('#merged-body tr')].find(tr => tr.querySelector('td.c-flags') &&
+    tr.querySelector('td.c-flags').textContent.includes(${JSON.stringify(flag)}));
+  if (!el) throw new Error('no row with flag ${flag}');
+  el.click(); })()`);
 async function main() {
   const [mode, a, b] = process.argv.slice(2);
   const server = await staticServer.start();
@@ -183,10 +198,32 @@ async function main() {
       } finally {
         if (fileServer) fileServer.close();
       }
+    } else if (mode === 'merged') {
+      const dir = a || path.join(REPO, 'docs/images');
+      const expected = path.join(REPO, 'src/fastdds_transport_viz/test/fixtures/hosts/expected');
+      const stale = path.join(require('node:os').tmpdir(), `merged-stale-${process.pid}.json`);
+      const doc = JSON.parse(fs.readFileSync(path.join(expected, 'a.merged.json'), 'utf8'));
+      doc.hosts[doc.hosts.length - 1].state = 'stale';   // the last host of a stops advancing
+      fs.writeFileSync(stale, JSON.stringify(doc));
+      const files = {a: path.join(expected, 'a.merged.json'), b: path.join(expected, 'b.merged.json'),
+        c: path.join(expected, 'c.merged.json'), stale};
+      const served = {};
+      try {
+        for (const [k, f] of Object.entries(files)) served[k] = await serveFile(f);
+        const u = k => `${server.origin}/index.html?src=${encodeURIComponent(served[k].url)}`;
+        const opt = {width: 1500, height: 620, scale: 3};
+        await shoot(browser, u('a'), path.join(dir, 'web-viewer-merged.jpg'), opt);
+        await shoot(browser, u('b'), path.join(dir, 'web-viewer-merged-panel.jpg'), {...opt, prepare: clickMergedRow(0)});
+        await shoot(browser, u('c'), path.join(dir, 'web-viewer-merged-onesided.jpg'), {...opt, prepare: clickMergedFlag('one-sided')});
+        await shoot(browser, u('stale'), path.join(dir, 'web-viewer-merged-stale.jpg'), opt);
+      } finally {
+        for (const x of Object.values(served)) x.close();
+        fs.rmSync(stale, {force: true});
+      }
     } else if (mode === 'live' && a && b) {
       await shoot(browser, a, b, {width: 1000, height: 430, prepare: () => sleep(8000)});
     } else {
-      throw new Error('usage: web_screenshots.js docs | pr|junction [OUTDIR] | dense|dense-matrix|nondense [OUTDIR [SRC]] | live SRC OUT.jpg');
+      throw new Error('usage: web_screenshots.js docs | pr|junction [OUTDIR] | dense|dense-matrix|nondense [OUTDIR [SRC]] | merged [OUTDIR] | live SRC OUT.jpg');
     }
   } finally {
     await browser.close();

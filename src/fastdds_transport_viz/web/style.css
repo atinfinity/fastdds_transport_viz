@@ -375,3 +375,27 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #graph.lod-far .edge text, #graph.lod-far .edge rect.tpbg, #graph.lod-far .pillcopy:not(.selected):not(.hover), #graph.lod-far .junction text { visibility: hidden; }
 #graph.lod-far .edge.selected text, #graph.lod-far .edge.selected rect.tpbg, #graph.lod-far .edge:hover text, #graph.lod-far .edge:hover rect.tpbg,
 #graph.lod-far .junction.selected text, #graph.lod-far .junction:hover text { visibility: visible; }
+
+/* merged multi-host document: hosts band, Merged table, side panel */
+.hosts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.hosts .host { font: inherit; color: var(--fg); }
+.hosts .host.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.hosts .host:disabled { cursor: default; opacity: .7; }
+.hosts .host .state { font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--lvl-ok); }
+.hosts .host .clock { color: var(--muted); font-size: 12px; }
+.hosts .host.state-stale { border-color: var(--lvl-warning); }
+.hosts .host.state-stale .state { color: var(--lvl-warning); }
+.hosts .host.state-unreachable, .hosts .host.state-incompatible, .hosts .host.state-unknown { border-color: var(--warn); }
+.hosts .host.state-unreachable .state, .hosts .host.state-incompatible .state, .hosts .host.state-unknown .state { color: var(--warn); }
+.hosts .hostwarn { cursor: help; border-color: var(--lvl-warning); background: var(--server-bg); color: var(--lvl-warning); }
+#merged-table { border-collapse: collapse; width: 100%; }
+#merged-table th, #merged-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+#merged-table th { position: sticky; top: 0; background: var(--panel); }
+#merged-table tbody tr { cursor: pointer; }
+#merged-table tbody tr:hover td { background: var(--surface); }
+#merged-table tr.warn td { color: var(--lvl-warning); background: var(--server-bg); }
+#merged-table tr.selected td { background: var(--select); }
+#merged-table .badge.flag { background: var(--lvl-warning); }
+#merged-table .badge.flag.unknown { background: var(--warn); }
+#panel .mviews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#panel .mviews .vcard { flex: 1 1 140px; }

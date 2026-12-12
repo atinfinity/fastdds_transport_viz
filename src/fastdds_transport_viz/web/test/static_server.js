@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+const FIXTURES = path.join(ROOT, '..', 'test', 'fixtures');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -22,8 +23,10 @@ const TYPES = {
 function start() {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/+/, '');
-    const file = path.join(ROOT, rel);
-    if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    // the recorded merged documents live outside web/: served under /fixtures/ for ?src=
+    const root = rel.startsWith('fixtures/') ? FIXTURES : ROOT;
+    const file = path.join(root, rel.replace(/^fixtures\//, ''));
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       res.end('not found');
       return;

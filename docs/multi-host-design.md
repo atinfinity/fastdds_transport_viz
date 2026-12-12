@@ -1,6 +1,6 @@
 # Multi-host design
 
-**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 in [#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
+**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 done ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)), P3 in [#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
 
 How to show the transports of several hosts in one place, for example a PC and a Jetson on
 the same domain. Nothing here is built yet. Every statement about the tool as it is today
@@ -328,11 +328,13 @@ Anyone who can reach the port can read them.
 
 ## UI (web viewer, CLI)
 
-Web viewer. The existing nesting host > IPC namespace > process
-([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254),
-`web/model.js`, `buildModel`) gets the agent id at the top. Each host gets a status band
-(connected, stale, estimated clock offset). New badges: `seen_by`, `views-disagree`,
-`ambiguous`.
+Web viewer. Done in [#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558)
+([Merged view](web-viewer.md#merged-view)). The merged document has its own Merged tab
+(one row per pair, `seen_by` and the flags `views-disagree`, `one-sided`, `ambiguous`) and a
+band with one chip per host (connected, stale, unreachable, estimated clock offset). A chip
+shows that host's own document in the existing views, which keep the nesting host > IPC
+namespace > process
+([#254](https://github.com/atinfinity/fastdds_transport_viz/issues/254)).
 
 CLI. `transport_viz_hosts --json` and a text table with a host column. The C++
 `transport_viz` is not changed.
@@ -421,7 +423,7 @@ Each phase becomes one issue after review.
 | P0 | Done (PC + Jetson Orin NX, `main` at 7d8c684; [results](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883)). Pair GUIDs match at both ends. The agent's own participants show only `127.0.0.1`, so the agent does not report addresses. A pair seen by one side only is not working (`one-sided`). One time sample is not enough on Wi-Fi, so the lowest-RTT sample is kept. The derivation of `host_id` could not be reproduced, and a collision across hosts was not forced (P1 read the source, see [Host identity](#where-the-host-part-comes-from)). |
 | P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. The source of Fast DDS (2.14.x and 3.x) was read for how `host_id` is derived; the result is under Host identity. |
 | P2 | Done in [#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556). Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures (selected P0 documents become fixtures). Includes the `one-sided` flag, the lowest-RTT clock estimate, and the decision on matching by address. |
-| P3 | Web viewer. The server part (resident `transport_viz_hosts`: `/merged.json`, `/merged/events`, `/hosts/<id>/latest.json`, `stale` / `unreachable`, clock estimate across polls) is implemented; the viewer is not yet. |
+| P3 | Done in [#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558). Web viewer. The server (resident `transport_viz_hosts`: `/merged.json`, `/merged/events`, `/hosts/<id>/latest.json`, `stale` / `unreachable`, clock estimate across polls) also serves the viewer; the Merged tab, the host band and the per-host views are in [the web viewer](web-viewer.md#merged-view). Live images from two real hosts are left to P4. |
 | P4 | rqt, Foxglove and MCP; user guide with Japanese translation; verification log on three distributions. |
 
 ## Alternatives considered
