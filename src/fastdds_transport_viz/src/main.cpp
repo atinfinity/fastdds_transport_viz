@@ -81,8 +81,9 @@ volatile std::sig_atomic_t g_teardown_rc = 0;
 
 // Fast DDS 3.x before 3.6.3 can SIGSEGV in a TypeLookup thread while a participant is deleted
 // (fixed upstream by 3b4966787c). The output is written by then, so end with its status.
-extern "C" void on_teardown_segv(int)
+extern "C" void on_teardown_segv(int signal_number)
 {
+  (void)signal_number;
   static const char msg[] =
     "warning: SIGSEGV in the Fast DDS teardown at exit ignored; the output was complete "
     "(fixed in Fast DDS 3.6.3, #559)\n";
@@ -91,6 +92,25 @@ extern "C" void on_teardown_segv(int)
   _exit(g_teardown_rc);
 }
 #endif
+
+// From here on a SIGSEGV ends the process with `rc` and a warning, where the Fast DDS teardown
+// race exists and not under ASan, whose report of the fault must not be lost (#559).
+void end_on_teardown_segv([[maybe_unused]] int rc)
+{
+#if FTV_TYPELOOKUP_TEARDOWN_RACE
+  std::cout.flush();
+  std::cerr.flush();
+  std::fflush(nullptr);
+#ifndef __SANITIZE_ADDRESS__
+  g_teardown_rc = rc;
+  struct sigaction sa{};
+  sa.sa_handler = on_teardown_segv;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags = SA_RESETHAND;  // a fault inside the handler gets the default action
+  sigaction(SIGSEGV, &sa, nullptr);
+#endif
+#endif
+}
 
 // Sends fd 1 to fd 2 for the lifetime of the object (or until restore()).
 class StdoutToStderr
@@ -2486,22 +2506,9 @@ int observe(int argc, char ** argv, Options & o)
         }
       }
     }
-#if FTV_TYPELOOKUP_TEARDOWN_RACE
     // The output is complete and the terminal is restored: a SIGSEGV of the participants'
     // teardown below ends the process with this status instead (#559).
-    std::cout.flush();
-    std::cerr.flush();
-    std::fflush(nullptr);
-#ifndef __SANITIZE_ADDRESS__
-    // Not under ASan, whose report of the fault must not be lost.
-    g_teardown_rc = rc;
-    struct sigaction sa{};
-    sa.sa_handler = on_teardown_segv;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESETHAND;  // a fault inside the handler gets the default action
-    sigaction(SIGSEGV, &sa, nullptr);
-#endif
-#endif
+    end_on_teardown_segv(rc);
   }
   rclcpp::shutdown();
   return rc;
