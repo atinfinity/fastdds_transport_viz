@@ -378,7 +378,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 
 この列のコードは意味の順に並びます。エラー (そのペアは通信できない)、警告、それ以外の `!` 付きのコード
 (見ておくべきもの)、残り (その transport を選んだ理由) の順です。深刻度は
-[`doctor`](how-it-works.ja.md#doctor-a-report-by-code) と同じで、同じペアの
+[`doctor`](#doctor-a-report-by-code) と同じで、同じペアの
 `*-but-delivered` のコードが否定するエラーは数えません。色付きの出力では、`!` の有無によらずエラーは赤、警告は黄で、
 `NONE` はペアにエラーがあれば赤です。
 
@@ -707,35 +707,207 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 スナップショットを `--watch` と同じ印 (追加 `+`、変更 `~`、削除 `-`) 付きの表で出すか、`--json`
 なら後の文書に `changes` オブジェクトを加えて出します。ペアはノード名で対応付けるので
 (`--key node`、既定)、ノードの再起動は変化になりません。GUID で対応付ける `--key guid` は
-`--watch` と同じ意味です。`--changes-only` は変化のあったトピックだけを残します。`--group` は変化の無いペアをまとめます
+`--watch` と同じ意味です。ノード名を鍵にする理由は [仕組み](how-it-works.ja.md#comparing-two-snapshots) にあります。`--group` は変化の無いペアをまとめます
 ([ペアをまとめる](#grouping-the-pairs---group))。`--summary` / `--no-summary` は `list` と同じで
 ([サマリー行](#the-summary-line---summary))、後の文書を数えます。`--matrix` は後の文書を行列で
-出します ([ペアの行列](#a-matrix-of-the-pairs---matrix))。終了コードは
-変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
-結果を強調表示します。詳細は
-[仕組み](how-it-works.ja.md#comparing-two-snapshots)。
+出します ([ペアの行列](#a-matrix-of-the-pairs---matrix))。web viewer も同じ比較を行い、
+結果を強調表示します。
+
+```
+ros2 transport list --json > before.json
+# XML プロファイル / FASTDDS_BUILTIN_TRANSPORTS / ... を変えてノードを再起動
+ros2 transport list --json > after.json
+ros2 transport diff before.json after.json
+```
+
+後のスナップショットが `--watch` の印の列付きの表として出ます。現れたペアは `+`、transport、
+確信度、実測 transport、選ばれた locator、実測 locator、警告のいずれかが変わったペアは `~`、
+消えたペアは `-` (以前のラベルを持つ薄い行。トピックごと消えた場合は薄いトピック行) です。
+表の後に `changes:` の要約行が続きます。一回きりの実行の表示オプションは比較の前に両方の文書へ
+適用されます: `--topic`、`--node`、`--all` (無ければ観測時と同じくサービスと生の DDS トピックは
+除外)、`--no-fold`、`-v`、`--explain`、`--locators`、`--advise`、`--color`、`--view`、`--wide`。ペアの行は
+[detailed 表示](#simple-and-detailed) のもので、simple 表示ではトピックの行に印が付きます。
+`--changes-only` は印か削除されたペアのあるトピックだけを残します。`--problems`、`--transport`、
+`--code` は比較の後に適用され、比較の対象ではなく行を選びます
+([ペアの絞り込み](#filtering-the-pairs))。`--sort` と `--top` も同じです
+([行の並べ替え](#sorting-the-rows))。
+
+**JSON。** `--json` では、後の文書に `--watch --json` の `changes` オブジェクトが加わったものが
+出ます: `added_pairs`、`removed_pairs`、`changed_pairs` (各ペアの鍵は `topic`、GUID、
+`writer_node` / `reader_node` を持ち、`changed_pairs[].from` は前の文書でのペアの GUID も持つ)
+に加えて `key` (`node` か `guid`) と `before` (前の文書の `observed_at` と `domain`)。
+`--changes-only` は表と同じように `topics` を刈り込みます。文書はスキーマに適合するので、
+`jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#comparing-two-documents) はそれを強調表示します
+(viewer 自身で 2 つの文書を比較することもできます)。
+
+**終了コード** は `diff(1)` に従います: 変化なしで 0、変化ありで 1、使い方の誤り、読めない
+ファイル、別の `schema_version` の文書、不正な文書で 2。2 つの文書のドメインが違う場合は
+警告だけです。片方の文書は `-` (標準入力) にでき、`--watch --json` が書いた JSON Lines ファイルは
+最後の文書が使われます (stderr にその旨が出ます)。
 
 ## `whatif`: 設定の予測 {#whatif-predict-a-setting}
 
 `ros2 transport whatif DOCUMENT.json --set KEY=VALUE` は、ある設定が保存済みの `--json` 文書の何を
 変えるかを予測します。観測も変更もしません。文書のエンドポイントに、そのままの状態と設定を当てた
 状態とで判定ルールを適用し、動くペアに `diff` と同じ印 (`~`) と理由コード `whatif-setting` を
-付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
-後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
-結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数え、`--matrix` は予測を行列で出します。終了コードは、動くペアが無ければ 0、
-あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-predicting-a-setting)。
+付けます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数え、`--matrix` は予測を行列で出します。
+ルールをどう再実行するかは [仕組み](how-it-works.ja.md#what-if-predicting-a-setting)。
+
+```
+$ ros2 transport list --json > talker.json
+$ ros2 transport whatif talker.json --set 'builtin_transports=UDPv4@node=^/talker$' \
+      --topic '^/(chatter|bounded)$' -v
+what-if on talker.json (observed 2026-09-22T04:01:17Z, domain 0): predicted, not observed
+  builtin_transports=UDPv4@node=^/talker$: 4 endpoints of 1 participant
+measurements of the document are left out
+
+   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT            LATENCY  HZ  LOSS  REASON
+       WRITER -> READER                                                  TRANSPORT      LATENCY  HZ  LOSS  REASON
+   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING? x1     -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
+~  /chatter  std_msgs/msg/String  1     2     UDPv4 x1, UDPv4? x1  -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)      UDPv4          -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
+~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)          UDPv4?         -            -     writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
+
+changes: ~1 changed
+```
+
+(この文書はリポジトリの `web/sample/sample.json` で、名前だけ `list --json` のものに
+しています。`shared memory:` の行は省きました。) 最初の数行は、どの文書についての予測か、各設定をいくつのエンドポイントに
+当てたかを示します。
+
+**設定。** `--set` はキーと値、その後に `@` で始まるセレクタです:
+
+| 設定 | 選ばれた各エンドポイントの何を変えるか |
+|---|---|
+| `reliability=RELIABLE\|BEST_EFFORT` | QoS の reliability |
+| `durability=VOLATILE\|TRANSIENT_LOCAL\|TRANSIENT\|PERSISTENT` | QoS の durability |
+| `datasharing=off` | data-sharing を無効にする |
+| `builtin_transports=UDPv4` | participant 全体の SHM locator が無くなり、UDPv4 locator は広告のまま残る (`FASTDDS_BUILTIN_TRANSPORTS=UDPv4` と同じ) |
+
+`@topic=REGEX` と `@node=REGEX` の一致の仕方は `--topic`、`--node` と同じです (名前の分からないノードには一致しません)。
+`@role=writer` か `@role=reader` は片側だけを選びます。セレクタが無ければ文書のすべてのエンドポイントが対象です。
+transport は participant 単位の設定なので、`builtin_transports` には `@node=` だけを付けられ、選ばれた
+participant のすべてのノードが対象になります。2 つの設定が重なるところでは後のものが勝ちます。何も選ばない設定はエラーです。
+`@` はセレクタの区切りなので、正規表現の中では `.` と書いてください。native buffer の companion トピック
+(`<topic>/_buf_cpu`) は別のトピックなので、`@topic=` の正規表現はそれにも一致する必要があります。
+
+**拒否する設定。** 予測するのは、文書から結果が決まるものだけです。`datasharing=auto` と `on`、ほかの
+`builtin_transports` の値、`ipc=`、`discovery_range=`、`move=` は理由を示して拒否します。どれも誰も広告していないこと
+(型と履歴が data-sharing を許すか、今は無い transport の locator、誰が誰を発見するか) が必要だからです。
+`builtin_transports=UDPv4` は、UDPv4 locator を広告しないエンドポイント (Humble では Fast DDS 2.6 が同一ホストの
+ものを [隠します](how-it-works.ja.md#fast-dds-26-ros-2-humble)) や、UDPv6 か TCP の locator を広告するエンドポイントを持つ participant に
+対しても拒否します。
+
+**出力。** 表示オプションは `diff` と同じです: `--topic`、`--node`、`--all`、`--no-fold`、`-v`、`--explain`、`--locators`、
+`--advise`、`--changes-only`、`--color`、`--view`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
+表示して数えるペアで、設定を当てるエンドポイントではありません。`--json` では、予測した判定を持つ文書に `diff` の `changes` オブジェクト (`key` は `guid`) を加えて
+出し、最初の数行は stderr に出ます。スキーマに適合し、
+[web viewer](web-viewer.ja.md#comparing-two-documents) は強調表示し、`check` と `doctor` で読めます。設定そのものは文書に
+含まれません。予測したシステムにポリシーを照らすには:
+
+```
+ros2 transport whatif talker.json --set datasharing=off --json |
+    ros2 transport check --expect policy.json -
+```
+
+**終了コード**: 動くペアが無ければ 0、あれば 1、使い方の誤り、読めないファイル、別の `schema_version` の文書、
+不正な文書、拒否される設定で 2。文書は `-` (標準入力) にでき、`--watch --json` が書いた JSON Lines ファイルは
+最後の文書が使われます。
 
 ## `doctor`: コードごとの報告 {#doctor-a-report-by-code}
 
 `ros2 transport doctor` は `list` と同じく観測し、表の代わりに短い報告を出します。使われている
 理由コード・警告コードをコードごとにまとめ、ペア数とトピック数、対処を添えます。並びはエラー
-(そのペアは通信できない) が先、次に警告で、info のコードは数えて 1 行にします。`--top N`
-(既定 10) は表示するエラーと警告の件数の上限です。`--json` はすべての問題を持つ独自の文書
-(`doctor_version: 1`) を出します。保存した `--json` の文書を渡すと、観測せずにその文書について
-報告します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
-エラーで 2、使い方の誤りや実行時の失敗で 3 です。[web viewer](web-viewer.ja.md#problems) の
-**Problems** タブは同じコードを同じ重大度で一覧します。詳細は
-[仕組み](how-it-works.ja.md#doctor-a-report-by-code)。
+(そのペアは通信できない) が先、次に警告で、info のコードは数えて 1 行にします。[web viewer](web-viewer.ja.md#problems) の
+**Problems** タブは同じコードを同じ重大度で一覧します。どのコードがエラー・警告・info か、問題をどう数えるかは
+[仕組み](#doctor-a-report-by-code)。
+
+doctor が受け付けるのは `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、
+`--all`、`--color`、`--json`、`--top` です。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、
+`--locators`、`--advise`、`--wide`、`--list-codes` は拒否します。詳細は同じシステムで
+`list -v --explain` を実行してください。
+
+**保存した文書。** `transport_viz doctor document.json` は保存した `--json` の文書 (`-` は標準入力。
+JSON Lines で複数あれば最後のもの) について報告し、観測は行わないので、Fast DDS の RMW も
+要りません。フィルタ、`--all`、`--color`、`--json`、`--top` は有効で、`--domain`、`--timeout`、
+`--quiet`、`--stats` は拒否します。重大度は文書が持つものではなく、文書を読むバイナリのものです。
+discovery が途中だった文書については、ペアが欠けている可能性があるという警告を標準エラーに出して
+報告します。
+
+次の例では `/scan` の best-effort の
+publisher が reliable の subscription と出会い、listener が `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` で
+動いています:
+
+```
+$ ros2 transport doctor
+transport_viz doctor: 1 error, 3 warnings (12 pairs, 4 topics)
+
+error    qos-incompatible-reliability  1 pair on 1 topic
+         /scan
+         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
+warning  reader-no-shm-locator         6 pairs on 2 topics
+         /chatter, /parameter_events
+         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  writer-no-shm-locator         2 pairs on 1 topic
+         /parameter_events
+         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
+warning  shm-stale-files               environment
+         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
+info     6 codes on 11 pairs (see list -v --explain)
+for configuration to apply: transport_viz advise
+measurement not enabled (run with --stats)
+```
+
+項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
+トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
+(相手のいないトピックの `no-matching-*`)、`environment` と出します (このホストの共有メモリやカーネルカウンタについての
+文書全体の警告: `shm-stale-files`、`shm-nearly-full`、`udp-receive-buffer-overflow`、
+`socket-buffer-too-small`、`interface-whitelist-unknown`)。`udp-receive-buffer-overflow` には、ソケットごとにノード、データグラム数、ポート、期間の行が付きます
+(`/large_array_sub lost at least 977 datagram(s) on UDPv4 port 7411 (over 6.0 s)`)。`--top N` (既定 10) はエラーと警告を最大 N 件表示し、残りは
+件数だけ出します。info のコードは 1 行にまとめ、そのいずれかを持つペアの数を添えます。
+`--stats` が無いときは、計測からしか出ない警告もあるので、最後の行で何も計測していないことを
+伝えます。
+
+**JSON。** `doctor --json` は `--json` のスナップショットではなく、独自の文書を出します:
+
+```json
+{
+  "doctor_version": 1,
+  "pairs": 12,
+  "problems": [
+    {
+      "code": "qos-incompatible-reliability",
+      "description": "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not match them.",
+      "pairs": 1,
+      "remedy": "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.",
+      "severity": "error",
+      "topics": [
+        "/scan"
+      ]
+    },
+    ...
+  ],
+  "stats": false,
+  "topics": 4,
+  "worst": "error"
+}
+```
+
+`worst` は `error`、`warning`、`info`、`none` のいずれかです。`problems` は使われている
+すべてのコードを、info も含め `--top` に関係なく、テキストの報告と同じ順で並べます。対処の
+無いコードの `remedy` は null です。`udp-receive-buffer-overflow` の項目だけは、`overflows`
+(スナップショットの `host` オブジェクトと同じ `guid_prefix`、`nodes`、`kind`、`port`、`drops` のリスト) と
+`window_s` も持ちます。
+
+`doctor --json` は各コードの重大度を持ち、`--json` のスナップショットは自身に現れる全コードの
+重大度を `reason_code_severities` (`reason_code_descriptions` と同じキー) に持ちます。
+`--list-codes` は持ちません。
+
+**終了コード**: コードが無いか info だけで 0、最悪が警告で 1、エラーで 2、使い方の誤りや
+実行時の失敗 (別の RMW、例外、読めない文書、中断、書き出せない出力) で 3 です。2 つの場合は独自の値になります:
+`ros2` の引数解析が拒否するオプションや値を付けた `ros2 transport doctor` は 2、
+バイナリの起動時に読み込めない RMW はツールが動く前に rcl が 1 で終了します。
 
 ## `check`: 期待するトランスポートのポリシー {#check-a-policy-of-expected-transports}
 
@@ -744,22 +916,252 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 各ルールは `topic` と `node` の正規表現 (どちらか一方でも可) でペアを選び、選んだすべてのペアに
 ついて許す `transport`、`forbid_codes`、`max_latency_us`、`max_loss` (この 2 つは `--stats`
 が必要) を確かめるか、トランスポートを持つペアの数の下限 `min_pairs` (`NONE` のペアは数えません)
-を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
-ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
-テストからシステムのトランスポートを確かめられます。詳細は
-[仕組み](how-it-works.ja.md#check-a-policy-of-expected-transports)。Python のテストからは
+を確かめます。どのペアも選ばないルールは失敗です。ポリシーファイルとルールの評価の仕方は
+[仕組み](how-it-works.ja.md#check-a-policy-of-expected-transports)。CI や launch
+テストからシステムのトランスポートを確かめられます。Python のテストからは
 [テストでトランスポートを検証する](testing.ja.md) を参照してください。
+
+check は `doctor` と同じく観測し、`--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、
+`--node`、`--all`、`--color`、`--json` を受け付けます。表示のオプションはルールより先に効くので、
+ルールが見るのは同じオプションの `list` が表示するものだけです (サービスとネイティブバッファの
+付随トピックには `--all` が必要です)。オプションの後に保存済みの `--json` 文書を渡すと
+(`-` は標準入力。JSON Lines のファイルは最後の文書)、何も観測せずその文書を調べます。`diff` が
+2 つの文書を読むのと同じです。このとき `--domain`、`--timeout`、`--quiet`、`--stats` は
+拒否します。どちらの場合も `--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、
+`--advise`、`--wide`、`--list-codes` は拒否します。
+
+```
+$ ros2 transport check --expect policy.json web/sample/sample.json
+transport_viz check: 4 violations (4 rules, 28 pairs)
+
+rule 1 (topic ^/chatter$) /chatter /talker -> /listener_udp: transport expected one of SHM, DATA_SHARING, got UDPv4
+rule 2 (topic ^/bounded$) /bounded /bounded_pub -> /bounded_sub: max-latency expected <= 100 us, got 126.6 us
+rule 3 (topic .*) /rosout: forbidden-code expected not no-matching-reader, got no-matching-reader
+rule 4 (node ^/controller_server$): no-match expected at least one pair, got no pair
+```
+
+各行はルール (`rules` 内の 1 から数えた位置とセレクタ)、あればトピックとペア、違反の種類
+(`transport`、`forbidden-code`、`max-latency`、`max-loss`、`min-pairs`、`no-match`、
+`not-measured`)、ルールが期待したものと実際の値を示します。違反が無ければ最初の行が
+`no violations` と言います。
+
+観測の終わりに (保存済みの文書ではその観測の終わりに) ディスカバリがまだ進行中だったときは、
+表と同じく stderr に警告を出し、JSON の `discovery_complete` が false になります。判定は見えた
+ペアについてのもののままです。
+
+**JSON。** `check --json` は独自の文書を出します:
+
+```json
+{
+  "check_version": 1,
+  "discovery_complete": true,
+  "domain_id": 0,
+  "ok": false,
+  "pairs": 28,
+  "rules_total": 4,
+  "violations": [
+    {
+      "actual": "UDPv4",
+      "expected": "one of SHM, DATA_SHARING",
+      "kind": "transport",
+      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.14.04",
+      "reader_node": "/listener_udp",
+      "rule": 1,
+      "topic": "/chatter",
+      "writer_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.14.03",
+      "writer_node": "/talker"
+    },
+    ...
+  ]
+}
+```
+
+`no-match` と `min-pairs` では `topic` が null です。それらと、ペアの無いトピックの禁止された
+unmatched の理由では、ペアの 4 つのフィールドが null です。`expected` と `actual` は上の行の
+テキストです。`discovery_complete` はスナップショットの `discovery.complete` で、それの無い文書
+では null です。`discovery.complete` が false になるのは、ノードが `ros_discovery_info` で
+announce した endpoint が発見されなかったとき (`discovery.announced_not_discovered`) と、
+生きている participant の endpoint が 1 つも発見されなかったとき
+(`discovery.participants_without_endpoints`、
+[#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)) です。遅いリンクでは
+participant が endpoint より先に届くので、実行の quiet での停止はそれを最大 2 秒待ちます。
+ツール自身の participant、Discovery Server、別のインスタンスの observer は endpoint を持たない
+ものなので数えません。このような実行でも `discovery.stopped_on` は `quiet` です。
+
+**終了コード**: すべてのルールが成り立てば 0、違反があれば 1、使い方の誤り、ポリシーの誤り、
+読めない文書、実行時の失敗 (別の RMW、例外、書き込めない出力) で 3 です。SIGINT や SIGTERM で
+中断された観測には判定が無く、これも 3 です。0 から 232 の範囲外のドメインと 2 つ目の
+`--expect` も 3 です。doctor と同じく、`ros2` の引数解析が拒否するもの
+(`--expect` の不足も) は 2 で終了し、バイナリの起動時に読み込めない RMW では
+ツールが動く前に rcl が 1 で終了します。
+
+**launch テストで。** check は終了コードを持つプロセスなので、パッケージは launch テストで
+ノードと check を起動し、その終了コードを確かめることで自身のトランスポートを確かめられます:
+
+```python
+import unittest
+
+import launch
+import launch_ros.actions
+import launch_testing.actions
+import launch_testing.asserts
+import pytest
+
+@pytest.mark.launch_test
+def generate_test_description():
+    check = launch.actions.ExecuteProcess(
+        cmd=['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', 'check',
+             '--expect', '/path/to/policy.json', '--timeout', '10'],
+        output='screen')
+    return launch.LaunchDescription([
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='talker'),
+        launch_ros.actions.Node(package='demo_nodes_cpp', executable='listener'),
+        launch.actions.TimerAction(period=3.0, actions=[check]),
+        launch_testing.actions.ReadyToTest(),
+    ]), {'check': check}
+
+class TestCheck(unittest.TestCase):
+
+    def test_check_ends(self, proc_info, check):
+        proc_info.assertWaitForShutdown(process=check, timeout=60)
+
+@launch_testing.post_shutdown_test()
+class TestCheckExit(unittest.TestCase):
+
+    def test_exit_status(self, proc_info, check):
+        launch_testing.asserts.assertExitCodes(proc_info, process=check)
+```
+
+遅延は discovery に先行させるため、`--timeout` は観測の上限です。レイテンシや損失のルールには
+check の `--stats` (と長めの `--timeout`) と、ノードの `FASTDDS_STATISTICS` も必要です
+([統計](statistics.ja.md))。
 
 ## `advise`: 適用できる設定 {#advise-configuration-to-apply}
 
-`ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または保存済みの `--json`
-文書) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
+`ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または後に渡した保存済みの `--json`
+文書。`-` は標準入力) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
 ノードと、ほかに何が変わるかの注意とともに示します。カーネルが切り詰める、またはあふれるソケット
 バッファには値の入った `sysctl` の行 (root が必要で、ホスト全体の設定) を、`--stats` を付ければ多数の
 IP フラグメントになるデータグラムの writer には `fastdds.max_message_size` のプロファイルを出します。`--kind xml` はそのファイルだけを出すので、
 リダイレクトできます。ツール自身は何も変更せず、正常な状態には何も出さず、条件を確かめてから
-適用するものにはその条件を付けます。詳細は
+適用するものにはその条件を付けます。確かめること、出さないものは
 [仕組み](how-it-works.ja.md#advise-configuration-to-apply)。
+
+advise は `--domain`、`--timeout`、`--quiet`、`--stats`、`--topic`、`--node`、`--all`、`--color`、
+`--json`、`--kind`、`--target` を取ります。`--json` と `--kind` は排他で、最初の 4 つは文書とともには
+使えません。`--watch`、`--interval`、`--csv`、`-v`、`--explain`、`--locators`、`--advise`、
+`--wide`、`--list-codes` は受け付けません。`list` の `--advise` は別のもので、表に対処を文章で加えます。
+
+`--target` はツールではなく、観測対象のノードの ROS 2 ディストリビューションです。プロファイルの
+変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降では
+`FASTDDS_DEFAULT_PROFILES_FILE` で、Humble のバイナリには statistics モジュールがありません。
+既定は `ROS_DISTRO`、無ければツールをビルドしたディストリビューションです。
+
+`--kind KIND` は 1 種類の内容だけを、ファイルやシェル向けに出します。推奨以外の選択肢と、条件の要る
+`unset` はコメントアウトされ、トピックやノードはコメントになります。`code` は 1 つの出力に C++ と
+Python が混ざり、それぞれ言語名のコメントが付きます。読むためのもので、パイプ向けではありません。
+
+```
+$ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml > shm.xml
+```
+
+その種類の項目が無ければ stdout は空で、stderr にその旨が出ます。ノードがすでに持つプロファイル
+ファイルとの統合はしません。要素を手で書き写してください。transport を指定するプロファイル (SHM の
+もの) は `FASTDDS_BUILTIN_TRANSPORTS` や別のプロファイルが選んだ transport を置き換えます。メッセージの
+大きさのプロファイルは transport を指定しません。`ROS_AUTOMATIC_DISCOVERY_RANGE` の効果は残ります。
+Humble の `ROS_LOCALHOST_ONLY=1` は自身の transport を加えるので、127.0.0.1 だけで待ち受けていた
+ノードがすべてのインタフェースで待ち受けるようになります。
+
+```
+$ ros2 transport advise --target jazzy --topic '^/chatter$' --node '^/listener_udp$' web/sample/sample.json
+transport_viz advise: 4 actions, 0 codes without one (target jazzy)
+
+[1] env  reader-no-shm-locator  (alternative 1 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d:%i /dev/shm" prints the same where each of them runs):
+        # unset FASTDDS_BUILTIN_TRANSPORTS
+
+    apply: When the condition holds, run the last line without its # where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
+    note:  Helps only when the variable turned SHM off; use the profile when an XML file or the program did. Conditional: only when ...
+
+[2] xml  reader-no-shm-locator  (alternative 2 of 2)
+    ...
+[3] env  reader-no-shm-locator  (alternative 2 of 2)
+    topics: /chatter
+    nodes:  /listener_udp (reader)
+
+        # Only when these nodes and those they talk to on the machine share /dev/shm ...
+        ftv_profiles="$(realpath -e -- "<FILE>")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
+    ...
+[4] command  shm-stale-files
+
+        fastdds shm clean
+    ...
+```
+
+| 種類 | 内容 | 対象 |
+|---|---|---|
+| `xml` | Fast DDS のプロファイルファイル。対になる `env` の `<FILE>` として保存する | `*-no-shm-locator` (participant プロファイルの SHM と UDPv4)、`udp-fragmentation-heavy` (participant のプロパティ `fastdds.max_message_size`) |
+| `env` | ノードを起動する場所で実行するシェルの行 | 上のファイルを読ませる行、`unset FASTDDS_BUILTIN_TRANSPORTS` (コメントアウトして出す。下記参照)、IPC 名前空間の分断に対する `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`、`FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`)、同梱の `statistics.xml` (`stats-writer-instance-limit-suspected`) |
+| `container` | `docker run` のオプション、または compose のサービスのキー | `shm-ipc-namespace-split`、`host-id-match-but-ip-differs` (`ipc: host`)、`shm-nearly-full` (`shm_size`) |
+| `command` | 一度だけ実行するコマンド | `shm-stale-files`、`shm-nearly-full` (`fastdds shm clean`)、`socket-buffer-too-small`、`udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
+| `code` | QoS ポリシーを変える rclcpp と rclpy の行 | `qos-incompatible-reliability`、`qos-incompatible-durability` |
+
+対処はあるが設定として出せないエラーや警告のコードは、その対処とともに `no action` に並びます。
+出すのを控えたコードも、その理由とともにここに並びます。対処そのものを控えたとき (SHM を戻すなど) は
+対処を示しません。
+
+**選択肢。** `alternative 1 of 2` の付いた項目は同じ問題の別の解決策です。1 つの番号 (1 が推奨) を
+選び、その番号の項目をすべて適用します (上の例の 2 はファイルとそれを読ませる行です。`code` の 1 つの
+番号は、同じ変更を 2 つの言語で示したものです)。
+
+**JSON。** `advise --json` は独自の文書を出します
+([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):
+
+```json
+{
+  "actions": [
+    {
+      "alternative_group": "no-shm",
+      "apply": "When the condition holds, run the last line without its # where ...",
+      "caveat": "Helps only when the variable turned SHM off; ...",
+      "codes": ["reader-no-shm-locator"],
+      "content": "# Only when these nodes ...:\n# unset FASTDDS_BUILTIN_TRANSPORTS\n",
+      "kind": "env",
+      "option": 1,
+      "placeholders": [],
+      "scope": {"nodes": ["/listener_udp"], "side": "reader", "topics": ["/chatter"]}
+    },
+    ...
+  ],
+  "advise_version": 1,
+  "prose": [
+    {
+      "code": "reader-no-shm-locator",
+      "remedy": null,
+      "topics": ["/imu"],
+      "withheld": "the node uses UDPv6 or TCP, so its transports were chosen: ..."
+    }
+  ],
+  "target": "jazzy"
+}
+```
+
+`scope.side` は `writer`、`reader`、`both`、`either` (各ペアの片側だけで足りる)、環境に対する項目では
+null です。`alternative_group` と `option` は単独の項目では null です。`placeholders` は `content` の
+中で置き換えるもの (`<FILE>`、`<SIZE>`) です。設定として出すことのないコードの `withheld` と、
+対処そのものを控えたときの `remedy` は null です。`udp-receive-buffer-overflow` の項目
+(コマンドを控えたときは `prose` の項目) は、`doctor --json` と同じ `overflows` と `window_s` も持ち、
+テキストでは `lost:` の後に同じ行が出ます。その `scope.nodes` は、コマンドがホストに対するもので
+あっても、データグラムを失ったノードです (名前のわからないものは `participant <guid prefix>`)。
+`socket-buffer-too-small` だけの項目では空です。
+
+**終了コード**: 項目の有無によらず実行できれば 0 (判定を返すのは `doctor` です)、使い方の誤り、
+読めない文書、実行時の失敗で 3。SIGINT や SIGTERM で中断された観測は何も出さずに 3 で終わります。
+まだ見ていないものによっては、項目が有害になりうるためです。doctor と同じく、`ros2` の引数解析が
+拒否するものは 2、バイナリの起動時にロードできない RMW は 1 です。discovery が途中の場合は stderr に警告が出ます。
 
 ## `bag`: 録画を rosbag2 の bag にする {#bag-a-recording-as-a-rosbag2-bag}
 
