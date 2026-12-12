@@ -1,6 +1,6 @@
 # Foxglove 拡張 {#foxglove-extension}
 
-> 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
 Foxglove 拡張は [Foxglove](https://foxglove.dev) にパネル **Transport Viz** を 1 つ追加します。fastdds_transport_viz の
 writer -> reader のペア、それぞれの transport と警告を、Foxglove の他のパネルと並べ、そのタイムライン上に表示します
@@ -64,7 +64,7 @@ foxglove_bridge も使わずに文書を直接読むこともできます。**So
 Foxglove のタイムライン、再生、シークでは動きません。
 
 サーバーは Foxglove アプリにストリームを読ませる必要があります。`--allow-origin` にアプリのオリジンを付けて
-起動します ([別オリジンのページ](web-viewer.ja.md#pages-of-another-origin)):
+起動します ([別オリジンのページ](server.ja.md#pages-of-another-origin)):
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev

@@ -479,7 +479,7 @@ discovery が完了したと報告する実行がありました
 | `--matrix AXIS` | 表の代わりに、writer と reader のホスト、ノード、プロセス (`host`、`node`、`process`) の間のペアを transport ごとに数えた行列を出す ([ペアの行列](#a-matrix-of-the-pairs---matrix))。`--sort`、`--top`、`--view`、ペアのオプションとは併用不可。`--json` と `--csv` では無視 |
 | `--matrix-all AXIS` | すべての行と列を出す `--matrix` |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
-| `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-schema) 参照)。[web viewer](web-viewer.ja.md) で開ける |
+| `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](json.ja.md#json-schema) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
 | `--topic REGEX` | 名前が一致するトピックだけ表示する |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
@@ -1359,7 +1359,7 @@ Web ビューアのグラフとは次の 3 点が違います。
 ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)、
 [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539) の一部)。`ros2 transport` のコマンドではなく、
 独立した実行ファイルです。各ホストで `transport_viz_web` を動かしておきます
-([web viewer](web-viewer.ja.md#agent-and-clock-header))。このツール自身は観測せず、読むだけです。
+([web viewer](server.ja.md#agent-and-clock-header))。このツール自身は観測せず、読むだけです。
 
 ```bash
 ros2 run fastdds_transport_viz transport_viz_hosts \
@@ -1395,7 +1395,7 @@ participant の所有者の決め方、ペアでどの見方を採るか、多�
 
 エージェントへは認証も暗号化も無い平文の HTTP で接続します。各 `transport_viz_web` は既定の `--bind 127.0.0.1` のままにし、
 SSH トンネル越しに接続してください。ループバックでない `--bind` については
-[web viewer のページ](web-viewer.ja.md#agent-and-clock-header) でも同じ注意をしています。
+[web viewer のページ](server.ja.md#agent-and-clock-header) でも同じ注意をしています。
 
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 user@192.0.2.10 &

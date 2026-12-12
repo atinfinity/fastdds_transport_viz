@@ -513,7 +513,7 @@ each other, and a profile with a longer announcement period needs a longer `--qu
 | `--matrix AXIS` | instead of the table, a matrix of the pairs between the hosts, nodes or processes (`host`, `node`, `process`) of their writers and readers, by transport, see [A matrix of the pairs](#a-matrix-of-the-pairs---matrix); not with `--sort`, `--top`, `--view` and the options of the pairs; ignored with `--json` and `--csv` |
 | `--matrix-all AXIS` | `--matrix`, with every row and column |
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
-| `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](web-viewer.md#json-schema)); open it in the [web viewer](web-viewer.md) |
+| `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](json.md#json-schema)); open it in the [web viewer](web-viewer.md) |
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
 | `--topic REGEX` | only topics whose name matches |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
@@ -1437,7 +1437,7 @@ the format could read as syntax escaped (in Mermaid as `#34;`), and no identifie
 merged document ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556), part of
 [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539)). It is a separate executable, not a
 `ros2 transport` command. Each host runs its own `transport_viz_web` (see the
-[web viewer](web-viewer.md#agent-and-clock-header)); the tool only reads from them and observes nothing itself.
+[web viewer](server.md#agent-and-clock-header)); the tool only reads from them and observes nothing itself.
 
 ```bash
 ros2 run fastdds_transport_viz transport_viz_hosts \
@@ -1473,7 +1473,7 @@ voted on) are in the [multi-host design](multi-host-design.md#merging-pairs).
 
 The agents are reached over plain HTTP, without authentication or encryption. Keep each
 `transport_viz_web` on its default `--bind 127.0.0.1` and reach it through an SSH tunnel, as the
-[web viewer page](web-viewer.md#agent-and-clock-header) advises for a `--bind` that is not loopback:
+[web viewer page](server.md#agent-and-clock-header) advises for a `--bind` that is not loopback:
 
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 user@192.0.2.10 &

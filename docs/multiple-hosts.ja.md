@@ -20,7 +20,7 @@
 
 ## 1. 各ホストでエージェントを動かす {#agents}
 
-各ホストで `transport_viz_web` ([エージェント](web-viewer.ja.md#agent-and-clock-header)) を、
+各ホストで `transport_viz_web` ([エージェント](server.ja.md#agent-and-clock-header)) を、
 `transport_viz` に渡すのと同じオプションで起動します。
 
 ```bash
