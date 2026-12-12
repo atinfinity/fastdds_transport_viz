@@ -5,6 +5,8 @@
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
 
+共有メモリを使えるのに UDP になっているトピックも動きはしますが、コストは高くなります。1 台のホストで測ると (Jazzy、Fast DDS 2.14.7)、4 MiB のメッセージの中央値レイテンシは UDPv4 で 5.04 ms、data-sharing で 1.95 ms、1 メッセージあたりの CPU は 7123 µs に対して 2112 µs でした。1 KiB では差は小さく、中央値は UDPv4 の 289 µs に対して SHM は 272 µs です。想定読者は、Linux 上の Fast DDS で ROS 2 ノードを動かしていて、トピックが期待どおりの transport を使っていることを確認したい人、または CI で検証したい人です ([ベンチマーク結果](verification-log.md#transport-benchmark-results))。
+
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
 
 [web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示。右が詳細ペイン)。

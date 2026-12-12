@@ -55,7 +55,7 @@ def translate_nav(nav, titles):
     return out
 
 
-def stage_ja(stage, project, titles):
+def stage_ja(stage, project, titles, description):
     """Copy docs/ into stage/docs as the Japanese source tree, write its config."""
     translated = sorted(p.name[:-len('.ja.md')] for p in DOCS.glob('*.ja.md'))
     names = '|'.join(map(re.escape, translated))
@@ -67,9 +67,11 @@ def stage_ja(stage, project, titles):
         (stage / 'docs' / f'{name}.md').write_text(link.sub(r'\1\2.md', text), encoding='utf-8')
 
     config = dict(project, docs_dir='docs', site_dir='site',
-                  site_url=project['site_url'] + 'ja/',
+                  site_url=project['site_url'] + 'ja/', site_description=description,
                   nav=translate_nav(project['nav'], titles),
-                  theme=dict(project['theme'], language='ja'))
+                  theme=dict(project['theme'], language='ja',
+                             # relative to the staged config otherwise
+                             custom_dir=str(ROOT / project['theme']['custom_dir'])))
     # The staging tree has no .ja.md files: nothing to exclude.
     config['plugins'] = {k: v for k, v in project.get('plugins', {}).items() if k != 'exclude'}
     # JSON is YAML, which Zensical reads for any config name not ending in .toml.
@@ -106,11 +108,12 @@ def main():
     with open(ROOT / 'zensical.toml', 'rb') as f:
         toml = tomllib.load(f)
     project, titles = toml['project'], toml['i18n']['ja']['nav']
+    description = toml['i18n']['ja']['site_description']
 
     check_introduction()
     zensical(ROOT / 'zensical.toml')
     with tempfile.TemporaryDirectory() as tmp:
-        config = stage_ja(Path(tmp), project, titles)
+        config = stage_ja(Path(tmp), project, titles, description)
         zensical(config, ' (the Japanese site: a staged x.md is docs/x.ja.md when it exists)')
         shutil.rmtree(SITE / 'ja', ignore_errors=True)
         shutil.copytree(Path(tmp) / 'site', SITE / 'ja')
