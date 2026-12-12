@@ -374,14 +374,18 @@ def test_transport_viz_web(tmp_path, seen):
         seen.start(source.events_url(base))
         qt.wait_until(lambda: len(seen.got) >= 2)
         # the server adds who produced the documents (#552); the rest passes through as it is
-        agents = [got.pop('agent') for got in seen.got[:2]]
-        assert agents[0] == agents[1] and set(agents[0]) == {'name', 'boot_id'}
-        assert seen.got[0] == seen.got[1] == document
+
+        def without_agent(docs):
+            agents = [got['agent'] for got in docs]
+            assert all(a == agents[0] for a in agents) and set(agents[0]) == {'name', 'boot_id'}
+            return [{k: v for k, v in got.items() if k != 'agent'} for got in docs]
+
+        assert without_agent(seen.got[:2]) == [document] * 2
         # its transport_viz ends, and it says so before it ends itself: the end here too
         qt.wait_until(lambda: seen.why)
         assert seen.why == ['transport_viz exited with code 3'] and not seen.running
         # each document once, although the fake wrote the same line
-        assert seen.got == [document] * 3
+        assert without_agent(seen.got) == [document] * 3
         server.wait(10)
         qt.APP.processEvents()
         assert seen.states == ['connecting', 'connected']
