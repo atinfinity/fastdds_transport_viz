@@ -12,6 +12,9 @@ Forthcoming
   ``docs/verification-log.md`` ("Transport benchmark results"). No change to the tool itself.
 * The multi-host design (``docs/multi-host-design.md``, #539) records the checks on a PC and a
   Jetson and the decisions on its open questions. No change to the tool itself.
+* ``docs/how-it-works.md`` and ``.ja.md`` have seven diagrams (#546): an overview, the decision
+  rules, the GUID prefix, services and actions as DDS topics, the 3.5 s lower bound, split IPC
+  namespaces and what is in ``/dev/shm``. No change to the tool itself.
 
 2.11.0 (2026-12-11)
 -------------------
