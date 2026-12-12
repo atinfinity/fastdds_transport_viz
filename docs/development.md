@@ -1024,7 +1024,8 @@ flowchart LR
 - the Japanese site is built from a staging copy of `docs/` in which each `x.ja.md` becomes
   `x.md` (its links to the other `.ja.md` pages follow), with a config derived from
   `zensical.toml`: language `ja`, the nav titles of its `[i18n.ja.nav]` table and `site_url`
-  + `ja/`. A new Japanese nav title goes in that table. An error of this build names the
+  + `ja/`. Every nav title, sections included, needs an entry in that table: the build
+  fails on one that has none, so a new page never shows in English on the Japanese site. An error of this build names the
   staged `x.md`, which is `docs/x.ja.md` when that file exists.
 
 `.github/workflows/docs.yml` runs the script on pull requests and deploys `site/` to GitHub
@@ -1093,8 +1094,9 @@ index, getting-started, cli, pitfalls, how-it-works, statistics, data-sharing, w
 comparison, glossary, limitations); English is the source of truth and tool output stays English. When one of
 those English files changes, update its `.ja.md` and the "as of" date in its header. The
 README and the front page (`docs/index.md`) share their introduction only, the first paragraph;
-`scripts/build_docs.py` fails when the two differ (in either language). The developer guide (this file
-and architecture.md) has no translation.
+`scripts/build_docs.py` fails when the two differ (in either language). The pages of the Project
+section (this file, architecture.md and multi-host-design.md) and verification-log.md have no
+translation; their Japanese nav titles say "(英語)".
 
 ## Layout
 

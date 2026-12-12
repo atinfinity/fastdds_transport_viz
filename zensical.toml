@@ -14,28 +14,40 @@ site_dir = "site"
 
 nav = [
   { "Home" = "index.md" },
-  { "User guide" = [
+  { "Get started" = [
     { "Getting started" = "getting-started.md" },
-    { "Command line" = "cli.md" },
+    { "Compared with other tools" = "comparison.md" },
+  ] },
+  { "Diagnose" = [
     { "Troubleshooting by symptom" = "troubleshooting.md" },
     { "Common pitfalls" = "pitfalls.md" },
-    { "Compared with other tools" = "comparison.md" },
-    { "How it works" = "how-it-works.md" },
     { "Measured transports (--stats)" = "statistics.md" },
-    { "Prediction accuracy" = "prediction-accuracy.md" },
     { "Data-sharing (zero-copy)" = "data-sharing.md" },
+  ] },
+  { "Automate (CI)" = [
+    { "Asserting transports in tests" = "testing.md" },
+  ] },
+  { "Viewers and integrations" = [
     { "Web viewer" = "web-viewer.md" },
     { "rqt panel" = "rqt.md" },
     { "Foxglove extension" = "foxglove.md" },
     { "MCP server" = "mcp.md" },
-    { "Asserting transports in tests" = "testing.md" },
-    { "Glossary" = "glossary.md" },
+  ] },
+  { "Concepts" = [
+    { "How it works" = "how-it-works.md" },
     { "Limitations" = "limitations.md" },
   ] },
-  { "Developer guide" = [
+  { "Reference" = [
+    { "Command line" = "cli.md" },
+    { "Glossary" = "glossary.md" },
+  ] },
+  { "Evidence" = [
+    { "Prediction accuracy" = "prediction-accuracy.md" },
+    { "Verification log" = "verification-log.md" },
+  ] },
+  { "Project" = [
     { "Architecture" = "architecture.md" },
     { "Development, verification and tests" = "development.md" },
-    { "Verification log" = "verification-log.md" },
     { "Multi-host design" = "multi-host-design.md" },
   ] },
 ]
@@ -57,6 +69,7 @@ alternate = [
 [project.theme]
 language = "en"
 features = [
+  "navigation.sections",
   "navigation.top",
   "navigation.footer",
   "content.code.copy",
@@ -95,7 +108,14 @@ custom_fences = [
 # without a .ja.md translation are served in English under /ja/ as well.
 [i18n.ja.nav]
 "Home" = "ホーム"
-"User guide" = "ユーザーガイド"
+"Get started" = "導入"
+"Diagnose" = "診断する"
+"Automate (CI)" = "自動化 (CI)"
+"Viewers and integrations" = "ビューアと連携"
+"Concepts" = "概念"
+"Reference" = "リファレンス"
+"Evidence" = "根拠"
+"Project" = "プロジェクト"
 "Getting started" = "はじめに"
 "Command line" = "コマンドライン"
 "Troubleshooting by symptom" = "症状から引く"
@@ -112,7 +132,6 @@ custom_fences = [
 "Asserting transports in tests" = "テストでトランスポートを検証する"
 "Glossary" = "用語集"
 "Limitations" = "制限事項"
-"Developer guide" = "開発者ガイド"
 "Architecture" = "Architecture (英語)"
 "Development, verification and tests" = "開発・検証・テスト (英語)"
 "Verification log" = "検証ログ (英語)"
