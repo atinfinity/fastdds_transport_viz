@@ -611,8 +611,8 @@ a pair row's card, a `?diff=` load (summary, `.added` / `.changed` marks, ghost 
 `?key=guid`, *changes only*) and a document carrying its own `changes`, the Problems tab (the
 rows of `doctor --all`, selection, keyboard, marks, a document without severities, hostile
 strings, and `+` / `-` rows in live mode, #256), the decision path of a selected pair (its
-answers and end, a document without the rules, an answer that is not told, hostile strings,
-#257), the simple view (what it folds, the verdicts, **Details** and **More**, the switch with
+answers and end, a document without the rules, an answer that is not told,
+hostile strings, #257), the simple view (what it folds, the verdicts, **Details** and **More**, the switch with
 the address and the storage, hostile strings, #299; the other tests run the detailed view), drag
 and drop, a failed `?src=`, replay of `web/sample/recording.jsonl` (the timeline with a tick per change,
 next / previous, the arrow keys, *change* and `?frame=`, a selected pair keeping its card and
@@ -1039,8 +1039,9 @@ file of the repository, which covers the files outside `docs/` and the links as 
 renders them. The two differ on one point: on the site a Japanese page's link to `x.md` goes to `x.ja.md`,
 on GitHub it does not, so a Japanese page links `x.ja.md` directly. The English-only pages
 (architecture, development) are also served under `/ja/`, where their links go to the
-Japanese pages; an anchor they use there needs an `<a id="...">` in the `.ja.md` file (see
-how-it-works.ja.md). Locally:
+Japanese pages, so every heading of a `.ja.md` carries the id of its English heading
+(`## 見出し {#english-id}`); the build fails when the heading ids of a page differ between the
+two languages. Locally:
 
 ```
 pip install -r docs/requirements.txt

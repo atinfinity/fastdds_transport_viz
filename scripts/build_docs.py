@@ -16,10 +16,15 @@ pages follow) and the pages without a translation stay in English, with a config
 from zensical.toml: language ja, the nav titles of [i18n.ja.nav], the site_description of
 [i18n.ja], site_url + ja/ and the theme override overrides/ (custom_dir) by absolute path. The
 page URLs are those of the former mkdocs-static-i18n layout (/x/ and /ja/x/).
+
+Every heading of a x.ja.md carries the id of its English heading (`## 見出し {#english-id}`),
+so that a link to x.md#anchor works on both pages. After both builds the script compares the
+heading ids (h1-h6) of site/x/ and site/ja/x/ and fails on any difference.
 """
 
 import argparse
 import functools
+import html.parser
 import http.server
 import json
 import re
@@ -100,6 +105,49 @@ def check_introduction():
                      f'{introduction}')
 
 
+class HeadingIds(html.parser.HTMLParser):
+    """The ids of the h1-h6 elements of a page, in order."""
+
+    def __init__(self):
+        super().__init__()
+        self.ids = []
+
+    def handle_starttag(self, tag, attrs):
+        if re.fullmatch(r'h[1-6]', tag):
+            if value := dict(attrs).get('id'):
+                self.ids.append(value)
+
+
+def heading_ids(page):
+    parser = HeadingIds()
+    parser.feed(page.read_text(encoding='utf-8'))
+    return parser.ids
+
+
+def check_heading_ids():
+    """A Japanese page has the heading ids of its English page: the anchors of x.md#id work on both."""
+    problems = []
+    for source in sorted((ROOT / 'docs').rglob('*.ja.md')):
+        name = source.relative_to(ROOT / 'docs').as_posix()[:-len('.ja.md')]
+        rel = Path('index.html') if name == 'index' else Path(name) / 'index.html'
+        en, ja = SITE / rel, SITE / 'ja' / rel
+        if not en.is_file() or not ja.is_file():
+            problems.append(f'{name}: page not built ({en} / {ja})')
+            continue
+        en_ids, ja_ids = heading_ids(en), heading_ids(ja)
+        missing = [i for i in en_ids if i not in ja_ids]
+        extra = [i for i in ja_ids if i not in en_ids]
+        if missing or extra:
+            lines = [f'{name}.ja.md: heading ids differ from {name}.md']
+            if missing:
+                lines.append(f'  missing on the ja page ({len(missing)}): {", ".join(missing[:10])}')
+            if extra:
+                lines.append(f'  not on the en page ({len(extra)}): {", ".join(extra[:10])}')
+            problems.append('\n'.join(lines))
+    if problems:
+        raise SystemExit('\n'.join(problems) + '\nAdd {#<english id>} to the Japanese headings.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--serve', action='store_true', help='serve site/ after the build')
@@ -120,6 +168,7 @@ def main():
         zensical(config, ' (the Japanese site: a staged x.md is docs/x.ja.md when it exists)')
         shutil.rmtree(SITE / 'ja', ignore_errors=True)
         shutil.copytree(Path(tmp) / 'site', SITE / 'ja')
+    check_heading_ids()
 
     if args.serve:
         serve(args.port)

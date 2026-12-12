@@ -1,4 +1,4 @@
-# はじめに
+# はじめに {#getting-started}
 
 > 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
@@ -31,13 +31,13 @@ flowchart LR
 Kilted は 1.0.0 までの対応で、EOL が 2026 年 12 月のため 1.1.0 以降は対象外です。
 `1.0.0` タグは Kilted でもビルドでき、動作します。
 
-## 1. ビルド
+## 1. ビルド {#1-build-it}
 
 `src/` に 3 つのパッケージがあります: `fastdds_transport_viz` (C++ のツール本体)、
 `fastdds_transport_viz_cli` (`ros2 transport` コマンド) と `rqt_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
 ワークスペースでビルドします。
 
-### ネイティブ環境 (推奨)
+### ネイティブ環境 (推奨) {#native-recommended}
 
 前提: ROS 2 の desktop または base インストール、`python3-colcon-common-extensions`、
 `rosdep` (初回のみ `sudo rosdep init && rosdep update`)。
@@ -101,7 +101,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 - `FASTDDS_DEFAULT_PROFILES_FILE` / `FASTRTPS_DEFAULT_PROFILES_FILE`。ファイルは同じパスに
   マウントします (`-v /path/profiles.xml:/path/profiles.xml:ro`)
 
-[5 章](#5-ブラウザで見る) の web viewer は、ホストの `http://127.0.0.1:8765/` で開けます (コンテナは
+[5 章](#5-see-it-in-the-browser) の web viewer は、ホストの `http://127.0.0.1:8765/` で開けます (コンテナは
 ホストのネットワーク上にあるので、既定の `127.0.0.1` はホストのものです):
 
 ```
@@ -121,7 +121,7 @@ docker run --rm -it --net host --ipc host ghcr.io/atinfinity/fastdds_transport_v
 docker run --rm --ipc host ghcr.io/atinfinity/fastdds_transport_viz:jazzy fastdds shm clean
 ```
 
-### Docker: 開発用イメージ
+### Docker: 開発用イメージ {#docker-development-image}
 
 リポジトリには `compose.yaml` があり、開発用イメージ (`ros:jazzy`、または
 `ROS_DISTRO=humble` / `lyrical` / `rolling`)、`/ws` にマウントしたリポジトリ、ホストの共有メモリが
@@ -138,7 +138,7 @@ colcon build --symlink-install && source build/$ROS_DISTRO/install/setup.bash
 そのための `hostnet` サービスは [development.md](development.md#docker-environment) (英語)
 を参照してください。
 
-## 2. 最初の実行
+## 2. 最初の実行 {#2-first-run}
 
 デモノードを 2 つ起動して見てみます:
 
@@ -183,7 +183,7 @@ Reason codes:
   その根拠の理由コード (`--explain` で説明を表示、`ros2 transport codes` で全コードを一覧)。
   `--explain` がなければ、端末には問題のコードだけが出ます ([cli.ja.md](cli.ja.md#the-reason-column))。
 - `shared memory:` の行は、ツールが動いている環境の `/dev/shm` の状態です
-  ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ))。
+  ([how-it-works.ja.md](how-it-works.ja.md#shared-memory-of-the-environment))。
 - `host:` の行は、観測中にこのマシンのカーネルが数えたものです
   ([how-it-works.ja.md](how-it-works.ja.md#kernel-counters-of-the-host))。
 - `discovery:` の行は、発見の対象の数と、`--stats` なら metatraffic の量です
@@ -216,9 +216,9 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
     discovery データは同じ DDS ドメインからしか見えず、共有メモリは同じ IPC 名前空間からしか
     見えません。観測するノードと同じ環境変数 (`ROS_DOMAIN_ID`、`FASTDDS_BUILTIN_TRANSPORTS`、
     XML プロファイル、Discovery Server の設定)、同じネットワーク/IPC 名前空間でツールを
-    実行してください。[how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) を参照。
+    実行してください。[how-it-works.ja.md](how-it-works.ja.md#run-it-where-the-nodes-run) を参照。
 
-## 3. 予測ではなく実測する (`--stats`)
+## 3. 予測ではなく実測する (`--stats`) {#3-measure-instead-of-predict---stats}
 
 予測は Fast DDS の statistics モジュールで確認できます。観測対象のノードは起動前に
 環境変数で有効にしておく必要があります:
@@ -240,7 +240,7 @@ ros2 transport list -v --stats
 リソース制限を外すためのものです。トピックの説明と回避する落とし穴は
 [statistics.ja.md](statistics.ja.md) を参照してください。
 
-## 4. 見続ける
+## 4. 見続ける {#4-keep-watching}
 
 ```
 ros2 transport list --watch --stats --interval 2
@@ -250,7 +250,7 @@ ros2 transport list --watch --stats --interval 2
 消えた)。キー: `q` 終了、`p` 一時停止、`d` simple/detailed の切り替え、`v` ペア表示、`e` 凡例、`a` 全トピックを種類ごとの見出し付きで (次に畳まずに、次にオフ)、`l` locator、`f` 対処 (`--advise`)。
 端末に収まらない表は矢印キー、PgUp、PgDn、Home、End でスクロールします。`?` はヘルプです。
 
-## 5. ブラウザで見る
+## 5. ブラウザで見る {#5-see-it-in-the-browser}
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1
@@ -272,18 +272,18 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 
 同じ `--bind 0.0.0.0` で、ノート PC からロボットを見ることもできます。
 
-## 6. コマンドリファレンス
+## 6. コマンドリファレンス {#6-command-reference}
 
 すべてのコマンド (`list`、`diff`、`whatif`、`doctor`、`check`、`advise`、`codes`) の書式と終了コード、`list` のオプションは
 [コマンドライン](cli.ja.md) にあります。
 
-## うまくいかないときの最初の確認
+## うまくいかないときの最初の確認 {#first-checks-when-something-is-off}
 
 `ros2 transport list --advise` は、使われている理由コードを解消するには何を変えるかを
 ペアの下と凡例に出します (`fix reader-no-shm-locator: Enable SHM on the reader's
 participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は全コードの対処を
 一覧し、`ros2 transport advise` は設定そのもの (XML プロファイル、環境変数の行、コンテナの
-オプション。[仕組み](how-it-works.ja.md#advise-適用できる設定) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、8 つの問題を症状から対処まで
+オプション。[仕組み](how-it-works.ja.md#advise-configuration-to-apply) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、8 つの問題を症状から対処まで
 順に説明しています。下の表は理由コードにならないものを扱います。
 
 | 症状 | 確認すること |

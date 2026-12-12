@@ -1,4 +1,4 @@
-# 実測 transport (`--stats`)
+# 実測 transport (`--stats`) {#measured-transports---stats}
 
 > 英語版が正です。この文書は 2026-12-05 時点の英語版に対応しています。
 
@@ -40,14 +40,14 @@ flowchart LR
 | トピック | 用途 |
 |---|---|
 | `_fastdds_statistics_rtps_sent` | 各 participant が各宛先 locator に送った RTPS パケット数/バイト数。reader が広告した locator と突き合わせ、実際にパケットを運んだ locator の種類 (`measured=SHM 47pkt`) と locator そのもの (`--locators`、JSON の `measured.locators[]`) を得ます。種類が予測と食い違えば `!measured-transport-mismatch`、種類は合っていても予測が選んだ locator に何も流れていなければ `!measured-locator-mismatch` を付けます。宛先で分けたものが `discovery:` の行の metatraffic です ([discovery の負荷](how-it-works.ja.md#discovery-load))。 |
-| `_fastdds_statistics_history2history_latency` | writer → reader の各ペアの write-to-notification 遅延。`LATENCY` として表示し (観測期間中の平均と最大。JSON の `measured.latency_s`、トピックの `latency_s` は最も遅いペアの値)、届いたレート `HZ` (届いたサンプル 1 つにつき 1 サンプルをペアごとに数える。JSON の `measured.delivered_per_s`、[後述](#hz-列-1-秒あたりに届いたサンプル数)) にもなり、さらに存在するだけで、サンプルがその reader に届いたことの証明になります (RTPS の痕跡を残さない zero-copy data-sharing の確認に使います)。ホスト間ではクロックのずれを含みます。 |
+| `_fastdds_statistics_history2history_latency` | writer → reader の各ペアの write-to-notification 遅延。`LATENCY` として表示し (観測期間中の平均と最大。JSON の `measured.latency_s`、トピックの `latency_s` は最も遅いペアの値)、届いたレート `HZ` (届いたサンプル 1 つにつき 1 サンプルをペアごとに数える。JSON の `measured.delivered_per_s`、[後述](#the-hz-column-delivered-samples-per-second)) にもなり、さらに存在するだけで、サンプルがその reader に届いたことの証明になります (RTPS の痕跡を残さない zero-copy data-sharing の確認に使います)。ホスト間ではクロックのずれを含みます。 |
 | `_fastdds_statistics_physical_data` | participant ごとのホスト名、ユーザー、プロセス id。`local` / `host:<id>` の代わりに表示します。 |
 | `_fastdds_statistics_rtps_lost` | participant が取りこぼした RTPS パケット数 (シーケンス番号の欠落)。送信側 participant と、送信側が宛先にした自分の locator ごとに数えます。受信側 participant が publish するので、ペアの取りこぼしは reader の participant が writer の participant から reader の unicast locator 宛てに受け損ねたと報告した数です。`LOSS` 列の `lost` と警告 `rtps-packets-lost` になります (対象範囲は [RTPS_LOST](#rtps_lost) を参照)。 |
 | `_fastdds_statistics_resent_datas`、`_fastdds_statistics_heartbeat_count`、`_fastdds_statistics_gap_count` | writer ごとの再送 DATA、HEARTBEAT、GAP の数。`resent` は `LOSS` 列のもう一方で、3 つとも JSON の `measured.reliability` に入ります。 |
 | `_fastdds_statistics_acknack_count`、`_fastdds_statistics_nackfrag_count` | reader ごとの ACKNACK と NACKFRAG の数 (欠けたデータや断片を要求した回数)。JSON の `measured.reliability`。 |
-| `_fastdds_statistics_data_count` | 各 writer が transport 経由で送った DATA/DATA_FRAG サブメッセージ数。zero-copy 配送では増えないので、増えるかどうかで data-sharing が本当に使われたかが決まります ([data-sharing.ja.md](data-sharing.ja.md#確信度) を参照)。 |
+| `_fastdds_statistics_data_count` | 各 writer が transport 経由で送った DATA/DATA_FRAG サブメッセージ数。zero-copy 配送では増えないので、増えるかどうかで data-sharing が本当に使われたかが決まります ([data-sharing.ja.md](data-sharing.ja.md#confidence) を参照)。 |
 
-## HZ 列: 1 秒あたりに届いたサンプル数
+## HZ 列: 1 秒あたりに届いたサンプル数 {#the-hz-column-delivered-samples-per-second}
 
 `HZ` は writer のサンプルが reader に届いたレートで、ツールがペアの `HISTORY_LATENCY` サンプルを
 数えて求めます ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143))。Fast DDS は reader の履歴に受け入れたサンプル 1 つにつき
@@ -66,7 +66,7 @@ source timestamp の直近 5 秒で、フレームには開始からの平均で
 これは届いたレートであって publish レートではありません。reader の履歴が拒んだサンプルや、
 マッチする相手が無くて writer が送らなかったサンプルは含まれません。数えられる上限は、ツール自身の
 `HISTORY_LATENCY` reader が 2 回の読み出しの間に保持できる量 (インスタンスあたり 100 を 50 ms ごと、
-[reader の QoS](#reader-の-qos) を参照) で決まり、ペアあたり 1000 サンプル/秒を 0.1 % 以内で
+[reader の QoS](#reader-qos) を参照) で決まり、ペアあたり 1000 サンプル/秒を 0.1 % 以内で
 数えます。2 プロセス間の SHM、intraprocess、data-sharing の各ペアで 10、100、1000 Hz を Jazzy と
 Lyrical で検証しました (`scripts/integration_test.sh rate_stats`、許容 ±3 %、
 [verification-log.md](verification-log.md#verification-results) を参照)。このトピックのサンプルがツールに届く
@@ -95,10 +95,10 @@ JSON には累積カウンタと観測の長さも入っているので、ワイ
 `observation_seconds` はツールが観測した長さ (`--watch` では累積) で、`first` は 0 ではなくツールが
 最初に見た値なので、差は観測期間中に起きたことそのものです。`DATA_COUNT` は intraprocess や
 data-sharing の配送では増えず (だからこそ data-sharing の確認に使えます。
-[data-sharing.ja.md](data-sharing.ja.md#確信度) を参照)、宛先 locator ごとに 1 回、さらに断片ごと・
+[data-sharing.ja.md](data-sharing.ja.md#confidence) を参照)、宛先 locator ごとに 1 回、さらに断片ごと・
 再送ごとに数えます。`RTPS_SENT` はヘッダを含む RTPS パケット全体を数えます。
 
-## 観測対象ノードで statistics を有効にする
+## 観測対象ノードで statistics を有効にする {#enabling-statistics-on-the-observed-nodes}
 
 コードの変更は不要です。Fast DDS は participant 作成時に環境変数を読みます。
 
@@ -116,14 +116,14 @@ export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC
 計測されても `NONE` のままで、配送が
 証明されると `shm-ipc-namespace-split-but-delivered` が付きます。両端が SHM を広告するペアで
 観測中に SHM 以外のパケットが流れると `shm-ipc-namespace-split-but-non-shm-traffic` が付きます
-([IPC 名前空間の分断](how-it-works.ja.md#ipc-名前空間の分断) を参照)。
+([IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) を参照)。
 *writer* がこれ無しで起動されたペアには警告 `stats-not-enabled-on-writer` が付きます (statistics の
 無い reader は警告されません)。ツールの statistics reader は UDP (または TCP) の locator だけを広告し
 SHM の locator を広告しないので、別の IPC 名前空間にいる同一ホストの writer の statistics も届きます。
 participant が SHM transport しか持たない writer はこれらの reader と共通の transport が無く、同じ警告に
 なります。
 
-## カウンタが表すもの
+## カウンタが表すもの {#what-the-counters-cover}
 
 `RTPS_SENT` のカウンタは writer の participant の起動からの累積です。ツールは観測中ずっと statistics の
 reader を読み続け、最初と最後のサンプルの *差分* を `packets` / `bytes` として表示します
@@ -137,13 +137,13 @@ reader を読み続け、最初と最後のサンプルの *差分* を `packets
 locator にもパケットが無い)、`none(delivered)` (同じ状況で `HISTORY_LATENCY` が配送を証明している)。
 同一プロセス内で配送されるペアは、`none(delivered)` や `<kind> (unmeasured, delivered)` の代わりに
 `none(intra-process)` または `<kind> (intra-process)` (例: `SHM (intra-process)`) と表示します。パケットを取りこぼしたのではなく、そもそも 1 つも送られていない
-からです ([プロセス内のペア](#プロセス内のペア) を参照)。
+からです ([プロセス内のペア](#intra-process-pairs) を参照)。
 statistics が有効な participant とは、その participant 自身が publish した statistics のサンプルをツールが
 受信したものです。この集合が JSON の `stats.participants_with_stats` で、フッタの
 `statistics: <S> samples from <N> participant(s)` の `<N>` です。reader 側の `HISTORY_LATENCY` に出てくるリモートの writer
 のように、他の participant のサンプルに名前が載っているだけの participant は数えません。
 
-## 粒度
+## 粒度 {#granularity}
 
 パケット数 (`RTPS_SENT`) は *participant* 単位 (ROS ノードごとに 1 つ) なので、測定値は writer のノード →
 reader のノードのリンクに対するものです。個々のペアを区別するのは discovery による予測の方です。
@@ -157,7 +157,7 @@ reader のノードのリンクに対するものです。個々のペアを区�
 実行が終わるので、どちらの場合も `stats.settled` は false、`discovery.stopped_on` は `timeout` に
 なります。そもそも
 1 つも実測しえない実行は、最小の観測窓が終わった時点で settle します
-([プロセス内のペア](#プロセス内のペア))。数える
+([プロセス内のペア](#intra-process-pairs))。数える
 のは reader 宛てのエントリだけです
 ([#179](https://github.com/atinfinity/fastdds_transport_viz/issues/179))。multicast の
 metatraffic 宛てやツール自身のポート宛てのエントリはどの participant でも数秒で動くため、それらを
@@ -199,7 +199,7 @@ writer や reader 単位のカウンタ (`HISTORY_LATENCY`、`DATA_COUNT`、`RES
 `uint8[]` フィールドを持つ型のサンプルを運ぶ) の値も含まれます。
 [native buffer のコンパニオントピック](how-it-works.ja.md#native-buffer-companion-topics) を参照してください。
 
-## プロセス内のペア
+## プロセス内のペア {#intra-process-pairs}
 
 同一プロセスの writer と reader は participant の内部で配送され、サンプルが transport に載ることは
 ありません。したがってこのペアで `RTPS_SENT` のカウンタが動くことはありません (ネットワークに渡した
@@ -259,7 +259,7 @@ reader が無い) も同様です。タイムアウト時の警告のもう半�
   participant には `FASTDDS_STATISTICS` の `RTPS_LOST_TOPIC` が必要で、無ければ取りこぼしは不明です。
   `LOSS` 列は `- lost`、JSON は `lost_packets: null` になり、他の信頼性カウンタはそのまま出ます。
 
-## 落とし穴: 10 インスタンスの上限 {#instance-limit}
+## 落とし穴: 10 インスタンスの上限 {#pitfall-the-10-instance-limit}
 
 Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース上限 (10 インスタンス) で作ります
 (Jazzy の 2.14。Humble の 2.6 のバイナリには statistics モジュールがありません)。
@@ -269,7 +269,7 @@ Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース�
 示します。
 
 Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Rolling (3.6) では、インスタンス上限の
-ためには下のプロファイルは不要です (別の理由で必要です。[次の落とし穴](#fast-dds-36)を
+ためには下のプロファイルは不要です (別の理由で必要です。[次の落とし穴](#pitfall-stalled-counters-on-fast-dds-36)を
 参照)。3.5 以降でビルドしたツールはこの警告を出しません。reader 宛ての
 トラフィックが無いペアには、代わりに `delivered-without-measured-traffic` か `no-traffic-observed`
 が付きます。判定はツールをビルドした Fast DDS で決まるので、Lyrical でビルドしたツールで Jazzy の
@@ -299,7 +299,7 @@ Fast DDS はプロファイルファイルを 1 つしか読みません。data-
 このファイルと `datasharing_auto.xml` を結合した `datasharing_auto_stats.xml` を使います。
 (ツール自身の statistics reader は最初からインスタンス数無制限です。)
 
-## 落とし穴: Fast DDS 3.6 でカウンタが停滞する {#fast-dds-36}
+## 落とし穴: Fast DDS 3.6 でカウンタが停滞する {#pitfall-stalled-counters-on-fast-dds-36}
 
 Fast DDS 3.6 (Lyrical、Rolling) では、カウンタの statistics DataWriter はほぼ周期 heartbeat
 (既定 3 秒) でしか配送が進みません。サンプルはバーストと数秒以上の停滞を繰り返して reader に届き、
@@ -320,9 +320,9 @@ lost は 1 つも報告されず、`RTPS_SENT` のインスタンスが多いと
 `config/statistics_writers.xml.in` の 1 か所にだけあります)。観測対象ノードのマシンにインストール
 されたファイルを使ってください。500 ms は 100 ms、250 ms、500 ms、1 s のうち、
 [規模の検証](development.md#scale-verification)の medium の規模で `--watch` のカバレッジを 1.0 に保てた最長の値です (1 s では 0.21)。どのディストリでも、
-[前の節](#instance-limit)のうち、ご使用のディストリのプロファイルの行と `FASTDDS_STATISTICS` の行で、観測対象ノードにこのプロファイルを適用してください。
+[前の節](#pitfall-the-10-instance-limit)のうち、ご使用のディストリのプロファイルの行と `FASTDDS_STATISTICS` の行で、観測対象ノードにこのプロファイルを適用してください。
 
-## 同梱プロファイルが writer に対して変えているもの {#writer-qos}
+## 同梱プロファイルが writer に対して変えているもの {#what-the-shipped-profiles-change-on-the-writers}
 
 statistics のエイリアス名を持つプロファイルは writer の QoS を**丸ごと**置き換えます。Fast DDS は
 自前で組み立てる QoS (statistics モジュールの `DataWriterQos.cpp`、2.14 と 3.6 で同じ) とマージしません。
@@ -348,7 +348,7 @@ Jazzy (2.x には `heartbeat_period` を付けない、上の節を参照) で�
 (0.7 コアが 0.49 に) が、バージョンで分岐を増やすより両ディストリで同じ配信機構を取りました。
 数値は [verification-log.md](verification-log.md#verification-results) にあります。
 
-## reader の QoS
+## reader の QoS {#reader-qos}
 
 [#141](https://github.com/atinfinity/fastdds_transport_viz/issues/141) までは、ツールの 10 個の
 statistics reader はすべて Fast DDS の既定値を使っていました。reliable、transient-local、keep-last 1、
@@ -381,7 +381,7 @@ reader の読み出しは observer が持つスレッドが 50 ms ごとに行�
 いる間も動き続けます (以前のように `--interval` ごとではありません)。これらのトピックで損失を決める
 のは 2 回の読み出しの間隔なので、depth よりも読み出しの頻度が効きます。
 
-## 大規模なシステム
+## 大規模なシステム {#large-systems}
 
 Docker の 8 CPU の VM で Jazzy (Fast DDS 2.14.6) を使い、すべてのノードで statistics を有効にし、
 ツールをノードと同じ場所で動かして測りました (詳細は [verification-log.md](verification-log.md#scale-results))。
@@ -428,7 +428,7 @@ warning: 682142 of 690671 statistics samples were lost (the tool could not keep 
 カウンタのサンプルが失われた (または拒否された) こと**と**、そうしたペアが 1 つ以上あることです。
 損失だけなら数として報告されるだけで警告にはなりません。損失の無い未実測ペアには、従来どおり
 ペア単位の `delivered-without-measured-traffic` が付きます。data-sharing のペア、
-[プロセス内のペア](#プロセス内のペア)、`qos-incompatible` や IPC 分断のペア、
+[プロセス内のペア](#intra-process-pairs)、`qos-incompatible` や IPC 分断のペア、
 `stats-writer-instance-limit-suspected` のペアはどちらの数にも入らず、配送の証拠が無いペアは `no-traffic-observed` が説明するあいまいさのままです。
 数はフレームごとに数え直すので、`--watch` では実測が戻れば警告も消えます。
 
@@ -446,17 +446,17 @@ Fast DDS 3.6 (ROS 2 Lyrical) で、ワンショット実行では何も実測で
 ([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152))。ツールの reader 側では
 変えられませんが、writer のプロファイルでは変えられます。観測対象のノードを、このパッケージが
 インストールする `config/statistics.xml` (Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、
-Lyrical 以降では `FASTDDS_DEFAULT_PROFILES_FILE`。[10 インスタンスの上限](#instance-limit)を参照) 付きで起動してください。これらの writer を push モードにし、
+Lyrical 以降では `FASTDDS_DEFAULT_PROFILES_FILE`。[10 インスタンスの上限](#pitfall-the-10-instance-limit)を参照) 付きで起動してください。これらの writer を push モードにし、
 ハートビート周期を短くします。警告は観測した事実で判定し、Fast DDS のバージョンでは分岐しません。
 また、そもそも実測しえないペア (data-sharing とプロセス内) はこの数に入りません
 ([#201](https://github.com/atinfinity/fastdds_transport_viz/issues/201))。
 
 `stats.samples_lost_latency` は別に数えます。`stats.samples_lost` の**内数**であって並ぶ数では
 なく、これを警告の対象にするものはありません。`HISTORY_LATENCY` は設計として best-effort で
-受け取る ([Reader QoS](#reader-の-qos)) ため、その reader は最も賑やかなトピックのシーケンスの
+受け取る ([Reader QoS](#reader-qos)) ため、その reader は最も賑やかなトピックのシーケンスの
 抜けをすべて報告します。40 プロセスでは 60 秒の実行で 170 万〜190 万に達します。これらは独立した
 観測値で、ツールはそれを平均と最大に畳むので、落ちても出ている数値が粗くなるだけで、加えて落とした
-participant に reader を持つすべてのペアの `HZ` が下限 (`≥`、[前述](#hz-列-1-秒あたりに届いたサンプル数)) になります。表では
+participant に reader を持つすべてのペアの `HZ` が下限 (`≥`、[前述](#the-hz-column-delivered-samples-per-second)) になります。表では
 別項目として出し (`..., 42 sample(s) lost, 1000 latency sample(s) lost`)、web ビューアも同様で、
 `stats-samples-lost` の警告はこれを数えません。
 
@@ -484,7 +484,7 @@ Jazzy で最大 1.2 秒、Lyrical で最大 3.9 秒あとに届きました。�
 2026-12-01 に `scripts/overhead_measure.py` で測りました ([#261](https://github.com/atinfinity/fastdds_transport_viz/issues/261))。1 つのコンテナの中で、2 つの
 プロセスに分けた publisher と subscription 1 つずつ (C++、`std_msgs/String`、reliable、depth 10) です。
 ホストは x86_64 の 16 CPU (i7-9800X)、Jazzy (Fast DDS 2.14.6) と Lyrical (3.6.2) です。statistics の
-*有効* は、[観測対象ノードで statistics を有効にする](#観測対象ノードで-statistics-を有効にする) のトピックの一覧と同梱の
+*有効* は、[観測対象ノードで statistics を有効にする](#enabling-statistics-on-the-observed-nodes) のトピックの一覧と同梱の
 `statistics.xml` を使った状態です。
 
 | 負荷 | ディストリ | 1 メッセージの CPU: 無効 | 有効、読み手なし | 有効、`--watch --stats` | p50 遅延: 無効 | 有効、読み手なし | 有効、`--watch --stats` | ツールの CPU |
@@ -523,7 +523,7 @@ subscription のコールバックまで、ツールの CPU は 1 コアに対�
 
 自分のホストで測る方法は [development.md](development.md#overhead-measurement) にあります。
 
-## 実装メモ
+## 実装メモ {#implementation-notes}
 
 - ツールは participant を作る前に自分の環境から `FASTDDS_STATISTICS` を取り除きます。設定された
   ままだと Fast DDS 2.14 はツールの statistics reader を載せた participant にも statistics writer を

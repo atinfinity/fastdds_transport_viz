@@ -1,4 +1,4 @@
-# コマンドライン
+# コマンドライン {#command-line}
 
 > 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
@@ -6,9 +6,9 @@
 表示できます。最初の手順は [はじめに](getting-started.ja.md)、理由コードとその判定は
 [仕組み](how-it-works.ja.md) を参照してください。
 
-## 書式
+## 書式 {#synopsis}
 
-**`list`**: ドメインを観測してペアを表示 ([オプション](#オプション))
+**`list`**: ドメインを観測してペアを表示 ([オプション](#options))
 
 ```
 ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
@@ -18,7 +18,7 @@ ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--no
                     [--wide] [--watch [--interval S] [--publish]]
 ```
 
-**`diff`**: 2 つの文書の比較 ([`diff`](#diff-2-つの文書の比較))
+**`diff`**: 2 つの文書の比較 ([`diff`](#diff-compare-two-documents))
 
 ```
 ros2 transport diff BEFORE.json AFTER.json [--key node|guid] [--changes-only] [--json]
@@ -38,7 +38,7 @@ ros2 transport whatif DOCUMENT.json --set KEY=VALUE[@topic=REGEX][@node=REGEX][@
                       [--color auto|always|never] [--view simple|detailed] [--wide]
 ```
 
-**`doctor`**: コードごとの報告 ([`doctor`](#doctor-コードごとの報告))
+**`doctor`**: コードごとの報告 ([`doctor`](#doctor-a-report-by-code))
 
 ```
 ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--topic REGEX]
@@ -46,7 +46,7 @@ ros2 transport doctor [DOCUMENT.json] [--domain N] [--timeout S] [--quiet S] [--
                       [--top N]
 ```
 
-**`check`**: 期待するトランスポートのポリシー ([`check`](#check-期待するトランスポートのポリシー))
+**`check`**: 期待するトランスポートのポリシー ([`check`](#check-a-policy-of-expected-transports))
 
 ```
 ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeout S]
@@ -54,7 +54,7 @@ ros2 transport check --expect POLICY.json [DOCUMENT.json] [--domain N] [--timeou
                      [--color auto|always|never]
 ```
 
-**`advise`**: 適用できる設定 ([`advise`](#advise-適用できる設定))
+**`advise`**: 適用できる設定 ([`advise`](#advise-configuration-to-apply))
 
 ```
 ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | --json]
@@ -63,7 +63,7 @@ ros2 transport advise [DOCUMENT.json] [--kind xml|env|container|command|code | -
                       [--stats] [--color auto|always|never]
 ```
 
-**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#理由コード)、症状から: [症状から引く](troubleshooting.ja.md))
+**`codes`**: 理由コードとその説明の一覧 ([理由コード](how-it-works.ja.md#reason-codes)、症状から: [症状から引く](troubleshooting.ja.md))
 
 ```
 ros2 transport codes
@@ -124,7 +124,7 @@ flowchart LR
     DDS -.->|"文書が無ければ<br/>観測する"| DIAG
 ```
 
-## 出力
+## 出力 {#what-it-prints}
 
 ### simple 表示と detailed 表示 {#simple-and-detailed}
 
@@ -157,7 +157,7 @@ details: -v  (pairs, types, reason codes; --explain says what they mean)
 
 - 最も悪いペアで決まります。`!` の行は問題と理由コード (括弧内) で、エラーが先です。同じトピックで同じ問題のペアは
   数にまとめ (`(+2 more pairs)`)、`fix:` はそのコードが最初に出たところに 1 回だけ出します。深刻度は
-  [`doctor`](#doctor-コードごとの報告) と同じです。
+  [`doctor`](#doctor-a-report-by-code) と同じです。
 - マシンの問題は表の下に出ます (`! shared memory: …`、`! host: …`、`! statistics: …`)。問題がなければ行はありません。
   `note:` は知っておくとよいことで、問題ではありません。
 - `LATENCY` と `LOSS` は、`--stats` で測れたときだけ出ます。型、レート、マシンのカウンタ、問題のないペアは
@@ -378,7 +378,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 
 この列のコードは意味の順に並びます。エラー (そのペアは通信できない)、警告、それ以外の `!` 付きのコード
 (見ておくべきもの)、残り (その transport を選んだ理由) の順です。深刻度は
-[`doctor`](how-it-works.ja.md#doctor-コードごとの報告) と同じで、同じペアの
+[`doctor`](how-it-works.ja.md#doctor-a-report-by-code) と同じで、同じペアの
 `*-but-delivered` のコードが否定するエラーは数えません。色付きの出力では、`!` の有無によらずエラーは赤、警告は黄で、
 `NONE` はペアにエラーがあれば赤です。
 
@@ -411,7 +411,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 のメッセージです。行の幅はエスケープした名前の幅です。`--json` と `--csv` は名前をそのまま、それぞれの形式の
 エスケープで出力し、`--topic` と `--node` はそのままの名前に一致させます。
 
-### できること
+### できること {#features}
 
 - **discovery データだけで、ペアごとの transport を予測。** writer → reader の各ペアに
   transport (`UDPv4`、`UDPv6`、`TCPv4`/`TCPv6`、`SHM`、`DATA_SHARING`) と機械可読な理由コードを
@@ -443,7 +443,7 @@ from \ to      /bounded_sub           /listener  /listener_udp  /bounded_pub  /t
 - **discovery の負荷。** participant、プロセス、ホスト、エンドポイントの数と、`--stats` なら
   [ノードが送った metatraffic の量](how-it-works.ja.md#discovery-load)。
 
-## オプション
+## オプション {#options}
 
 `list` の表示を変えるオプションです。`--domain` と時間の指定、ほかのコマンドの
 オプションは `ros2 transport <コマンド> --help` にあります。
@@ -479,7 +479,7 @@ discovery が完了したと報告する実行がありました
 | `--matrix AXIS` | 表の代わりに、writer と reader のホスト、ノード、プロセス (`host`、`node`、`process`) の間のペアを transport ごとに数えた行列を出す ([ペアの行列](#a-matrix-of-the-pairs---matrix))。`--sort`、`--top`、`--view`、ペアのオプションとは併用不可。`--json` と `--csv` では無視 |
 | `--matrix-all AXIS` | すべての行と列を出す `--matrix` |
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
-| `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-スキーマ) 参照)。[web viewer](web-viewer.ja.md) で開ける |
+| `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](web-viewer.ja.md#json-schema) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
 | `--topic REGEX` | 名前が一致するトピックだけ表示する |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
@@ -675,7 +675,7 @@ ros2 bag record -o run1 -a
 [`ros2 transport bag`](#bag-a-recording-as-a-rosbag2-bag) のもので、こちらは録画を後から、
 各 `observed_at_ns` の時刻で bag に書きます。
 
-## 終了コード
+## 終了コード {#exit-statuses}
 
 | コマンド | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
@@ -700,7 +700,7 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 (既定で 20 秒) まで他のノードのグラフに残り、`/dev/shm` に共有メモリのファイルがいくつか残ることがあります。
 `fastdds shm clean` で消せます。
 
-## `diff`: 2 つの文書の比較
+## `diff`: 2 つの文書の比較 {#diff-compare-two-documents}
 
 `ros2 transport diff BEFORE.json AFTER.json` は保存した 2 つの `--json` 文書を比較します
 (プロファイルや環境変数を変えて、もう一度実行して、何が変わったかを見る)。観測はせず、後の
@@ -713,7 +713,7 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 出します ([ペアの行列](#a-matrix-of-the-pairs---matrix))。終了コードは
 変化なしで 0、変化ありで 1、エラーで 2 なので、スクリプトからも使えます。web viewer も同じ比較を行い、
 結果を強調表示します。詳細は
-[仕組み](how-it-works.ja.md#2-つのスナップショットの比較)。
+[仕組み](how-it-works.ja.md#comparing-two-snapshots)。
 
 ## `whatif`: 設定の予測 {#whatif-predict-a-setting}
 
@@ -723,9 +723,9 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 付けます。設定は `reliability=`、`durability=`、`datasharing=off`、`builtin_transports=UDPv4` で、
 後ろの `@topic=`、`@node=`、`@role=` が対象のエンドポイントを選びます。`--set` は繰り返せます。文書から
 結果が決まらない設定は、理由を示して拒否します。実測は除きます。`--group` は動かないペアをまとめます。サマリー行 (`--summary`、`--no-summary`) は予測を数え、`--matrix` は予測を行列で出します。終了コードは、動くペアが無ければ 0、
-あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-設定の予測)。
+あれば 1、エラーで 2 です。詳細は [仕組み](how-it-works.ja.md#what-if-predicting-a-setting)。
 
-## `doctor`: コードごとの報告
+## `doctor`: コードごとの報告 {#doctor-a-report-by-code}
 
 `ros2 transport doctor` は `list` と同じく観測し、表の代わりに短い報告を出します。使われている
 理由コード・警告コードをコードごとにまとめ、ペア数とトピック数、対処を添えます。並びはエラー
@@ -733,11 +733,11 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 (既定 10) は表示するエラーと警告の件数の上限です。`--json` はすべての問題を持つ独自の文書
 (`doctor_version: 1`) を出します。保存した `--json` の文書を渡すと、観測せずにその文書について
 報告します。終了コードは、何も無いか info だけで 0、最悪が警告で 1、
-エラーで 2、使い方の誤りや実行時の失敗で 3 です。[web viewer](web-viewer.ja.md#problems-タブ) の
+エラーで 2、使い方の誤りや実行時の失敗で 3 です。[web viewer](web-viewer.ja.md#problems) の
 **Problems** タブは同じコードを同じ重大度で一覧します。詳細は
-[仕組み](how-it-works.ja.md#doctor-コードごとの報告)。
+[仕組み](how-it-works.ja.md#doctor-a-report-by-code)。
 
-## `check`: 期待するトランスポートのポリシー
+## `check`: 期待するトランスポートのポリシー {#check-a-policy-of-expected-transports}
 
 `ros2 transport check --expect POLICY.json` はポリシーファイルを観測結果に、またはその後に
 渡した保存済みの `--json` 文書に照らし (このときは何も観測しません)、違反を 1 行ずつ出します。
@@ -747,10 +747,10 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 を確かめます。どのペアも選ばないルールは失敗です。終了コードはすべての
 ルールが成り立てば 0、違反があれば 1、使い方・ポリシー・実行時の失敗で 3 なので、CI や launch
 テストからシステムのトランスポートを確かめられます。詳細は
-[仕組み](how-it-works.ja.md#check-期待するトランスポートのポリシー)。Python のテストからは
+[仕組み](how-it-works.ja.md#check-a-policy-of-expected-transports)。Python のテストからは
 [テストでトランスポートを検証する](testing.ja.md) を参照してください。
 
-## `advise`: 適用できる設定
+## `advise`: 適用できる設定 {#advise-configuration-to-apply}
 
 `ros2 transport advise` は対処を適用できる設定として出します。観測結果 (または保存済みの `--json`
 文書) に対する XML プロファイル、環境変数の行、コンテナのオプション、コマンド、QoS の行を、対象の
@@ -759,12 +759,12 @@ stderr に `warning: SIGSEGV at exit after complete output ignored` を出しま
 IP フラグメントになるデータグラムの writer には `fastdds.max_message_size` のプロファイルを出します。`--kind xml` はそのファイルだけを出すので、
 リダイレクトできます。ツール自身は何も変更せず、正常な状態には何も出さず、条件を確かめてから
 適用するものにはその条件を付けます。詳細は
-[仕組み](how-it-works.ja.md#advise-適用できる設定)。
+[仕組み](how-it-works.ja.md#advise-configuration-to-apply)。
 
 ## `bag`: 録画を rosbag2 の bag にする {#bag-a-recording-as-a-rosbag2-bag}
 
 `ros2 transport bag RECORDING -o BAG_DIR` は、`--watch --json` の録画
-([録画と再生](web-viewer.ja.md#録画と再生)) を rosbag2 の bag に書きます。トランスポートをデータと並べて
+([録画と再生](web-viewer.ja.md#recording-and-replaying)) を rosbag2 の bag に書きます。トランスポートをデータと並べて
 再生できます。`-` は標準入力を、終わりか Ctrl-C まで読みます:
 
 ```
@@ -830,7 +830,7 @@ Fast DDS は participant とロケータごとに数えるので、writer の pa
 `ros2 transport unbag BAG -o RECORDING` は `bag` の逆です
 ([#317](https://github.com/atinfinity/fastdds_transport_viz/issues/317))。bag だけを受け取った人のための
 もので、`/transport_viz/document` (`--topic`) の文書を JSON Lines として書きます。これは viewer が
-[再生](web-viewer.ja.md#録画と再生)する録画です。`-o -` は標準出力に書きます:
+[再生](web-viewer.ja.md#recording-and-replaying)する録画です。`-o -` は標準出力に書きます:
 
 ```
 ros2 transport unbag run1_transport -o rec.jsonl

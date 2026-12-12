@@ -1,4 +1,4 @@
-# 症状から引く
+# 症状から引く {#troubleshooting-by-symptom}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
@@ -72,7 +72,7 @@
 |---|---|---|
 | writer が 10 インスタンスの上限に達した | `stats-writer-instance-limit-suspected` | [インスタンスの上限](pitfalls.ja.md#unmeasured-pairs-the-10-instance-limit) |
 | writer が statistics を出していない | `stats-not-enabled-on-writer` | `FASTDDS_STATISTICS` |
-| writer のカウンタが遅れて届く | `rtps-sent-absent` | [カウンタの停滞](statistics.ja.md#fast-dds-36)、`config/statistics.xml` |
+| writer のカウンタが遅れて届く | `rtps-sent-absent` | [カウンタの停滞](statistics.ja.md#pitfall-stalled-counters-on-fast-dds-36)、`config/statistics.xml` |
 | 届いているのに通信が実測されない | `delivered-without-measured-traffic`, `stats-samples-lost` | [statistics のページ](statistics.ja.md) |
 
 ## discovery が負荷になっている {#discovery-load}

@@ -1,4 +1,4 @@
-# 他のツールとの違い
+# 他のツールとの違い {#compared-with-other-tools}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
@@ -13,9 +13,9 @@ rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。202
 | `rqt_graph` | どのノードがどのトピックでつながっているか。エッジのツールチップに QoS。QoS や型が合わないトピックは赤で表示 | 接続が何で運ばれているか、そのレート、遅延、欠落 |
 | `ros2 topic hz` / `bw` | コマンド自身が作る subscription が受け取るレートと帯域 | 既存のペアのこと。既存のペアは変わらず (Jazzy で実測)、新しいペアは別の transport を使うことがあります |
 | [ros2_tracing](https://github.com/ros2/ros2_tracing) | rclcpp / rcl / rmw の LTTng トレースポイントから、コールバックの実行時間、コールバック間の時間、メッセージの経過時間とサイズ。rclcpp のプロセス内通信も含む | Fast DDS の内部 (locator、メッセージがどの transport で運ばれたか)。ノードの起動前にトレースセッションを開始しておく必要がある |
-| `ros2 transport` (このツール) | ペアごとの transport と、その reason code と対処。`--stats` で実測値 | [後述](#このツールの限界) |
+| `ros2 transport` (このツール) | ペアごとの transport と、その reason code と対処。`--stats` で実測値 | [後述](#limits-of-this-tool) |
 
-## 使い分け
+## 使い分け {#which-to-use-when}
 
 - どのノードが通信しているか: `rqt_graph`
 - インストールとネットワークが正常か、QoS が合っているか: `ros2 doctor` (QoS は `rqt_graph` でも)
@@ -26,7 +26,7 @@ rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。202
 - コールバックやノード間で時間がどこにかかっているか: ros2_tracing (ノードより先にトレースを開始する)
 - 数時間にわたるグラフとアラート: Fast DDS Monitor
 
-## このツールの限界
+## このツールの限界 {#limits-of-this-tool}
 
 動作環境は Linux、観測対象は Fast DDS だけです。出力はスナップショット (`--watch` では間隔ごと) で、
 transport は `--stats` で実測するまではモデルによる予測です。ベンチマークではありません。

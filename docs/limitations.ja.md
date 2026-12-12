@@ -1,4 +1,4 @@
-# 制限事項
+# 制限事項 {#limitations}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
@@ -31,7 +31,7 @@
   `FASTDDS_STATISTICS` を設定する必要があり、10 を超える locator と通信するノードには同梱の
   プロファイルも必要です。
 - **`whatif` が予測するのは 4 つの設定だけ。** ほかの設定は、それが何を変えるかが文書から分からないので拒否します。
-  判定するのも文書にあるペアだけです ([仕組み](how-it-works.ja.md#what-if-設定の予測))。
+  判定するのも文書にあるペアだけです ([仕組み](how-it-works.ja.md#what-if-predicting-a-setting))。
 - **statistics は participant 単位** (ROS ノードごとに 1 つ) なので、同じ 2 ノード間の複数トピックは
   1 つの測定値を共有します。
 - **ベンチマークではありません。** `LATENCY` は Fast DDS 自身の statistics
@@ -95,7 +95,7 @@
   `transport_viz` には見えます。記録側が観測される participant であることは変わりません
   ([#318](https://github.com/atinfinity/fastdds_transport_viz/issues/318))。
 
-## 検証済みの環境
+## 検証済みの環境 {#verified-on}
 
 Jazzy (Fast DDS 2.14) と Lyrical / Rolling (Fast DDS 3.x)、x86_64 と arm64、
 Discovery Server、`LARGE_DATA` (TCP)、`UDPv6`、`LOCALHOST` の discovery range、大きな SHM

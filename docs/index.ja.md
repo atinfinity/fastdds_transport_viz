@@ -12,29 +12,29 @@
 [web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示。右が詳細ペイン)。
 用語は [用語集](glossary.ja.md) に 1 行ずつまとめています。
 
-## 目的から探す
+## 目的から探す {#what-do-you-want-to-do}
 
 - **試してみる。** [はじめに](getting-started.ja.md):
   [ビルド済みイメージ](getting-started.ja.md#docker-prebuilt-image-ghcr) またはビルド、デモノード 2 つ、
   最初の表。
 - **トピックが SHM にならない。** [どの場合に当たるか](pitfalls.ja.md) を症状から対処まで。何を変えれば
-  よいかは `--advise` と [`advise`](cli.ja.md#advise-適用できる設定) が示し、設定を変えた結果は
+  よいかは `--advise` と [`advise`](cli.ja.md#advise-configuration-to-apply) が示し、設定を変えた結果は
   [`whatif`](cli.ja.md#whatif-predict-a-setting) が予測します。
   zero-copy なら [data-sharing](data-sharing.ja.md)。
-- **CI で使う。** [`check`](how-it-works.ja.md#check-期待するトランスポートのポリシー) で期待する transport の
-  ポリシーを確かめ、[`diff`](how-it-works.ja.md#2-つのスナップショットの比較) で 2 回の実行を比較します。
-  どちらも [終了コード](cli.ja.md#終了コード) で結果が分かります。テストの中では
+- **CI で使う。** [`check`](how-it-works.ja.md#check-a-policy-of-expected-transports) で期待する transport の
+  ポリシーを確かめ、[`diff`](how-it-works.ja.md#comparing-two-snapshots) で 2 回の実行を比較します。
+  どちらも [終了コード](cli.ja.md#exit-statuses) で結果が分かります。テストの中では
   [テストでトランスポートを検証する](testing.ja.md) のヘルパーを使います。
 - **ブラウザで見る。** [Web viewer](web-viewer.ja.md): グラフ、表、Problems タブ、ライブモード、録画。
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
 - **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS
   ([制限事項](limitations.ja.md))、負荷試験には向きません。他のツールの用途:
-  [使い分け](comparison.ja.md#使い分け)。
+  [使い分け](comparison.ja.md#which-to-use-when)。
 - **複数のマシンにあるノード。** [複数のホスト](multiple-hosts.ja.md): ホストごとにエージェント、
   [`transport_viz_hosts`](cli.ja.md#transport_viz_hosts-the-documents-of-several-hosts-as-one) で文書を統合し、統合ビューで見る。
 
-## すべてのページ
+## すべてのページ {#all-pages}
 
 - [はじめに](getting-started.ja.md) — ビルド (ネイティブ / Docker)、最初の実行、`--stats`、watch モード、web viewer、最初の確認事項
 - [コマンドライン](cli.ja.md) — 書式、出力、`list` のオプション、終了コード
@@ -57,7 +57,7 @@
 - [開発・検証・テスト](development.md) (英語) — Docker 環境、パッケージ構成、検証ノード、マルチコンテナのシナリオ、テスト、規模の検証の手順、リリース手順、ロードマップ
 - [検証ログ](verification-log.md) (英語) — 日付つきの規模の検証結果と検証の記録
 
-## プロジェクト
+## プロジェクト {#project}
 
 ソースと Issue: [github.com/atinfinity/fastdds_transport_viz](https://github.com/atinfinity/fastdds_transport_viz)
 (Apache-2.0)。品質宣言 (REP 2004、Level 3、英語):

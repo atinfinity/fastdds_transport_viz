@@ -1,4 +1,4 @@
-# Foxglove 拡張
+# Foxglove 拡張 {#foxglove-extension}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
@@ -19,8 +19,8 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 |---|---|
 | Topic | ペアのトピック |
 | Writer → reader | 2 つのノード。ツールチップにそれぞれのホスト |
-| Transport | 予測した transport。[`list`](cli.ja.md#出力) の `TRANSPORT` 列と同じ |
-| Confidence | `certain` か `likely` ([理由コード](how-it-works.ja.md#理由コード)) |
+| Transport | 予測した transport。[`list`](cli.ja.md#what-it-prints) の `TRANSPORT` 列と同じ |
+| Confidence | `certain` か `likely` ([理由コード](how-it-works.ja.md#reason-codes)) |
 | Measured | パケットを運んだ transport ([`--stats`](statistics.ja.md) のとき) |
 | Verdict | ペアの判定。レベル (ok、likely、warning、error) で色分け |
 | Warnings | 警告の理由コード。ツールチップに、文章つきの指摘 |

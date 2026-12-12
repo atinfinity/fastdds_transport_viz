@@ -1,4 +1,4 @@
-# 仕組み
+# 仕組み {#how-it-works}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
@@ -32,7 +32,7 @@ flowchart LR
 ## 判定ルール {#decision-rules}
 
 ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。
-Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#判定パス)を描きます
+Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#decision-path)を描きます
 ([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257))。その `measured` の表は
 [統計](statistics.ja.md)がペアを判定する順序で、予測した transport を `confirmed`、`replaced`、
 `unchanged` のいずれかで終えます([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309))。
@@ -120,11 +120,11 @@ flowchart TD
    か少なくとも片方が domain id を広告していない → `DATA_SHARING` (確信度 `likely`。
    [data-sharing.ja.md](data-sharing.ja.md) を参照)。広告された domain id が交わらない場合は次へ。
    2 つが別々の `/dev/shm` を使っていると分かる場合は、代わりに `NONE` になります
-   ([IPC 名前空間の分断](#ipc-名前空間の分断) を参照)。
+   ([IPC 名前空間の分断](#split-ipc-namespaces) を参照)。
 4. 同じホストで、両方が SHM locator を広告している → `SHM`。このとき Fast DDS はその participant
    間のユーザーデータに共有メモリだけを使います。discovery は引き続き UDP で行われます。
    2 つの participant が別々の IPC 名前空間で待ち受けていると分かる場合は、代わりに `NONE` に
-   なります ([IPC 名前空間の分断](#ipc-名前空間の分断) を参照)。
+   なります ([IPC 名前空間の分断](#split-ipc-namespaces) を参照)。
 5. それ以外は、reader が広告するネットワーク locator のうち writer も話せる最初の種類
    → `UDPv4` / `UDPv6` / `TCPv4` / `TCPv6`。
 6. 共通の locator が無い → `NONE`。
@@ -145,7 +145,7 @@ publisher だけ、または subscription だけのトピックは `-` と理由
 トランスポート、最も遅いペア、最も高いレート、損失、バイト数、最も重い問題で、値のない行は最後、
 値が同じ行は名前順です。[行の並べ替え](cli.ja.md#sorting-the-rows) 参照。
 
-### ROS 2 の type hash
+### ROS 2 の type hash {#the-ros-2-type-hash}
 
 rmw はメッセージ定義のハッシュ (REP-2011) を、エンドポイントの USER_DATA に
 `typehash=RIHS01_<64 桁の 16 進>;` という形で広告します。`transport_viz` はこれを discovery
@@ -157,7 +157,7 @@ ROS 2 ノードでない participant は広告しないため、型名だけで�
 
 このハッシュからは、インストールされたどの型の記述がその型を定義しているかもわかり、型が
 data-sharing を使えない型かどうかを判定できます (`type-unbounded`、[#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。
-[どの型で使えるか](data-sharing.ja.md#どの型で使えるか) を参照してください。
+[どの型で使えるか](data-sharing.ja.md#which-types-can-use-it) を参照してください。
 
 ### プロセス内配送 (intra-process) {#intra-process-delivery}
 
@@ -201,7 +201,7 @@ flowchart LR
 
 予測より計測が優先されます。実際にパケットが計測されたペア (独自の `<prefix>`、プロセス内配送を
 無効にしたビルドなど) では理由コードが外れ、計測どおりに報告されます。`--stats` への影響は
-[プロセス内のペア](statistics.ja.md#プロセス内のペア) を参照してください。
+[プロセス内のペア](statistics.ja.md#intra-process-pairs) を参照してください。
 
 #### rclcpp のプロセス内通信 (intra-process communication) {#rclcpp-intra-process-communication}
 
@@ -226,7 +226,7 @@ flowchart LR
 
 他のディストリビューションは検証していません。
 
-## LATENCY 列、HZ 列、LOSS 列
+## LATENCY 列、HZ 列、LOSS 列 {#the-latency-hz-and-loss-columns}
 
 `HZ` はペアの reader に 1 秒あたりに届いたサンプル数で、ツールが statistics の `HISTORY_LATENCY`
 (届いたサンプル 1 つにつき 1 サンプル、どの配送経路でも) を観測全体、`--watch` では直近 5 秒で
@@ -234,7 +234,7 @@ flowchart LR
 あることを示します。ペア行だけにあります。[#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137) で外した `RATE` 列
 (`PUBLICATION_THROUGHPUT` を元にしていましたが、これは書き込みごとの payload/間隔であってレートでは
 ありません) の代わりで、publish レートではなく届いたレートです。詳しくは
-[statistics.ja.md](statistics.ja.md#hz-列-1-秒あたりに届いたサンプル数)
+[statistics.ja.md](statistics.ja.md#the-hz-column-delivered-samples-per-second)
 ([#143](https://github.com/atinfinity/fastdds_transport_viz/issues/143)) を参照してください。
 
 `--stats` を付けると、`LATENCY` は statistics の `HISTORY_LATENCY` で、writer の `write()` から
@@ -256,7 +256,7 @@ publish していないこと、`none` はその `RTPS_SENT` が reader の loca
 `none(intra-process)` は [プロセス内配送](#intra-process-delivery) の場合を表します。
 `--stats` 無しではこのセル自体がありません。
 
-## 理由コード
+## 理由コード {#reason-codes}
 
 すべての判定には機械可読な理由コード (`same-host-guid`、`reader-no-shm-locator` など) が付き、
 必要に応じて `!` で始まる警告も付きます。`--explain` は現在の出力で使われているコードの凡例を
@@ -275,7 +275,7 @@ publish していないこと、`none` はその `RTPS_SENT` が reader の loca
 `--json` は `reason_code_remedies` (`reason_code_descriptions` と同じキー、対処なしは `null`) に、
 web viewer は説明の下に表示します。説明文自体には対処を含めないので、それぞれ 1 回だけ現れます。
 
-`whatif-setting` は [`whatif`](#what-if-設定の予測) の出力にだけ現れます。観測していない設定に対する
+`whatif-setting` は [`whatif`](#what-if-predicting-a-setting) の出力にだけ現れます。観測していない設定に対する
 予測の判定であることを示します。
 
 ### native buffer のコンパニオントピック {#native-buffer-companion-topics}
@@ -299,7 +299,7 @@ JSON では結び付いたコンパニオンの endpoint が `buffer_parent_guid
 判定ロジックは `src/fastdds_transport_viz/src/decision.cpp` に DDS 依存の無い純粋関数として
 実装され、`test/test_decision.cpp` でテストされています。
 
-## サービスとアクション
+## サービスとアクション {#services-and-actions}
 
 `rmw_fastrtps` は ROS 名を 3 種類の DDS 名のいずれかに変換します。トピックは
 `rt/<topic>`、サービスは `rq/<service>Request` と `rr/<service>Reply` です。つまり 1 つの
@@ -389,7 +389,7 @@ SERVICE /add_two_ints  /caller -> /add_two_ints_server   example_interfaces/srv/
 JSON は何も失いません。これらのキーが無い時代の文書は読み込み時に DDS 名から再分類するため、
 `diff` でも同じようにグループ化されます。
 
-## ノード名とツール自身の痕跡
+## ノード名とツール自身の痕跡 {#node-names-and-the-tools-own-footprint}
 
 ROS のノード名は rclcpp のグラフ API (エンドポイント GID → ノード) で解決するため、ツールは
 隠しノード `_transport_viz_<pid>` を登録します。ツール自身のエンドポイントは出力から除外されます。
@@ -411,9 +411,7 @@ discovery データから同一ホストのエンドポイントの SHM 以外�
 GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付け、web viewer は participant を表示します。
 以前のバージョンが書いた JSON の不明ノード名も空として読みます ([#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112))。
 
-<a id="run-it-where-the-nodes-run"></a>
-
-## ノードと同じ場所で実行する
+## ノードと同じ場所で実行する {#run-it-where-the-nodes-run}
 
 ツールは Fast DDS が読む環境をそのまま読み、自分のプロセス内の写し以外は変更しません
 (`FASTDDS_STATISTICS` を外し、`ROS_DISCOVERY_SERVER` があれば `ROS_SUPER_CLIENT` を設定します。
@@ -643,7 +641,7 @@ Fast DDS は同一ホストの participant の locator を `127.0.0.1` / `::1` �
 の writer の `RTPS_SENT` は実際のアドレスを名乗るので、ツールはトラフィックを reader に対応づける
 ときに両方の表記を突き合わせます。
 
-## 環境の共有メモリ
+## 環境の共有メモリ {#shared-memory-of-the-environment}
 
 SHM の判定は環境の共有メモリに依存するので、毎回の出力の末尾に、ツールが動いている環境の
 共有メモリについて 1 行を出します:
@@ -722,7 +720,7 @@ flowchart TD
   (`ipc: host` の無い `network_mode: host`) のノードも検出されます。
   そのようなノード同士でも Fast DDS は SHM を選びます (ホスト id が同じ) が、ポートは別々の
   `/dev/shm` にあるためメッセージはすべて失われます。ツールが見分けられる場合、ペアは `NONE` と
-  `shm-ipc-namespace-split` になります ([IPC 名前空間の分断](#ipc-名前空間の分断) を参照)。
+  `shm-ipc-namespace-split` になります ([IPC 名前空間の分断](#split-ipc-namespaces) を参照)。
 - `shm-nearly-full` は使用率 90 % 以上、空きが 16 MiB 未満、または空きがツールの環境のプロファイルの
   SHM セグメント (`segment_size`) 1 つ分より少ないときに警告します
   ([ホストのカーネルカウンタ](#kernel-counters-of-the-host) 参照)。
@@ -739,16 +737,16 @@ flowchart TD
 participant)、`discovery_protocol`、`name`、`vendor`、`metatraffic_locators` (unicast)、
 `metatraffic_multicast_locators`、`endpoints`、`discovery_traffic`
 ([discovery の負荷](#discovery-load) を参照)、`discovery_server`
-([ノードと同じ場所で実行する](#ノードと同じ場所で実行する) の `ROS_DISCOVERY_SERVER` を参照)、
+([ノードと同じ場所で実行する](#run-it-where-the-nodes-run) の `ROS_DISCOVERY_SERVER` を参照)、
 `shm_visibility` (`visible`、`not-visible`、`unprobed`)、そして `shm_ports` に
 ツールのホスト上でアナウンスされた SHM ポートと、ツールの IPC 名前空間から調べたロックの状態
 (`held`、`own`、`absent` = ロックファイルが無い、`stale` = 誰も持っていないロック、`unknown` =
 読めない、`unprobed` = `/dev/shm` が無いか別ホスト)、`announced_by` (その番号をアナウンスする
 participant の数)、`proof` (そのポートの held なロックが根拠になるか。
-[IPC 名前空間の分断](#ipc-名前空間の分断) 参照) を持ちます。participant を 1 つでも発見すれば
+[IPC 名前空間の分断](#split-ipc-namespaces) 参照) を持ちます。participant を 1 つでも発見すれば
 どのプラットフォームでも出ます。web viewer はエンドポイントパネルの `shm` 行に同じ内容を出します。
 
-### IPC 名前空間の分断
+### IPC 名前空間の分断 {#split-ipc-namespaces}
 
 <!-- keep in sync with the text below -->
 ![network_mode: host の 2 つのコンテナ。ipc: host がないと、それぞれが専用の /dev/shm を持ち、writer は待ち受ける reader のいないポートファイルに書き込み、reader には何も届かず、ツールが判別できればこのペアを NONE と報告する。ipc: host があると /dev/shm は 1 つを共有し、このペアは SHM になる。](images/ipc-namespaces.ja.svg)
@@ -819,7 +817,7 @@ statistics をネットワークスタック経由で送ります ([#106](https:
 
 ## Docker と Kubernetes の構成 {#docker-and-kubernetes-configurations}
 
-2 つのコンテナにどの[規則](#理由コード)が当てはまるかは、次の 2 つだけで決まります。ネットワーク名前空間を共有するか (共有すると、Fast DDS が IPv4 インターフェースから作るホスト id が同じになります。[ホストとアドレス](#hosts-and-addresses) 参照)、そして `/dev/shm` を共有するか ([IPC 名前空間の分断](#ipc-名前空間の分断) 参照) です。ノードがネットワーク名前空間を共有する行 (D1、D4-D7) ではツールをその中で実行し、共有しない D2 と D3 では、ブリッジネットワーク上の独立したコンテナで実行しています (D3 では `--ipc host` 付き)。Docker の行は `demo_nodes_cpp` の `talker` と `listener` で測定したもので、2026-12-11 の行は x86_64、Fast DDS 2.14.7 (Jazzy イメージ)、`ROS_DOMAIN_ID=77` です。Docker の行はすべて[検証ログ](verification-log.md#verification-results)にあります。
+2 つのコンテナにどの[規則](#reason-codes)が当てはまるかは、次の 2 つだけで決まります。ネットワーク名前空間を共有するか (共有すると、Fast DDS が IPv4 インターフェースから作るホスト id が同じになります。[ホストとアドレス](#hosts-and-addresses) 参照)、そして `/dev/shm` を共有するか ([IPC 名前空間の分断](#split-ipc-namespaces) 参照) です。ノードがネットワーク名前空間を共有する行 (D1、D4-D7) ではツールをその中で実行し、共有しない D2 と D3 では、ブリッジネットワーク上の独立したコンテナで実行しています (D3 では `--ipc host` 付き)。Docker の行は `demo_nodes_cpp` の `talker` と `listener` で測定したもので、2026-12-11 の行は x86_64、Fast DDS 2.14.7 (Jazzy イメージ)、`ROS_DOMAIN_ID=77` です。Docker の行はすべて[検証ログ](verification-log.md#verification-results)にあります。
 
 | # | 構成 | ネットワーク名前空間 | `/dev/shm` | Transport | コード | 根拠 |
 |---|---|---|---|---|---|---|
@@ -1024,7 +1022,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   n 個に対する n × (n - 1) です。Discovery Server のクライアントは入りません。
 - **metatraffic** (SPDP、EDP、liveliness、type lookup。カウンタでは区別できません) は、観測中に participant が
   metatraffic locator に**送った**と報告した量 (`RTPS_SENT`) を観測時間で割ったものです。このため
-  [ノードで statistics を有効にする](statistics.ja.md#観測対象ノードで-statistics-を有効にする)必要があります。届いた量は測っていません。
+  [ノードで statistics を有効にする](statistics.ja.md#enabling-statistics-on-the-observed-nodes)必要があります。届いた量は測っていません。
   マルチキャストのパケットは、受け手が何人いても 1 つと数えます。metatraffic locator とみなすのは、participant がアナウンスしたものと、
   `239.255.0.1` の、ツール自身の discovery のマルチキャストポート (ツールのポートパラメータによるもの。既定では
   7400 + 250 × domain) です (Fast DDS は既定ではこれをアナウンスしません)。マルチキャスト分はツールにも届きます。
@@ -1035,7 +1033,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   できないもの (TCP のように 1 つの locator を両方に使う場合や、どの participant もアナウンスしていない宛先:
   static peer や initial peer のアドレス、metatraffic 用にはアナウンスされない共有メモリのポート) です。
 - **at least** (`lower_bound`) は、実際より少ない可能性があると分かっている数字に付きます。報告していない participant がある
-  (`N of M reporting`)、writer の上限である [10 個の locator](statistics.ja.md#instance-limit) をちょうど報告している participant がある、
+  (`N of M reporting`)、writer の上限である [10 個の locator](statistics.ja.md#pitfall-the-10-instance-limit) をちょうど報告している participant がある、
   statistics のサンプルを失った、判別できない宛先にパケットが送られた、のいずれかです。これが無くても、ノードが
   最初のサンプルの到着前に送った分は含まれないことがあります。
 - **`--watch` では**、`host:` の行のような直近の数秒ではなく開始からの全体で、宛先は今いる participant で見分けます。ノードが
@@ -1216,7 +1214,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
 [よくある落とし穴](pitfalls.ja.md#when-discovery-is-the-load) を参照してください。以前のバージョンの文書ではこの行は出ません。
 このページ群のうち、この行ができる前に採取した出力にもありません。
 
-## Watch モード
+## Watch モード {#watch-mode}
 
 `--watch` は `--interval` 秒ごとに再観測して再描画します。端末では代替スクリーンバッファを使い
 (ちらつかず、終了時に元に戻る)、行を端末幅で切り詰め、端末に収まらない行はスクロールでき、
@@ -1262,7 +1260,7 @@ transport は web viewer と同じ配色、エラーは赤、警告は黄で、`
 `scripts/ansi2svg.py` が ANSI の色を SVG に変換します)。表は 155 桁の端末で、フレームは端末なしで
 採取したので、フレームの長い行は画像の幅で切れています。
 
-## 2 つのスナップショットの比較
+## 2 つのスナップショットの比較 {#comparing-two-snapshots}
 
 よくある流れは *プロファイルや環境変数を変えて、もう一度実行して、何が変わったかを見る*
 です。`transport_viz diff before.json after.json` (`ros2 transport diff`) は、watch モードの比較を
@@ -1307,10 +1305,10 @@ ros2 transport diff before.json after.json
 `writer_node` / `reader_node` を持ち、`changed_pairs[].from` は前の文書でのペアの GUID も持つ)
 に加えて `key` (`node` か `guid`) と `before` (前の文書の `observed_at` と `domain`)。
 `--changes-only` は表と同じように `topics` を刈り込みます。文書はスキーマに適合するので、
-`jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#2-つの文書の比較) はそれを強調表示します
+`jq .changes` で比較だけを取り出せ、[web viewer](web-viewer.ja.md#comparing-two-documents) はそれを強調表示します
 (viewer 自身で 2 つの文書を比較することもできます)。
 
-## What-if: 設定の予測
+## What-if: 設定の予測 {#what-if-predicting-a-setting}
 
 表が示すのはノードの現在の状態です。`transport_viz whatif` (`ros2 transport whatif`) は、何も再起動しないうちに、
 ある設定に対して判定ルールが出す結果を示します。保存した `--json` 文書を 1 つ読み、DDS participant は
@@ -1376,7 +1374,7 @@ participant のすべてのノードが対象になります。2 つの設定が
 `--advise`、`--changes-only`、`--color`、`--view`、`--wide`。`--topic`、`--node`、`--all` が選ぶのは
 表示して数えるペアで、設定を当てるエンドポイントではありません。`--json` では、予測した判定を持つ文書に `diff` の `changes` オブジェクト (`key` は `guid`) を加えて
 出し、最初の数行は stderr に出ます。スキーマに適合し、
-[web viewer](web-viewer.ja.md#2-つの文書の比較) は強調表示し、`check` と `doctor` で読めます。設定そのものは文書に
+[web viewer](web-viewer.ja.md#comparing-two-documents) は強調表示し、`check` と `doctor` で読めます。設定そのものは文書に
 含まれません。予測したシステムにポリシーを照らすには:
 
 ```
@@ -1392,7 +1390,7 @@ ros2 transport whatif talker.json --set datasharing=off --json |
 選ぶかもしれません。ノードが広告するものは設定のすべてではないので、設定を適用してから `diff` で
 比べて確かめてください。
 
-## Doctor: コードごとの報告
+## Doctor: コードごとの報告 {#doctor-a-report-by-code}
 
 `transport_viz doctor` (`ros2 transport doctor`) は一回きりの実行と同じく観測し、表の代わりに
 何が問題かを理由コード・警告コードごとにまとめて出します。次の例では `/scan` の best-effort の
@@ -1447,7 +1445,7 @@ measurement not enabled (run with --stats)
 `type-hash-mismatch` と並ぶときは除きます。後者は同じ 2 つの定義について同じことを ROS 2 の
 言葉で言うためです。`type-unbounded` は、自身が原因を示す `datasharing-disabled-writer` /
 `-reader` に置き換わります。残ったコードが `--json` のスナップショットでの各ペアの `problem_codes` で、
-[web viewer](web-viewer.ja.md#problems-タブ) の **Problems** タブはこれを数えます。
+[web viewer](web-viewer.ja.md#problems) の **Problems** タブはこれを数えます。
 
 項目は重大度、次にペア数の順に並びます。コードはそれを持つペアごとに 1 回数え、出現した
 トピックを挙げます (3 つまで、残りは `+N more`)。ペアの無いコードはトピック数を数えるか
@@ -1507,7 +1505,7 @@ discovery が途中だった文書については、ペアが欠けている可�
 (スナップショットの `host` オブジェクトと同じ `guid_prefix`、`nodes`、`kind`、`port`、`drops` のリスト) と
 `window_s` も持ちます。
 
-## Check: 期待するトランスポートのポリシー
+## Check: 期待するトランスポートのポリシー {#check-a-policy-of-expected-transports}
 
 `transport_viz check --expect POLICY.json` (`ros2 transport check`) は表が示す内容を
 アサーションにします。トランスポート層の退行は、誰かが手でツールを実行するのを待たずにジョブの
@@ -1647,7 +1645,6 @@ import launch_testing.actions
 import launch_testing.asserts
 import pytest
 
-
 @pytest.mark.launch_test
 def generate_test_description():
     check = launch.actions.ExecuteProcess(
@@ -1661,12 +1658,10 @@ def generate_test_description():
         launch_testing.actions.ReadyToTest(),
     ]), {'check': check}
 
-
 class TestCheck(unittest.TestCase):
 
     def test_check_ends(self, proc_info, check):
         proc_info.assertWaitForShutdown(process=check, timeout=60)
-
 
 @launch_testing.post_shutdown_test()
 class TestCheckExit(unittest.TestCase):
@@ -1679,7 +1674,7 @@ class TestCheckExit(unittest.TestCase):
 check の `--stats` (と長めの `--timeout`) と、ノードの `FASTDDS_STATISTICS` も必要です
 ([統計](statistics.ja.md))。
 
-## Advise: 適用できる設定
+## Advise: 適用できる設定 {#advise-configuration-to-apply}
 
 `transport_viz advise` (`ros2 transport advise`) は `doctor` と同じく観測するか、オプションの後に
 渡した保存済みの `--json` 文書 (`-` は標準入力) を読み、使われている理由コードについて、どこに何を
