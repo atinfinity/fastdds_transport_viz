@@ -116,7 +116,7 @@ export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC
 計測されても `NONE` のままで、配送が
 証明されると `shm-ipc-namespace-split-but-delivered` が付きます。両端が SHM を広告するペアで
 観測中に SHM 以外のパケットが流れると `shm-ipc-namespace-split-but-non-shm-traffic` が付きます
-([IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) を参照)。
+([IPC 名前空間の分断](containers.ja.md#split-ipc-namespaces) を参照)。
 *writer* がこれ無しで起動されたペアには警告 `stats-not-enabled-on-writer` が付きます (statistics の
 無い reader は警告されません)。ツールの statistics reader は UDP (または TCP) の locator だけを広告し
 SHM の locator を広告しないので、別の IPC 名前空間にいる同一ホストの writer の statistics も届きます。

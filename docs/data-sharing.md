@@ -129,7 +129,7 @@ their domain ids intersect (or at least one side announces none), with two excep
   ([#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)): Fast DDS still
   pairs them on QoS alone, but the reader cannot open the writer's history and nothing
   arrives. When the tool can tell - the SHM evidence of
-  [Split IPC namespaces](how-it-works.md#split-ipc-namespaces) with both on SHM, or one of
+  [Split IPC namespaces](containers.md#split-ipc-namespaces) with both on SHM, or one of
   the two data-sharing segments in the tool's `/dev/shm` and the other not
   (`datasharing-reader-segment-not-visible` / `datasharing-writer-segment-not-visible`) -
   the verdict is `NONE` (`certain`) with the warning `shm-ipc-namespace-split`, and
@@ -195,4 +195,4 @@ remove the file when the writer is killed, so histories of finished writers show
 segment `fast_datasharing_<reader guid>`, counted as `datasharing_notifications`. The
 history of a writer and the notification segment of its reader, one in the tool's
 `/dev/shm` and the other not, show the two in different IPC namespaces (see
-[Split IPC namespaces](how-it-works.md#split-ipc-namespaces)).
+[Split IPC namespaces](containers.md#split-ipc-namespaces)).

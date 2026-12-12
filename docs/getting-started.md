@@ -86,7 +86,7 @@ Without `--net host` the container discovers nothing on the host. Without `--ipc
 has a `/dev/shm` of its own: the pairs are still predicted, but the shared-memory line
 reports `!shm-not-visible` and describes the container instead of the host. This works on a
 Linux Docker host only: the host network of Docker Desktop (macOS, Windows) is that of its
-VM, not of the machine the nodes run on.
+VM, not of the machine the nodes run on. For nodes in containers or Pods, see [Containers and Kubernetes](containers.md).
 
 The container starts with a clean environment, so pass on with `-e` whatever the nodes
 set for discovery and the RMW; a difference hides nodes or changes the prediction:

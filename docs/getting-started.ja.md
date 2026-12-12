@@ -87,7 +87,7 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 コンテナは自分専用の `/dev/shm` を持ちます。ペアの予測は出ますが、共有メモリの行は
 `!shm-not-visible` を報告し、ホストではなくコンテナの `/dev/shm` を表示します。これが
 動くのは Linux の Docker ホストだけです。Docker Desktop (macOS、Windows) のホスト
-ネットワークはその VM のもので、ノードが動いているマシンのものではありません。
+ネットワークはその VM のもので、ノードが動いているマシンのものではありません。コンテナや Pod のノードについては[コンテナと Kubernetes](containers.ja.md)を参照してください。
 
 コンテナはまっさらな環境で起動するので、ノードが発見と RMW のために設定しているものは
 `-e` で渡します。違いがあるとノードが見えなくなったり予測が変わったりします:

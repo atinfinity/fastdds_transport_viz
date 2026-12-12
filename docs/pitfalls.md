@@ -83,7 +83,7 @@ cases look different:
 | on a bridge network (the default) | `UDPv4` | `different-host`, and `shm-not-visible` from a tool in a third container |
 | `--network host`, an IPC namespace each | `NONE`: Fast DDS selects SHM and every sample is lost | `shm-ipc-namespace-split` (error), here through `shm-port-collision` |
 
-The other combinations (one container, `--ipc=host`, `container:` namespaces, Kubernetes Pods) are in [Docker and Kubernetes configurations](how-it-works.md#docker-and-kubernetes-configurations).
+The other combinations (one container, `--ipc=host`, `container:` namespaces, Kubernetes Pods) are in [Docker and Kubernetes configurations](containers.md#docker-and-kubernetes-configurations).
 
 **Reproduce.** From a checkout of the repository, on the Docker host (the script builds the
 development image and the workspace first):
@@ -126,7 +126,7 @@ network and its `/dev/shm` with every process there. For the split, `ros2 transp
 option, the Compose key and the alternative of turning SHM off on one side, each with its
 side effects. Run the tool with the same options, too.
 
-**Read more.** [Split IPC namespaces](how-it-works.md#split-ipc-namespaces),
+**Read more.** [Split IPC namespaces](containers.md#split-ipc-namespaces),
 [Run it where the nodes run](how-it-works.md#run-it-where-the-nodes-run),
 [Multi-container scenarios](development.md#multi-container-scenarios).
 

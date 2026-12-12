@@ -79,7 +79,7 @@ Docker は既定でネットワーク名前空間と IPC 名前空間 (`/dev/shm
 | ブリッジネットワーク (既定) | `UDPv4` | `different-host`。3 つ目のコンテナのツールからは `shm-not-visible` も |
 | `--network host` で IPC 名前空間は別々 | `NONE`: Fast DDS は SHM を選び、サンプルはすべて失われる | `shm-ipc-namespace-split` (error)。ここでの根拠は `shm-port-collision` |
 
-他の組み合わせ (1 つのコンテナ、`--ipc=host`、`container:` 名前空間、Kubernetes の Pod) は [Docker と Kubernetes の構成](how-it-works.ja.md#docker-and-kubernetes-configurations)にあります。
+他の組み合わせ (1 つのコンテナ、`--ipc=host`、`container:` 名前空間、Kubernetes の Pod) は [Docker と Kubernetes の構成](containers.ja.md#docker-and-kubernetes-configurations)にあります。
 
 **再現:** リポジトリのチェックアウトから、Docker ホスト上で実行します (スクリプトは先に開発用イメージとワークスペースをビルドします)。
 
@@ -119,7 +119,7 @@ measurement not enabled (run with --stats)
 IPC 名前空間の分断については、`ros2 transport advise` がこのオプション、Compose のキー、片側の SHM を無効にする代替案を、
 それぞれの副作用とともに出します。ツールも同じオプションで実行してください。
 
-**詳細:** [IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces)、
+**詳細:** [IPC 名前空間の分断](containers.ja.md#split-ipc-namespaces)、
 [ノードと同じ場所で実行する](how-it-works.ja.md#run-it-where-the-nodes-run)、
 [Multi-container scenarios](development.md#multi-container-scenarios) (英語)
 
