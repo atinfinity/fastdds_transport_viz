@@ -3003,3 +3003,102 @@ test('merged: a host chip shows that host document in the existing views, and th
   await page.waitFor(`${ROWS} === ${doc.pairs.length}`, 'back by the same chip');
 }));
 
+
+// ------------------------------------------------------------------ keyboard (#566)
+
+// a real key press first, so the browser treats the focus() that follows as keyboard focus (:focus-visible)
+const keydown = async (page, selector, key) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+  return page.evaluate(`(() => {
+  const el = document.querySelector(${JSON.stringify(selector)});
+  el.focus();
+  el.dispatchEvent(new KeyboardEvent('keydown', {key: ${JSON.stringify(key)}, bubbles: true, cancelable: true}));
+  return true;
+})()`);
+};
+
+test('keyboard: the tabs are a tablist, ArrowRight moves and activates, aria-selected follows (#566)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  assert.equal(await page.evaluate('document.querySelector("nav.tabs").getAttribute("role")'), 'tablist');
+  assert.equal(await page.count('.tab[role=tab]'), 4);
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=graph]").getAttribute("aria-selected")'), 'true');
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=table]").getAttribute("tabindex")'), '-1');
+  const before = await page.render();
+  await keydown(page, '.tab[data-view=graph]', 'ArrowRight');
+  await page.waitForRender(before, 'the table tab');
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=table]").getAttribute("aria-selected")'), 'true');
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=graph]").getAttribute("aria-selected")'), 'false');
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=table]").getAttribute("tabindex")'), '0');
+  assert.equal(await page.evaluate('document.activeElement.dataset.view'), 'table');
+  assert.equal(await page.evaluate(hidden('table-view')), false);
+  assert.equal(await page.evaluate('document.getElementById("table-view").getAttribute("aria-labelledby")'), 'table-tab');
+}));
+
+test('keyboard: a Pairs row is focusable and Enter selects it (#566)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  await page.evaluate('document.querySelector(".tab[data-view=table]").click()');
+  await page.waitFor('document.querySelectorAll("#pairs-body tr:not(.topic)").length > 0', 'the rows');
+  assert.equal(await page.evaluate('document.querySelector("#pairs-body tr:not(.topic)").tabIndex'), 0);
+  const before = await page.render();
+  await keydown(page, '#pairs-body tr:not(.topic)', 'Enter');
+  await page.waitForRender(before, 'the row panel');
+  assert.equal(await page.count('#panel .panel-empty'), 0);
+  assert.equal(await page.count('#pairs-body tr[aria-selected=true]'), 1);
+}));
+
+test('keyboard: a graph arrow is focusable and Enter opens its panel (#566)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  assert.equal(await page.evaluate('document.querySelector("#graph g.edge").tabIndex'), 0);
+  assert.equal(await page.evaluate('document.querySelector("#graph g.edge").getAttribute("role")'), 'button');
+  assert.match(await page.evaluate('document.querySelector("#graph g.edge").getAttribute("aria-label")'), /: .* → /);
+  assert.equal(await page.evaluate('document.querySelector("#graph g.node").tabIndex'), 0);
+  const before = await page.render();
+  await keydown(page, '#graph g.edge', 'Enter');
+  await page.waitForRender(before, 'the edge panel');
+  assert.equal(await page.count('#graph g.edge.selected'), 1);
+  assert.equal(await page.count('#panel .panel-empty'), 0);
+}));
+
+test('keyboard: tabs Home/End, Space on a Pairs row, Enter on a group row toggles aria-expanded (#566)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  let before = await page.render();
+  await keydown(page, '.tab[data-view=graph]', 'End');
+  await page.waitForRender(before, 'the last tab');
+  const tabs = await page.evaluate('[...document.querySelectorAll(".tab")].filter(t => !t.hidden).map(t => t.dataset.view)');
+  assert.equal(await page.evaluate('document.activeElement.dataset.view'), tabs[tabs.length - 1]);
+  before = await page.render();
+  await keydown(page, `.tab[data-view=${tabs[tabs.length - 1]}]`, 'Home');
+  await page.waitForRender(before, 'the first tab');
+  assert.equal(await page.evaluate('document.activeElement.dataset.view'), tabs[0]);
+  await page.evaluate('document.querySelector(".tab[data-view=table]").click()');
+  await page.waitFor('document.querySelectorAll("#pairs-body tr:not(.topic)").length > 0', 'the rows');
+  before = await page.render();
+  await keydown(page, '#pairs-body tr:not(.topic)', ' ');
+  await page.waitForRender(before, 'the row panel');
+  assert.equal(await page.count('#pairs-body tr[aria-selected=true]'), 1);
+  // ArrowDown moves to the next row and the focus survives a re-render
+  await keydown(page, '#pairs-body tr', 'ArrowDown');
+  assert.equal(await page.evaluate('document.activeElement === document.querySelectorAll("#pairs-body tr")[1]'), true);
+  const g = '#pairs-body tr[aria-expanded]';
+  assert.ok(await page.count(g) > 0, 'the sample has a group row');
+  const was = await page.evaluate(`document.querySelector(${JSON.stringify(g)}).getAttribute('aria-expanded')`);
+  before = await page.render();
+  await keydown(page, g, 'Enter');
+  await page.waitForRender(before, 'the group toggled');
+  assert.notEqual(await page.evaluate(`document.querySelector(${JSON.stringify(g)}).getAttribute('aria-expanded')`), was);
+}));
+
+/** A real mouse press on the element, so the browser focuses it the way a click does. */
+const mouseClick = async (page, selector) => {
+  const p = await page.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
+};
+
+test('keyboard: a tab focused by the mouse leaves the arrows to the timeline; one focused by keys takes them (#566)', replayOpts, () => browser.withPage(url(`?src=${REC}`), async (page) => {
+  await atFrame(page, 0);
+  await mouseClick(page, '.tab[data-view=table]');
+  await page.waitFor('document.querySelector(".tab[data-view=table]").getAttribute("aria-selected") === "true"', 'the table tab');
+  await page.evaluate('document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true})), true');
+  await atFrame(page, 1);
+  assert.equal(await page.evaluate('document.querySelector(".tab[data-view=table]").getAttribute("aria-selected")'), 'true');
+  // a keyboard-focused tab switches the tab and the frame stays
+  await keydown(page, '.tab[data-view=table]', 'ArrowRight');
+  await page.waitFor('document.querySelector(".tab[data-view=table]").getAttribute("aria-selected") === "false"', 'the next tab');
+  assert.ok((await page.text('#tl-label')).includes(`2 / ${recording.rec.frames}`));
+}));

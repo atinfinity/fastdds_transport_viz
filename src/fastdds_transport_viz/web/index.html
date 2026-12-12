@@ -10,13 +10,14 @@
 <body>
 <header>
   <div class="title">fastdds_transport_viz <span class="sub">web viewer</span></div>
-  <nav class="tabs" aria-label="View">
-    <button class="tab active" data-view="graph">Graph</button>
-    <button class="tab" data-view="table">Table</button>
-    <button class="tab" data-view="problems" id="problems-tab">Problems</button>
-    <button class="tab" data-view="merged" id="merged-tab" hidden>Merged</button>
+  <nav class="tabs" role="tablist" aria-label="View">
+    <button class="tab active" role="tab" id="graph-tab" aria-controls="graph-view" aria-selected="true" data-view="graph">Graph</button>
+    <button class="tab" role="tab" id="table-tab" aria-controls="table-view" aria-selected="false" tabindex="-1" data-view="table">Table</button>
+    <button class="tab" role="tab" aria-controls="problems-view" aria-selected="false" tabindex="-1" data-view="problems" id="problems-tab">Problems</button>
+    <button class="tab" role="tab" aria-controls="merged-view" aria-selected="false" tabindex="-1" data-view="merged" id="merged-tab" hidden>Merged</button>
   </nav>
   <div class="meta" id="meta">no document loaded</div>
+  <span class="sr-only" id="meta-live" aria-live="polite"></span>
   <details class="status" id="status" hidden>
     <summary class="chip" id="status-summary" title="What is known of the machine and of discovery">SHM / Fast DDS</summary>
     <div class="status-body">
@@ -96,20 +97,20 @@
 </div>
 
 <main>
-  <section id="graph-view" class="view">
+  <section id="graph-view" class="view" role="tabpanel" aria-labelledby="graph-tab">
     <svg id="graph"></svg>
     <div class="overlay">
       <div class="legend" id="legend"></div>
       <div class="legend" id="legend-width" hidden></div>
     </div>
   </section>
-  <section id="table-view" class="view" hidden>
-    <table id="pairs-table">
+  <section id="table-view" class="view" role="tabpanel" aria-labelledby="table-tab" hidden>
+    <table id="pairs-table" role="grid" aria-label="Pairs">
       <thead><tr id="pairs-head"></tr></thead>
       <tbody id="pairs-body"></tbody>
     </table>
   </section>
-  <section id="problems-view" class="view" hidden>
+  <section id="problems-view" class="view" role="tabpanel" aria-labelledby="problems-tab" hidden>
     <p id="problems-note" class="muted"></p>
     <table id="problems-table" role="grid" aria-label="Problems">
       <thead><tr id="problems-head"></tr></thead>
@@ -117,7 +118,7 @@
     </table>
     <p id="problems-empty" class="muted" hidden></p>
   </section>
-  <section id="merged-view" class="view" hidden>
+  <section id="merged-view" class="view" role="tabpanel" aria-labelledby="merged-tab" hidden>
     <table id="merged-table" aria-label="Merged pairs">
       <thead><tr id="merged-head"></tr></thead>
       <tbody id="merged-body"></tbody>
