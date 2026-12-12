@@ -1,5 +1,5 @@
 # 予測の精度 {#prediction-accuracy}
-> 英語版が正です。この文書は 2026-12-10 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 discovery から予測した transport が、実際にデータを運んだ transport とどのくらい一致するか
 ([#500](https://github.com/atinfinity/fastdds_transport_viz/issues/500))。ツールを `--stats` 付きで
 1 回実行し、その 1 つの文書から予測を復元して、文書内の実測 (`measured.transports`、
@@ -66,7 +66,7 @@ unverifiable は、実測では判定できないペアです。隠れた失敗�
 | 理由 | ペア数 | 比較できない理由 |
 |---|---|---|
 | `intra-process` | 1107 | writer と reader が同じプロセスにあり、transport にサンプルを出さないので、パケットカウンタが動きません ([プロセス内のペア](statistics.ja.md#intra-process-pairs))。大半は `nav2_tb3` (1017) で、21 個の composed ノードが 1 つの participant を共有しています。 |
-| `stats-writer-instance-limit-suspected` | 151 (`scale_split` 112、`nav2_tb3` 39) | Fast DDS 2.14 は statistics の writer ごとに 10 インスタンスまでで、それより多くの locator と通信するノードは超過分を報告しなくなります。そのため通信が見えないことが何も証明しません ([10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit))。 |
+| `stats-writer-instance-limit-suspected` | 151 (`scale_split` 112、`nav2_tb3` 39) | Fast DDS 2.14 は statistics の writer ごとに 10 インスタンスまでで、それより多くの locator と通信するノードは超過分を報告しなくなります。そのため通信が見えないことが何も証明しません ([10 インスタンスの上限](pitfalls.ja.md#unmeasured-pairs-the-10-instance-limit))。 |
 | `no-traffic-observed` | 56 (`nav2_tb3`) | 観測の間にパケットも配信も見えませんでした。トピックごとの分析はしていません。 |
 
 participant 対は、対内に検証可能なペアが 1 つもなければ unverifiable です。

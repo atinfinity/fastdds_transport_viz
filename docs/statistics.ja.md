@@ -261,19 +261,8 @@ reader が無い) も同様です。タイムアウト時の警告のもう半�
 
 ## 落とし穴: 10 インスタンスの上限 {#pitfall-the-10-instance-limit}
 
-Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース上限 (10 インスタンス) で作ります
-(Jazzy の 2.14。Humble の 2.6 のバイナリには statistics モジュールがありません)。
-`RTPS_SENT` は宛先 locator ごとにキーが付くので、10 を超える locator と通信するノード (相手が
-数個あれば足ります。相手ごとに metatraffic、ユーザーデータ、SHM の locator があるため) は、
-超過分を黙って報告しなくなります。ツールはこれを `!stats-writer-instance-limit-suspected` で
-示します。
-
-Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Rolling (3.6) では、インスタンス上限の
-ためには下のプロファイルは不要です (別の理由で必要です。[次の落とし穴](#pitfall-stalled-counters-on-fast-dds-36)を
-参照)。3.5 以降でビルドしたツールはこの警告を出しません。reader 宛ての
-トラフィックが無いペアには、代わりに `delivered-without-measured-traffic` か `no-traffic-observed`
-が付きます。判定はツールをビルドした Fast DDS で決まるので、Lyrical でビルドしたツールで Jazzy の
-ノードを観測するときや、自分のプロファイルで `max_instances` を再び設定したときは、上限に気付けません。
+Fast DDS 3.5 より前では、statistics の writer が報告する宛先は最大 10 個です。原因、ツールが気付けない場合、
+再現手順は[実測されないペア: 10 インスタンスの上限](pitfalls.ja.md#unmeasured-pairs-the-10-instance-limit)にあります。
 
 同梱のプロファイルで観測対象ノードの上限を外してください。Fast DDS は `FASTDDS_STATISTICS` に渡した
 別名と同じ名前の `data_writer` プロファイルを適用します。ファイルにはキー付きの各トピックの分が

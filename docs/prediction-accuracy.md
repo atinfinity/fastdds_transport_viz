@@ -71,7 +71,7 @@ success; it is outside the rate. 1314 pairs (68 participant pairs) are unverifia
 | Reason | Pairs | Why nothing can be compared |
 |---|---|---|
 | `intra-process` | 1107 | Writer and reader are in one process and never put a sample on a transport; no packet counter can move ([Intra-process pairs](statistics.md#intra-process-pairs)). Mostly `nav2_tb3` (1017): its 21 composed nodes share one participant. |
-| `stats-writer-instance-limit-suspected` | 151 (`scale_split` 112, `nav2_tb3` 39) | Fast DDS 2.14 keeps 10 instances per statistics writer; a node that talks to more locators stops reporting the extra ones, so absent traffic proves nothing ([the 10-instance limit](statistics.md#pitfall-the-10-instance-limit)). |
+| `stats-writer-instance-limit-suspected` | 151 (`scale_split` 112, `nav2_tb3` 39) | Fast DDS 2.14 keeps 10 instances per statistics writer; a node that talks to more locators stops reporting the extra ones, so absent traffic proves nothing ([the 10-instance limit](pitfalls.md#unmeasured-pairs-the-10-instance-limit)). |
 | `no-traffic-observed` | 56 (`nav2_tb3`) | No packet and no delivery were seen in the observation window. We have not analysed these topic by topic. |
 
 A participant pair is unverifiable when none of its pairs is verifiable.

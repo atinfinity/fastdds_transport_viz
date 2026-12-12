@@ -1030,7 +1030,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   shared-memory port, which is never announced for metatraffic).
 - **at least** (`lower_bound`) marks numbers that are known to be possibly too low: not every
   participant reports (`N of M reporting`), one reports exactly the
-  [10 locators](statistics.md#pitfall-the-10-instance-limit) its writer is limited to,
+  [10 locators](pitfalls.md#unmeasured-pairs-the-10-instance-limit) its writer is limited to,
   statistics samples were lost, or packets went to a destination that cannot be told. A
   number without it can still miss what a node sent before its first sample arrived.
 - **With `--watch`** it covers everything since the start, not the last seconds as the `host:`
