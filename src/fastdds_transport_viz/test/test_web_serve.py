@@ -167,7 +167,7 @@ def test_latest_json(tmp_path):
         proc.wait()
 
 
-@pytest.mark.parametrize('signame', ['SIGTERM', 'SIGHUP'])
+@pytest.mark.parametrize('signame', ['SIGTERM', 'SIGHUP', 'SIGINT'])
 def test_signal_reaps_transport_viz(tmp_path, signame):
     # Ctrl-C unwinds into the cleanup; SIGTERM and SIGHUP have to be made to do the same,
     # or transport_viz outlives the server that started it (#195).

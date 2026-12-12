@@ -477,18 +477,27 @@ def main(argv=None):
 
     threading.Thread(target=watch_producer, daemon=True).start()
 
-    # SIGTERM and SIGHUP take the Ctrl-C path on purpose: without this they end the
-    # process outright, the `finally` below never runs, and transport_viz is left behind
-    # as a live DDS participant until its next frame hits the closed pipe (#195).
-    for name in ('SIGTERM', 'SIGHUP'):
+    # SIGTERM, SIGHUP and SIGINT only ask the server to stop: raising from a handler can
+    # land inside a weakref callback, where Python drops it and serve_forever never ends.
+    # Without a handler SIGTERM would end the process outright, the `finally` below would
+    # not run, and transport_viz would be left behind as a live DDS participant (#195).
+    signalled = threading.Event()
+
+    def on_signal(signum, frame):
+        if signalled.is_set():
+            return
+        signalled.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    for name in ('SIGTERM', 'SIGHUP', 'SIGINT'):
         signum = getattr(signal, name, None)
         if signum is not None:
-            signal.signal(signum, signal.default_int_handler)
+            signal.signal(signum, on_signal)
 
     rc = 0
     try:
         server.serve_forever()
-        if stream.ended:
+        if stream.ended and not signalled.is_set():
             print(f'transport_viz_web: {stream.ended}', file=sys.stderr)
             rc = 1 if proc.returncode else 0
     except KeyboardInterrupt:
