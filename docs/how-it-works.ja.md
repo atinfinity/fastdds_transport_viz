@@ -946,7 +946,7 @@ discovery: 2 participants (SIMPLE) in 2 processes on 1 host, 2 pairs, 58 endpoin
   できないもの (TCP のように 1 つの locator を両方に使う場合や、どの participant もアナウンスしていない宛先:
   static peer や initial peer のアドレス、metatraffic 用にはアナウンスされない共有メモリのポート) です。
 - **at least** (`lower_bound`) は、実際より少ない可能性があると分かっている数字に付きます。報告していない participant がある
-  (`N of M reporting`)、writer の上限である [10 個の locator](statistics.ja.md#pitfall-the-10-instance-limit) をちょうど報告している participant がある、
+  (`N of M reporting`)、writer の上限である [10 個の locator](pitfalls.ja.md#unmeasured-pairs-the-10-instance-limit) をちょうど報告している participant がある、
   statistics のサンプルを失った、判別できない宛先にパケットが送られた、のいずれかです。これが無くても、ノードが
   最初のサンプルの到着前に送った分は含まれないことがあります。
 - **`--watch` では**、`host:` の行のような直近の数秒ではなく開始からの全体で、宛先は今いる participant で見分けます。ノードが

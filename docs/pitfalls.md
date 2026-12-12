@@ -409,6 +409,20 @@ writer reports at most 10 destinations, which concerns Jazzy (Humble has no stat
 module). A tool built with 3.5 or later (Lyrical, Rolling) never shows the warning, not even
 for Jazzy nodes that have the limit.
 
+**Why.** Fast DDS before 3.5 creates the statistics DataWriters with the default resource limit
+of 10 instances (Jazzy's 2.14; Humble's 2.6 binary has no statistics module). `RTPS_SENT` is
+keyed by destination locator, so a node that talks to more than 10 locators (a handful of
+peers is enough: every peer has metatraffic, user-data and SHM locators) silently stops
+reporting the extra ones. The tool flags this as `!stats-writer-instance-limit-suspected`.
+
+Fast DDS 3.5 made the limit unlimited by default: Lyrical and Rolling (3.6) do not need the
+profile for the instance limit - they need it for another reason, see
+[Pitfall: stalled counters on Fast DDS 3.6](statistics.md#pitfall-stalled-counters-on-fast-dds-36).
+A pair without traffic to its reader gets `delivered-without-measured-traffic` or
+`no-traffic-observed` instead. The tool goes by the Fast DDS it is built with, so it misses
+the limit when a Lyrical build observes Jazzy nodes, or when a profile of your own sets
+`max_instances` again.
+
 **Reproduce** (Jazzy). One talker and twelve listeners:
 
 ```
@@ -490,7 +504,7 @@ changes: ~12 changed
 ...
 ```
 
-**Read more.** [Pitfall: the 10-instance limit](statistics.md#pitfall-the-10-instance-limit).
+**Read more.** [Pitfall: the 10-instance limit](statistics.md#pitfall-the-10-instance-limit) for the profile and the distribution lines.
 
 ## Data-sharing expected, SHM shown
 
@@ -922,7 +936,7 @@ and the traffic cannot be measured there (no statistics module).
   of loopback ports whether or not anybody listens there: on Lyrical the 32 even ports from
   7410 to 7472. The ports nobody announced are in **other**, so add up the line instead of comparing its first
   number. (Without `statistics.xml` the Jazzy nodes report
-  [10 locators](statistics.md#pitfall-the-10-instance-limit) at most: their numbers marked `at least` may be too low.)
+  [10 locators](#unmeasured-pairs-the-10-instance-limit) at most: their numbers marked `at least` may be too low.)
 
 **Read more.** [Run it where the nodes run](how-it-works.md#run-it-where-the-nodes-run),
 [Two physical hosts](development.md#two-physical-hosts).
