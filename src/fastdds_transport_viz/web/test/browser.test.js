@@ -1786,15 +1786,15 @@ test('simple: ?width=bytes shows its checkbox and its legend', opts, withSimple(
 test('simple: the table has the verdict in words, the worst first when sorted by it', opts, withSimple('?src=sample/shm_split.json', async (page) => {
   const split = load('shm_split.json');
   await page.click('[data-view=table]');
-  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Verdict']);
-  const cells = await page.evaluate('[...document.querySelectorAll("#pairs-body tr.topic")].map(r => [r.querySelector("b").textContent, r.lastChild.textContent])');
+  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Transport', 'Verdict', 'Pubs', 'Subs']);
+  const cells = await page.evaluate('[...document.querySelectorAll("#pairs-body tr.topic")].map(r => [r.querySelector("b").textContent, r.children[2].textContent])');
   const of = name => M.topicVerdict(split.topics.filter(t => t.topic === name), split);
   assert.ok(cells.length > 0);
   for (const [name, text] of cells) assert.equal(text, of(name).text, name);
   assert.ok(cells.some(([, text]) => text.startsWith('no communication')), JSON.stringify(cells));
   await clickHeader(page, 'Verdict');
-  assert.match(await page.evaluate('document.querySelector("#pairs-body tr.topic").lastChild.textContent'), /^no communication/);
-  const pair = await page.evaluate('[...document.querySelectorAll("#pairs-body tr:not(.topic)")].map(r => r.lastChild.textContent)');
+  assert.match(await page.evaluate('document.querySelector("#pairs-body tr.topic").children[2].textContent'), /^no communication/);
+  const pair = await page.evaluate('[...document.querySelectorAll("#pairs-body tr:not(.topic)")].map(r => r.children[2].textContent)');
   assert.ok(pair.includes('no communication: the two sides use different /dev/shm (IPC namespaces)'), JSON.stringify(pair));
   // sorted by a column the other view has not: by the topic
   await page.click('#detail [data-detail=detailed]');
@@ -1876,14 +1876,14 @@ test('simple: the marks, the ghosts and the summary of a comparison are there', 
   assert.ok(await page.count('#graph g.edge.added') > 0 && await page.count('#graph g.edge.changed') > 0);
   assert.equal(await page.evaluate(shown('#changes-group')), true);
   await page.click('[data-view=table]');
-  assert.deepEqual(await page.evaluate(HEADERS), ['', 'Topic', 'Pubs', 'Subs', 'Transport', 'Verdict']);
+  assert.deepEqual(await page.evaluate(HEADERS), ['', 'Topic', 'Transport', 'Verdict', 'Pubs', 'Subs']);
   assert.ok(await page.count('#pairs-body tr.removed') > 0);
   await page.evaluate('(() => { document.querySelector("#pairs-body tr.removed").click(); return true; })()');
   assert.match(await page.text('#panel'), /removed/);
   // the codes of a removed pair are in Details only, and it has no verdict
   assert.equal(await page.count('#panel .pair > details.more'), 1);
   assert.equal(await page.count('#panel .pair > .code, #panel .pair > dl, #panel .level'), 0);
-  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body tr.removed")].every(r => r.lastChild.innerHTML === "")'), true);
+  assert.equal(await page.evaluate('[...document.querySelectorAll("#pairs-body tr.removed")].every(r => r.children[3].innerHTML === "")'), true);
   // an arrow of a removed pair, between two nodes that are still there
   const less = load('sample.json');
   for (const x of less.topics) if (x.topic === '/bounded') x.pairs = [];
@@ -1982,7 +1982,7 @@ test('simple: the strings of a document are text', opts, withSimple('?src=sample
 
 test('simple: the latency and the loss that were measured are in the table and on the card', opts, withSimple('?src=sample/sample.json', async (page) => {
   await page.click('[data-view=table]');
-  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Pubs', 'Subs', 'Transport', 'Latency', 'Loss', 'Verdict']);
+  assert.deepEqual(await page.evaluate(HEADERS), ['Topic', 'Transport', 'Verdict', 'Pubs', 'Subs', 'Latency', 'Loss']);
   const vp = M.buildModel(sample).pairs.find(x => M.latencyText(x.pair.measured) && M.lossText(x.pair.measured) && !M.isInternalTopic(x.topic));
   await page.evaluate(`(() => { d3.selectAll('#pairs-body tr').filter(d => d.id === ${JSON.stringify(vp.id)}).node().click(); return true; })()`);
   const cells = await page.evaluate('[...document.querySelectorAll("#panel .pair .measured .kv")].map(c => [c.querySelector(".k").textContent, c.querySelector(".v").textContent, c.querySelector(".s") ? c.querySelector(".s").textContent : ""])');
@@ -3101,4 +3101,42 @@ test('keyboard: a tab focused by the mouse leaves the arrows to the timeline; on
   await keydown(page, '.tab[data-view=table]', 'ArrowRight');
   await page.waitFor('document.querySelector(".tab[data-view=table]").getAttribute("aria-selected") === "false"', 'the next tab');
   assert.ok((await page.text('#tl-label')).includes(`2 / ${recording.rec.frames}`));
+}));
+
+// ------------------------------------------------------------------ narrow screens (#566)
+const RECT = sel => `(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; })()`;
+for (const [w, h] of [[390, 844], [768, 1000], [1280, 800]]) {
+  const narrow = w < 900;
+  test(`narrow: ${w}x${h} the detail pane ${narrow ? 'is collapsed while nothing is selected and sits under the view once selected' : 'stays beside the view'}`, opts, () => browser.withPage(url('?src=sample/sample.json'), async page => {
+    await small(page, w, h);
+    await openDoc(page, sample, 'document.querySelector("#graph g.node")');
+    const graph = await page.evaluate(RECT('#graph-view'));
+    if (narrow) {
+      assert.ok(graph.width >= 0.9 * w, `graph width ${graph.width} of ${w}`);
+      assert.equal(await page.evaluate(`getComputedStyle(document.getElementById("panel")).display`), 'none');
+      assert.equal(await page.evaluate(`getComputedStyle(document.getElementById("panel-resize")).display`), 'none');
+    } else {
+      assert.ok(graph.width < 0.9 * w);
+    }
+    await page.click('[data-view=table]');
+    await page.waitFor('document.querySelector("#pairs-body tr")', 'the table rows');
+    const table = await page.evaluate(RECT('#table-view'));
+    if (narrow) assert.ok(table.width >= 0.9 * w, `table width ${table.width} of ${w}`);
+    assert.deepEqual((await page.evaluate(HEADERS)).filter(Boolean).slice(0, 2), ['Topic', 'Transport']);
+    await page.click('#pairs-body tr:not(.topic)');
+    await page.waitFor('document.querySelector("#panel h2")', 'the panel');
+    const main = await page.evaluate(RECT('#table-view'));
+    const panel = await page.evaluate(RECT('#panel'));
+    assert.ok(panel.width > 0 && panel.bottom > panel.top, 'the panel is visible');
+    if (narrow) {
+      assert.ok(panel.top >= main.bottom - 1, `panel top ${panel.top} under the view bottom ${main.bottom}`);
+      assert.ok(panel.width >= 0.9 * w);
+    } else {
+      assert.ok(panel.left >= main.right - 1, 'the panel is beside the view');
+    }
+  }));
+}
+test('narrow: the simple table has Transport and Verdict right after Topic', opts, withSimple('?src=sample/sample.json', async (page) => {
+  await page.click('[data-view=table]');
+  assert.deepEqual((await page.evaluate(HEADERS)).slice(0, 3), ['Topic', 'Transport', 'Verdict']);
 }));

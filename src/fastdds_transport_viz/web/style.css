@@ -439,3 +439,11 @@ header .stat.sample { border-color: var(--accent); color: var(--accent); font-we
 #graph g.edge:focus-visible path.main { stroke: var(--fg); stroke-width: 4; stroke-dasharray: 6 3; }
 #graph g.edge:focus-visible path.halo { stroke: var(--fg); stroke-opacity: .35; }
 #graph g:focus-visible circle.dot { stroke: var(--fg); stroke-width: 3; stroke-dasharray: 3 2; }
+
+/* narrow screens (#566): the detail pane goes under the view, and is gone while nothing is selected */
+@media (max-width: 899px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(60vh, 1fr) auto; overflow-y: auto; }
+  #panel-resize { display: none; }
+  #panel { border-left: 0; border-top: 1px solid var(--line); }
+  main.no-detail #panel { display: none; }
+}
