@@ -23,6 +23,7 @@ nav = [
     { "Common pitfalls" = "pitfalls.md" },
     { "Measured transports (--stats)" = "statistics.md" },
     { "Data-sharing (zero-copy)" = "data-sharing.md" },
+    { "Containers and Kubernetes" = "containers.md" },
     { "Multiple hosts" = "multiple-hosts.md" },
   ] },
   { "Automate (CI)" = [
@@ -131,6 +132,7 @@ site_description = "ROS 2 の各トピックが Fast DDS のどの transport で
 "Measured transports (--stats)" = "実測 transport (--stats)"
 "Prediction accuracy" = "予測の精度"
 "Data-sharing (zero-copy)" = "Data-sharing (zero-copy) 配送"
+"Containers and Kubernetes" = "コンテナと Kubernetes"
 "Multiple hosts" = "複数のホスト"
 "Web viewer" = "Web viewer"
 "rqt panel" = "rqt パネル"

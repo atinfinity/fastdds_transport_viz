@@ -126,7 +126,7 @@ domain id を広告していなければ)、判定は `likely` (`DATA_SHARING?`)
 - writer と reader が別々の IPC 名前空間にある場合
   ([#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)): Fast DDS はそれでも QoS だけで
   両者をペアにしますが、reader は writer の履歴を開けず、何も届きません。ツールがそれを判別できる
-  とき (両方が SHM を持ち [IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) の SHM の
+  とき (両方が SHM を持ち [IPC 名前空間の分断](containers.ja.md#split-ipc-namespaces) の SHM の
   証拠がある場合、または 2 つの data-sharing セグメントの片方だけがツールの `/dev/shm` にある場合。
   `datasharing-reader-segment-not-visible` / `datasharing-writer-segment-not-visible`) は、判定は
   `NONE` (`certain`) で警告 `shm-ipc-namespace-split` が付き、`--stats` でも変わりません (配送の
@@ -188,4 +188,4 @@ Fast DDS は writer が kill されてもこのファイルを消さないので
 `fastdds shm clean` を実行するまで *unmatched* として現れます。data-sharing の reader は通知セグメント
 `fast_datasharing_<reader の GUID>` を作り、これは `datasharing_notifications` として数えます。writer の
 履歴とその reader の通知セグメントの片方だけがツールの `/dev/shm` にあれば、2 つは別々の IPC 名前空間に
-います ([IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) を参照)。
+います ([IPC 名前空間の分断](containers.ja.md#split-ipc-namespaces) を参照)。

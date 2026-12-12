@@ -1,6 +1,6 @@
 # 症状から引く {#troubleshooting-by-symptom}
 
-> 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
 <!-- test_decision は、各節 ({#anchor}) の表の行の 2 列目にあるバッククォートの語だけを読む。
      `ros2 transport codes` のコードは、少なくとも 1 回は現れること。 -->
@@ -21,6 +21,8 @@
 | 実測の transport が予測と違う | `measured-transport-mismatch` | [statistics のページ](statistics.ja.md) |
 
 ## コンテナ間で遅い {#slow-in-docker}
+
+Docker と Kubernetes の構成ごとの結果は[コンテナと Kubernetes](containers.ja.md)にあります。
 
 | ツールの表示 | コード | 行き先 |
 |---|---|---|

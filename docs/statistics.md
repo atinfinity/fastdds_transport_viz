@@ -119,7 +119,7 @@ A pair with `shm-ipc-namespace-split` stays `NONE` too, although the writer's SH
 (for a data-sharing pair, its heartbeats) is measured; a proven delivery adds `shm-ipc-namespace-split-but-delivered`, and
 non-SHM packets during the observation between endpoints that both announce SHM add
 `shm-ipc-namespace-split-but-non-shm-traffic` (see
-[Split IPC namespaces](how-it-works.md#split-ipc-namespaces)).
+[Split IPC namespaces](containers.md#split-ipc-namespaces)).
 Pairs whose *writer* was started without it are reported with the warning
 `stats-not-enabled-on-writer` (a reader without statistics is not flagged). The tool's
 statistics readers announce UDP (or TCP) locators but no SHM locator, so a same-host

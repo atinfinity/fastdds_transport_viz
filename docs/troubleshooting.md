@@ -21,6 +21,8 @@ points to the section or the setting that deals with it; the cases with a reprod
 
 ## Slow between containers {#slow-in-docker}
 
+For the Docker and Kubernetes configurations and what each gives, see [Containers and Kubernetes](containers.md).
+
 | What the tool prints | Codes | Go to |
 |---|---|---|
 | Same machine, but the pair is on UDP | `different-host`, `common-udpv4-locator`, `common-udpv6-locator`, `measured-udpv4-traffic`, `measured-udpv6-traffic` | [Containers](pitfalls.md#containers-without-a-shared-ipc-namespace) |
