@@ -22,6 +22,9 @@ Forthcoming
   diagram each (#546): how the subcommands relate through the ``--json`` document, the live mode
   of the web viewer and the five steps of getting started; ``docs/multi-host-design.md`` draws its
   overview as Mermaid. No change to the tool itself.
+* ``docs/development.md`` has three diagrams (#546): the namespaces of three multi-container
+  scenarios, the two builds of the documentation site and the order of the release steps. No
+  change to the tool itself.
 
 2.11.0 (2026-12-11)
 -------------------
