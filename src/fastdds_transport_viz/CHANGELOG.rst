@@ -2,6 +2,17 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* A transport benchmark by message size (#538): ``scripts/transport_benchmark.py`` (not part of CI)
+  runs UDPv4, SHM, data-sharing and data-sharing with a loaned message at 1 KiB, 64 KiB, 1 MiB and
+  4 MiB, checks with the tool that each cell used the transport it intended, and
+  ``scripts/benchmark_report.py`` turns the data into p50, p99 and CPU-per-message tables, marking
+  cells below 99 % received and cells with a repeat on a busy host. The Jazzy results are in
+  ``docs/verification-log.md`` ("Transport benchmark results"). No change to the tool itself.
+* The multi-host design (``docs/multi-host-design.md``, #539) records the checks on a PC and a
+  Jetson and the decisions on its open questions. No change to the tool itself.
+
 2.11.0 (2026-12-11)
 -------------------
 * The web viewer hides the arrow labels, transport pills and junction names when zoomed out below 60 %, so a
