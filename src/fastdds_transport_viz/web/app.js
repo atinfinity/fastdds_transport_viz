@@ -364,9 +364,8 @@
     for (const p of probes) p.bb = p.t.getBBox();   // all appended, then all measured: one layout (#136)
     for (const { pt, bb } of probes) jnames.push({ x: pt.x + bb.x - 4, y: pt.y + bb.y - 4, w: bb.width + 8, h: bb.height + 8, fixed: true });
     probe.remove();
-    // the node boxes are obstacles too: a label that moved is never hidden under a node drawn after it
-    const nodeBoxes = [...pos.values()].map(r => ({ x: r.x, y: r.y, w: r.w, h: r.h, fixed: true }));
-    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames, ...nodeBoxes]);
+    // (the nodes are not obstacles: the labels are painted in a layer above them, see labeltop below)
+    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames]);
     spread.forEach(({ el }, i) => { if (dys[i]) el.setAttribute('y', +el.getAttribute('y') + dys[i]); });
     // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
     const pills = [];
@@ -385,14 +384,29 @@
     // (an arrow group paints its pill only above its own paths); the originals stay, hidden, for measuring
     const top = root.selectAll('g.pilltop').data([0]).join('g').attr('class', 'pilltop').attr('pointer-events', 'none').raise();
     top.selectAll('*').remove();
+    // a re-render reuses the originals, which the last render hid: the copy must not inherit that
+    const shown = el => { el.style.visibility = ''; return el; };
     for (const { rect } of pills) {
       const edgeG = rect.parentNode, text = edgeG.querySelector('text');
       if (!edgeG.__data__.junction) continue;
       const copy = top.append('g').attr('class', 'pillcopy').node();
       copy.__src = edgeG;
-      copy.appendChild(rect.cloneNode(true));
-      copy.appendChild(text.cloneNode(true));
+      copy.appendChild(shown(rect.cloneNode(true)));
+      copy.appendChild(shown(text.cloneNode(true)));
       rect.style.visibility = 'hidden'; text.style.visibility = 'hidden';
+    }
+    // every other label (and its pill) is copied into a layer above the nodes, so a node never hides it; the copy ignores the pointer
+    const ltop = root.selectAll('g.labeltop').data([0]).join('g').attr('class', 'labeltop').attr('pointer-events', 'none');
+    ltop.selectAll('*').remove();
+    for (const g of edgesAll.nodes()) {
+      const text = g.querySelector('text'), rect = g.querySelector('rect.tpbg');
+      if (g.__data__.junction || !text || !text.textContent) continue;
+      const copy = ltop.append('g').attr('class', 'labelcopy').node();
+      copy.__src = g;
+      if (rect && rect.style.display !== 'none') copy.appendChild(shown(rect.cloneNode(true)));
+      copy.appendChild(shown(text.cloneNode(true)));
+      if (rect) rect.style.visibility = 'hidden';
+      text.style.visibility = 'hidden';
     }
     syncPillCopies();
 
@@ -442,6 +456,7 @@
     nodeEnter.append('text').attr('class', 'unmatched');
     nodeEnter.append('text').attr('class', 'tag');
     nodeSel.exit().remove();
+    root.selectAll('g.pilltop, g.labeltop').raise();   // the labels and pills above the nodes
     const nodesAll = nodeEnter.merge(nodeSel)
       .attr('class', nodeClass)
       .attr('transform', d => `translate(${d.p.x},${d.p.y})`)
@@ -940,7 +955,7 @@
   function badge(pair) {
     const t = pair.transport;
     const cls = `badge transport ${pair.confidence === 'likely' ? 'likely' : ''}`;
-    return `<span class="${cls}" style="background:${COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
+    return `<span class="${cls}" style="background:${pair.confidence === 'likely' ? `color-mix(in srgb, ${COLORS[t]} 80%, var(--panel))` : COLORS[t]}">${t}${pair.confidence === 'likely' ? '?' : ''}</span>` +
       ((pair.warnings || []).length ? ` <span class="badge warn${warnErr([{ pair }]) ? ' warn-error' : ''}">!</span>` : '');
   }
 
@@ -1493,12 +1508,12 @@
   function isSelected(kind, id) { return state.selection && state.selection.kind === kind && state.selection.id === id; }
 
   function setCopyHover(edgeG, on) {
-    root.selectAll('g.pilltop g.pillcopy').each(function () { if (this.__src === edgeG) this.classList.toggle('hover', on); });
+    root.selectAll('g.pilltop g.pillcopy, g.labeltop g.labelcopy').each(function () { if (this.__src === edgeG) this.classList.toggle('hover', on); });
   }
   /** A pill copy (layer `pilltop`) carries the classes of its spoke's edge group (selected, focus, warn, ...), so it dims with it. */
   function syncPillCopies() {
-    root.selectAll('g.pilltop g.pillcopy').each(function () {
-      this.setAttribute('class', `pillcopy ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
+    root.selectAll('g.pilltop g.pillcopy, g.labeltop g.labelcopy').each(function () {
+      this.setAttribute('class', `${this.classList.contains('labelcopy') ? 'labelcopy' : 'pillcopy'} ${(this.__src.getAttribute('class') || '').replace(/^edge\s*/, '')}`);
       if (this.__src.matches(':hover')) this.classList.add('hover');   // the pointer stays on the spoke across a redraw
     });
   }

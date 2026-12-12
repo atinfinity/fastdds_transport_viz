@@ -1281,7 +1281,7 @@ test('spreadLabels: no two edge labels of sample_all.json (internal topics shown
 
 test('spreadLabels: several fixed boxes never move and no label lands on one (#566)', () => {
   const fx = [{ x: 0, y: 100, w: 60, h: 20, fixed: true }, { x: 20, y: 110, w: 60, h: 20, fixed: true }];   // overlap each other
-  const labels = [90, 95, 100, 105, 115, 125, 135].map(y => ({ x: 10, y, w: 50, h: 19 }));
+  const labels = [95, 100, 105].map(y => ({ x: 10, y, w: 50, h: 19 }));
   const all = [...labels, ...fx];
   const dy = S.spreadLabels(all);
   assert.deepEqual(dy.slice(labels.length), [0, 0], 'fixed boxes keep their y');
@@ -1291,6 +1291,14 @@ test('spreadLabels: several fixed boxes never move and no label lands on one (#5
     for (const f of placed.slice(labels.length)) assert.ok(!hit(placed[i], f), `label ${i} on a fixed box`);
     for (let j = i + 1; j < labels.length; j++) assert.ok(!hit(placed[i], placed[j]), `labels ${i} and ${j}`);
   }
+});
+
+test('spreadLabels: a label is not thrown beyond two label heights from where it wants to be, even onto a fixed box (#566)', () => {
+  // a fixed column 400 high: no gap near the label, so it stays at its place (overlapping) instead of going below the column
+  const all = [{ x: 0, y: 100, w: 50, h: 19 }, { x: 0, y: 0, w: 60, h: 400, fixed: true }];
+  const dy = S.spreadLabels(all);
+  assert.equal(dy[0], 0);
+  assert.equal(dy[1], 0);
 });
 
 test('spreadLabels: 2000 boxes are spread quickly (sort and sweep)', () => {

@@ -755,7 +755,10 @@
           }
         }
       }
-      return yy;
+      // no gap within two label heights: the label stays where it wants to be (or just below the one above it) and may overlap
+      // the fixed box, rather than being thrown far from its arrow
+      const home = Math.max(want, floor);
+      return Math.abs(yy - home) > 2 * h ? home : yy;
     };
     const place = () => {
       const groups = new Map();

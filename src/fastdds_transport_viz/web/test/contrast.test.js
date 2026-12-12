@@ -25,6 +25,9 @@ for (const [theme, v] of [['light', light], ['dark', dark]]) {
       assert.ok(ratio(v[`--tx-${h}`], v['--surface']) >= 4.5, `${theme} ${h} chip text ${ratio(v[`--tx-${h}`], v['--surface']).toFixed(2)}`);
       assert.ok(ratio(v['--on-pill'], v[`--c-${h}`]) >= 4.5, `${theme} ${h} pill ${ratio(v['--on-pill'], v[`--c-${h}`]).toFixed(2)}`);
       const likely = blend(v[`--c-${h}`], v['--bg'], 0.8);
+      // the likely badge of the panel: the hue mixed 80% with the panel, the text at full strength (no opacity on the badge)
+      const lb = blend(v[`--c-${h}`], v['--panel'], 0.8);
+      assert.ok(ratio(v['--on-pill'], lb) >= 4.5, `${theme} ${h} likely badge ${ratio(v['--on-pill'], lb).toFixed(2)}`);
       assert.ok(ratio(v['--on-pill'], likely) >= 4.5, `${theme} ${h} likely pill ${ratio(v['--on-pill'], likely).toFixed(2)}`);
     }
   });
@@ -40,4 +43,10 @@ test('the transport badges of the table and the panel use the pill ink, not whit
   assert.equal(badges.length, 0, 'a badge with a hue background must be class "badge transport": ' + badges.join());
   assert.equal((app.match(/class="badge transport[^"]*" style="background:\$\{COLORS/g) || []).length, 2);
   assert.ok(app.includes('const cls = `badge transport '), 'the panel badge');
+});
+
+test('a likely badge dims its background, not its text (#566)', () => {
+  assert.ok(!/\.badge\.likely\s*\{[^}]*opacity/.test(css), '.badge.likely must not set opacity');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.ok(app.includes('color-mix(in srgb, ${COLORS[t]} 80%, var(--panel))'), 'the likely badge background is mixed with the panel');
 });

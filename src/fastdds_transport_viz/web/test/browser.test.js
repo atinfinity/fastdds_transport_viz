@@ -2469,9 +2469,17 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
       if (overlap(a.r, f[part])) hits.push(`${mode}: ${a.id} (${a.what} ${a.r.map(Math.round)}) over ${part} ${f[part].map(Math.round)}, frame ${f.frame.map(Math.round)}`);
     return hits;
   };
-  // the labels of the lines may be spread (#566), but none is left under a node
-  const underNode = async () => { const m = await page.evaluate(MEASURE); return m.arrows.filter(a => a.what === 'text' && m.nodes.some(n => overlap(a.r, n.r))).map(a => a.id); };
-  assert.deepEqual(await underNode(), [], 'no label of the lines is on a node');
+  // the labels of the lines may be spread (#566), but each stays near its arrow and is painted above the nodes
+  const LABELS = `(() => [...document.querySelectorAll('#graph g.labeltop g.labelcopy')].map(c => {
+    const e = c.__src.__data__, r = c.querySelector('text').getBoundingClientRect();
+    const m = c.getScreenCTM(), nodes = [...document.querySelectorAll('#graph g.node')], top = document.querySelector('#graph g.labeltop');
+    return { id: e.id, dy: Math.abs((r.top + r.bottom) / 2 - (e.mid.y * m.d + m.f)),
+      above: nodes.every(n => n.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  }))()`;
+  const labels = await page.evaluate(LABELS);
+  assert.ok(labels.length > 0, 'labels in the labeltop layer');
+  assert.deepEqual(labels.filter(l => l.dy > 60).map(l => l.id), [], 'every label is within 60 px of its arrow midpoint');
+  assert.ok(labels.every(l => l.above), 'the label layer is painted after every node');
   const hits = await check('lines');
   await sw516(page, 'matrix');
   await page.waitFor(MATRIX_READY, 'the matrix');
@@ -2490,7 +2498,7 @@ test('matrix: no arrow label overlaps the label or the mode switch of a frame, i
   // back to lines: no label moved
   await sw516(page, 'lines');
   await page.waitFor('!document.querySelector("#graph g.process g.matrix")', 'lines again');
-  assert.deepEqual(await underNode(), [], 'no label of the lines is on a node after the round trip');
+  assert.deepEqual((await page.evaluate(LABELS)).filter(l => l.dy > 60 || !l.above).map(l => l.id), [], 'the labels of the lines are as near their arrows after the round trip');
 }));
 test('matrix: a cell of a non-dense matrix is selected by a click, and the panel lists its pairs (#516)', opts, () => browser.withPage(url(`?src=${MULTI}`), async (page) => {
   await page.waitFor('document.querySelector("#graph g.node")', 'the graph');
@@ -2913,7 +2921,7 @@ test('warning marks: cell frame, junction halo and halo colors by class; selecte
 }));
 
 // ------------------------------------------------------------------ zoom LOD (#505)
-const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy')]
+const SHOWN_LABELS = `[...document.querySelectorAll('#graph g.edge text, #graph g.junction text, #graph g.pilltop g.pillcopy, #graph g.labeltop g.labelcopy')]
   .filter(t => getComputedStyle(t).visibility !== 'hidden').length`;
 const WHEEL_BY = dy => `(document.getElementById("graph").dispatchEvent(new WheelEvent("wheel", { deltaY: ${dy}, clientX: 300, clientY: 300, bubbles: true, cancelable: true })), true)`;
 test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge keeps its own, zooming back restores them', opts, () => browser.withPage(url('?inside=lines&src=sample/sample.json'), async (page) => {
@@ -2928,8 +2936,8 @@ test('lod: zoomed out below LOD_LABEL_K the labels are hidden, the selected edge
   await page.evaluate(`(() => { const el = d3.selectAll('#graph g.edge').filter(d => !d.junction).node();
     el.dispatchEvent(new MouseEvent('click', {bubbles: true})); return true; })()`);
   await page.waitFor('document.querySelector("#graph g.edge.selected")', 'a selected edge');
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge.selected text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 1);
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 0);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.labelcopy.selected text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('#graph g.edge:not(.selected) text, #graph g.labelcopy:not(.selected) text')].filter(t => getComputedStyle(t).visibility !== 'hidden').length`), 0);
   await page.evaluate(WHEEL_BY(-600));
   await page.waitFor('!document.getElementById("graph").classList.contains("lod-far")', 'labels back');
   assert.equal(await page.evaluate(SHOWN_LABELS), full);
@@ -3187,6 +3195,23 @@ test('graph: edge labels do not overlap, sample_all with the internal topics sho
   } finally { await page.close(); }
 });
 
+test('graph: the labels copied above the nodes stay visible after a re-render, sample_all.json (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);   // a second render over the same edges
+    await page.waitForRender(before, 'the internal topics to render');
+    const m = await page.evaluate(`(() => {
+      const copies = [...document.querySelectorAll('#graph g.labeltop g.labelcopy text, #graph g.pilltop g.pillcopy text')];
+      return { copies: copies.length, hidden: copies.filter(t => getComputedStyle(t).visibility === 'hidden').map(t => t.textContent) };
+    })()`);
+    assert.ok(m.copies > 10, JSON.stringify(m));
+    assert.deepEqual(m.hidden, []);
+  } finally { await page.close(); }
+});
+
 test('graph: the fit on load leaves room for the legend, services.json at 1280x800 (#566)', opts, async () => {
   const page = await browser.open(null);
   try {
@@ -3197,6 +3222,24 @@ test('graph: the fit on load leaves room for the legend, services.json at 1280x8
     const fit = await page.evaluate(`({ drawn: document.querySelector('svg g.root').getBoundingClientRect().bottom,
       legendTop: document.querySelector('#legend').getBoundingClientRect().top })`);
     assert.ok(fit.drawn <= fit.legendTop, JSON.stringify(fit));
+  } finally { await page.close(); }
+});
+
+test('graph: the edge labels of sample/services.json stay beside their arrows, above the nodes, at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/services.json'));
+    await page.render();
+    const labels = await page.evaluate(`(() => [...document.querySelectorAll('#graph g.labeltop g.labelcopy')].map(c => {
+      const e = c.__src.__data__, r = c.querySelector('text').getBoundingClientRect(), m = c.getScreenCTM();
+      const nodes = [...document.querySelectorAll('#graph g.node')], top = document.querySelector('#graph g.labeltop');
+      return { id: e.id, dy: Math.abs((r.top + r.bottom) / 2 - (e.mid.y * m.d + m.f)),
+        above: nodes.every(n => n.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    }))()`);
+    assert.ok(labels.length >= 3, 'labels drawn');
+    assert.deepEqual(labels.filter(l => l.dy > 60).map(l => l.id), [], 'every label is within 60 px of its arrow midpoint');
+    assert.ok(labels.every(l => l.above), 'the labels are painted after every node');
   } finally { await page.close(); }
 });
 
