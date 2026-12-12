@@ -410,13 +410,13 @@ module). A tool built with 3.5 or later (Lyrical, Rolling) never shows the warni
 for Jazzy nodes that have the limit.
 
 **Why.** Fast DDS before 3.5 creates the statistics DataWriters with the default resource limit
-of 10 instances (Jazzy's 2.14; Humble's 2.6 binary has no statistics module). `RTPS_SENT` is
+of 10 instances (Jazzy's 2.14). `RTPS_SENT` is
 keyed by destination locator, so a node that talks to more than 10 locators (a handful of
 peers is enough: every peer has metatraffic, user-data and SHM locators) silently stops
 reporting the extra ones. The tool flags this as `!stats-writer-instance-limit-suspected`.
 
 Fast DDS 3.5 made the limit unlimited by default: Lyrical and Rolling (3.6) do not need the
-profile for the instance limit - they need it for another reason, see
+shipped profile for the instance limit - they need it for another reason, see
 [Pitfall: stalled counters on Fast DDS 3.6](statistics.md#pitfall-stalled-counters-on-fast-dds-36).
 A pair without traffic to its reader gets `delivered-without-measured-traffic` or
 `no-traffic-observed` instead. The tool goes by the Fast DDS it is built with, so it misses

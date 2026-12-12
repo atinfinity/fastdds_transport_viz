@@ -81,21 +81,6 @@ Docker は既定でネットワーク名前空間と IPC 名前空間 (`/dev/shm
 
 他の組み合わせ (1 つのコンテナ、`--ipc=host`、`container:` 名前空間、Kubernetes の Pod) は [Docker と Kubernetes の構成](containers.ja.md#docker-and-kubernetes-configurations)にあります。
 
-**理由:** Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース上限 (10 インスタンス) で作ります
-(Jazzy の 2.14。Humble の 2.6 のバイナリには statistics モジュールがありません)。
-`RTPS_SENT` は宛先 locator ごとにキーが付くので、10 を超える locator と通信するノード (相手が
-数個あれば足ります。相手ごとに metatraffic、ユーザーデータ、SHM の locator があるため) は、
-超過分を黙って報告しなくなります。ツールはこれを `!stats-writer-instance-limit-suspected` で
-示します。
-
-Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Rolling (3.6) では、インスタンス上限の
-ためにはプロファイルは不要です (別の理由で必要です。
-[落とし穴: Fast DDS 3.6 でカウンターが止まる](statistics.ja.md#pitfall-stalled-counters-on-fast-dds-36)を
-参照)。reader 宛ての
-トラフィックが無いペアには、代わりに `delivered-without-measured-traffic` か `no-traffic-observed`
-が付きます。判定はツールをビルドした Fast DDS で決まるので、Lyrical でビルドしたツールで Jazzy の
-ノードを観測するときや、自分のプロファイルで `max_instances` を再び設定したときは、上限に気付けません。
-
 **再現:** リポジトリのチェックアウトから、Docker ホスト上で実行します (スクリプトは先に開発用イメージとワークスペースをビルドします)。
 
 ```
@@ -394,6 +379,20 @@ unknown なアドレスはそのまま出し、名前は位置だけで出しま
 (Humble には statistics モジュールがありません)。3.5 以降でビルドしたツール (Lyrical、Rolling) は、観測対象が上限のある Jazzy の
 ノードであっても、この警告を出しません。
 
+**理由:** Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース上限 (10 インスタンス) で作ります (Jazzy の 2.14)。
+`RTPS_SENT` は宛先 locator ごとにキーが付くので、10 を超える locator と通信するノード (相手が
+数個あれば足ります。相手ごとに metatraffic、ユーザーデータ、SHM の locator があるため) は、
+超過分を黙って報告しなくなります。ツールはこれを `!stats-writer-instance-limit-suspected` で
+示します。
+
+Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Rolling (3.6) では、インスタンス上限の
+ためには同梱のプロファイルは不要です (別の理由で必要です。
+[落とし穴: Fast DDS 3.6 でカウンターが止まる](statistics.ja.md#pitfall-stalled-counters-on-fast-dds-36)を
+参照)。reader 宛ての
+トラフィックが無いペアには、代わりに `delivered-without-measured-traffic` か `no-traffic-observed`
+が付きます。判定はツールをビルドした Fast DDS で決まるので、Lyrical でビルドしたツールで Jazzy の
+ノードを観測するときや、自分のプロファイルで `max_instances` を再び設定したときは、上限に気付けません。
+
 **再現:** (Jazzy) talker 1 つと listener 12 個を起動します。
 
 ```
@@ -473,7 +472,7 @@ changes: ~12 changed
 ...
 ```
 
-**詳細:** プロファイルとディストリごとの行は[落とし穴: 10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit)
+**詳細:** プロファイルとディストリごとの行は[落とし穴: 10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit)を参照。
 
 ## data-sharing のはずが SHM になる {#data-sharing-expected-shm-shown}
 
