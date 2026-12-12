@@ -891,7 +891,7 @@ host: this network namespace over 6.0 s: UDP receive-buffer drops 977 (IPv6 0), 
   TCP、別のホスト id の participant (そちらで実行してください)。ツールの開始前から停止していたり、
   忙しすぎて discovery に応答できなかったりするプロセスは、発見されません。
 - **`socket-buffer-too-small`** (warning): ツールの環境の既定の participant プロファイル
-  (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降 (Fast DDS 3.x)
+  (Humble と Jazzy (Fast DDS 2.x) では `FASTRTPS_DEFAULT_PROFILES_FILE`、Lyrical 以降 (Fast DDS 3.x)
   では `FASTDDS_DEFAULT_PROFILES_FILE` で、古い名前も rmw_fastrtps_cpp が 9.6.3 より古いあいだは読みます。
   Jazzy の 2.14 は `FASTDDS_` の名前を無視します) を Fast DDS で読むと、
   カーネルの許すより大きな UDP ソケットバッファを求めています: UDP の transport descriptor の
@@ -1813,7 +1813,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 番号は、同じ変更を 2 つの言語で示したものです)。
 
 `--target` はツールではなく、観測対象のノードの ROS 2 ディストリビューションです。プロファイルの
-変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降では
+変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Lyrical 以降では
 `FASTDDS_DEFAULT_PROFILES_FILE` で、Humble のバイナリには statistics モジュールがありません。
 既定は `ROS_DISTRO`、無ければツールをビルドしたディストリビューションです。
 

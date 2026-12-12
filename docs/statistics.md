@@ -302,13 +302,13 @@ one for every keyed topic (`PHYSICAL_DATA` has a single instance and needs none)
 ```
 # Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
-# Kilted and later (Fast DDS 3.x):
+# Lyrical and later (Fast DDS 3.x):
 export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
 export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 ```
 
 Run the line of your distribution: `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy
-(Fast DDS 2.x), `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later (Fast DDS 3.x). Fast DDS
+(Fast DDS 2.x), `FASTDDS_DEFAULT_PROFILES_FILE` on Lyrical and later (Fast DDS 3.x). Fast DDS
 2.x reads only the first and Fast DDS 3.x only the second. On Kilted and Lyrical,
 rmw_fastrtps still accepts `FASTRTPS_DEFAULT_PROFILES_FILE` for ROS 2 nodes (with a
 deprecation warning); Rolling stops with
@@ -468,7 +468,7 @@ one-shot run measured nothing at all
 ([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152)). The tool's readers
 cannot change that; the writers' profile can. Start the observed nodes with the installed
 `config/statistics.xml` of this package (`FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and
-Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on Kilted and later; see
+Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on Lyrical and later; see
 [the 10-instance limit](#pitfall-the-10-instance-limit)), which puts those
 writers in push mode and shortens their heartbeat period. The warning judges what it observes, not the Fast DDS
 version, and pairs that can never be measured - data-sharing and intra-process - are not

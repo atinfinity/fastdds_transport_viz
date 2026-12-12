@@ -226,7 +226,7 @@ Things learned while trying this on a Wi-Fi LAN with a Mac as host B
   announcing to the static peer by unicast. `config/unicast_discovery.xml` removes the
   multicast metatraffic locator; use it on every participant (nodes and `transport_viz`)
   via `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy, `FASTDDS_DEFAULT_PROFILES_FILE` on
-  Kilted and later, and list this host's own IP in
+  Lyrical and later, and list this host's own IP in
   `ROS_STATIC_PEERS` as well so that the local nodes still find `transport_viz`.
   `transport_viz` gives the peers to both of its participants (Jazzy and later). Before
   [#397](https://github.com/atinfinity/fastdds_transport_viz/issues/397) its observer

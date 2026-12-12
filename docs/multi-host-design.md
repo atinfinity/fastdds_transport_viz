@@ -1,9 +1,9 @@
 # Multi-host design
 
-**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 done ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)), P3 in [#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
+**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 done ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)), P3 done ([#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558)) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
 
 How to show the transports of several hosts in one place, for example a PC and a Jetson on
-the same domain. Phases P0 to P3 are built (see Status); P4 (rqt, Foxglove, MCP, the user guide) is not.
+the same domain. Phases P0 to P3 are built; P4 is not (see Phases).
 Every statement about the tool as it is today links to the page or the source that backs
 it. Every statement about what is not built yet is a proposal and can change in review.
 
