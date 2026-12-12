@@ -18,7 +18,7 @@ DEFAULT_MAX_EDGES = {'mermaid': 200, 'dot': 0}
 
 # web/style.css
 COLORS = {
-    'UDPv4': '#1f77b4', 'UDPv6': '#17becf', 'TCPv4': '#9467bd', 'TCPv6': '#9467bd',
+    'UDPv4': '#2681c4', 'UDPv6': '#17becf', 'TCPv4': '#9467bd', 'TCPv6': '#9467bd',
     'SHM': '#2ca02c', 'DATA_SHARING': '#ff7f0e', 'NONE': '#8b949e',
 }
 OTHER_COLOR = COLORS['NONE']
