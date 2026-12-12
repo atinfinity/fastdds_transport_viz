@@ -411,8 +411,6 @@ discovery データから同一ホストのエンドポイントの SHM 以外�
 GUID で表示し、`--node` には一致せず、`diff` は GUID で対応付け、web viewer は participant を表示します。
 以前のバージョンが書いた JSON の不明ノード名も空として読みます ([#112](https://github.com/atinfinity/fastdds_transport_viz/issues/112))。
 
-<a id="run-it-where-the-nodes-run"></a>
-
 ## ノードと同じ場所で実行する {#run-it-where-the-nodes-run}
 
 ツールは Fast DDS が読む環境をそのまま読み、自分のプロセス内の写し以外は変更しません
@@ -1647,7 +1645,6 @@ import launch_testing.actions
 import launch_testing.asserts
 import pytest
 
-
 @pytest.mark.launch_test
 def generate_test_description():
     check = launch.actions.ExecuteProcess(
@@ -1661,12 +1658,10 @@ def generate_test_description():
         launch_testing.actions.ReadyToTest(),
     ]), {'check': check}
 
-
 class TestCheck(unittest.TestCase):
 
     def test_check_ends(self, proc_info, check):
         proc_info.assertWaitForShutdown(process=check, timeout=60)
-
 
 @launch_testing.post_shutdown_test()
 class TestCheckExit(unittest.TestCase):
