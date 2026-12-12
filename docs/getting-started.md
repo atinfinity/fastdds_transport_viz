@@ -28,7 +28,7 @@ flowchart LR
 | Lyrical (Ubuntu 26.04) | 3.6 | current LTS |
 | Rolling | 3.x | best effort (CI allows failures) |
 
-Kilted was supported through 1.0.0 and is out of scope from 1.1.0 on, as it reaches EOL in
+Kilted was supported through 1.0.0 and is out of scope from 1.1.0 on, as its EOL is in
 December 2026; the `1.0.0` tag still builds and runs there.
 
 ## 1. Build it
@@ -228,7 +228,7 @@ nodes have to enable through an environment variable before they start:
 export FASTDDS_STATISTICS="RTPS_SENT_TOPIC;RTPS_LOST_TOPIC;HISTORY_LATENCY_TOPIC;PHYSICAL_DATA_TOPIC;DATA_COUNT_TOPIC;RESENT_DATAS_TOPIC;HEARTBEAT_COUNT_TOPIC;ACKNACK_COUNT_TOPIC;NACKFRAG_COUNT_TOPIC;GAP_COUNT_TOPIC"
 # Humble, Jazzy (Fast DDS 2.x):
 export FASTRTPS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
-# Kilted and later (Fast DDS 3.x):
+# Lyrical and later (Fast DDS 3.x):
 export FASTDDS_DEFAULT_PROFILES_FILE=$(ros2 pkg prefix fastdds_transport_viz)/share/fastdds_transport_viz/config/statistics.xml
 ros2 run demo_nodes_cpp talker &
 ros2 run demo_nodes_cpp listener &
