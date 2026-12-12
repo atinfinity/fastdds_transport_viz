@@ -379,6 +379,20 @@ unknown なアドレスはそのまま出し、名前は位置だけで出しま
 (Humble には statistics モジュールがありません)。3.5 以降でビルドしたツール (Lyrical、Rolling) は、観測対象が上限のある Jazzy の
 ノードであっても、この警告を出しません。
 
+**理由:** Fast DDS は 3.5 より前、statistics の DataWriter を既定のリソース上限 (10 インスタンス) で作ります (Jazzy の 2.14)。
+`RTPS_SENT` は宛先 locator ごとにキーが付くので、10 を超える locator と通信するノード (相手が
+数個あれば足ります。相手ごとに metatraffic、ユーザーデータ、SHM の locator があるため) は、
+超過分を黙って報告しなくなります。ツールはこれを `!stats-writer-instance-limit-suspected` で
+示します。
+
+Fast DDS 3.5 で既定の上限は無制限になりました。Lyrical と Rolling (3.6) では、インスタンス上限の
+ためには同梱のプロファイルは不要です (別の理由で必要です。
+[落とし穴: Fast DDS 3.6 でカウンターが止まる](statistics.ja.md#pitfall-stalled-counters-on-fast-dds-36)を
+参照)。reader 宛ての
+トラフィックが無いペアには、代わりに `delivered-without-measured-traffic` か `no-traffic-observed`
+が付きます。判定はツールをビルドした Fast DDS で決まるので、Lyrical でビルドしたツールで Jazzy の
+ノードを観測するときや、自分のプロファイルで `max_instances` を再び設定したときは、上限に気付けません。
+
 **再現:** (Jazzy) talker 1 つと listener 12 個を起動します。
 
 ```
@@ -458,7 +472,7 @@ changes: ~12 changed
 ...
 ```
 
-**詳細:** [落とし穴: 10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit)
+**詳細:** プロファイルとディストリごとの行は[落とし穴: 10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit)を参照。
 
 ## data-sharing のはずが SHM になる {#data-sharing-expected-shm-shown}
 
@@ -854,7 +868,7 @@ Humble でも Discovery Server、composition、initial peers で participant と
 - **`LOCALHOST` には 1 台のマシンの中でのコストがあります。** ノードは、待ち受けがあってもなくても一連の
   ループバックのポートに自分をアナウンスします。Lyrical では 7410 から 7472 までの偶数の 32 ポートでした。誰も
   アナウンスしていないポートは **other** に入るので、先頭の数字ではなく行の合計を比べてください。(`statistics.xml` を使わない Jazzy のノードの
-  報告は最大 [10 個の locator](statistics.ja.md#pitfall-the-10-instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
+  報告は最大 [10 個の locator](#unmeasured-pairs-the-10-instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
 
 **詳細:** [ノードと同じ場所で実行する](how-it-works.ja.md#run-it-where-the-nodes-run)、
 [2 台の物理ホスト](development.md#two-physical-hosts)

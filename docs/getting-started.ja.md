@@ -284,7 +284,8 @@ ros2 run fastdds_transport_viz transport_viz_web --bind 0.0.0.0 --stats --interv
 participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は全コードの対処を
 一覧し、`ros2 transport advise` は設定そのもの (XML プロファイル、環境変数の行、コンテナの
 オプション。[CLI リファレンス](cli.ja.md#advise-configuration-to-apply) 参照) を出します。[よくある落とし穴](pitfalls.ja.md) では、8 つの問題を症状から対処まで
-順に説明しています。下の表は理由コードにならないものを扱います。
+順に説明しています。下の表は理由コードにならないものを扱います。理由コードや `!` の警告については
+[症状から引く](troubleshooting.ja.md)または[理由コード](reason-codes.ja.md)を見てください。
 
 | 症状 | 確認すること |
 |---|---|
@@ -292,19 +293,7 @@ participant: unset FASTDDS_BUILTIN_TRANSPORTS ...`)。`ros2 transport codes` は
 | `RMW is rmw_cyclonedds_cpp; this tool observes Fast DDS ...` (exit 1) | ツールは Fast DDS でしか動きません。ツールを実行するシェルで `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` (または `rmw_fastrtps_dynamic_cpp`) を設定する (既定が Fast DDS の distro なら未設定でもよい)。 |
 | トピックが 1 つも出ない | ノードと同じ `ROS_DOMAIN_ID` か。`ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` は各 participant を自分だけに限定する。Discovery Server 使用時はツールにも同じ `ROS_DISCOVERY_SERVER` が必要 (自動で SUPER_CLIENT になる)。 |
 | 別マシンのノードが出ない | 相手のマシンにマルチキャストで届くか、`ROS_STATIC_PEERS` に列挙するか、双方が Discovery Server を使う。複数のマシンのノードを 1 つの画面で見るには[複数のホスト](multiple-hosts.ja.md)を参照。 |
-| `--stats` で `!stats-not-enabled-on-writer` | ノードが `FASTDDS_STATISTICS` 無しで起動された (変数はノードの起動前に設定する) か、その participant が SHM transport しか持たない。ツールの statistics reader は UDP か TCP で受信する。 |
-| `!stats-samples-lost`、または `warning: ... statistics samples were lost` | statistics の一部がツールに届かず、配送が証明されているのに実測パケットの無いペアが 1 つ以上ある (`stats.pairs_delivered_unmeasured`)。実際には通信していても、ペアが `(unmeasured, delivered)` や `none(delivered)` と表示され得る。実測を失わせなかった損失は、この警告なしで `N sample(s) lost` とだけ出る。statistics を有効にするノードを減らすか、`FASTDDS_STATISTICS` を必要な別名に絞る (transport を見るだけなら `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` で足りる)。`--timeout` を延ばしても損失は減らず、より多く集めるだけ。`--json` では `stats.samples_lost` に数が出る。そのうち `stats.samples_lost_latency` は best-effort で受け取る `HISTORY_LATENCY` の分で、どのペアの実測も失わせないため警告には数えない。`stats.samples_lost_at_start` は reader がマッチする前の正常な分で、警告にはならない。 |
-| `!shm-not-visible` | ノードが別の `/dev/shm` (別コンテナまたは別ホスト) を使っている。共有メモリの行はツールの環境だけを表す。 |
-| `!udp-receive-buffer-overflow` | ノードの UDP ソケットの読み出しが遅く、カーネルがデータグラムを捨てた。[pitfalls.ja.md](pitfalls.ja.md#a-receive-buffer-that-overflows) 参照。 |
-| `!socket-buffer-too-small` | ツールの環境のプロファイルが `net.core.rmem_max` や `wmem_max` より大きな UDP ソケットバッファを求めていて、カーネルはそれより小さくする。[pitfalls.ja.md](pitfalls.ja.md#a-receive-buffer-that-overflows) 参照。 |
-| `!interface-whitelist-unknown` | ツールのプロファイルのインターフェースのホワイトリストのエントリが、このホストのどのインターフェースにも無く (書き間違い、まだ立ち上がっていないインターフェース、またはアドレスしか受け付けない Fast DDS 2.6 の Humble での名前)、Fast DDS はそれを省く。[pitfalls.ja.md](pitfalls.ja.md#an-interface-whitelist-entry-that-matches-nothing) 参照。 |
-| `!udp-fragmentation-heavy` | `--stats` を付けたとき、このホストの writer が、経路の MTU で Linux が 8 個以上の IP フラグメントに分ける UDP データグラムを送っていて、フラグメントが 1 つ失われるとデータグラム全体が失われる。info のみ。[pitfalls.ja.md](pitfalls.ja.md#large-messages-over-a-lossy-link) 参照。 |
-| `!multicast-unavailable` | ツールが別ホストをマルチキャストで探していて (`SIMPLE` discovery) 1 つも見えず、立ち上がっているネットワークインターフェース (ループバックを除く) のどれにも `MULTICAST` フラグが無い (トンネルや VPN のインターフェース、またはフラグを落としたもの)。兆候で、証明ではない。info のみ。`ROS_STATIC_PEERS` で相手のホストを指定するか Discovery Server を使う ([pitfalls.ja.md](pitfalls.ja.md#when-discovery-is-the-load))、または `ip link set <interface> multicast on`。 |
-| `!discovery-participants-high` | `SIMPLE` discovery を使う participant が 40 以上あり、それぞれがほかのすべてを発見する。このツールの規模の検証で、測ったすべてのディストリビューションでツールの発見に 3 秒 (当時のタイムアウト。現在は 6 秒) より長くかかった最小の規模。兆候であって証明ではない。ノードを 1 つのプロセスにまとめるか、Discovery Server を使う ([pitfalls.ja.md](pitfalls.ja.md#when-discovery-is-the-load))。 |
-| `!discovery-traffic-dominant` | `--stats` で、ノードが送った metatraffic (discovery) がそれ以外のすべての合計より多く、かつ 10 kB/s 以上。10 kB/s は、小さくて何も流れていないシステムでコードを付けないための下限で、選んだ値であり、測って決めた限界値ではない。通信の内訳を示す info であって、何かがおかしいという意味ではない (もともと送るデータが少ないシステムでは付いたままになる)。データがもっと流れているはずなら、届いていないものを探す。discovery を減らすなら participant を減らすか Discovery Server を使う ([pitfalls.ja.md](pitfalls.ja.md#when-discovery-is-the-load))。 |
-| `!discovery-multicast-over-wifi` | このホストの `SIMPLE` の participant の discovery 用のソケットがこのホストの無線インターフェース (または、無線インターフェースがある状態ですべてのアドレス) にバインドされていて、ツール以外のプロセスが discovery のマルチキャストポートで待ち受けている。既定の設定の participant のアナウンスはマルチキャストで Wi-Fi に出ていき、Wi-Fi ではマルチキャストが遅いことや転送されないことがある。info で、兆候であって証明ではない。Wi-Fi が立ち上がっているホストでは、そのホストのネットワークでツールを動かすと既定の設定のシステムすべてに付き、discovery が動いているなら何も変わらない。リンクでは何も測っておらず、インターフェースが何であるかをカーネルが示さないときは付かない。discovery が動いているなら直すものはない。そうでなければ、1 台のホストなら `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、ホスト間なら Discovery Server ([pitfalls.ja.md](pitfalls.ja.md#when-discovery-is-the-load))。 |
-| `NONE` のペアに `!shm-ipc-namespace-split` | 2 つのノードのホスト id は同じだが `/dev/shm` が別 (ホストネットワークで IPC 名前空間が別) なので、Fast DDS が SHM や data-sharing を選んでも受信側には何も届かない。両方のコンテナに `ipc: host` を付けるか、片側の SHM (と data-sharing) を無効にする (`--advise` で対処を表示できる)。 |
-| `!shm-stale-files` | クラッシュしたプロセスがセグメントを残している。`fastdds shm clean` で削除できる。 |
+| `warning: ... statistics samples were lost` | statistics の一部がツールに届かず、配送が証明されているのに実測パケットの無いペアが 1 つ以上ある (`stats.pairs_delivered_unmeasured`)。実際には通信していても、ペアが `(unmeasured, delivered)` や `none(delivered)` と表示され得る。実測を失わせなかった損失は、この警告なしで `N sample(s) lost` とだけ出る。statistics を有効にするノードを減らすか、`FASTDDS_STATISTICS` を必要な別名に絞る (transport を見るだけなら `RTPS_SENT_TOPIC;RTPS_LOST_TOPIC` で足りる)。`--timeout` を延ばしても損失は減らず、より多く集めるだけ。`--json` では `stats.samples_lost` に数が出る。そのうち `stats.samples_lost_latency` は best-effort で受け取る `HISTORY_LATENCY` の分で、どのペアの実測も失わせないため警告には数えない。`stats.samples_lost_at_start` は reader がマッチする前の正常な分で、警告にはならない。 |
 | 実際にはあるペアが表に出ない、または `warning: discovery was still in progress (...)` | ノードが endpoint を announce し終える前に観測が終わっている。観測は discovery イベントが `--quiet` 秒間ないと終わるが、大規模なシステムでは announce の合間にも無音になる。メッセージが示す値で取り直す (`--quiet 3 --timeout 10` から。`--stats` 付きなら `--quiet 3 --timeout 60`)。ただし、到達できない participant や endpoint を作らない participant は、長く待っても endpoint が無いままなので効果がない。メッセージが `had no endpoint discovered` の participant を数えているときは、メッセージ自身もそう書く。`--json` では `discovery.complete` が `false` になり、その文書は diff にかける価値がない。 |
 | ツール自身がノードとして出る | 出ないはずです。自身のノード `/_transport_viz_<pid>` と participant は除外されます。出た場合は `--json` 出力を添えて issue を立ててください。 |
 

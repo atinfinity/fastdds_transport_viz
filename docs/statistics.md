@@ -281,19 +281,9 @@ sample of the observation.
 
 ## Pitfall: the 10-instance limit
 
-Before 3.5, Fast DDS creates the statistics DataWriters with the default resource limit of
-10 instances (Jazzy's 2.14; Humble's 2.6 binary has no statistics module). `RTPS_SENT` is
-keyed by destination locator, so a node that talks to more than 10 locators (a handful of
-peers is enough: every peer has metatraffic, user-data and SHM locators) silently stops
-reporting the extra ones. The tool flags this as `!stats-writer-instance-limit-suspected`.
-
-Fast DDS 3.5 made the limit unlimited by default: Lyrical and Rolling (3.6) do not need the
-profile below for the instance limit - they need it for another reason, see
-[the next pitfall](#pitfall-stalled-counters-on-fast-dds-36) - and a tool built with 3.5 or
-later never shows the warning. A pair without traffic to its reader gets `delivered-without-measured-traffic` or
-`no-traffic-observed` instead. The tool goes by the Fast DDS it is built with, so it misses
-the limit when a Lyrical build observes Jazzy nodes, or when a profile of your own sets
-`max_instances` again.
+Before Fast DDS 3.5, a statistics writer reports at most 10 destinations. The cause, when the
+tool misses it, and a reproduction are in
+[Unmeasured pairs: the 10-instance limit](pitfalls.md#unmeasured-pairs-the-10-instance-limit).
 
 Lift the limit on the observed nodes with the shipped profile. Fast DDS applies a
 `data_writer` profile whose name is the alias passed in `FASTDDS_STATISTICS`; the file has
