@@ -52,6 +52,24 @@
       },
       "description": "every discovered participant with the inputs of the SHM split verdicts (#125): its SHM ports, what their lock files say in the tool's /dev/shm and how many participants announce each number; absent when nothing was discovered"
     },
+    "agent": {
+      "type": "object",
+      "required": [
+        "name",
+        "boot_id"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "boot_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Added by transport_viz_web (#552), not by transport_viz: name is the host name or --agent-name, boot_id is random per start of the server. A multi-host collector tells hosts and restarts apart by them; absent in --record files and in the output of transport_viz itself."
+    },
     "reason_code_descriptions": {
       "type": "object",
       "additionalProperties": {

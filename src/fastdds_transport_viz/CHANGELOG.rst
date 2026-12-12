@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz_web`` for several hosts (#552, part of #539): ``/latest.json`` answers with
+  ``X-Transport-Viz-Time-Ns`` (the host's ``time.time_ns()``), every document of ``/latest.json``
+  and ``/events`` has an ``agent`` object (``name``, ``boot_id``; ``--agent-name`` sets the name),
+  and a ``--bind`` that is not a loopback address prints a warning. The schema has the optional
+  ``agent`` property (``schema_version`` stays 1); ``--record`` files are unchanged.
 * A transport benchmark by message size (#538): ``scripts/transport_benchmark.py`` (not part of CI)
   runs UDPv4, SHM, data-sharing and data-sharing with a loaned message at 1 KiB, 64 KiB, 1 MiB and
   4 MiB, checks with the tool that each cell used the transport it intended, and

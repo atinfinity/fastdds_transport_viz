@@ -46,10 +46,10 @@ namespace).
 
 Facts about the document that matter for this design:
 
-- `host_id` is a 16-bit value taken from the GUID prefix. Its derivation is not verified:
-  P0 could not reproduce it with an MD5 or XOR over the interface addresses, in several
-  orders. It is not a host name and not a machine id. Two hosts can collide, which the tool
-  reports as `host-id-match-but-ip-differs`. See
+- `host_id` is a 16-bit value taken from the GUID prefix. It is not a host name and not a
+  machine id. Two hosts can collide, which the tool reports as
+  `host-id-match-but-ip-differs`. How Fast DDS derives it is in
+  [Where the host part comes from](#where-the-host-part-comes-from). See also
   [Hosts and addresses](how-it-works.md#hosts-and-addresses).
 - Two endpoints count as "on the same host" only when their `host_id` is equal
   (`src/fastdds_transport_viz/src/decision.cpp`, lines 274-279 and 617-620).
@@ -167,6 +167,67 @@ A participant belongs to the agent whose document says `host_id == local_host_id
 The aggregator never picks one side silently. If an address is needed, it is taken from
 the peer documents, not from the agent's own participant (P0: that shows only `127.0.0.1`).
 Whether matching by address resolves a collision is decided in P2.
+
+### Where the host part comes from
+
+Read from the source of Fast DDS v2.14.4, v2.14.8, v3.1.0 and v3.6.3 (P1). Nothing here was
+run or measured; the points under "Not verified" are not confirmed.
+
+Read from source:
+
+- The GUID prefix is the vendor id (`01 0f`), then 2 bytes of host id as the low byte and
+  the high byte of a 16-bit value, then the rest
+  ([GuidUtils.hpp, v2.14.4](https://github.com/eProsima/Fast-DDS/blob/v2.14.4/src/cpp/rtps/common/GuidUtils.hpp#L88-L120),
+  [v3.1.0](https://github.com/eProsima/Fast-DDS/blob/v3.1.0/src/cpp/rtps/common/GuidUtils.hpp#L93-L95)).
+- The 16-bit value is computed once per process, at start-up, from the IPv4 addresses of the
+  host
+  ([Host.hpp, v2.14.4](https://github.com/eProsima/Fast-DDS/blob/v2.14.4/src/cpp/utils/Host.hpp#L63-L104),
+  [v3.1.0](https://github.com/eProsima/Fast-DDS/blob/v3.1.0/src/cpp/utils/Host.hpp#L62-L103),
+  [v3.6.3](https://github.com/eProsima/Fast-DDS/blob/v3.6.3/src/cpp/utils/Host.hpp#L70-L111)).
+  The logic is the same in all four versions; v2.14.4 and v2.14.8 are identical.
+- Inputs: the addresses from `getifaddrs()`, in its order, only `AF_INET` on interfaces
+  that are `IFF_RUNNING`, without loopback (`127.x`) and without duplicates. Each address is
+  fed to MD5 as a 16-byte locator address (12 zero bytes, then the 4 IPv4 bytes), not as 4
+  bytes.
+- Hash and fold: MD5 over those addresses, then the 16-byte digest is read as 8 big-endian
+  16-bit words and XORed into one `uint16`. The first prefix byte of the host part is the
+  XOR of the digest bytes at indices 1, 3, …, 15 (0-based) and the second is the XOR of the ones at indices 0, 2, …, 14,
+  so the byte order is swapped compared with a plain XOR of the digest.
+- With no non-loopback IPv4 address, the value is the same on every such host
+  (`7f 01`).
+- `/etc/machine-id` is not part of the GUID. From 3.2.0 on (checked in v3.6.3), Fast DDS
+  reads a machine id (the first 32 characters of `/etc/machine-id` on Linux, the platform
+  UUID on macOS, the registry on Windows;
+  [Host.cpp](https://github.com/eProsima/Fast-DDS/blob/v3.6.3/src/cpp/utils/Host.cpp#L36-L80))
+  and advertises it as a separate parameter in discovery. `is_from_this_host` uses it when
+  it is present and falls back to the GUID host part when it is not. v3.0.2 and v3.1.3 have
+  no machine id.
+
+What this means:
+
+- 2 bytes are 65536 values, so two hosts can share one by chance (about N^2 / 131072 for N
+  hosts). Hosts without a non-loopback IPv4 address always share one.
+- A host can have more than one value: the value follows the set and order of addresses at
+  the time the process started. A DHCP change, `docker0` or a VPN coming up, or starting
+  before Wi-Fi connects gives a different value to processes on one host.
+- A container with host networking gets the host's value. A bridged container is computed
+  from its own address and gets another one.
+- A cloned image gets different values when the IP differs. But from 3.2.0 on, equal
+  machine ids make `is_from_this_host` true for two different hosts.
+- The tool copies the first 4 bytes of the prefix (`HostId`, `model.hpp`,
+  `discovery_observer.cpp`). It does not recompute the hash and does not read the machine id,
+  so on 3.2+ its idea of "same host" can differ from Fast DDS's.
+
+Not verified:
+
+- Why P0 could not reproduce the value with MD5 or XOR. Candidates, none tested: the
+  addresses were hashed as 4 bytes instead of 16; the byte order of the result was not
+  swapped; the interface order or set differed from `getifaddrs()` at start-up (virtual
+  interfaces, a changed IP); loopback or non-running interfaces were included.
+- The 2.14 comparison of two prefixes (`is_from_this_host`) was read only at the wrapper
+  (`Guid.h`), not the comparison itself.
+- What the callers of `ParticipantProxyData::is_from_this_host` filter out, and the
+  address lookup on Windows and macOS.
 
 ## Merging pairs
 
@@ -297,8 +358,8 @@ Each phase becomes one issue after review.
 
 | Phase | Content |
 |-------|---------|
-| P0 | Done (PC + Jetson Orin NX, `main` at 7d8c684; [results](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883)). Pair GUIDs match at both ends. The agent's own participants show only `127.0.0.1`, so the agent does not report addresses. A pair seen by one side only is not working (`one-sided`). One time sample is not enough on Wi-Fi, so the lowest-RTT sample is kept. The derivation of `host_id` is unverified, and a collision across hosts was not forced. |
-| P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. Also read the Fast DDS source (2.14.x and 3.x) for how `host_id` is derived, and record it here. |
+| P0 | Done (PC + Jetson Orin NX, `main` at 7d8c684; [results](https://github.com/atinfinity/fastdds_transport_viz/issues/539#issuecomment-7640315883)). Pair GUIDs match at both ends. The agent's own participants show only `127.0.0.1`, so the agent does not report addresses. A pair seen by one side only is not working (`one-sided`). One time sample is not enough on Wi-Fi, so the lowest-RTT sample is kept. The derivation of `host_id` could not be reproduced, and a collision across hosts was not forced (P1 read the source, see [Host identity](#where-the-host-part-comes-from)). |
+| P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. The source of Fast DDS (2.14.x and 3.x) was read for how `host_id` is derived; the result is under Host identity. |
 | P2 | Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures (selected P0 documents become fixtures). Includes the `one-sided` flag, the lowest-RTT clock estimate, and the decision on matching by address. |
 | P3 | Web viewer. |
 | P4 | rqt, Foxglove and MCP; user guide with Japanese translation; verification log on three distributions. |
@@ -331,5 +392,5 @@ Decided on [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539
 
 ### Open items
 
-- How Fast DDS derives `host_id` (P1 reads the source).
 - Whether matching by address resolves a `host_id` collision (decided in P2).
+- The derivation of `host_id` is now known (see Host identity), and it changes one premise of the rule above: one host can show several `host_id` values, so "the agent whose `host_id == local_host_id`" may miss a participant that started under another address set. P2 decides how to handle that.
