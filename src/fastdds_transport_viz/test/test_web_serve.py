@@ -759,7 +759,8 @@ def test_time_header_on_latest_json_only(tmp_path):
 def test_agent_object_in_latest_and_events(tmp_path):
     runs = []
     for i in range(2):
-        proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / f'pid{i}'), str(tmp_path / f'm{i}')))
+        extra = (str(tmp_path / f'pid{i}'), str(tmp_path / f'm{i}'))
+        proc, base = start(tmp_path, FAKE_FOREVER, extra=extra)
         try:
             _, latest = _wait_doc(base)
             event = _first_event_data(base)
@@ -781,7 +782,8 @@ def test_agent_name_overwrites_and_record_is_untouched(tmp_path):
     doc.write_text(json.dumps({**json.loads(SAMPLE.read_text()), 'agent': old}))
     record = tmp_path / 'rec.jsonl'
     proc, base = start(tmp_path, FAKE_FOREVER, doc=doc, extra=(
-        str(tmp_path / 'pid'), str(tmp_path / 'marker'), '--agent-name', 'robot1', '--record', str(record)))
+        str(tmp_path / 'pid'), str(tmp_path / 'marker'),
+        '--agent-name', 'robot1', '--record', str(record)))
     try:
         agent = _wait_doc(base)[1]['agent']
         assert agent['name'] == 'robot1' and agent['boot_id'] != 'old'
@@ -801,7 +803,8 @@ def test_recording_has_no_agent_of_its_own(tmp_path):
     finally:
         proc.kill()
         proc.wait()
-    recorded = [json.loads(line) for line in record.read_text().splitlines() if line.startswith('{')]
+    recorded = [json.loads(line) for line in record.read_text().splitlines()
+                if line.startswith('{')]
     assert len(recorded) == 3 and all('agent' not in d for d in recorded)
 
 
@@ -819,7 +822,8 @@ def test_agent_validates_against_schema(tmp_path):
     schema = json.loads((PKG.parents[1] / 'schema' / 'transport_viz.schema.json').read_text())
     agent = schema['properties']['agent']
     assert agent['required'] == ['name', 'boot_id']
-    assert 'agent' not in schema['required'] and schema['properties']['schema_version'] == {'const': 1}
+    assert 'agent' not in schema['required']
+    assert schema['properties']['schema_version'] == {'const': 1}
     jsonschema = pytest.importorskip('jsonschema')
     doc = json.loads(SAMPLE.read_text())
     jsonschema.validate(doc, schema)
@@ -842,7 +846,8 @@ def test_loopback_bind_has_no_warning(tmp_path, bind):
     fake.write_text(FAKE_FOREVER)
     fake.chmod(0o755)
     proc = subprocess.Popen([sys.executable, str(SERVE), '--port', '0', '--bind', bind,
-                             '--transport-viz', str(fake), str(SAMPLE), str(tmp_path / 'p'), str(tmp_path / 'm')],
+                             '--transport-viz', str(fake), str(SAMPLE),
+                             str(tmp_path / 'p'), str(tmp_path / 'm')],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         assert 'listening on' in proc.stdout.readline()
@@ -855,7 +860,8 @@ def test_loopback_bind_has_no_warning(tmp_path, bind):
 
 
 def test_non_loopback_bind_warns_once_and_starts(tmp_path):
-    proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / 'p'), str(tmp_path / 'm'), '--bind', '0.0.0.0'))
+    extra = (str(tmp_path / 'p'), str(tmp_path / 'm'), '--bind', '0.0.0.0')
+    proc, base = start(tmp_path, FAKE_FOREVER, extra=extra)
     try:
         assert 'not a loopback' in _stderr_line(proc, 'warning')
         assert _wait_doc(base.replace('0.0.0.0', '127.0.0.1'))[1]['schema_version'] == 1
