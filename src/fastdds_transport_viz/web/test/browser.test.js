@@ -154,8 +154,8 @@ test('header: what is known of the machine and of discovery has a row each (#253
   assert.ok(boxes[2].bottom < 180, JSON.stringify(boxes));
 }));
 
-test('graph: the embedded sample.js draws the same graph as sample.json', opts, () => browser.withPage(url(''), async (page) => {
-  // no ?src: app.js shows window.TRANSPORT_VIZ_SAMPLE, the copy of sample.json that makes
+test('graph: the embedded sample.js draws the same graph as sample.json', opts, () => browser.withPage(url('?sample=1'), async (page) => {
+  // ?sample=1: app.js shows window.TRANSPORT_VIZ_SAMPLE, the copy of sample.json that makes
   // file:// work. A stale copy would show up here and nowhere else.
   assert.deepEqual(await page.evaluate(EDGE_IDS), expected(sample, filter()).edges);
   assert.equal(await page.evaluate('document.title'), 'transport_viz viewer – sample/sample.json');
@@ -1494,11 +1494,104 @@ test('drop: dropping a file shows the overlay and loads the document', opts, () 
   assert.ok(chips.includes('3 topics') && chips.includes('5 pairs'), chips.join(' | '));
 }));
 
-test('loading: a ?src that does not exist reports the failure in the header', opts, () => browser.withPage(url('?src=sample/nope.json'), async (page) => {
+const loadError = page => page.waitFor('!document.getElementById("load-error").hidden', 'the load error');
+
+test('loading: a ?src that does not exist says the HTTP status in the main area (#566)', opts, () => browser.withPage(url('?src=sample/nope.json'), async (page) => {
   page.allow(/Failed to load resource/);   // the browser's own 404 line
-  await page.waitFor('document.getElementById("meta").textContent.includes("failed to load")', 'the failure message');
-  assert.match(await page.text('#meta'), /failed to load sample\/nope\.json: 404/);
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /Failed to load sample\/nope\.json: the server answered 404/);
+  assert.doesNotMatch(text, /file:\/\/|Open JSON/);
+  assert.equal(await page.evaluate('getComputedStyle(document.getElementById("load-error")).display !== "none"'), true);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);   // Open… and Load sample stay at hand
 }));
+
+test('loading: a ?src that is not JSON says so, not that fetch failed (#566)', opts, () => browser.withPage(url('?src=test/fixtures/not_json.json'), async (page) => {
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /not_json\.json: it is not valid JSON/);
+  assert.doesNotMatch(text, /file:\/\/|404/);
+}));
+
+test('loading: no ?src, ?sample or ?live opens an empty state, not the sample (#566)', opts, () => browser.withPage(url(''), async (page) => {
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);
+  assert.equal(await page.evaluate('getComputedStyle(document.getElementById("empty")).display !== "none"'), true);
+  assert.equal(await page.evaluate('getComputedStyle(document.querySelector("main")).display'), 'none');
+  assert.equal(await page.count('#graph g.edge'), 0);
+  assert.equal(await page.evaluate('document.getElementById("load-error").hidden'), true);
+  assert.equal(await page.evaluate('document.querySelector("#empty label.btn").textContent.trim()'), 'Open…');
+  const before = await page.render();
+  await page.click('#load-sample-empty');
+  await page.waitForRender(before, 'the sample');
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), expected(sample, filter()).edges);
+  assert.equal(await page.text('#meta .stat.sample'), 'SAMPLE');
+}));
+
+test('loading: ?sample=1 shows the sample with a SAMPLE chip that another document removes (#566)', opts, () => browser.withPage(url('?sample=1'), async (page) => {
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+  assert.deepEqual(await page.evaluate(EDGE_IDS), expected(sample, filter()).edges);
+  assert.equal(await page.evaluate('document.querySelector("#meta").firstElementChild.textContent'), 'SAMPLE');
+  await page.goto(url('?src=sample/sample.json'));   // a document of its own is no sample
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  assert.equal(await page.count('#meta .stat.sample'), 0);
+}));
+
+test('loading: after an error, Load sample or another ?src hides the error and leaves the empty state (#566)', opts, () => browser.withPage(url('?src=test/fixtures/not_json.json'), async (page) => {
+  await loadError(page);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);
+  const before = await page.render();
+  await page.click('#load-sample-empty');
+  await page.waitForRender(before, 'the sample');
+  assert.equal(await page.evaluate('document.getElementById("load-error").hidden'), true);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+  await page.goto(url('?src=sample/nope.json'));
+  page.allow(/Failed to load resource/);
+  await loadError(page);
+  await page.goto(url('?src=sample/sample.json'));
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  assert.equal(await page.evaluate('document.getElementById("load-error").hidden'), true);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), false);
+}));
+
+test('loading: a ?src JSON that is not a document is an error in the main area, not an alert (#566)', opts, () => browser.withPage(url('?src=test/fixtures/decision_rules.json'), async (page) => {
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /Failed to load test\/fixtures\/decision_rules\.json: Not a transport_viz --json document/);
+  assert.equal((text.match(/decision_rules\.json/g) || []).length, 1);
+  assert.equal(await page.evaluate('document.body.classList.contains("empty")'), true);
+}));
+
+test('loading: a diff whose before is not a document names the cause, not the network (#566)', opts, () => browser.withPage(url('?src=test/fixtures/decision_rules.json&diff=sample/sample.json'), async (page) => {
+  await loadError(page);
+  const text = await page.text('#load-error');
+  assert.match(text, /the before document is not a transport_viz --json document/);
+  assert.doesNotMatch(text, /request did not complete|CORS/);
+}));
+
+test('loading: a file that is not a document leaves the sample and its chip alone (#566)', opts, () => browser.withPage(url('?sample=1'), async (page) => {
+  await page.waitFor('document.querySelectorAll("#graph g.edge").length > 0', 'the graph');
+  await page.evaluate(`(() => {
+    window.__alerts = [];
+    window.alert = (m) => window.__alerts.push(String(m));
+    const dt = new DataTransfer();
+    dt.items.add(new File(['{"a": 1}'], 'other.json', { type: 'application/json' }));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, cancelable: true }));
+  })()`);
+  // the file reached the loader and was turned down, once
+  await page.waitFor('window.__alerts.length > 0', 'the rejection');
+  assert.equal(await page.evaluate('window.__alerts.length'), 1);
+  await page.click('#width-bytes');   // any re-render
+  assert.equal(await page.text('#meta .stat.sample'), 'SAMPLE');
+}));
+
+test('loading: from file:// a failed ?src names file://, over HTTP it does not (#566)', opts, () => browser.withPage(
+  `${require('node:url').pathToFileURL(path.join(__dirname, '..', 'index.html'))}?src=sample/sample.json&view=detailed`, async (page) => {
+    page.allow(/Failed to load resource|Fetch API cannot load|Not allowed to load/);
+    await loadError(page);
+    assert.match(await page.text('#load-error'), /file:\/\/ page/);
+  }));
+
 
 // ------------------------------------------------------------------ replay (#82)
 
@@ -2060,7 +2153,7 @@ test('chips: the counts add up to the pairs, a switch filters and leaves the URL
   assert.deepEqual(after, counts, 'a filter does not change the counts');
 }));
 
-test('menu: the items behind the dots work (#436)', opts, () => browser.withPage(url(''), async (page) => {
+test('menu: the items behind the dots work (#436)', opts, () => browser.withPage(url('?sample=1'), async (page) => {
   assert.equal(await page.evaluate('document.getElementById("menu").open'), false);
   assert.equal(await page.evaluate('(document.querySelector("#menu summary").click(), document.getElementById("menu").open)'), true);
   assert.equal(await page.evaluate('getComputedStyle(document.getElementById("load-sample")).display !== "none"'), true);

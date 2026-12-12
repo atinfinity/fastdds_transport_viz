@@ -27,9 +27,15 @@ Then load the document in one of three ways:
 The same three ways open a recording, a JSON Lines file of several documents (`.jsonl`,
 see [Recording and replaying](#recording-and-replaying)).
 
-The page starts with `web/sample/sample.json`, a real capture of talker/listener nodes
-plus the bounded verification nodes with statistics enabled. **Load sample** in
-the **⋯** menu brings it back after another document.
+Opened with no `?src=`, `?sample=` or `?live=`, the page is empty: a short note with **Open…**,
+**Load sample** and the hint to drop a file. A `?src=` that cannot be loaded says why in a box
+above the graph: the HTTP status, "not valid JSON", or, only from `file://`, that browsers block
+`fetch` there.
+
+The sample is `web/sample/sample.json`, a real capture of talker/listener nodes
+plus the bounded verification nodes with statistics enabled. `index.html?sample=1` or
+**Load sample** (in the empty state, or in the **⋯** menu after another document) shows it, with
+a **SAMPLE** chip first in the header that the next document removes.
 
 When a document is opened and its graph is wider or taller than the graph area, the graph is
 zoomed out once so that all of it is in view (never larger than 100 %); a graph that fits is

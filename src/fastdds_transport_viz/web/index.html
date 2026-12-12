@@ -83,6 +83,18 @@
   <span class="muted" id="tl-status"></span>
 </div>
 
+<div id="load-error" role="alert" hidden></div>
+
+<div id="empty" role="region" aria-label="No document loaded">
+  <h2>No document loaded</h2>
+  <p>This viewer shows a <code>transport_viz --json</code> document, or a recording, as a graph of what each topic uses to travel.</p>
+  <p class="actions">
+    <label class="btn primary">Open… <input type="file" id="file-empty" accept=".json,.jsonl,application/json" hidden></label>
+    <button class="btn" id="load-sample-empty">Load sample</button>
+  </p>
+  <p class="hint">or drop a file anywhere on the page. <code>?src=URL</code> fetches one, <code>?sample=1</code> opens the sample.</p>
+</div>
+
 <main>
   <section id="graph-view" class="view">
     <svg id="graph"></svg>

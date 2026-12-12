@@ -416,3 +416,16 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
   @keyframes fresh-halo { from { opacity: .9; } }
   @keyframes flash-count { from { transform: scale(1.25); } }
 }
+
+/* the empty state and a failed load (#566) */
+#empty { display: none; }
+body.empty #empty { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; background: var(--surface); }
+body.empty main, body.empty .toolbar { display: none; }
+#empty h2 { margin: 0 0 4px; font-size: 20px; }
+#empty p { margin: 4px 0; max-width: 60ch; }
+#empty .hint { color: var(--muted); }
+#empty .actions { display: flex; gap: 8px; justify-content: center; }
+#empty .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#load-error { flex: none; margin: 8px 12px; padding: 10px 14px; border: 1px solid var(--warn); border-left-width: 5px; border-radius: 6px; background: var(--surface); color: var(--warn); font-weight: 600; overflow-wrap: anywhere; }
+#load-error[hidden] { display: none; }
+header .stat.sample { border-color: var(--accent); color: var(--accent); font-weight: 700; letter-spacing: .05em; }
