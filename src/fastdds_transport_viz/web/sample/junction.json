@@ -279,9 +279,9 @@
        "acknacks": 3,
        "gaps": 0,
        "heartbeats": 3,
-       "lost_packets": 0,
+       "lost_packets": 2,
        "nackfrags": 0,
-       "resent_datas": 0
+       "resent_datas": 2
       },
       "throughput_bytes_per_s": null,
       "transports": [
@@ -292,8 +292,8 @@
       "common-udpv4-locator",
       "datasharing-disabled-writer",
       "measured-udpv4-traffic",
-      "no-traffic-observed",
       "reader-no-shm-locator",
+      "rtps-packets-lost",
       "same-host-guid"
      ],
      "reader_guid": "01.0f.40.ec.12.00.00.00.00.00.00.00|00.00.14.04",
@@ -308,7 +308,7 @@
      ],
      "transport": "UDPv4",
      "warnings": [
-      "no-traffic-observed"
+      "rtps-packets-lost"
      ],
      "writer_guid": "01.0f.40.ec.10.00.00.00.00.00.00.00|00.00.14.03",
      "writer_host": "hosta0000001",
