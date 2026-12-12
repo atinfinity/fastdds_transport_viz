@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -1291,16 +1292,33 @@ TEST(RenderCheckJson, StandaloneDocument)
 namespace
 {
 // Markdown text of one description for docs/reason-codes.md: `&`, `<` and `>` become entities,
-// the characters Markdown reads get a backslash, everything else stays.
+// the characters Markdown reads get a backslash (also a heading, list or numbered-list marker
+// at the start of a line), everything else stays.
 std::string md_escape(const std::string & text)
 {
   std::string out;
-  for (const char c : text) {
+  bool line_start = true;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (line_start) {
+      std::size_t d = i;
+      while (d < text.size() && std::isdigit(static_cast<unsigned char>(text[d]))) {++d;}
+      if (c == '#' || c == '-' || c == '+') {
+        out += '\\';
+      } else if (d > i && d < text.size() && (text[d] == '.' || text[d] == ')')) {
+        out.append(text, i, d - i);
+        out += '\\';
+        i = d - 1;
+        line_start = false;
+        continue;
+      }
+    }
+    line_start = c == '\n';
     switch (c) {
       case '&': out += "&amp;"; break;
       case '<': out += "&lt;"; break;
       case '>': out += "&gt;"; break;
-      case '*': case '_': case '`': case '[': case ']': case '|':
+      case '\\': case '*': case '_': case '`': case '[': case ']': case '|':
         out += '\\';
         out += c;
         break;
@@ -1403,7 +1421,6 @@ TEST(ReasonCodesPage, ListsEveryCodeOfTheTable)
         {
           ++headings;
         }
-        if (block.rfind("### `", 0) == 0) {++headings;}
       }
     }
   }
