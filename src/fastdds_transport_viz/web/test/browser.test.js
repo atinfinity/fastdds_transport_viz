@@ -3129,6 +3129,10 @@ for (const [w, h] of [[390, 844], [768, 1000], [1280, 800]]) {
     const panel = await page.evaluate(RECT('#panel'));
     assert.ok(panel.width > 0 && panel.bottom > panel.top, 'the panel is visible');
     if (narrow) {
+      assert.ok(panel.top < h, `panel top ${panel.top} inside the viewport ${h}`);
+      assert.ok(panel.bottom <= h + 1, `panel bottom ${panel.bottom} inside the viewport ${h}`);
+      assert.ok(panel.bottom - panel.top >= 0.3 * h, `panel height ${panel.bottom - panel.top} of ${h}`);
+      assert.ok(main.bottom - main.top >= 0.4 * h, `view height ${main.bottom - main.top} of ${h}`);
       assert.ok(panel.top >= main.bottom - 1, `panel top ${panel.top} under the view bottom ${main.bottom}`);
       assert.ok(panel.width >= 0.9 * w);
     } else {

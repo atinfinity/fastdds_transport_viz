@@ -442,7 +442,9 @@ header .stat.sample { border-color: var(--accent); color: var(--accent); font-we
 
 /* narrow screens (#566): the detail pane goes under the view, and is gone while nothing is selected */
 @media (max-width: 899px) {
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(60vh, 1fr) auto; overflow-y: auto; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(42vh, 1fr) minmax(32vh, 1fr); }
+  main.no-detail { grid-template-rows: minmax(0, 1fr); }
+  body:has(main:not(.no-detail)) .toolbar { display: none; }   /* a phone has no room for the filters and both panes */
   #panel-resize { display: none; }
   #panel { border-left: 0; border-top: 1px solid var(--line); }
   main.no-detail #panel { display: none; }

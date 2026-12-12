@@ -621,7 +621,7 @@
   // the simple view's (#299): some of them under shorter names, and the verdict in words
   const SIMPLE_LABELS = { mark: '', topic: 'Topic', writer: 'Pubs', reader: 'Subs', transport: 'Transport', latency: 'Latency', loss: 'Loss' };
   const levelSort = v => (v && v.level ? LEVEL_RANK.get('error') - LEVEL_RANK.get(v.level) : null);   // the worst first
-  const SIMPLE_COLUMNS = ((cols) => [...cols.slice(0, 3), cols[cols.length - 1], ...cols.slice(3, -1)])([   // Transport and Verdict right after Topic (#566)
+  const SIMPLE_COLUMNS = ((cols) => ['mark', 'topic', 'transport', 'verdict', 'writer', 'reader', 'latency', 'loss'].map(k => cols.find(c => c.key === k)).filter(Boolean))([   // Transport and Verdict right after Topic (#566)
     ...COLUMNS.filter(c => Object.hasOwn(SIMPLE_LABELS, c.key)).map(c => ({ ...c, label: SIMPLE_LABELS[c.key], ifAny: c.key === 'latency' || c.key === 'loss' })),
     { key: 'verdict', label: 'Verdict', get: v => (v.ghost ? '' : verdictText(verdictOf(v.pair))), sort: v => (v.ghost ? null : levelSort(verdictOf(v.pair))),
       group: g => { const v = topicVerdict(g.members, state.doc); return v ? v.text : ''; }, groupSort: g => levelSort(topicVerdict(g.members, state.doc)) },
@@ -2395,7 +2395,7 @@
   // an empty detail pane is collapsed under 900px (#566): the main view takes the whole width
   (function panelCollapse() {
     const main = document.querySelector('main'), node = panel.node();
-    const sync = () => main.classList.toggle('no-detail', node.children.length === 1 && node.firstElementChild.classList.contains('panel-empty'));
+    const sync = () => main.classList.toggle('no-detail', node.children.length === 0 || node.children.length === 1 && node.firstElementChild.classList.contains('panel-empty'));
     new MutationObserver(sync).observe(node, { childList: true });
     sync();
   })();
