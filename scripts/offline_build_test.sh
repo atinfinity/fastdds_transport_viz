@@ -111,6 +111,8 @@ docker run "${offline[@]}" --name "$tag-s3" -v "$work/pkgs:/pkgs:ro" "$image" ba
   core=/ws/fastdds_transport_viz/install/fastdds_transport_viz
   for f in lib/fastdds_transport_viz/transport_viz_web share/fastdds_transport_viz/web/index.html; do
     [ -e "$core/$f" ] || { echo "FAIL: $core/$f is not installed" >&2; exit 1; }
-  done'
+  done
+  "$core/lib/fastdds_transport_viz/transport_viz_hosts" --help >/dev/null \
+    || { echo "FAIL: transport_viz_hosts --help" >&2; exit 1; }'
 
 stage "offline build and test on $base passed"

@@ -505,6 +505,16 @@ run starts the longest first
   a UDPv4-only listener gets SHM, and a bounded SHM pair without data-sharing gets nothing,
   #248), `test_whatif.py` (what `whatif` predicts for a node with UDPv4 only, compared with the
   node restarted that way, #250).
+- `test_hosts_merge.py` / `test_hosts_cli.py` (#556): the library that merges the documents of several
+  agents (`hosts/transport_viz_merge.py`: ownership, pairs, flags, clock estimate) against the
+  anonymized `/latest.json` recordings in `test/fixtures/hosts/` (scenarios a, b and c of the
+  multi-host design, with the expected merged documents in `expected/` and `clock_samples.csv`), and
+  `transport_viz_hosts` itself (arguments, exit statuses, stderr warnings) against local HTTP servers;
+  the merged output is also validated against `schema/transport_viz_hosts.schema.json`. To add a
+  recording, anonymize it first: `python3 test/fixtures/hosts/anonymize.py IN.json OUT.json --name NAME
+  [--map MAP.json]` replaces real addresses with documentation addresses (RFC 5737), host and
+  process names with pseudonyms and `/home/<user>` with `/home/user`, and synthesizes `agent` from
+  `--name`; keep the `--map` file, which holds the real addresses, outside the repository.
 - `test_json_schema` / `test_json_schema_live.py`: sample and live `--json` output against
   `schema/transport_viz.schema.json`. Every key `render_json.cpp` writes has to be declared
   there: `stats.measured_instances` was rendered and parsed back for a whole issue's worth of

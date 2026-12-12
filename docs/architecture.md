@@ -445,7 +445,8 @@ src/fastdds_transport_viz/
                                    Chrome over CDP, cdp.js)
                                    (the `web` at the repository root is a symlink to this
                                    directory, so `web/...` paths still resolve)
-schema/                            JSON Schema for --json output
+schema/                            JSON Schema for --json output (and, as transport_viz_hosts.schema.json,
+                                   for the merged document of transport_viz_hosts)
 scripts/                           integration_test.sh (Docker scenarios),
                                    check_integration_shards.sh (its CI shards), render_examples.sh +
                                    ansi2svg.py (colored output examples), render_readme_gif.sh +

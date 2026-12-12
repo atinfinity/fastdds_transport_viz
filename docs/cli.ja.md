@@ -944,3 +944,62 @@ Web ビューアのグラフとは次の 3 点が違います。
 名前はネットワークや他人の文書から来ます。名前は引用符で囲んだラベルの中にだけ書き、制御文字は
 [テキスト出力](#names-with-control-characters)と同じ見える形にし、その形式が構文として読みうる文字はエスケープします
 (Mermaid では `#34;` の形)。識別子を名前から作ることはありません。
+
+## `transport_viz_hosts`: 複数ホストの文書を 1 つにする {#transport_viz_hosts-the-documents-of-several-hosts-as-one}
+
+`transport_viz_hosts` は、各ホストの `transport_viz_web` に `/latest.json` を問い合わせ、結合した文書を 1 つ出力します
+([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)、
+[#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539) の一部)。`ros2 transport` のコマンドではなく、
+独立した実行ファイルです。各ホストで `transport_viz_web` を動かしておきます
+([web viewer](web-viewer.ja.md#agent-and-clock-header))。このツール自身は観測せず、読むだけです。
+
+```bash
+ros2 run fastdds_transport_viz transport_viz_hosts \
+    --agent http://192.0.2.10:8765 --agent http://192.0.2.20:8765 --json
+```
+
+| オプション | 意味 |
+|---|---|
+| `--agent URL` | エージェント 1 つの `http://HOST[:PORT]` (ポート省略時は 80)。ホストの数だけ繰り返す。1 つ以上が必須で、`http` だけ受け付ける。同じ URL (末尾の `/` を除く) の重複はエラー |
+| `--json` | 結合した文書を 1 度出力して終了する。ほかの出力がまだ無いため、今は必須 |
+| `--samples N` | 時計の推定に使うエージェントごとの GET の回数。既定 16 (1 以上)。最初のリクエストから `--timeout` を過ぎたらそこまでのサンプルを残して打ち切る |
+| `--timeout SEC` | 1 回のリクエストのソケットタイムアウト兼、エージェント 1 台あたりのサンプル取得の時間枠。既定 5 (正の値)。普通に応答するエージェントなら 1 台あたり最大でおよそ 2 倍。タイムアウトはソケット操作ごとにかかるので、ごく少しずつ送ってくるエージェントではこれより長くなることがある |
+
+エージェントへは並列に、それぞれ 1 本の接続で問い合わせます。往復時間が最小だった応答からそのホストの時計のずれを求め、
+最後の応答の本文をそのホストの文書として使います。
+
+出力は `merged_schema_version: 1` の JSON 文書 1 つです (スキーマは `schema/transport_viz_hosts.schema.json`)。
+主なキーは次のとおりです。
+
+- `hosts`: `--agent` 1 つにつき 1 件で、オプションの順に並びます。`id`、エージェントが名乗る `name`、
+  `state` (`connected`、`unreachable`、`incompatible`。後ろの 2 つは `error` 付き)、`clock` の推定
+  (エージェントが時刻ヘッダーを返さないときは無い)、エージェント自身の `document` を持ちます。
+- `participants`: DDS の participant ごとに `owner` と `ownership` を持ちます。`ownership` は `assigned`
+  (1 つのエージェントが所有)、`ambiguous` (複数のエージェントが主張)、`unclaimed` (誰も主張しない) のどれかで、
+  ほかに `claimed_by` と `seen_by` があります。
+- `pairs`: 全エージェントのペアを `(domain, writer GUID, reader GUID)` で結合したもの。各エージェントの `views`、
+  両端を所有するエージェントを示す `authority` (無ければ null)、`flags` (`views-disagree`、`one-sided`、`ambiguous`) を持ちます。
+- `warnings`: 全体に関わる問題 (`host-id-collision` など)。
+
+participant の所有者の決め方、ペアでどの見方を採るか、多数決にしない理由といったルールは
+[マルチホスト設計](multi-host-design.md#merging-pairs) にあります (設計ページは英語です)。
+
+エージェントへは認証も暗号化も無い平文の HTTP で接続します。各 `transport_viz_web` は既定の `--bind 127.0.0.1` のままにし、
+SSH トンネル越しに接続してください。ループバックでない `--bind` については
+[web viewer のページ](web-viewer.ja.md#agent-and-clock-header) でも同じ注意をしています。
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 user@192.0.2.10 &
+ssh -N -L 8766:127.0.0.1:8765 user@192.0.2.20 &
+ros2 run fastdds_transport_viz transport_viz_hosts \
+    --agent http://127.0.0.1:8765 --agent http://127.0.0.1:8766 --json
+```
+
+使えないホストがあっても、ほかのホストは止まりません。そのホストは `state` 付きで `hosts` に残り、標準エラーに
+`warning: ...` の行が出ます。同じ名前を名乗るエージェントがあるときも同様です。
+
+| 終了コード | 意味 |
+|---|---|
+| 0 | 1 つ以上のエージェントが文書を返した (`state` が `connected` または `incompatible`) |
+| 1 | どのエージェントも応答しなかった |
+| 2 | 引数の誤り (`--agent` が無い、`--json` が無い、`http://HOST[:PORT]` でない URL、`--samples` が 1 未満、`--timeout` が正でない、同じ `--agent` の重複) |
