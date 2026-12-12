@@ -1813,7 +1813,7 @@ transport_viz advise: 4 actions, 0 codes without one (target jazzy)
 番号は、同じ変更を 2 つの言語で示したものです)。
 
 `--target` はツールではなく、観測対象のノードの ROS 2 ディストリビューションです。プロファイルの
-変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Lyrical 以降では
+変数は Humble と Jazzy では `FASTRTPS_DEFAULT_PROFILES_FILE`、Kilted 以降では
 `FASTDDS_DEFAULT_PROFILES_FILE` で、Humble のバイナリには statistics モジュールがありません。
 既定は `ROS_DISTRO`、無ければツールをビルドしたディストリビューションです。
 
