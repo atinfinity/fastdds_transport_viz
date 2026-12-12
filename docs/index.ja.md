@@ -29,6 +29,8 @@
 - **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS
   ([制限事項](limitations.ja.md))、負荷試験には向きません。他のツールの用途:
   [使い分け](comparison.ja.md#使い分け)。
+- **複数のマシンにあるノード。** [複数のホスト](multiple-hosts.ja.md): ホストごとにエージェント、
+  [`transport_viz_hosts`](cli.ja.md#transport_viz_hosts-the-documents-of-several-hosts-as-one) で文書を統合し、統合ビューで見る。
 
 ## すべてのページ
 
@@ -42,6 +44,7 @@
 - [テストでトランスポートを検証する](testing.ja.md) — `fastdds_transport_viz_cli.testing`: unittest、pytest、`launch_testing` から transport やポリシーを検証する
 - [予測の精度](prediction-accuracy.ja.md) — 予測が実測とどのくらい一致したか: Jazzy で検証できた participant 対 159 件中 159 件、およびこの数字の限界
 - [Data-sharing (zero-copy)](data-sharing.ja.md) — ROS 2 トピックが既定で `SHM` になる理由と data-sharing の有効化
+- [複数のホスト](multiple-hosts.ja.md) — 複数マシンのノードを 1 つの画面に: ホストごとのエージェント、`transport_viz_hosts`、統合ビュー
 - [Web viewer](web-viewer.ja.md) — `--json` 出力のグラフ表示とトピックごとにまとめた表、ライブモード (`transport_viz_web`) とその履歴、録画と再生 (`--record`)、Prometheus の `/metrics`、JSON スキーマ
 - [rqt パネル](rqt.ja.md) — ペアとその transport、問題を、rqt の他のパネルと並べて表示
 - [Foxglove 拡張](foxglove.ja.md) — `/transport_viz/document` の文書のペアの表を、ライブまたは bag から Foxglove のパネルに表示

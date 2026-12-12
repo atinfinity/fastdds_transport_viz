@@ -27,6 +27,8 @@ selected one (above: the detailed view, with the details pane on the right). The
 - **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux. No, for another RMW,
   another operating system ([limitations](limitations.md)) or a load test. What other
   tools are for: [which to use when](comparison.md#which-to-use-when).
+- **Nodes on several machines.** [Multiple hosts](multiple-hosts.md): one agent per host, the
+  documents merged by [`transport_viz_hosts`](cli.md#transport_viz_hosts-the-documents-of-several-hosts-as-one), the merged view.
 
 ## All pages
 
@@ -40,6 +42,7 @@ selected one (above: the detailed view, with the details pane on the right). The
 - [Asserting transports in tests](testing.md) — `fastdds_transport_viz_cli.testing`: assert a transport or a policy from unittest, pytest or `launch_testing`
 - [Prediction accuracy](prediction-accuracy.md) — how often the prediction matched the measurement: 159 of 159 verifiable participant pairs on Jazzy, and the limits of that number
 - [Data-sharing (zero-copy)](data-sharing.md) — why ROS 2 topics show `SHM` by default and how to enable data-sharing
+- [Multiple hosts](multiple-hosts.md) — the nodes of several machines in one view: an agent per host, `transport_viz_hosts`, the merged view
 - [Web viewer](web-viewer.md) — graph view and a topic-grouped table of `--json` output in the browser, live mode (`transport_viz_web`) and its history, recording and replay (`--record`), Prometheus `/metrics`, JSON schema
 - [rqt panel](rqt.md) — the pairs, their transports and their problems next to the other panels of rqt
 - [Foxglove extension](foxglove.md) — the pair table of the documents on `/transport_viz/document`, live or from a bag, in a Foxglove panel

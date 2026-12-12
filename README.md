@@ -79,6 +79,7 @@ listed under Forthcoming in the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.
 - **[For CI](docs/cli.md#check-a-policy-of-expected-transports)**: `check` against a policy, `diff` of two runs, `--json` with a schema, `--csv`.
 - **[Live](docs/web-viewer.md)**: `--watch` in the terminal, a web viewer with recordings, Prometheus `/metrics`, an [rqt panel](docs/rqt.md), a [Foxglove extension](docs/foxglove.md).
 - **[For assistants](docs/mcp.md)**: `ros2 transport mcp`, a Model Context Protocol server.
+- **[Multiple hosts](docs/multiple-hosts.md)**: the documents of several hosts merged into one, in the web viewer or as JSON.
 - **The environment**: [shared memory](docs/how-it-works.md#shared-memory-of-the-environment), [kernel counters](docs/how-it-works.md#kernel-counters-of-the-host), [discovery load](docs/how-it-works.md#discovery-load).
 
 | ROS 2 distro | Fast DDS | Notes |
