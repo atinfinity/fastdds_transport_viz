@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Keyboard and screen reader access in the web viewer (#566): the tabs are a tablist moved with
+  Left, Right, Home and End, the Pairs rows and the graph's arrows, nodes and junctions take focus and
+  open their panel on Enter or Space with a visible focus ring, and a screen reader hears the topic and
+  pair counts when they change.
 * Web viewer empty state and load errors (#566): opened with no ``?src=``, ``?sample=`` or ``?live=``
   the page is empty, with Open…, Load sample and a drop hint, instead of showing the sample as if it
   were the reader's own capture (``?sample=1`` opens it, with a SAMPLE chip). A failed load is
@@ -28,7 +32,11 @@ Forthcoming
   ``ros_discovery_info`` observers) prints one ``warning:`` line on stderr instead of passing
   silently. This does not fix the rare SIGSEGV at exit (7 in 2000 runs of ``--timeout 0.3`` under
   load on arm64 before, 2 in 2000 after): it happens in a Fast DDS 3.x TypeLookup thread while a
-  participant is deleted, after the output was written, and stays open in #559.
+  participant is deleted, after the output was written; see the next item.
+* Fix the rare exit status 139 (245 through ``ros2 run``; SIGSEGV) after complete output on
+  Fast DDS 3.x before 3.6.3 (3.2.x: before 3.2.6) (#559): deleting a participant there can
+  SIGSEGV in a TypeLookup thread (fixed upstream by eProsima/Fast-DDS@3b4966787c). After the output is flushed, a SIGSEGV of the
+  teardown ends the process with the run's own status and a ``warning:`` line on stderr.
 * ``transport_viz_web`` stops cleanly on SIGINT, SIGTERM and SIGHUP (part of #559): the handler
   asks the server to shut down instead of raising, which Python could drop inside a weakref
   callback and leave the server running; a stop by signal exits 0 without the ``stream ended`` line.
