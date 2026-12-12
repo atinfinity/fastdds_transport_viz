@@ -51,7 +51,7 @@ def translate_nav(nav, titles):
             raise SystemExit(f'zensical.toml: [i18n.ja.nav] has no entry for "{title}"')
         if isinstance(value, list):
             value = translate_nav(value, titles)
-        out.append({titles.get(title, title): value})
+        out.append({titles[title]: value})
     return out
 
 
