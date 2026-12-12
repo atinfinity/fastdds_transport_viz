@@ -164,8 +164,9 @@ install(DIRECTORY config DESTINATION share/${PROJECT_NAME} PATTERN "*.in" EXCLUD
 if(BUILD_TESTING)
   # SPDX-License-Identifier headers (not ament_copyright's full-boilerplate template) on
   # our own files; third_party/ is vendored and keeps its own upstream style.
-  # flake8 and pep257 are added below for test/ only: web/ (serve.py, a standalone script
-  # with its own style) is in the package directory now but is not linted, as before the move.
+  # flake8 and pep257 are added below for test/ and hosts/ only: web/ (serve.py, a standalone
+  # script with its own style) is in the package directory now but is not linted, as before the
+  # move. hosts/ is new library and tool code in the style of test/, so it is linted.
   set(AMENT_LINT_AUTO_EXCLUDE ament_cmake_copyright ament_cmake_flake8 ament_cmake_pep257)
   # ament_cpplint/ament_uncrustify match EXCLUDE via a non-recursive glob.glob() against
   # each already-discovered file's path, so a bare directory name does not prune it;
@@ -175,8 +176,8 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
   find_package(ament_cmake_flake8 REQUIRED)
   find_package(ament_cmake_pep257 REQUIRED)
-  ament_flake8(test)
-  ament_pep257(test)
+  ament_flake8(test hosts)
+  ament_pep257(test hosts)
 
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_decision test/test_decision.cpp)
@@ -261,6 +262,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
+  ament_add_pytest_test(test_hosts_merge test/test_hosts_merge.py)
   # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
   # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
   # pytest-xdist spreads its tests over four processes where it is installed (a test_depend,
