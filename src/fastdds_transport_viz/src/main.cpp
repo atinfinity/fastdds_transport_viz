@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <termios.h>
+#include <signal.h>
 #include <unistd.h>
 
 #include <csignal>
@@ -83,7 +84,8 @@ volatile std::sig_atomic_t g_teardown_rc = 0;
 extern "C" void on_teardown_segv(int)
 {
   static const char msg[] =
-    "warning: SIGSEGV in the Fast DDS teardown at exit ignored (fixed in Fast DDS 3.6.3, #559)\n";
+    "warning: SIGSEGV in the Fast DDS teardown at exit ignored; the output was complete "
+    "(fixed in Fast DDS 3.6.3, #559)\n";
   ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
   (void)ignored;
   _exit(g_teardown_rc);
@@ -2490,8 +2492,15 @@ int observe(int argc, char ** argv, Options & o)
     std::cout.flush();
     std::cerr.flush();
     std::fflush(nullptr);
+#ifndef __SANITIZE_ADDRESS__
+    // Not under ASan, whose report of the fault must not be lost.
     g_teardown_rc = rc;
-    std::signal(SIGSEGV, on_teardown_segv);
+    struct sigaction sa{};
+    sa.sa_handler = on_teardown_segv;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESETHAND;  // a fault inside the handler gets the default action
+    sigaction(SIGSEGV, &sa, nullptr);
+#endif
 #endif
   }
   rclcpp::shutdown();

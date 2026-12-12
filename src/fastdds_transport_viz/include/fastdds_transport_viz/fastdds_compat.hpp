@@ -104,8 +104,9 @@
 
 /// Fast DDS 3.x before 3.6.3 (3.2.x: before 3.2.6) can SIGSEGV while a participant is deleted:
 /// ~TypeLookupManager deletes its endpoints before the reply thread is stopped. Fixed upstream
-/// by 3b4966787c (v3.6.3, v3.2.6). The tool skips the DDS teardown at exit where this is set
-/// (#559). Remove when the distributed packages carry the fix.
+/// by 3b4966787c (v3.6.3, v3.2.6). Where this is set, a SIGSEGV during the teardown at exit
+/// ends the process with the run's status and a warning (#559). Remove when the distributed
+/// packages carry the fix.
 #if FASTDDS_VERSION_MAJOR == 3 && ((FASTDDS_VERSION_MINOR == 2 && FASTDDS_VERSION_MICRO < 6) || \
   (FASTDDS_VERSION_MINOR != 2 && (FASTDDS_VERSION_MINOR < 6 || \
   (FASTDDS_VERSION_MINOR == 6 && FASTDDS_VERSION_MICRO < 3))))
