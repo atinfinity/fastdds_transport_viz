@@ -38,6 +38,28 @@ def parse_agent(url):
     return parts.hostname, parts.port or 80
 
 
+def sample_once(conn, estimator):
+    """
+    GET /latest.json once on ``conn``, feed the clock sample to ``estimator``, return the body.
+
+    Raises OSError, http.client.HTTPException or ValueError when the request or the body fails.
+    """
+    w0, m0 = time.time_ns(), time.monotonic_ns()
+    conn.request('GET', '/latest.json')
+    response = conn.getresponse()
+    w1, m1 = time.time_ns(), time.monotonic_ns()
+    body = response.read()
+    if response.status != 200:
+        raise OSError('HTTP %d %s' % (response.status, response.reason))
+    stamp = response.getheader(TIME_HEADER)
+    if stamp is not None:
+        try:
+            estimator.add(int(stamp), w0, w1, m0, m1)
+        except ValueError:
+            pass
+    return json.loads(body.decode('utf-8'))
+
+
 def fetch(url, samples, timeout):
     """
     Fetch /latest.json ``samples`` times over one connection and return a host dict.
@@ -55,20 +77,7 @@ def fetch(url, samples, timeout):
         for i in range(max(samples, 1)):
             if i and time.monotonic() - first > timeout:
                 break  # the whole sampling is bounded by the timeout too
-            w0, m0 = time.time_ns(), time.monotonic_ns()
-            conn.request('GET', '/latest.json')
-            response = conn.getresponse()
-            w1, m1 = time.time_ns(), time.monotonic_ns()
-            body = response.read()
-            if response.status != 200:
-                raise OSError('HTTP %d %s' % (response.status, response.reason))
-            stamp = response.getheader(TIME_HEADER)
-            if stamp is not None:
-                try:
-                    estimator.add(int(stamp), w0, w1, m0, m1)
-                except ValueError:
-                    pass
-            document = json.loads(body.decode('utf-8'))
+            document = sample_once(conn, estimator)
     except (OSError, http.client.HTTPException, ValueError) as e:
         return {'key': url, 'name': name, 'state': 'unreachable',
                 'error': '%s: %s' % (type(e).__name__, e) if str(e) else type(e).__name__}

@@ -23,10 +23,13 @@ least two agents have a document of the domain).
 """
 import collections
 import hashlib
+import statistics
 
 MERGED_SCHEMA_VERSION = 1
 SUPPORTED_SCHEMA_VERSION = 1
 CLOCK_WINDOW = 16
+INTERVAL_WINDOW = 8
+STALE_FACTOR = 3
 
 USABLE_STATES = ('connected', 'stale')
 
@@ -77,6 +80,85 @@ class ClockEstimator:
         rtt, offset = min(self._samples, key=lambda s: s[0])
         return {'offset_ns': offset, 'error_ns': rtt // 2, 'rtt_ns': rtt,
                 'samples': len(self._samples)}
+
+
+class HostTracker:
+    """
+    Decide the state of one agent that is polled repeatedly; the clock comes as arguments.
+
+    ``success`` and ``failure`` take ``now_ns`` (a monotonic time). The interval is the median
+    of the last ``INTERVAL_WINDOW`` gaps of ``observed_at_ns``. When more than
+    ``STALE_FACTOR`` intervals of monotonic time passed since the last new document, the host
+    is ``stale`` if the last GET succeeded (the document is kept) and ``unreachable`` if it
+    failed (the document is dropped, ``error`` is set). Failures within that time change
+    nothing. With fewer than two documents there is no interval, so no ``stale``, and a failure
+    is ``unreachable`` at once. A new ``boot_id`` drops only the interval history.
+    """
+
+    def __init__(self, key, name):
+        """Track the agent of ``key`` (its URL) called ``name``."""
+        self.key = key
+        self.name = name
+        self.document = None
+        self.clock = None
+        self.error = None
+        self._observed = []
+        self._boot_id = None
+        self._last_new = None
+        self._last_ok = False
+
+    def success(self, document, clock, now_ns):
+        """Record a GET that returned ``document``; return True if it is a new document."""
+        agent = document.get('agent') if isinstance(document, dict) else None
+        boot_id = agent.get('boot_id') if isinstance(agent, dict) else None
+        observed = document.get('observed_at_ns') if isinstance(document, dict) else None
+        self._last_ok = True
+        self.error = None
+        self.clock = clock
+        if self.document is not None and boot_id != self._boot_id:
+            self._observed = []
+        self._boot_id = boot_id
+        is_new = (self.document is None or observed is None
+                  or not self._observed or observed != self._observed[-1])
+        self.document = document
+        if is_new:
+            self._last_new = now_ns
+            if isinstance(observed, int):
+                self._observed.append(observed)
+                del self._observed[:-(INTERVAL_WINDOW + 1)]
+        return is_new
+
+    def failure(self, error, now_ns):
+        """Record a GET that failed with the text ``error``."""
+        self._last_ok = False
+        self.error = error
+        if self._last_new is None:
+            self._last_new = now_ns
+
+    def interval_ns(self):
+        """Return the median gap of ``observed_at_ns``, or None before two documents."""
+        gaps = [b - a for a, b in zip(self._observed, self._observed[1:]) if b > a]
+        return statistics.median(gaps) if gaps else None
+
+    def host(self, now_ns):
+        """Return the input of ``merge`` for this agent at the monotonic time ``now_ns``."""
+        interval = self.interval_ns()
+        state = 'connected'
+        if self.document is None:
+            state = 'unreachable'
+        elif interval is None:
+            if not self._last_ok:
+                state = 'unreachable'
+        elif now_ns - self._last_new > STALE_FACTOR * interval:
+            state = 'stale' if self._last_ok else 'unreachable'
+        entry = {'key': self.key, 'name': self.name, 'state': state}
+        if state == 'unreachable':
+            entry['error'] = self.error or 'no document yet'
+        else:
+            entry['document'] = self.document
+            if self.clock is not None:
+                entry['clock'] = self.clock
+        return entry
 
 
 def _prefix(guid):
