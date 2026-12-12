@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Keyboard and screen reader access in the web viewer (#566): the tabs are a tablist moved with
+  Left, Right, Home and End, the Pairs rows and the graph's arrows, nodes and junctions take focus and
+  open their panel on Enter or Space with a visible focus ring, and a screen reader hears the topic and
+  pair counts when they change.
 * Web viewer empty state and load errors (#566): opened with no ``?src=``, ``?sample=`` or ``?live=``
   the page is empty, with Open…, Load sample and a drop hint, instead of showing the sample as if it
   were the reader's own capture (``?sample=1`` opens it, with a SAMPLE chip). A failed load is

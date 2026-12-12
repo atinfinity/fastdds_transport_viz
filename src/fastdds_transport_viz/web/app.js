@@ -171,6 +171,7 @@
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
   const nodeTag = n => !n.server && clientParticipants(n).length ? 'client' : '';
   const locatorText = l => `${l.kind} ${l.address}:${l.port}`;
+  const pairSelected = d => (d.group ? null : String(isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d)));
   const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''} ${!d.ghost && isFresh([d]) ? 'fresh' : ''}`);
 
   /** The cell `id` (`cell|<key>|<s>|<t>`) of the matrix of its process (#510). */
@@ -179,6 +180,21 @@
     if (!key) return null;
     return matrixFor(scene, key).cells.find(c => c.id === id) || null;
   }
+  /** Enter or Space on a keyboard-focused item does what a click on it does (#566). */
+  const onActivate = fn => (ev, d) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.target !== ev.currentTarget) return;
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    fn(ev, d);
+  };
+  /** The spoken name of an arrow: the topic, the ends, the transport (#566). */
+  function edgeAria(d) {
+    const topic = d.ghost ? d.ghost.key.topic : d.pairs && d.pairs.length === 1 ? d.pairs[0].topic.topic : `${d.pairs ? d.pairs.length : 0} topics`;
+    const ends = d.names ? d.names.join(' → ') : `${d.source} → ${d.target}`;
+    return `${topic}: ${ends}${d.ghost ? ', removed' : d.transport ? `, ${d.transport}` : ''}`;
+  }
+
   /** The tooltip of an arrow in the simple view: the verdict first (#299). */
   function edgeTitle(d) {
     const ends = d.names ? d.names.join(' → ') : `${d.source} → ${d.target}`;
@@ -262,7 +278,9 @@
     edgeSel.exit().remove();
     const edgesAll = edgeEnter.merge(edgeSel)
       .attr('class', edgeClass)
+      .attr('tabindex', 0).attr('role', 'button').attr('aria-label', edgeAria)
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id }); })
+      .on('keydown', onActivate((ev, d) => select({ kind: d.ghost ? 'ghost' : 'edge', id: d.id })))
       // the pill layer ignores the pointer, so a hovered spoke tells its pill copy (shown in lod-far by `.hover`)
       .on('mouseenter', function () { setCopyHover(this, true); })
       .on('mouseleave', function () { setCopyHover(this, false); });
@@ -367,7 +385,9 @@
     jEnter.append('title');
     jSel.exit().remove();
     const jAll = jEnter.merge(jSel).attr('class', junctionClass)
+      .attr('tabindex', 0).attr('role', 'button').attr('aria-label', d => `${d.topic}: ${d.pubs} pub, ${d.subs} sub`)
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'junction', id: d.id, ids: junctionPairIds(edges, d.id) }); })
+      .on('keydown', onActivate((ev, d) => select({ kind: 'junction', id: d.id, ids: junctionPairIds(edges, d.id) })))
       .attr('transform', d => `translate(${d.x},${d.y})`);
     jAll.select('text').text(d => d.topic);
     jAll.select('title').text(d => `${d.topic}\n${d.pubs} pub, ${d.subs} sub, ${d.pairs} pairs`);
@@ -399,7 +419,9 @@
     const nodesAll = nodeEnter.merge(nodeSel)
       .attr('class', nodeClass)
       .attr('transform', d => `translate(${d.p.x},${d.p.y})`)
-      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'node', id: d.n.id }); });
+      .attr('tabindex', 0).attr('role', 'button').attr('aria-label', d => d.n.name)
+      .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'node', id: d.n.id }); })
+      .on('keydown', onActivate((ev, d) => select({ kind: 'node', id: d.n.id })));
     // a Discovery Server is a pill, its second line its first locator instead of a pid
     nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
@@ -664,13 +686,18 @@
     const tr = d3.select('#pairs-body').selectAll('tr').data(rows, d => d.id);
     const trEnter = tr.enter().append('tr');
     tr.exit().remove();
+    const rowActivate = (ev, d) => {
+      if (!d.group) { select({ kind: d.ghost ? 'ghost' : 'pair', id: d.id }); return; }
+      if (d.collapsed) state.collapsed.delete(d.group.key); else state.collapsed.add(d.group.key);
+      render();
+    };
     const trAll = trEnter.merge(tr)
       .attr('class', rowClass)
-      .on('click', (ev, d) => {
-        if (!d.group) { select({ kind: d.ghost ? 'ghost' : 'pair', id: d.id }); return; }
-        if (d.collapsed) state.collapsed.delete(d.group.key); else state.collapsed.add(d.group.key);
-        render();
-      });
+      .attr('tabindex', 0)
+      .attr('aria-selected', pairSelected)
+      .attr('aria-expanded', d => (d.group ? String(!d.collapsed) : null))
+      .on('click', rowActivate)
+      .on('keydown', onActivate(rowActivate));
     trAll.order();
     const td = trAll.selectAll('td').data(d => columns.map(c => ({ c, v: d })));
     td.exit().remove();
@@ -1318,13 +1345,26 @@
   // the empty state (no ?src, ?sample or ?live, or a load that failed) and the SAMPLE chip (#566)
   let emptyWanted = false, sampleRequested = false, sampleActive = false;
 
+  /** The active tab: the class, aria-selected and the roving tabindex move together (#566). */
+  function syncTabs(view) {
+    d3.selectAll('.tab').classed('active', function () { return this.dataset.view === view; })
+      .attr('aria-selected', function () { return String(this.dataset.view === view); })
+      .attr('tabindex', function () { return this.dataset.view === view ? '0' : '-1'; });
+  }
+  /** A summary for a screen reader, written only when it differs, so a live frame that changes nothing says nothing. */
+  function announceMeta(text) {
+    const el = document.getElementById('meta-live');
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
   function renderMeta() {
     const d = state.doc;
-    if (!d) { d3.select('#meta').text('no document loaded'); document.getElementById('status').hidden = true; return; }
+    if (!d) { d3.select('#meta').text('no document loaded'); announceMeta(''); document.getElementById('status').hidden = true; return; }
     const n = d.topics.reduce((a, t) => a + t.pairs.length, 0);
     const c = state.changes;
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
     const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
+    announceMeta(`${d.topics.length} topics, ${n} pairs`);
     d3.select('#meta').html(
       (sampleActive ? stat('SAMPLE', 'sample') : '') + stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
       stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
@@ -1361,7 +1401,7 @@
     if (renderMergedChrome()) { rendered(); return; }
     renderMeta();
     renderToolbar();
-    d3.selectAll('.tab').classed('active', function () { return this.dataset.view === state.view; });
+    syncTabs(state.view);
     d3.select('#graph-view').attr('hidden', state.view === 'graph' ? null : true);
     d3.select('#table-view').attr('hidden', state.view === 'table' ? null : true);
     d3.select('#problems-view').attr('hidden', state.view === 'problems' ? null : true);
@@ -1446,7 +1486,7 @@
     // a selection inside a summarised process draws its inside arrows (#499): draw again
     if (state.view === 'graph' && drawnIds() !== before) { render(); return; }
     applyFocus();
-    d3.select('#pairs-body').selectAll('tr').attr('class', rowClass);
+    d3.select('#pairs-body').selectAll('tr').attr('class', rowClass).attr('aria-selected', pairSelected);
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
       .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));
     renderPanel(state.scene);
@@ -1575,11 +1615,12 @@
     d3.select('#merged-view').attr('hidden', table ? null : true);
     if (on) renderBand();
     if (!table) return false;
-    d3.selectAll('.tab').classed('active', function () { return this.dataset.view === 'merged'; });
+    syncTabs('merged');
     for (const id of ['graph-view', 'table-view', 'problems-view']) d3.select('#' + id).attr('hidden', true);
     d3.select('#table-tools').attr('hidden', true);
     d3.select('#problems-tools').attr('hidden', true);
     const rows = MERGED.mergedRows(mg.doc);
+    announceMeta(`${mg.doc.hosts.length} hosts, ${rows.length} pairs`);
     d3.select('#meta').html([`${mg.doc.hosts.length} hosts`, `${rows.length} pairs`, `${rows.filter(r => r.warn).length} flagged`]
       .map(t => `<span class="stat">${escapeHtml(t)}</span>`).join(''));
     document.getElementById('status').hidden = true;
@@ -2279,6 +2320,17 @@
   d3.selectAll('.tab').on('click', function () {
     if (this.dataset.view === 'merged') { showMergedTable(); return; }
     state.view = this.dataset.view; state.fresh = null; render();   // a view shown late does not play the newest frame's animation again
+  }).on('keydown', function (ev) {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const tabs = [...document.querySelectorAll('.tab')].filter(t => !t.hidden);
+    const i = tabs.indexOf(this);
+    const to = ev.key === 'ArrowRight' ? (i + 1) % tabs.length : ev.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length :
+      ev.key === 'Home' ? 0 : ev.key === 'End' ? tabs.length - 1 : -1;
+    if (to < 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();   // the timeline steps on the arrow keys
+    tabs[to].click();
+    tabs[to].focus();
   });
   // typing re-renders once per pause of FILTER_DEBOUNCE_MS, or at once on Enter / blur (#136)
   const FILTER_DEBOUNCE_MS = 100;
