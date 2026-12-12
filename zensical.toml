@@ -108,7 +108,7 @@ custom_fences = [
 # without a .ja.md translation are served in English under /ja/ as well.
 [i18n.ja.nav]
 "Home" = "ホーム"
-"Get started" = "はじめる"
+"Get started" = "導入"
 "Diagnose" = "診断する"
 "Automate (CI)" = "自動化 (CI)"
 "Viewers and integrations" = "ビューアと連携"
