@@ -46,6 +46,9 @@ def translate_nav(nav, titles):
     out = []
     for item in nav:
         (title, value), = item.items()
+        if title not in titles:
+            # a nav title without a ja entry would show in English on the Japanese site
+            raise SystemExit(f'zensical.toml: [i18n.ja.nav] has no entry for "{title}"')
         if isinstance(value, list):
             value = translate_nav(value, titles)
         out.append({titles.get(title, title): value})
