@@ -103,7 +103,8 @@ void end_on_teardown_segv([[maybe_unused]] int rc)
   std::fflush(nullptr);
 #ifndef __SANITIZE_ADDRESS__
   g_teardown_rc = rc;
-  struct sigaction sa{};
+  struct sigaction sa;
+  std::memset(&sa, 0, sizeof(sa));
   sa.sa_handler = on_teardown_segv;
   sigemptyset(&sa.sa_mask);
   sa.sa_flags = SA_RESETHAND;  // a fault inside the handler gets the default action
