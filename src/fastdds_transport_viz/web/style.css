@@ -435,7 +435,7 @@ header .stat.sample { border-color: var(--accent); color: var(--accent); font-we
 #pairs-table tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #graph g.edge:focus-visible, #graph g.node:focus-visible, #graph g:focus-visible { outline: none; }
-#graph g.node:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
-#graph g.edge:focus-visible path.main { stroke: var(--accent); stroke-width: 4; }
-#graph g.edge:focus-visible path.halo { stroke: var(--accent); stroke-opacity: .35; }
-#graph g:focus-visible circle.dot { stroke: var(--accent); stroke-width: 3; }
+#graph g.node:focus-visible rect { stroke: var(--fg); stroke-width: 3; stroke-dasharray: 5 3; }
+#graph g.edge:focus-visible path.main { stroke: var(--fg); stroke-width: 4; stroke-dasharray: 6 3; }
+#graph g.edge:focus-visible path.halo { stroke: var(--fg); stroke-opacity: .35; }
+#graph g:focus-visible circle.dot { stroke: var(--fg); stroke-width: 3; stroke-dasharray: 3 2; }

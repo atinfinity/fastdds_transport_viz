@@ -683,7 +683,9 @@
     head.enter().append('th').merge(head)
       .text(d => `${d.label}${state.sort.key === d.key ? (state.sort.asc ? ' ▲' : ' ▼') : ''}`)
       .on('click', (ev, d) => { state.sort = { key: d.key, asc: state.sort.key === d.key ? !state.sort.asc : true }; render(); });
-    const tr = d3.select('#pairs-body').selectAll('tr').data(rows, d => d.id);
+    const pbody = d3.select('#pairs-body');
+    const focusedRow = document.activeElement && pbody.node().contains(document.activeElement) ? document.activeElement : null;
+    const tr = pbody.selectAll('tr').data(rows, d => d.id);
     const trEnter = tr.enter().append('tr');
     tr.exit().remove();
     const rowActivate = (ev, d) => {
@@ -697,8 +699,18 @@
       .attr('aria-selected', pairSelected)
       .attr('aria-expanded', d => (d.group ? String(!d.collapsed) : null))
       .on('click', rowActivate)
-      .on('keydown', onActivate(rowActivate));
+      .on('keydown', (ev, d) => {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          const next = ev.key === 'ArrowDown' ? ev.currentTarget.nextElementSibling : ev.currentTarget.previousElementSibling;
+          if (next) next.focus();
+          ev.preventDefault();
+          return;
+        }
+        onActivate(rowActivate)(ev, d);
+      });
     trAll.order();
+    if (focusedRow && focusedRow.isConnected && document.activeElement !== focusedRow) focusedRow.focus();   // a row that moved
     const td = trAll.selectAll('td').data(d => columns.map(c => ({ c, v: d })));
     td.exit().remove();
     td.enter().append('td').merge(td)
@@ -2322,6 +2334,7 @@
     state.view = this.dataset.view; state.fresh = null; render();   // a view shown late does not play the newest frame's animation again
   }).on('keydown', function (ev) {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (!this.matches(':focus-visible')) return;   // a tab the mouse focused leaves the arrows to the timeline
     const tabs = [...document.querySelectorAll('.tab')].filter(t => !t.hidden);
     const i = tabs.indexOf(this);
     const to = ev.key === 'ArrowRight' ? (i + 1) % tabs.length : ev.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length :
