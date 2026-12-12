@@ -78,7 +78,7 @@ class TestAdvise(Base):
 
     def wait_for_pair(self, topic, writer, reader, transport):
         doc = {}
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + 60   # each wait; the ctest TIMEOUT holds them all
         while time.monotonic() < deadline:
             doc = transport_viz_json()
             try:

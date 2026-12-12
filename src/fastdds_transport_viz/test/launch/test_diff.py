@@ -60,7 +60,7 @@ class TestDiff(Base):
 
     def capture(self, path, reader_node):
         """--json with a /chatter pair whose reader is `reader_node`, written to `path`."""
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + 60   # each wait; the ctest TIMEOUT holds them all
         while time.monotonic() < deadline:
             doc = transport_viz_json(['--topic', '^/chatter$'])
             chatter = next((t for t in doc['topics'] if t['topic'] == '/chatter'), None)

@@ -39,7 +39,7 @@ class TestDataSharingStats(Base):
 
     def test_datasharing_is_certain(self):
         doc = None
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + 60   # each wait; the ctest TIMEOUT holds them all
         while time.monotonic() < deadline:
             doc = transport_viz_json(['--stats'], timeout=6.0)
             t = next((t for t in doc['topics'] if t['topic'] == '/bounded'), None)
