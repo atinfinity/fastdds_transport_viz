@@ -216,6 +216,7 @@ def make_handler(hub):
     """Return the request handler class serving ``hub``."""
 
     class Handler(BaseHTTPRequestHandler):
+
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
             if path == '/merged.json':
