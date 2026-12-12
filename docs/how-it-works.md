@@ -11,6 +11,22 @@ listens to endpoint discovery, which carries every remote writer's/reader's **an
 locators** (`UDPv4`, `SHM`, ...) and QoS. It then applies the rules Fast DDS uses to match
 each writer → reader pair and select its transport.
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    NODES["ROS 2 nodes<br/>writers and readers"]
+    EP["endpoint discovery<br/>announced locators and QoS"]
+    TOOL["transport_viz<br/>its own DomainParticipant"]
+    RULES["decision rules<br/>match each writer → reader pair<br/>and select its transport"]
+    OUT["table / --json"]
+    STAT["statistics topics<br/>(--stats)"]
+    NODES --> EP
+    EP --> TOOL
+    TOOL --> RULES
+    RULES --> OUT
+    STAT -.-> RULES
+```
+
 ## Decision rules
 
 The order of the rules is also in the `--json` document, as `decision_rules`: the questions and, of
@@ -20,6 +36,42 @@ every answer, the codes that tell it. The web viewer draws the
 the order in which the [statistics](statistics.md) judge a pair, ending in `confirmed`, `replaced`
 or `unchanged` for the predicted transport
 ([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309)).
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart TD
+    R0{"0. one type?<br/>TypeInformation if both announce it,<br/>otherwise the type name"}
+    N0["NONE<br/>type-information-mismatch<br/>type-name-mismatch"]
+    R1{"1. QoS match?"}
+    N1["NONE<br/>qos-incompatible-…"]
+    R2{"2. same host?<br/>first 4 bytes of the GUID prefix"}
+    R3{"3. both data-sharing, domain ids<br/>intersect or one announces none?"}
+    R3X{"seen in different<br/>/dev/shm?"}
+    R4{"4. both announce<br/>a SHM locator?"}
+    R4X{"seen in different<br/>IPC namespaces?"}
+    SPLIT["NONE<br/>shm-ipc-namespace-split"]
+    DS["DATA_SHARING"]
+    SHM["SHM"]
+    R5{"5. a network locator kind of the reader<br/>that the writer also speaks?"}
+    NET["UDPv4 / UDPv6 /<br/>TCPv4 / TCPv6"]
+    N6["6. NONE<br/>nothing in common"]
+    R0 -->|"no"| N0
+    R0 -->|"yes"| R1
+    R1 -->|"no"| N1
+    R1 -->|"yes"| R2
+    R2 -->|"no"| R5
+    R2 -->|"yes"| R3
+    R3 -->|"yes"| R3X
+    R3 -->|"no"| R4
+    R3X -->|"yes"| SPLIT
+    R3X -->|"no"| DS
+    R4 -->|"yes"| R4X
+    R4 -->|"no"| R5
+    R4X -->|"yes"| SPLIT
+    R4X -->|"no"| SHM
+    R5 -->|"yes"| NET
+    R5 -->|"no"| N6
+```
 
 0. **Does Fast DDS take the two for one type?** It asks this in one of two ways
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213)):
@@ -125,6 +177,24 @@ hands it over inside the domain participant factory (`intraprocess_delivery`, `F
 default, which `rmw_fastrtps` does not change). It also beats data-sharing -
 `ReaderLocator::start` clears the data-sharing flag for a local reader, so the writer fills
 its shared history and never notifies the reader through the segment.
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    subgraph PROC["first 8 bytes equal = same process"]
+        subgraph HOST["first 4 bytes = host id (rule 2)"]
+            B01["[0-1]<br/>vendor id 01.0f"]
+            B23["[2-3]<br/>derived from the host"]
+        end
+        B45["[4-5]<br/>low bytes of the pid"]
+        B67["[6-7]<br/>std::random_device value,<br/>once per process"]
+    end
+    B811["[8-11]<br/>participant id"]
+    B01 --> B23
+    B23 --> B45
+    B45 --> B67
+    B67 --> B811
+```
 
 The tool recognises such a pair from the GUID prefixes alone. An eProsima prefix is
 `[0-1]` the vendor id `01.0f`, `[2-3]` a value derived from the host (with the vendor id,
@@ -266,6 +336,33 @@ identical text. `rcl_action` builds an action out of five members under `<action
 -- the `send_goal`, `cancel_goal` and `get_result` services and the `feedback` and `status`
 topics -- so an action is eight DDS topics and sixteen endpoints.
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    SVC["service"]
+    RQ["rq/…Request"]
+    RR["rr/…Reply"]
+    SVCT["2 DDS topics"]
+    ACT["action<br/>5 members under …/_action/"]
+    SG["send_goal, cancel_goal,<br/>get_result<br/>(3 services)"]
+    FB["feedback<br/>(topic)"]
+    ST["status<br/>(topic)"]
+    ACTT["8 DDS topics<br/>16 endpoints"]
+    ROW["--all<br/>one row per group<br/>per client-server pair"]
+    SVC --> RQ
+    SVC --> RR
+    RQ --> SVCT
+    RR --> SVCT
+    ACT --> SG
+    ACT --> FB
+    ACT --> ST
+    SG --> ACTT
+    FB --> ACTT
+    ST --> ACTT
+    SVCT --> ROW
+    ACTT --> ROW
+```
+
 `--all` collects them into one row per group per client-server pair
 ([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84); here the detailed view,
 `--view detailed`):
@@ -377,6 +474,18 @@ them. Then name the peer with its port among the initial peers of the profile, o
 `useBuiltinTransports` false, so declare an SHM transport beside it or SHM is gone. If the
 tool cannot see the nodes, `ros2 topic list` in that environment will not either. For hosts on a network without multicast see
 [development.md](development.md#two-physical-hosts).
+
+<!-- keep in sync with the text below -->
+```mermaid
+sequenceDiagram
+    participant N as node participant
+    participant T as transport_viz
+    Note over N: announces itself 6 times in its first 0.5 s, then every 3 s
+    N-->>T: answers a new participant at once
+    Note over N,T: this first exchange is sometimes missed
+    N->>T: next announcement, within 3 s (phase unknown)
+    Note over T: observes at least 3 s + 0.5 s margin = 3.5 s
+```
 
 Every one-shot run observes for at least 3.5 s before it stops on quiet, whatever the
 discovery range, static peers or distribution, Humble included, which the default `--timeout`
@@ -592,6 +701,33 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   !shm-stale-files: 117 file(s) without a living owner, run 'fastdds shm clean'
 ```
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart TD
+    ROOT["/dev/shm"]
+    SEG["segment<br/>one per participant"]
+    PORT["port ring buffer<br/>one per SHM locator"]
+    LOCK["_el lock file"]
+    STALE["stale<br/>the lock exists but nobody holds it"]
+    CLEAN["shm-stale-files<br/>fastdds shm clean removes them"]
+    HIST["data-sharing history<br/>one per zero-copy writer<br/>(no lock)"]
+    WR["reported on the writer<br/>(discovered writer)"]
+    UNM["counted as unmatched<br/>(another domain or a finished writer)"]
+    NOTIF["notification segment<br/>one per data-sharing reader"]
+    NC["counted apart<br/>(discovered readers)"]
+    ROOT --> SEG
+    ROOT --> PORT
+    ROOT --> HIST
+    ROOT --> NOTIF
+    SEG --> LOCK
+    PORT --> LOCK
+    LOCK -->|"owner died"| STALE
+    STALE --> CLEAN
+    HIST --> WR
+    HIST --> UNM
+    NOTIF --> NC
+```
+
 - **Capacity** is `statvfs("/dev/shm")`: total, used and free bytes of the tmpfs. Docker
   gives a container 64 MB unless `--shm-size` or `--ipc=host` is used; Fast DDS needs one
   segment per participant (512 KB by default, more for large data) and fails to create it
@@ -667,6 +803,34 @@ array is present when at least one participant was discovered, on every platform
 viewer shows the same in the endpoint panel's `shm` row.
 
 ### Split IPC namespaces
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    subgraph SPLIT["network_mode: host without ipc: host (same host id)"]
+        subgraph CA["container A: own /dev/shm"]
+            WA["writer"]
+            PA["SHM port file"]
+        end
+        subgraph CB["container B: own /dev/shm"]
+            RB["reader"]
+        end
+    end
+    subgraph OK["network_mode: host with ipc: host (same host id)"]
+        subgraph CS["one shared /dev/shm"]
+            WC["writer"]
+            PC["SHM port file"]
+            RC["reader"]
+        end
+    end
+    WA -->|"writes"| PA
+    PA -.->|"no reader listens on it"| RB
+    RB --> LOST["the reader receives nothing<br/>no error on either side"]
+    LOST --> VNONE["NONE, certain<br/>shm-ipc-namespace-split"]
+    WC -->|"writes"| PC
+    PC --> RC
+    RC --> VSHM["SHM"]
+```
 
 Fast DDS takes the same host id as proof that shared memory reaches the other
 participant. With `network_mode: host`, containers share the host id, but each one without

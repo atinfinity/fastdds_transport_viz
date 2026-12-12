@@ -13,6 +13,22 @@ API の差分は `include/fastdds_transport_viz/fastdds_compat.hpp` に閉じ込
 **広告している locator** (`UDPv4`、`SHM` など) と QoS が含まれます。その情報に、Fast DDS が
 writer → reader の各ペアをマッチさせ transport を選ぶときのルールを適用します。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    NODES["ROS 2 ノード<br/>writer と reader"]
+    EP["エンドポイントの discovery<br/>広告された locator と QoS"]
+    TOOL["transport_viz<br/>自前の DomainParticipant"]
+    RULES["判定ルール<br/>writer → reader の各ペアを<br/>マッチさせ transport を選ぶ"]
+    OUT["表 / --json"]
+    STAT["統計トピック<br/>(--stats)"]
+    NODES --> EP
+    EP --> TOOL
+    TOOL --> RULES
+    RULES --> OUT
+    STAT -.-> RULES
+```
+
 ## 判定ルール {#decision-rules}
 
 ルールの順序は `--json` の文書にも `decision_rules` として入っています。問いと、各答えを示すコードです。
@@ -20,6 +36,42 @@ Web ビューアは、ここからペアの[判定パス](web-viewer.ja.md#判�
 ([#257](https://github.com/atinfinity/fastdds_transport_viz/issues/257))。その `measured` の表は
 [統計](statistics.ja.md)がペアを判定する順序で、予測した transport を `confirmed`、`replaced`、
 `unchanged` のいずれかで終えます([#309](https://github.com/atinfinity/fastdds_transport_viz/issues/309))。
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart TD
+    R0{"0. 同じ型か?<br/>両方が広告していれば TypeInformation、<br/>なければ型名"}
+    N0["NONE<br/>type-information-mismatch<br/>type-name-mismatch"]
+    R1{"1. QoS は合うか?"}
+    N1["NONE<br/>qos-incompatible-…"]
+    R2{"2. 同じホストか?<br/>GUID prefix の<br/>先頭 4 バイト"}
+    R3{"3. 両方 data-sharing で、<br/>ドメイン id が交差するか、<br/>片方が広告なしか?"}
+    R3X{"別々の<br/>/dev/shm と判明したか?"}
+    R4{"4. 両方が SHM locator を<br/>広告しているか?"}
+    R4X{"別々の IPC 名前空間と<br/>判明したか?"}
+    SPLIT["NONE<br/>shm-ipc-namespace-split"]
+    DS["DATA_SHARING"]
+    SHM["SHM"]
+    R5{"5. reader の network<br/>locator の種類で<br/>writer も話せる<br/>ものがあるか?"}
+    NET["UDPv4 / UDPv6 /<br/>TCPv4 / TCPv6"]
+    N6["6. NONE<br/>共通のものがない"]
+    R0 -->|"いいえ"| N0
+    R0 -->|"はい"| R1
+    R1 -->|"いいえ"| N1
+    R1 -->|"はい"| R2
+    R2 -->|"いいえ"| R5
+    R2 -->|"はい"| R3
+    R3 -->|"はい"| R3X
+    R3 -->|"いいえ"| R4
+    R3X -->|"はい"| SPLIT
+    R3X -->|"いいえ"| DS
+    R4 -->|"はい"| R4X
+    R4 -->|"いいえ"| R5
+    R4X -->|"はい"| SPLIT
+    R4X -->|"いいえ"| SHM
+    R5 -->|"はい"| NET
+    R5 -->|"いいえ"| N6
+```
 
 0. **Fast DDS は 2 つを同じ型とみなすか?** 判定の仕方は 2 通りあります
    ([#213](https://github.com/atinfinity/fastdds_transport_viz/issues/213))。
@@ -114,6 +166,24 @@ domain participant factory の中で直接受け渡すからです (`intraproces
 `rmw_fastrtps` はこれを変更しません)。これは data-sharing よりも優先されます。
 `ReaderLocator::start` がローカル reader に対して data-sharing フラグを落とすため、writer は共有
 ヒストリを埋めるものの、セグメント経由で reader に通知することはありません。
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    subgraph PROC["先頭 8 バイトが同じ = 同一プロセス"]
+        subgraph HOST["先頭 4 バイト = ホスト id (規則 2)"]
+            B01["[0-1]<br/>ベンダ ID 01.0f"]
+            B23["[2-3]<br/>ホストから導いた値"]
+        end
+        B45["[4-5]<br/>pid の下位バイト"]
+        B67["[6-7]<br/>std::random_device の値<br/>(プロセスごとに 1 回)"]
+    end
+    B811["[8-11]<br/>participant id"]
+    B01 --> B23
+    B23 --> B45
+    B45 --> B67
+    B67 --> B811
+```
 
 ツールはこのペアを GUID prefix だけから判定します。eProsima の prefix は `[0-1]` がベンダ ID
 `01.0f`、`[2-3]` がホストから導かれる値 (ベンダ ID と合わせて規則 2 の 4 バイトの host id)、
@@ -239,6 +309,33 @@ JSON では結び付いたコンパニオンの endpoint が `buffer_parent_guid
 サービスと `feedback`、`status` の 2 トピック) を作るので、DDS トピック 8 個、
 エンドポイント 16 個になります。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    SVC["サービス"]
+    RQ["rq/…Request"]
+    RR["rr/…Reply"]
+    SVCT["DDS トピック 2 個"]
+    ACT["アクション<br/>…/_action/ の下の 5 メンバー"]
+    SG["send_goal, cancel_goal,<br/>get_result<br/>(3 サービス)"]
+    FB["feedback<br/>(トピック)"]
+    ST["status<br/>(トピック)"]
+    ACTT["DDS トピック 8 個<br/>エンドポイント 16 個"]
+    ROW["--all<br/>グループごと・クライアントと<br/>サーバの組ごとに 1 行"]
+    SVC --> RQ
+    SVC --> RR
+    RQ --> SVCT
+    RR --> SVCT
+    ACT --> SG
+    ACT --> FB
+    ACT --> ST
+    SG --> ACTT
+    FB --> ACTT
+    ST --> ACTT
+    SVCT --> ROW
+    ACTT --> ROW
+```
+
 `--all` はこれらをグループごと・クライアントとサーバの組ごとに 1 行へまとめます
 ([#84](https://github.com/atinfinity/fastdds_transport_viz/issues/84))。次は detailed 表示
 (`--view detailed`) です。
@@ -343,6 +440,18 @@ peer をポート付きで書くか、プロファイルで UDP トランスポ�
 併せて宣言しないと SHM が使えなくなります。ツールからノードが見えない
 環境では `ros2 topic list` でも見えません。マルチキャストの通らないネットワーク上のホストについては
 [development.md](development.md#two-physical-hosts) (英語) を参照してください。
+
+<!-- keep in sync with the text below -->
+```mermaid
+sequenceDiagram
+    participant N as ノードの participant
+    participant T as transport_viz
+    Note over N: 最初の 0.5 秒に 6 回、その後は 3 秒ごとに自分を広告する
+    N-->>T: 新しい participant にはすぐ応答する
+    Note over N,T: この最初のやりとりを取りこぼすことがある
+    N->>T: 次の広告は 3 秒以内 (位相は分からない)
+    Note over T: 最低でも 3 秒 + 余裕 0.5 秒 = 3.5 秒は観測する
+```
 
 1 回きりの実行は、discovery の range、static peer、ディストリビューション (Humble を含む) によらず、少なくとも
 3.5 秒観測してから quiet で止まります。`--timeout` の既定の 6 秒はこれより長くしてあります
@@ -544,6 +653,33 @@ shared memory: /dev/shm 396 MB used of 16.7 GB (16.3 GB free) | Fast DDS 63.4 MB
   !shm-stale-files: 117 file(s) without a living owner, run 'fastdds shm clean'
 ```
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart TD
+    ROOT["/dev/shm"]
+    SEG["セグメント<br/>participant ごとに 1 つ"]
+    PORT["ポートのリングバッファ<br/>SHM locator ごとに 1 つ"]
+    LOCK["_el ロックファイル"]
+    STALE["stale<br/>ロックファイルはあるが誰も保持していない"]
+    CLEAN["shm-stale-files<br/>fastdds shm clean が消す"]
+    HIST["data-sharing ヒストリ<br/>zero-copy の writer ごとに 1 つ<br/>(ロックなし)"]
+    WR["writer 側に報告<br/>(発見済みの writer)"]
+    UNM["unmatched として数える<br/>(別ドメインか終了した writer)"]
+    NOTIF["通知セグメント<br/>data-sharing の reader ごとに 1 つ"]
+    NC["別に数える<br/>(発見済みの reader)"]
+    ROOT --> SEG
+    ROOT --> PORT
+    ROOT --> HIST
+    ROOT --> NOTIF
+    SEG --> LOCK
+    PORT --> LOCK
+    LOCK -->|"持ち主が死んだ"| STALE
+    STALE --> CLEAN
+    HIST --> WR
+    HIST --> UNM
+    NOTIF --> NC
+```
+
 - **容量** は `statvfs("/dev/shm")` の値です: tmpfs の合計、使用中、空きバイト数。Docker は
   `--shm-size` や `--ipc=host` を指定しない限りコンテナに 64 MB しか与えません。Fast DDS は
   participant ごとに 1 つのセグメント (既定 512 KB、large data ではより大きい) を必要とし、
@@ -613,6 +749,34 @@ participant の数)、`proof` (そのポートの held なロックが根拠に�
 どのプラットフォームでも出ます。web viewer はエンドポイントパネルの `shm` 行に同じ内容を出します。
 
 ### IPC 名前空間の分断
+
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    subgraph SPLIT["network_mode: host、ipc: host なし(ホスト id は同じ)"]
+        subgraph CA["コンテナ A: 専用 /dev/shm"]
+            WA["writer"]
+            PA["SHM のポートファイル"]
+        end
+        subgraph CB["コンテナ B: 専用 /dev/shm"]
+            RB["reader"]
+        end
+    end
+    subgraph OK["network_mode: host、ipc: host あり(ホスト id は同じ)"]
+        subgraph CS["共有の /dev/shm 1 つ"]
+            WC["writer"]
+            PC["SHM のポートファイル"]
+            RC["reader"]
+        end
+    end
+    WA -->|"書き込む"| PA
+    PA -.->|"待ち受ける reader はいない"| RB
+    RB --> LOST["reader には何も届かない<br/>どちらの側にも<br/>エラーは出ない"]
+    LOST --> VNONE["NONE、certain<br/>shm-ipc-namespace-split"]
+    WC -->|"書き込む"| PC
+    PC --> RC
+    RC --> VSHM["SHM"]
+```
 
 Fast DDS はホスト id が同じなら共有メモリで相手の participant に届くとみなします。
 `network_mode: host` のコンテナはホスト id を共有しますが、`ipc: host` (または共通の
