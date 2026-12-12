@@ -110,11 +110,19 @@ inline bool retcode_ok(eprosima::fastdds::dds::ReturnCode_t code)
 {
   return code == eprosima::fastdds::dds::RETCODE_OK;
 }
+inline int retcode_value(eprosima::fastdds::dds::ReturnCode_t code)
+{
+  return static_cast<int>(code);
+}
 #else
 namespace ftv_rtps = eprosima::fastrtps::rtps;
 inline bool retcode_ok(const eprosima::fastrtps::types::ReturnCode_t & code)
 {
   return code == eprosima::fastrtps::types::ReturnCode_t::RETCODE_OK;
+}
+inline int retcode_value(const eprosima::fastrtps::types::ReturnCode_t & code)
+{
+  return static_cast<int>(code());
 }
 #endif
 
