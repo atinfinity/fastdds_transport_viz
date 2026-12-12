@@ -18,8 +18,8 @@ selected one (above: the detailed view, with the details pane on the right). The
 - **My topic is not on SHM.** [Which case it is](pitfalls.md), from the symptom to the fix;
   `--advise` and [`advise`](cli.md#advise-configuration-to-apply) say what
   to change, and [`whatif`](cli.md#whatif-predict-a-setting) predicts what a setting would. For zero-copy: [data-sharing](data-sharing.md).
-- **Use it in CI.** [`check`](how-it-works.md#check-a-policy-of-expected-transports) asserts a
-  policy of expected transports, [`diff`](how-it-works.md#comparing-two-snapshots) compares two
+- **Use it in CI.** [`check`](cli.md#check-a-policy-of-expected-transports) asserts a
+  policy of expected transports, [`diff`](cli.md#diff-compare-two-documents) compares two
   runs; both have [exit statuses](cli.md#exit-statuses). In a test, use the helpers of
   [asserting transports in tests](testing.md).
 - **Look at it in the browser.** [Web viewer](web-viewer.md): graph, table, problems, live mode

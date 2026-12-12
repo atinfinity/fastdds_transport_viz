@@ -343,7 +343,7 @@ other cards do.
 ## Comparing two documents
 
 The viewer runs the comparison of `transport_viz diff` (see
-[how-it-works.md](how-it-works.md#comparing-two-snapshots)) in the browser, in three ways:
+[cli.md](cli.md#diff-compare-two-documents)) in the browser, in three ways:
 
 - **Compare with…** loads a second document and compares the one on screen (before) with
   it (after); the after document is then shown. **Open…** keeps replacing the
@@ -537,7 +537,7 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
 `transport_viz --watch --json` itself prints one compact document per line (JSON Lines),
 so any other consumer can read the same stream. The `changes` object of those documents is
 also what `transport_viz diff --json before.json after.json` emits (see
-[how-it-works.md](how-it-works.md#comparing-two-snapshots)); the viewer highlights it in
+[cli.md](cli.md#diff-compare-two-documents)); the viewer highlights it in
 both cases ([Comparing two documents](#comparing-two-documents)).
 
 ### Prometheus metrics

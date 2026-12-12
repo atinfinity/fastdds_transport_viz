@@ -21,8 +21,8 @@
   よいかは `--advise` と [`advise`](cli.ja.md#advise-configuration-to-apply) が示し、設定を変えた結果は
   [`whatif`](cli.ja.md#whatif-predict-a-setting) が予測します。
   zero-copy なら [data-sharing](data-sharing.ja.md)。
-- **CI で使う。** [`check`](how-it-works.ja.md#check-a-policy-of-expected-transports) で期待する transport の
-  ポリシーを確かめ、[`diff`](how-it-works.ja.md#comparing-two-snapshots) で 2 回の実行を比較します。
+- **CI で使う。** [`check`](cli.ja.md#check-a-policy-of-expected-transports) で期待する transport の
+  ポリシーを確かめ、[`diff`](cli.ja.md#diff-compare-two-documents) で 2 回の実行を比較します。
   どちらも [終了コード](cli.ja.md#exit-statuses) で結果が分かります。テストの中では
   [テストでトランスポートを検証する](testing.ja.md) のヘルパーを使います。
 - **ブラウザで見る。** [Web viewer](web-viewer.ja.md): グラフ、表、Problems タブ、ライブモード、録画。

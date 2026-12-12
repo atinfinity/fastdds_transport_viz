@@ -1388,30 +1388,7 @@ is cut by the picture, and `scripts/ansi2svg.py` turns the ANSI colors into SVG)
 
 ## Comparing two snapshots
 
-A common workflow is *change a profile or an environment variable, run again, see what
-moved*. `transport_viz diff before.json after.json` (`ros2 transport diff`) runs the
-comparison of watch mode on two saved `--json` documents, without a DDS participant:
-
-```
-ros2 transport list --json > before.json
-# change the XML profile / FASTDDS_BUILTIN_TRANSPORTS / ..., restart the nodes
-ros2 transport list --json > after.json
-ros2 transport diff before.json after.json
-```
-
-The after snapshot is printed as a table with the mark column of `--watch`: `+` for a pair
-that appeared, `~` for one whose transport, confidence, measured transport, selected
-locator, measured locators or warnings changed, `-` for a pair that disappeared (a dimmed
-ghost row with the labels it had before; a topic that disappeared entirely gets a ghost
-topic row). The `changes:` summary line follows the table, and the view options of a
-one-shot run apply to both documents before the comparison: `--topic`, `--node`, `--all`
-(without it services and raw DDS topics are left out, as when observing), `--no-fold`, `-v`,
-`--explain`, `--locators`, `--advise`, `--color`, `--view`, `--wide`. The pair rows are part of the
-[detailed view](cli.md#simple-and-detailed); the simple one marks the topic rows. `--changes-only`
-keeps only the topics with a marked or removed pair. `--problems`, `--transport` and `--code`
-apply after the comparison: they choose the rows, not what is compared
-([Filtering the pairs](cli.md#filtering-the-pairs)), and so do `--sort` and `--top`
-([Sorting the rows](cli.md#sorting-the-rows)).
+Options, output and exit status: [CLI reference](cli.md#diff-compare-two-documents).
 
 **Matching pairs.** `--watch` matches a pair from one frame to the next by
 `(topic, writer GUID, reader GUID)`. Between two runs the nodes are usually restarted, and
@@ -1424,73 +1401,13 @@ locators (a restart renumbers them: 7413, 7415, ... by participant id); their ki
 addresses still count. `--key guid` gives the exact `--watch` semantics for two frames of
 the same run.
 
-**Exit status** follows `diff(1)`: 0 when nothing changed, 1 when something did, 2 on a
-usage error, an unreadable file, a document of another `schema_version` or an invalid
-one. A domain mismatch between the two documents is only a warning. One of the two
-documents may be `-` (stdin); a JSON Lines file written by `--watch --json` counts by its
-last document (a note on stderr says so).
-
-**JSON.** With `--json` the output is the after document with the `changes` object of
-`--watch --json` added: `added_pairs`, `removed_pairs` and `changed_pairs` (each pair key
-carries `topic`, the GUIDs and `writer_node` / `reader_node`; `changed_pairs[].from`
-also names the GUIDs the pair had in the before document), plus `key` (`node` or `guid`)
-and `before` (`observed_at` and `domain` of the before document). `--changes-only` prunes
-`topics` the same way as the table. The document validates against the schema, so
-`jq .changes` extracts the bare comparison and the [web viewer](web-viewer.md#comparing-two-documents)
-highlights it (it can also compare two documents itself).
-
 ## What-if: predicting a setting
 
 The table says what the nodes do now. `transport_viz whatif` (`ros2 transport whatif`) says what
 the decision rules give for a setting before anything is restarted. It reads one saved `--json`
-document and creates no DDS participant:
+document and creates no DDS participant.
 
-```
-$ ros2 transport list --json > talker.json
-$ ros2 transport whatif talker.json --set 'builtin_transports=UDPv4@node=^/talker$' \
-      --topic '^/(chatter|bounded)$' -v
-what-if on talker.json (observed 2026-09-22T04:01:17Z, domain 0): predicted, not observed
-  builtin_transports=UDPv4@node=^/talker$: 4 endpoints of 1 participant
-measurements of the document are left out
-
-   TOPIC     TYPE                 PUBS  SUBS  TRANSPORT            LATENCY  HZ  LOSS  REASON
-       WRITER -> READER                                                  TRANSPORT      LATENCY  HZ  LOSS  REASON
-   /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING? x1     -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
-       /bounded_pub@6dfc8fe8f981(199) -> /bounded_sub@6dfc8fe8f981(198)  DATA_SHARING?  -            -     same-host-guid,datasharing-qos-enabled-both,datasharing-domain-ids-match,datasharing-unverified-by-traffic
-~  /chatter  std_msgs/msg/String  1     2     UDPv4 x1, UDPv4? x1  -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
-       /talker@6dfc8fe8f981(201) -> /listener_udp@6dfc8fe8f981(200)      UDPv4          -            -     writer-no-shm-locator,reader-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator
-~      /talker@6dfc8fe8f981(201) -> /listener@6dfc8fe8f981(202)          UDPv4?         -            -     writer-no-shm-locator,same-host-guid,datasharing-disabled-writer,common-udpv4-locator,whatif-setting
-
-changes: ~1 changed
-```
-
-(The document there is `web/sample/sample.json` of the repository, under the name `list --json`
-was given; the `shared memory:` lines are left out.) The first lines say on which document it is and how many endpoints
-each setting was applied to.
-
-**Settings.** A `--set` is a key and a value, and after `@` the selectors:
-
-| Setting | What it edits in each endpoint selected |
-|---|---|
-| `reliability=RELIABLE\|BEST_EFFORT` | the reliability of its QoS |
-| `durability=VOLATILE\|TRANSIENT_LOCAL\|TRANSIENT\|PERSISTENT` | the durability of its QoS |
-| `datasharing=off` | data-sharing is off |
-| `builtin_transports=UDPv4` | the SHM locators of its whole participant are gone, the UDPv4 locators stay as announced; what `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` does |
-
-`@topic=REGEX` and `@node=REGEX` match as `--topic` and `--node` do (a node whose name is unknown never
-matches), `@role=writer` or `@role=reader` takes one side; without a selector every endpoint of the document
-gets the setting. A transport is set per participant, so `builtin_transports` takes `@node=` only, and
-all nodes of a participant that is selected get it. Where two settings overlap, the last one wins. A
-setting that selects nothing is an error. `@` separates the selectors: in a regex write `.` for it.
-The companion topic of native buffers (`<topic>/_buf_cpu`) is a topic of its own, so a `@topic=` regex
-must match it too.
-
-**Refused settings.** Only what the document determines is predicted. `datasharing=auto` and `on`, the other
-`builtin_transports` values, `ipc=`, `discovery_range=` and `move=` are refused with the reason: each needs
-something nobody announced (whether the type and the history allow data-sharing, the locators
-of a transport that is not there, who would discover whom). `builtin_transports=UDPv4` is also refused
-for a participant with an endpoint that announces no UDPv4 locator (on Humble, Fast DDS 2.6
-[hides it](#fast-dds-26-ros-2-humble) on one host) or one of UDPv6 or TCP.
+Options, output and exit status: [CLI reference](cli.md#whatif-predict-a-setting).
 
 **The comparison.** Both sides are predictions of the same endpoints: without the setting and with
 it. Measurements say nothing of a setting that was not in effect, so they are left out of both and of the
@@ -1498,30 +1415,13 @@ output, and a pair that `--stats` had confirmed is `likely` (`?`) again if the r
 cannot be certain of it. A pair that moves
 (transport, selected locator or warnings) is `likely` and carries `whatif-setting`; the others keep
 those, though a reason of theirs may be one of the setting (`writer-no-shm-locator` of the
-pair to `/listener_udp` above). Only the pairs of the document are decided, none is added
+pair to `/listener_udp` in the [example](cli.md#whatif-predict-a-setting)). Only the pairs of the document are decided, none is added
 or removed: save it with `--all` and without filters to cover services and every pair. When
 this version decides a pair differently from the document even without the setting (a document
 of another version), a warning on stderr says how many; another one is printed
 when a pair of one host moves to `NONE` and the UDPv4 locators of one side may be hidden (a document of
 Fast DDS < 2.10; none of the endpoints of that host shows SHM and a network locator). The lines below the table (`shared memory:`, `host:`,
 `discovery:`) and their warnings stay as observed.
-
-**Output.** The view options are those of `diff`: `--topic`, `--node`, `--all`, `--no-fold`, `-v`, `--explain`,
-`--locators`, `--advise`, `--changes-only`, `--color`, `--view`, `--wide`. `--topic`, `--node` and `--all`
-choose the pairs shown and counted, not the endpoints that get a setting. With `--json` the output is the document with the
-predicted verdicts and the `changes` object of `diff` (`key` is `guid`), and the first lines go to
-stderr. It validates against the schema, the [web viewer](web-viewer.md#comparing-two-documents)
-highlights it, and `check` and `doctor` read it. It does not name the settings. This asserts a policy of the
-predicted system:
-
-```
-ros2 transport whatif talker.json --set datasharing=off --json |
-    ros2 transport check --expect policy.json -
-```
-
-**Exit status**: 0 when no pair moves, 1 when one does, 2 on a usage error, an unreadable file, a
-document of another `schema_version` or an invalid one, or a setting that is refused. The
-document may be `-` (stdin); of a JSON Lines file written by `--watch --json` the last document counts.
 
 **What it cannot say.** Nothing is restarted: ports, GUIDs and locators are those of the document, and
 Fast DDS may pick another locator of the same kind. What the nodes announce is not all of their
@@ -1530,29 +1430,7 @@ configuration, so confirm by applying the setting and comparing with `diff`.
 ## Doctor: a report by code
 
 `transport_viz doctor` (`ros2 transport doctor`) observes like a one-shot run and, instead of
-the table, prints what is wrong, grouped by reason or warning code. Here a best-effort
-publisher on `/scan` meets a reliable subscription, and a listener runs with
-`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`:
-
-```
-$ ros2 transport doctor
-transport_viz doctor: 1 error, 3 warnings (12 pairs, 4 topics)
-
-error    qos-incompatible-reliability  1 pair on 1 topic
-         /scan
-         fix: Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.
-warning  reader-no-shm-locator         6 pairs on 2 topics
-         /chatter, /parameter_events
-         fix: Enable SHM on the reader's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
-warning  writer-no-shm-locator         2 pairs on 1 topic
-         /parameter_events
-         fix: Enable SHM on the writer's participant: unset FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM <transport_descriptor> to its XML participant profile.
-warning  shm-stale-files               environment
-         fix: Run 'fastdds shm clean' to remove the files whose owner is gone.
-info     6 codes on 11 pairs (see list -v --explain)
-for configuration to apply: transport_viz advise
-measurement not enabled (run with --stats)
-```
+the table, prints what is wrong, grouped by reason or warning code. Options, output and exit status: [CLI reference](cli.md#doctor-a-report-by-code).
 
 Every code has a severity:
 
@@ -1571,10 +1449,6 @@ Every code has a severity:
   off for an unbounded type) or a limit of the observation (`no-matching-reader`,
   `stats-not-enabled-on-writer`, `shm-not-visible`), even when it has a remedy.
 
-`doctor --json` carries the severity of each code, and the `--json` snapshot that of every
-code it mentions as `reason_code_severities` (same keys as `reason_code_descriptions`).
-`--list-codes` does not carry it.
-
 One problem is counted once per pair. A `*-but-delivered` warning replaces the error it
 contradicts on that pair (`qos-incompatible-but-delivered` the `qos-incompatible*` codes,
 `type-*-mismatch-but-delivered` the type mismatches, `shm-ipc-namespace-split-but-delivered`
@@ -1586,69 +1460,9 @@ the split), so a pair that does deliver is a warning, not an error. The general
 codes that remain are the pair's `problem_codes` in the `--json` snapshot; the **Problems**
 tab of the [web viewer](web-viewer.md#problems) counts those.
 
-The entries are sorted by severity, then by pair count. A code is counted once per pair
-that carries it and lists the topics it occurs on (three of them, then `+N more`). A code
-without pairs counts topics (`no-matching-*` on a topic with no partner) or says
-`environment` (a document-level warning about the shared memory or the kernel counters of
-this host: `shm-stale-files`, `shm-nearly-full`, `udp-receive-buffer-overflow`,
-`socket-buffer-too-small`, `interface-whitelist-unknown`). `udp-receive-buffer-overflow` also has a line per socket with its nodes, the
-datagrams, the port and the window (`/large_array_sub lost at least 977 datagram(s) on UDPv4
-port 7411 (over 6.0 s)`). `--top N` (default 10) shows at most N error and warning entries and counts the
-rest; the info codes are one line, with the number of pairs carrying one of them. Without
-`--stats` a last line says the run measured nothing, since some warnings only come from
-measurement.
-
-doctor takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
-`--color`, `--json` and `--top`. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes`: run `list -v --explain` on the same
-system for the details.
-
-**A saved document.** `transport_viz doctor document.json` reports on a saved `--json`
-document (`-` reads stdin; of several in JSON Lines, the last one) and observes nothing, so
-it needs no Fast DDS RMW. The filters, `--all`, `--color`, `--json` and `--top` apply;
-`--domain`, `--timeout`, `--quiet` and `--stats` are refused. The severities are those of the
-binary that reads the document, not those the document carries. A document whose discovery
-was still in progress is reported on with a warning on stderr that pairs may be missing.
-
-**Exit status**: 0 with no code or only info codes, 1 when the worst is a warning, 2 when it
-is an error, 3 on a usage error or a runtime failure (another RMW, an exception, a document
-that cannot be read, an interrupted run, output that cannot be written). Two cases
-keep their own status: `ros2 transport doctor` with an option or a value that the argument
-parser of `ros2` refuses exits 2, and an RMW that cannot be loaded when the binary starts exits
-1 from rcl before the tool runs.
-
-**JSON.** `doctor --json` prints a document of its own, not the `--json` snapshot:
-
-```json
-{
-  "doctor_version": 1,
-  "pairs": 12,
-  "problems": [
-    {
-      "code": "qos-incompatible-reliability",
-      "description": "The writer offers BEST_EFFORT while the reader requests RELIABLE; Fast DDS does not match them.",
-      "pairs": 1,
-      "remedy": "Offer RELIABLE on the writer or request BEST_EFFORT on the reader: the reliability of the QoS profile passed to create_publisher / create_subscription in ROS 2.",
-      "severity": "error",
-      "topics": [
-        "/scan"
-      ]
-    },
-    ...
-  ],
-  "stats": false,
-  "topics": 4,
-  "worst": "error"
-}
-```
-
-`worst` is `error`, `warning`, `info` or `none`. `problems` lists every code in use, info
-included and whatever `--top` says, in the order of the text report; `remedy` is null for a
-code without one. The problem `udp-receive-buffer-overflow`, and no other, also has
-`overflows` (a list of `guid_prefix`, `nodes`, `kind`, `port` and `drops`, as in the `host`
-object of the snapshot) and `window_s`.
-
 ## Check: a policy of expected transports
+
+Options, output and exit status: [CLI reference](cli.md#check-a-policy-of-expected-transports).
 
 `transport_viz check --expect POLICY.json` (`ros2 transport check`) turns what the table
 shows into assertions, so that a regression in the transport layer fails a job instead of
@@ -1704,169 +1518,9 @@ or a duplicate key, a bad regex, an unknown
 transport or code, or a rule without a selector or an assertion is a policy error; the
 policy is read before anything is observed.
 
-check observes like `doctor` and takes `--domain`, `--timeout`, `--quiet`, `--stats`,
-`--topic`, `--node`, `--all`, `--color` and `--json`. The view options apply before the
-rules, so a rule only sees what `list` with the same options would show (services and
-native-buffer companion topics need `--all`). Given a saved `--json` document after the
-options (`-` reads stdin; a JSON Lines file counts by its last document), it observes
-nothing and checks that document, as `diff` reads its two; `--domain`, `--timeout`,
-`--quiet` and `--stats` are refused then. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes` in both cases.
-
-```
-$ ros2 transport check --expect policy.json web/sample/sample.json
-transport_viz check: 4 violations (4 rules, 28 pairs)
-
-rule 1 (topic ^/chatter$) /chatter /talker -> /listener_udp: transport expected one of SHM, DATA_SHARING, got UDPv4
-rule 2 (topic ^/bounded$) /bounded /bounded_pub -> /bounded_sub: max-latency expected <= 100 us, got 126.6 us
-rule 3 (topic .*) /rosout: forbidden-code expected not no-matching-reader, got no-matching-reader
-rule 4 (node ^/controller_server$): no-match expected at least one pair, got no pair
-```
-
-Each line names the rule (its position in `rules`, from 1, and its selectors), the topic and
-the pair when there is one, the kind of violation (`transport`, `forbidden-code`,
-`max-latency`, `max-loss`, `min-pairs`, `no-match`, `not-measured`), what the rule expected
-and what was found. Without a violation the first line says `no violations`.
-
-When discovery was still in progress at the end of the observation, or of the one a saved
-document holds, a warning on stderr says so, as for the table, and `discovery_complete` is
-false in the JSON. The verdict stays that of the pairs that were seen.
-
-**Exit status**: 0 when every rule holds, 1 on a violation, 3 on a usage error, a policy
-error, an unreadable document or a runtime failure (another RMW, an exception, an output
-that cannot be written). An observation interrupted by SIGINT or SIGTERM has no verdict and
-exits 3 as well, and so do a domain outside 0 to 232 and a second `--expect`. As with
-doctor, what the argument parser of `ros2` refuses (a missing `--expect` too) exits 2, and
-an RMW that cannot be loaded when the binary starts exits 1 from rcl before the tool runs.
-
-**JSON.** `check --json` prints a document of its own:
-
-```json
-{
-  "check_version": 1,
-  "discovery_complete": true,
-  "domain_id": 0,
-  "ok": false,
-  "pairs": 28,
-  "rules_total": 4,
-  "violations": [
-    {
-      "actual": "UDPv4",
-      "expected": "one of SHM, DATA_SHARING",
-      "kind": "transport",
-      "reader_guid": "01.0f.40.ec.c8.00.2e.e8.00.00.00.00|00.00.14.04",
-      "reader_node": "/listener_udp",
-      "rule": 1,
-      "topic": "/chatter",
-      "writer_guid": "01.0f.40.ec.c9.00.ca.c1.00.00.00.00|00.00.14.03",
-      "writer_node": "/talker"
-    },
-    ...
-  ]
-}
-```
-
-`topic` is null for `no-match` and `min-pairs`, the four pair fields for those and for a
-forbidden unmatched reason of a topic without pairs. `expected` and `actual` are the texts
-of the line above. `discovery_complete` is `discovery.complete` of the snapshot, null for a
-document without it. `discovery.complete` is false when an endpoint a node announced in
-`ros_discovery_info` was not discovered (`discovery.announced_not_discovered`), and also when a
-live participant had no endpoint discovered at all (`discovery.participants_without_endpoints`,
-[#405](https://github.com/atinfinity/fastdds_transport_viz/issues/405)): over a slow link a
-participant arrives before its endpoints, and the run's quiet stop waits up to 2 s for them.
-The tool's own participants, Discovery Servers and another instance's observer have no
-endpoints by design and are not counted. `discovery.stopped_on` is `quiet` for such a run too.
-
-**In a launch test.** The check is a process with an exit status, so a package asserts its
-own transports by starting its nodes and the check in a launch test and testing that status:
-
-```python
-import unittest
-
-import launch
-import launch_ros.actions
-import launch_testing.actions
-import launch_testing.asserts
-import pytest
-
-
-@pytest.mark.launch_test
-def generate_test_description():
-    check = launch.actions.ExecuteProcess(
-        cmd=['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', 'check',
-             '--expect', '/path/to/policy.json', '--timeout', '10'],
-        output='screen')
-    return launch.LaunchDescription([
-        launch_ros.actions.Node(package='demo_nodes_cpp', executable='talker'),
-        launch_ros.actions.Node(package='demo_nodes_cpp', executable='listener'),
-        launch.actions.TimerAction(period=3.0, actions=[check]),
-        launch_testing.actions.ReadyToTest(),
-    ]), {'check': check}
-
-
-class TestCheck(unittest.TestCase):
-
-    def test_check_ends(self, proc_info, check):
-        proc_info.assertWaitForShutdown(process=check, timeout=60)
-
-
-@launch_testing.post_shutdown_test()
-class TestCheckExit(unittest.TestCase):
-
-    def test_exit_status(self, proc_info, check):
-        launch_testing.asserts.assertExitCodes(proc_info, process=check)
-```
-
-The delay gives discovery a head start; `--timeout` bounds the observation. A latency or
-loss rule also needs `--stats` (and a longer `--timeout`) on the check and
-`FASTDDS_STATISTICS` on the nodes ([statistics](statistics.md)).
-
 ## Advise: configuration to apply
 
-`transport_viz advise` (`ros2 transport advise`) observes like `doctor`, or reads a saved
-`--json` document given after the options (`-` reads stdin), and prints for the reason codes
-in use what to put where:
-
-```
-$ ros2 transport advise --target jazzy --topic '^/chatter$' --node '^/listener_udp$' web/sample/sample.json
-transport_viz advise: 4 actions, 0 codes without one (target jazzy)
-
-[1] env  reader-no-shm-locator  (alternative 1 of 2)
-    topics: /chatter
-    nodes:  /listener_udp (reader)
-
-        # Only when these nodes and those they talk to on the machine share /dev/shm ("stat -c %d:%i /dev/shm" prints the same where each of them runs):
-        # unset FASTDDS_BUILTIN_TRANSPORTS
-
-    apply: When the condition holds, run the last line without its # where the nodes start (and drop the variable from the launch file, service or container that sets it), then restart them.
-    note:  Helps only when the variable turned SHM off; use the profile when an XML file or the program did. Conditional: only when ...
-
-[2] xml  reader-no-shm-locator  (alternative 2 of 2)
-    ...
-[3] env  reader-no-shm-locator  (alternative 2 of 2)
-    topics: /chatter
-    nodes:  /listener_udp (reader)
-
-        # Only when these nodes and those they talk to on the machine share /dev/shm ...
-        ftv_profiles="$(realpath -e -- "<FILE>")" && export FASTRTPS_DEFAULT_PROFILES_FILE="$ftv_profiles"
-    ...
-[4] command  shm-stale-files
-
-        fastdds shm clean
-    ...
-```
-
-| Kind | What it is | For |
-|---|---|---|
-| `xml` | a Fast DDS profiles file; save it as the `<FILE>` of the `env` action that goes with it | `*-no-shm-locator` (SHM and UDPv4 in the participant profile), `udp-fragmentation-heavy` (the property `fastdds.max_message_size` of the participant) |
-| `env` | shell lines to run where the node starts | the line that loads the file above, `unset FASTDDS_BUILTIN_TRANSPORTS` (commented out, see below), `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` for a split IPC namespace, `FASTDDS_STATISTICS` (`stats-not-enabled-on-writer`), the shipped `statistics.xml` (`stats-writer-instance-limit-suspected`) |
-| `container` | an option of `docker run`, or a key of a compose service | `shm-ipc-namespace-split`, `host-id-match-but-ip-differs` (`ipc: host`), `shm-nearly-full` (`shm_size`) |
-| `command` | a command to run once | `shm-stale-files`, `shm-nearly-full` (`fastdds shm clean`), `socket-buffer-too-small`, `udp-receive-buffer-overflow` (`sysctl -w net.core.rmem_max=...`) |
-| `code` | the rclcpp and the rclpy line that changes a QoS policy | `qos-incompatible-reliability`, `qos-incompatible-durability` |
-
-An error or warning code with a remedy but without an artifact is listed under `no action`
-with that remedy. A code whose artifact is withheld is listed there with the reason,
-and without the remedy when that is what is withheld (bringing SHM back, for example).
+Options, output and exit status: [CLI reference](cli.md#advise-configuration-to-apply).
 
 **What to confirm.** advise sees what the nodes announce, not why they are configured that
 way, so an artifact is a proposal:
@@ -1949,83 +1603,3 @@ narrow the output: a run that shows one pair knows about the others. A saved doc
 only what its own run was asked for, so save it without filters and with `--all`.
 Every action has a note on what else it changes; read it before applying. `fastdds shm
 clean` is never printed with `--force`.
-
-**Alternatives.** Actions marked `alternative 1 of 2` solve the same problem: apply one option,
-1 being preferred, with all its actions (option 2 above is the file and the line that loads it;
-an option of kind `code` is one change in two languages).
-
-`--target` is the ROS 2 distribution of the observed nodes, not of the tool: the profiles
-variable is `FASTRTPS_DEFAULT_PROFILES_FILE` on Humble and Jazzy and
-`FASTDDS_DEFAULT_PROFILES_FILE` from Kilted on, and Humble's binaries have no statistics
-module. It defaults to `ROS_DISTRO`, else to the distribution the tool was built for.
-
-`--kind KIND` prints the artifacts of one kind alone, for a file or a shell. Options after the
-preferred one are commented out, as is the `unset` that needs a condition to hold, and the
-topics and nodes are comments. `code` mixes C++ and Python in one stream, each part under a
-comment with its language: it is for reading, not for a pipe.
-
-```
-$ ros2 transport advise --node '^/listener_udp$' --topic '^/chatter$' --kind xml > shm.xml
-```
-
-With no action of that kind stdout is empty and stderr says so. There is no merging with a
-profiles file the nodes already have: copy the elements into it by hand. The profile that
-names transports (the SHM one) replaces
-the transports `FASTDDS_BUILTIN_TRANSPORTS` or another profile chose; the message size profile
-names none.
-`ROS_AUTOMATIC_DISCOVERY_RANGE` keeps its effect; on Humble `ROS_LOCALHOST_ONLY=1` adds its own
-transports, and the node listens on every interface instead of on 127.0.0.1 only.
-
-advise takes `--domain`, `--timeout`, `--quiet`, `--stats`, `--topic`, `--node`, `--all`,
-`--color`, `--json`, `--kind` and `--target`; `--json` and `--kind` exclude each other, and the
-first four are refused with a document. It refuses `--watch`, `--interval`, `--csv`, `-v`,
-`--explain`, `--locators`, `--advise`, `--wide` and `--list-codes`. The `--advise` of `list` is another
-thing: it adds the remedies as prose to the table.
-
-**Exit status**: 0 when it ran, with actions or without (`doctor` is the one with a verdict),
-3 on a usage error, an unreadable document or a runtime failure. An observation interrupted
-by SIGINT or SIGTERM prints nothing and exits 3: what it has not seen yet could make an action
-harmful. As with doctor, what the argument parser of `ros2` refuses exits 2, and an RMW that cannot
-be loaded when the binary starts exits 1. A discovery still in progress is a warning on stderr.
-
-**JSON.** `advise --json` prints a document of its own
-([schema/transport_viz_advise.schema.json](https://github.com/atinfinity/fastdds_transport_viz/blob/main/schema/transport_viz_advise.schema.json)):
-
-```json
-{
-  "actions": [
-    {
-      "alternative_group": "no-shm",
-      "apply": "When the condition holds, run the last line without its # where ...",
-      "caveat": "Helps only when the variable turned SHM off; ...",
-      "codes": ["reader-no-shm-locator"],
-      "content": "# Only when these nodes ...:\n# unset FASTDDS_BUILTIN_TRANSPORTS\n",
-      "kind": "env",
-      "option": 1,
-      "placeholders": [],
-      "scope": {"nodes": ["/listener_udp"], "side": "reader", "topics": ["/chatter"]}
-    },
-    ...
-  ],
-  "advise_version": 1,
-  "prose": [
-    {
-      "code": "reader-no-shm-locator",
-      "remedy": null,
-      "topics": ["/imu"],
-      "withheld": "the node uses UDPv6 or TCP, so its transports were chosen: ..."
-    }
-  ],
-  "target": "jazzy"
-}
-```
-
-`scope.side` is `writer`, `reader`, `both`, `either` (one side of each pair is enough) or null
-for an action on the environment. `alternative_group` and `option` are null for an action that
-stands alone. `placeholders` lists what to replace in `content` (`<FILE>`, `<SIZE>`).
-`withheld` is null for a code that never has an artifact, and `remedy` is null where the
-remedy itself is what is withheld. The action for `udp-receive-buffer-overflow` (or its entry
-in `prose`, when the command is withheld) also has `overflows` and `window_s`, as in
-`doctor --json`, and its text the same lines after `lost:`. Its `scope.nodes` are the nodes
-that lost datagrams, `participant <guid prefix>` for one without a known name, although the
-command is for the host; the action for `socket-buffer-too-small` alone has none.

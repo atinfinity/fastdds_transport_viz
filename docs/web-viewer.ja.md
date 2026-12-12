@@ -308,7 +308,7 @@ document* となって止まり、transport は出ません。その先の問い
 
 ## 2 つの文書の比較 {#comparing-two-documents}
 
-viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.md#comparing-two-snapshots)
+viewer は `transport_viz diff` の比較 ([cli.ja.md](cli.ja.md#diff-compare-two-documents)
 参照) をブラウザ内で行います。方法は 3 つ:
 
 - **Compare with…** で 2 つ目の文書を読み込むと、表示中の文書 (before) とそれ (after) を比較し、
@@ -491,7 +491,7 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
 `transport_viz --watch --json` 自体は 1 行に 1 つのコンパクトな文書 (JSON Lines) を出力するので、
 他のプログラムからも同じストリームを読めます。その文書の `changes` オブジェクトは
 `transport_viz diff --json before.json after.json` が出すものと同じです
-([how-it-works.ja.md](how-it-works.ja.md#comparing-two-snapshots) 参照)。viewer は
+([cli.ja.md](cli.ja.md#diff-compare-two-documents) 参照)。viewer は
 どちらの場合もそれを強調表示します ([2 つの文書の比較](#comparing-two-documents))。
 
 ### Prometheus メトリクス {#prometheus-metrics}

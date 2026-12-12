@@ -225,7 +225,7 @@ changes: ~1 changed
 **Read more.** [Decision rules](how-it-works.md#decision-rules),
 [Doctor](how-it-works.md#doctor-a-report-by-code),
 [Advise](how-it-works.md#advise-configuration-to-apply),
-[Comparing two snapshots](how-it-works.md#comparing-two-snapshots).
+[`diff`](cli.md#diff-compare-two-documents).
 
 ## Large messages over a lossy link
 

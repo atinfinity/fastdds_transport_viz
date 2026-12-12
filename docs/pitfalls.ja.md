@@ -215,7 +215,7 @@ changes: ~1 changed
 **詳細:** [判定ルール](how-it-works.ja.md#decision-rules)、
 [Doctor](how-it-works.ja.md#doctor-a-report-by-code)、
 [Advise](how-it-works.ja.md#advise-configuration-to-apply)、
-[2 つのスナップショットの比較](how-it-works.ja.md#comparing-two-snapshots)
+[2 つのスナップショットの比較](cli.ja.md#diff-compare-two-documents)
 
 ## パケットを落とす回線での大きなメッセージ {#large-messages-over-a-lossy-link}
 
