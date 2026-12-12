@@ -260,8 +260,12 @@ size, and the red, green and orange halos lie around the width.
 
 The **Problems** tab lists the reason and warning codes of the document grouped by code, as
 `transport_viz doctor` does: severity, code and description, the number of pairs and topics
-it occurs on, and the remedy. The number on the tab counts the error and warning codes in
-view. The **error**, **warning** and **info** checkboxes choose the rows; info (normal
+it occurs on, and the remedy. The pill on the tab counts the error and warning codes in
+view as `E · W` (for example `2 · 3`; a zero side is left out): red when there is an error
+code, yellow when there are only warnings. The same count shows as a problems summary in the
+header; click it to open the Problems tab. It is hidden while the Problems tab is shown, in
+the merged view and when there is nothing to count. The **error**, **warning** and **info**
+checkboxes choose the rows; info (normal
 states and limits of the observation) is off at first.
 
 Click a row (or focus it and press Enter or Space; Up and Down move between the rows) to
@@ -359,7 +363,10 @@ the C++ function that is tested against the binary's output on the same fixture 
 | `-` grey, dotted, italic | pair disappeared: a ghost row at the end of the table with the transport it had (when the before document is at hand), and a dotted ghost edge when both of its nodes still exist |
 
 In live mode every mark and ghost stays for three frames after its change and then
-clears, like the CLI's `--watch`.
+clears, like the CLI's `--watch`. The rows and edges that the newest frame added or changed
+light up briefly (a ghost does not), and the Problems pill blinks once when the number of
+errors and warnings grows. Nothing loops or moves the layout, and with the operating system's
+reduced-motion setting nothing lights up or blinks.
 
 ## Live mode
 

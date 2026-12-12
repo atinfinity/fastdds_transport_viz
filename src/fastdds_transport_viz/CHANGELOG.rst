@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer Problems pill and live motion (#563): the Problems tab pill shows ``errors · warnings``
+  in red (any error) or yellow (warnings only), a problems summary in the header opens the tab, and in
+  live mode the rows and edges changed by the newest frame light up briefly and the pill blinks when
+  the count grows; the motion stops under the OS reduced-motion setting.
 * Merged view in the web viewer (#558, part of #539): ``transport_viz_hosts`` serves the viewer
   (``http://127.0.0.1:8766/?live=merged``), and a merged document opens by ``?src=`` or Open….
   A band shows each host's state (``connected``, ``stale``, ``unreachable``) and clock offset; the

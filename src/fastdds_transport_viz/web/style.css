@@ -264,6 +264,11 @@ header .tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
 header .tabs .tab { border-color: transparent; background: transparent; }
 header .tabs .tab.active { background: var(--panel); color: var(--fg); border-color: var(--line); font-weight: 600; }
 .tab .count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font-size: 11px; font-weight: 600; background: var(--server-bg); color: var(--lvl-warning); }
+.tab .count.error { background: var(--warn); color: var(--on-accent); }
+.tab .count.warning { background: var(--lvl-warning); color: var(--panel); }
+header #problems-summary { white-space: nowrap; }
+header #problems-summary.error { border-color: var(--warn); color: var(--warn); }
+header #problems-summary.warning { border-color: var(--lvl-warning); color: var(--lvl-warning); }
 header .status > summary.stale { background: var(--server-bg); border-color: var(--server-line); color: var(--lvl-warning); }
 header .actions { display: flex; align-items: center; gap: 8px; }
 header .switch { margin-right: 0; padding: 3px; border-radius: 8px; background: var(--surface); }
@@ -399,3 +404,15 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #merged-table .badge.flag.unknown { background: var(--warn); }
 #panel .mviews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #panel .mviews .vcard { flex: 1 1 140px; }
+
+/* Motion (#563): what the newest live frame changed lights up once, and the dim of a focus fades. Nothing loops, nothing moves
+   the layout; a reader who asked for reduced motion gets none of it (the classes stay, the rules do not apply). */
+@media (prefers-reduced-motion: no-preference) {
+  tr.fresh td { animation: fresh-row .6s ease-out; }
+  .edge.fresh path.halo { animation: fresh-halo .6s ease-out; }
+  .tab .count.flash { animation: flash-count .45s ease-out; }
+  .node, .edge, .pillcopy, .junction { transition: opacity .12s; }
+  @keyframes fresh-row { from { background: var(--added-bg); } }
+  @keyframes fresh-halo { from { opacity: .9; } }
+  @keyframes flash-count { from { transform: scale(1.25); } }
+}

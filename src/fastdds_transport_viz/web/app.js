@@ -47,6 +47,8 @@
     // whole documents ({added, removed}, null when there is nothing to compare), held in live mode
     severities: new Set(['error', 'warning']), kinds: new Set(['warning', 'reason']),
     problemMarks: null, problemsIncomparable: false,
+    fresh: null, freshProblems: null,   // the newest live frame's own changes / new codes: drawn with `fresh` (#563)
+    newDoc: false, flashOk: false, pillFlash: false, pillTotal: 0,
     live: false,    // the document is a frame of the live stream
     insideOverride: new Map(), // process key -> true (expanded) / false (folded) once the user clicked it (#499, #506)
     insideDefault: 'matrix',   // the mode of a dense process nobody switched (#510): ?inside=lines / show make it 'lines'
@@ -148,7 +150,9 @@
   /** A pair that warns is an error when its verdict is: its marks are red then, amber (a warning) otherwise. */
   const warnErr = pairs => (pairs || []).some(vp => vp.pair.warnings.length && verdictOf(vp.pair).level === 'error');
   const warnClass = (warn, pairs, err) => (warn ? (err || warnErr(pairs) ? 'warn warn-error' : 'warn') : '');
-  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${warnClass(d.warn, d.pairs)} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''}`;
+  /** A pair of `pairs` that the newest live frame added or changed (a removed one is a ghost, not lit). */
+  const isFresh = pairs => !!state.fresh && (pairs || []).some(vp => { const m = markOf(vp, state.fresh); return m === '+' || m === '~'; });
+  const edgeClass = d => `edge ${d.confidence === 'likely' ? 'likely' : ''} ${warnClass(d.warn, d.pairs)} ${d.client ? 'client' : ''} ${MARK_CLASS[d.mark]} ${notMeasured(d) ? 'nomeasure' : ''} ${isSelected(d.ghost ? 'ghost' : 'edge', d.id) || (!d.ghost && d.pairs.some(inProblem)) ? 'selected' : ''} ${state.focus && state.focus.edges.has(d.id) ? 'focus' : ''} ${!d.ghost && isFresh(d.pairs) ? 'fresh' : ''}`;
   /** A matrix cell: `selected` for the selected cell, pair or edge inside it or a problem touching it (#510); `hl` in the row or column of the selected node. */
   const cellSelected = c => {
     const sel = state.selection;
@@ -167,7 +171,7 @@
   // itself CLIENT / SUPER_CLIENT; a Discovery Server is told by its shape, its name is long
   const nodeTag = n => !n.server && clientParticipants(n).length ? 'client' : '';
   const locatorText = l => `${l.kind} ${l.address}:${l.port}`;
-  const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''}`);
+  const rowClass = d => (d.group ? `topic ${d.collapsed ? 'collapsed' : ''}` : `${MARK_CLASS[d.mark || ' ']} ${isSelected(d.ghost ? 'ghost' : 'pair', d.id) || inProblem(d) ? 'selected' : ''} ${!d.ghost && isFresh([d]) ? 'fresh' : ''}`);
 
   /** The cell `id` (`cell|<key>|<s>|<t>`) of the matrix of its process (#510). */
   function cellOf(scene, id) {
@@ -742,14 +746,38 @@
     return { ...report, rows };
   }
 
+  /** Errors and warnings in view; info and a missing severity count as neither. An unknown severity is an error, as in levelClass. */
+  function problemCounts(report) {
+    let error = 0, warning = 0;
+    for (const p of report.problems) {
+      if (p.severity === null || p.severity === 'info') continue;
+      if (p.severity === 'warning') warning++; else error++;
+    }
+    return { error, warning };
+  }
+
   /** The tab's count: errors and warnings in view; none for a document without severities. */
   function renderProblemsTab(report) {
-    const n = report.problems.filter(p => p.severity !== null && p.severity !== 'info').length;
+    const { error, warning } = problemCounts(report);
+    const n = error + warning;
     const counted = !report.legacy && n > 0;
-    d3.select('#problems-tab').html(counted ? `Problems<span class="count">${n}</span>` : 'Problems')
-      .attr('aria-label', report.legacy ? 'Problems' : `Problems (${n})`)
+    const parts = [error, warning].filter(x => x > 0);
+    const detail = [error > 0 ? plural(error, 'error') : null, warning > 0 ? plural(warning, 'warning') : null].filter(Boolean);
+    state.pillFlash = state.newDoc && state.flashOk && n > state.pillTotal;   // only a render that takes a new document may flash
+    state.newDoc = false;
+    state.pillTotal = n;
+    const tab = d3.select('#problems-tab');
+    const inner = counted ? `Problems<span class="count ${error > 0 ? 'error' : 'warning'}${state.pillFlash ? ' flash' : ''}">${parts.join(' · ')}</span>` : 'Problems';
+    if (tab.property('_pill') !== inner) { tab.html(inner); tab.property('_pill', inner); }   // a rewrite would restart the flash
+    tab
+      .attr('aria-label', report.legacy ? 'Problems' : counted ? `Problems (${detail.join(', ')})` : 'Problems (0)')
       .attr('title', report.legacy ? 'The document was written before severities: its problems cannot be counted' :
-        `${plural(n, 'error or warning code')} in view`);
+        `${counted ? detail.join(', ') : 'No errors or warnings'} in view`);
+    const sum = d3.select('#problems-summary');
+    const show = counted && state.view !== 'problems';
+    sum.attr('hidden', show ? null : true).text(detail.join(' \u00b7 '))
+      .classed('error', error > 0).classed('warning', error === 0 && warning > 0)
+      .attr('title', show ? `${detail.join(', ')} in view: open the Problems tab` : null);
   }
 
   function renderProblemTools(report) {
@@ -792,7 +820,7 @@
   /** A code of no pair and no topic (the environment's, one that went away) selects nothing. */
   const selectable = p => !p.gone && (p.pairs > 0 || p.topics.length > 0);
   const problemSelected = p => !p.gone && !!state.selection && state.selection.kind === 'problem' && state.selection.code === p.code;
-  const problemClass = p => `${p.gone ? 'removed' : MARK_CLASS[p.mark]} ${selectable(p) ? 'selectable' : ''} ${problemSelected(p) ? 'selected' : ''}`;
+  const problemClass = p => `${p.gone ? 'removed' : MARK_CLASS[p.mark]} ${selectable(p) ? 'selectable' : ''} ${problemSelected(p) ? 'selected' : ''} ${!p.gone && state.freshProblems && state.freshProblems.has(p.code) ? 'fresh' : ''}`;
   const selectProblem = p => { if (selectable(p)) select({ kind: 'problem', code: p.code, ids: p.ids }); };
 
   function renderProblems(report) {
@@ -1447,6 +1475,11 @@
     else if (opts.live) state.problemMarks = holdProblems(state.problemMarks, problemsBefore, doc, HOLD_FRAMES);
     else state.problemMarks = diffProblems(problemsBefore, doc);
     state.problemsIncomparable = !!problemsBefore && diffProblems(problemsBefore, doc) === null;
+    const newest = !!opts.live && !!opts.fresh && !!state.previousLive;   // a frame followed as it arrived, after another
+    state.fresh = newest && doc.changes ? decorations(doc.changes, null).marks : null;
+    state.freshProblems = newest && state.problemMarks && state.problemMarks.added.size ? new Set([...state.problemMarks.added].filter(([, m]) => m.ttl === HOLD_FRAMES).map(([c]) => c)) : null;
+    state.newDoc = true;
+    state.flashOk = newest;
     if (opts.live) {
       state.hold = holdChanges(state.hold, doc.changes || null, state.previousLive, HOLD_FRAMES);
       state.previousLive = doc;
@@ -1541,6 +1574,7 @@
     d3.select('#meta').html([`${mg.doc.hosts.length} hosts`, `${rows.length} pairs`, `${rows.filter(r => r.warn).length} flagged`]
       .map(t => `<span class="stat">${escapeHtml(t)}</span>`).join(''));
     document.getElementById('status').hidden = true;
+    document.getElementById('problems-summary').hidden = true;
     renderMergedTable(rows);
     renderMergedPanel(rows);
     return true;
@@ -1683,7 +1717,7 @@
       live.received++;
       live.newest = String(doc.observed_at || '');
       if (live.limit > 0) appendFrame(doc, e.data, first);
-      else if (live.following) setDocument(doc, 'live', true, { live: true });
+      else if (live.following) setDocument(doc, 'live', true, { live: true, fresh: true });
       else live.pending = doc;
       liveHeader();
     });
@@ -1713,7 +1747,7 @@
     addFrame(replay.rec, doc, 0, blob.size);
     trimHistory();
     replay.xs = frameX(replay.rec);
-    if (live.following) showNewest(doc);
+    if (live.following) showNewest(doc, true);
     else {
       renderTimeline();
       if (state.scene && replaying()) renderPanel(state.scene);   // the charts gain a frame
@@ -1773,7 +1807,7 @@
   }
 
   /** The newest frame, which just arrived, on screen with the live hold of its changes. */
-  function showNewest(doc) {
+  function showNewest(doc, fresh) {
     const rec = replay.rec;
     const oldIdents = replay.idents;
     const newIdents = identsOf(doc, rec.key);
@@ -1781,6 +1815,7 @@
     Object.assign(replay, { index: rec.frames - 1, shown: rec.frames - 1, idents: newIdents });
     setDocument(doc, 'live', true, {
       live: true,
+      fresh,
       reselect: oldIdents ? (sel, oldModel, model) => followSelection(sel, oldModel, model, oldIdents, newIdents) : undefined,
     });
     renderTimeline();
@@ -2202,9 +2237,10 @@
     if (state.before) { state.changes = diffDocuments(state.before, state.doc, state.key); render(); }
   });
   d3.select('#load-sample').on('click', () => loadSample());
+  d3.select('#problems-summary').on('click', () => { state.view = 'problems'; render(); });
   d3.selectAll('.tab').on('click', function () {
     if (this.dataset.view === 'merged') { showMergedTable(); return; }
-    state.view = this.dataset.view; render();
+    state.view = this.dataset.view; state.fresh = null; render();   // a view shown late does not play the newest frame's animation again
   });
   // typing re-renders once per pause of FILTER_DEBOUNCE_MS, or at once on Enter / blur (#136)
   const FILTER_DEBOUNCE_MS = 100;

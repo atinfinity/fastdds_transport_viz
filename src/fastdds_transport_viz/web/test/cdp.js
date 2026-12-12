@@ -240,7 +240,7 @@ async function launch() {
   if (!bin) throw new Error('no Chrome found');
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ftv-chrome-'));
   const args = ['--headless=new', '--disable-gpu', '--window-size=1400,900', '--remote-debugging-port=0',
-    `--user-data-dir=${userDataDir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions'];
+    `--user-data-dir=${userDataDir}`, '--no-first-run', '--force-prefers-reduced-motion', '--no-default-browser-check', '--disable-extensions'];
   // the Chrome sandbox refuses to run as root (a dev container), and it needs unprivileged
   // user namespaces, which the Ubuntu 24.04 runner image forbids (FTV_CHROME_NO_SANDBOX=1)
   if (process.env.FTV_CHROME_NO_SANDBOX || (process.getuid && process.getuid() === 0)) args.push('--no-sandbox');

@@ -1205,13 +1205,85 @@ const dropDocument = (page, doc) => page.evaluate(`(() => {
   return true;
 })()`);
 
+const styleOf = (sel, prop) => `getComputedStyle(document.querySelector(${JSON.stringify(sel)})).getPropertyValue(${JSON.stringify(prop)})`;
+const rootVar = name => `(() => { const e = document.createElement('i'); e.style.color = 'var(${name})'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`;
+
+test('problems: the pill is red with the errors, E · W, and the header says the same (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  assert.equal(await page.evaluate("document.querySelector('#problems-tab .count').className"), 'count error');
+  assert.equal(await page.text('#problems-tab .count'), '1');
+  assert.equal(await page.evaluate(styleOf('#problems-tab .count', 'background-color')), await page.evaluate(rootVar('--warn')));
+  assert.equal(await page.evaluate(styleOf('#problems-tab .count', 'color')), await page.evaluate(rootVar('--on-accent')));
+  assert.match(await page.evaluate("document.getElementById('problems-tab').title"), /1 error/);
+  // one error and two warnings
+  const doc = load('shm_split.json');
+  doc.reason_code_severities['shm-not-visible'] = 'warning';
+  doc.reason_code_severities['same-host-guid'] = 'warning';
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the dropped document');
+  assert.equal(await page.text('#problems-tab .count'), '1 · 2');
+  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), 'Problems (1 error, 2 warnings)');
+  assert.match(await page.evaluate("document.getElementById('problems-tab').title"), /1 error, 2 warnings/);
+  assert.equal(await page.text('#problems-summary'), '1 error · 2 warnings');
+  assert.equal(await page.evaluate(shown('#problems-summary')), true);
+  await openTab(page, 'table');
+  assert.equal(await page.evaluate(shown('#problems-summary')), true);
+  await page.click('#problems-summary');
+  assert.equal(await page.evaluate('document.querySelector("#problems-tab").classList.contains("active")'), true);
+  assert.equal(await page.evaluate(shown('#problems-view')), true);
+  assert.equal(await page.evaluate(shown('#problems-summary')), false, 'hidden on the Problems view');
+}));
+
+test('problems: a document with only warnings has the amber pill (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  const doc = load('shm_split.json');
+  doc.reason_code_severities['shm-ipc-namespace-split'] = 'warning';
+  const before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the dropped document');
+  assert.equal(await page.evaluate("document.querySelector('#problems-tab .count').className"), 'count warning');
+  assert.equal(await page.text('#problems-tab .count'), '1');
+  assert.equal(await page.evaluate(styleOf('#problems-tab .count', 'background-color')), await page.evaluate(rootVar('--lvl-warning')));
+  assert.equal(await page.evaluate(styleOf('#problems-tab .count', 'color')), await page.evaluate(rootVar('--panel')));
+  assert.equal(await page.text('#problems-summary'), '1 warning');
+}));
+
+test('problems: no summary for a document without severities, and the browser is on reduced motion (#563)', opts, () => browser.withPage(url('?src=sample/services.json'), async (page) => {
+  assert.equal(await page.evaluate(shown('#problems-summary')), false);
+  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), 'Problems');
+  assert.equal(await page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
+}));
+
+/** Add `cls` to the first `host` and read the animation of the first `sel` under it (the host itself when sel is empty). */
+const animationOf = (host, cls, sel = '') => `(() => { const h = document.querySelector(${JSON.stringify(host)}); h.classList.add(...${JSON.stringify(cls)}); return getComputedStyle(${sel ? `h.querySelector(${JSON.stringify(sel)})` : 'h'}).animationName; })()`;
+
+test('motion: on reduced motion a fresh row, edge and pill do not animate and an arrow does not transition (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
+  await page.evaluate("(document.querySelector('.tab[data-view=\"table\"]').click(), true)");
+  assert.equal(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
+  assert.equal(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
+  assert.equal(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
+  assert.equal(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"), '0s');
+}));
+
+test('motion: with no preference a fresh element animates once and an arrow fades, and a comparison marks nothing fresh (#563)', opts, () => browser.withPage(url('?src=sample/shm_split.json&diff=sample/shm_split.json'), async (page) => {
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  assert.equal(await page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), false);
+  assert.equal(await page.evaluate("document.querySelectorAll('.fresh, .flash').length"), 0, 'only a live frame is fresh');
+  await page.evaluate("(document.querySelector('.tab[data-view=\"table\"]').click(), true)");
+  assert.notEqual(await page.evaluate(animationOf('#pairs-body tr', ['fresh'], 'td')), 'none');
+  assert.notEqual(await page.evaluate(animationOf('g.edge', ['fresh'], 'path.halo')), 'none');
+  assert.notEqual(await page.evaluate(animationOf('#problems-tab .count', ['flash'])), 'none');
+  const dur = parseFloat(await page.evaluate("getComputedStyle(document.querySelector('g.edge')).transitionDuration"));
+  assert.ok(dur >= 0.1 && dur <= 0.15, `transition ${dur}s`);
+}));
+
 test('problems: the rows of doctor --all, severities behind their checkboxes', opts, () => browser.withPage(url('?src=sample/shm_split.json'), async (page) => {
   const golden = doctorRows('shm_split.json');
   const serious = golden.filter(r => r[0] !== 'info');
   assert.ok(serious.length > 0 && serious.length < golden.length);
   await setChecked(page, '#filter-internal', false);
-  assert.equal(await page.text('#problems-tab .count'), String(serious.length));
-  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), `Problems (${serious.length})`);
+  assert.equal(serious.length, 1);
+  assert.equal(await page.text('#problems-tab .count'), '1');
+  assert.equal(await page.evaluate("document.getElementById('problems-tab').getAttribute('aria-label')"), 'Problems (1 error)');
   assert.equal(await page.evaluate(hidden('problems-tools')), true);
   await openTab(page, 'problems');
   assert.deepEqual(await page.evaluate(PROBLEMS), serious, 'info is off');
