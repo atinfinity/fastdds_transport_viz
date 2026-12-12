@@ -412,3 +412,17 @@ def test_expect_schema_agrees_with_check_on_numbers_and_schema_key():
     rules = [{'topic': '.*', 'max_loss': 0.0, 'min_pairs': 2.0}]
     assert not list(validator.iter_errors({'expect_version': 1.0, 'rules': rules}))
     assert list(validator.iter_errors({'expect_version': 1, '$schema': 1, 'rules': rules}))
+
+
+HOSTS_SCHEMA = REPO / 'schema' / 'transport_viz_hosts.schema.json'
+MERGED = sorted((PKG / 'test' / 'fixtures' / 'hosts' / 'expected').glob('*.json'))
+
+
+def test_hosts_schema_is_valid():
+    VALIDATOR.check_schema(load(HOSTS_SCHEMA))
+
+
+@pytest.mark.parametrize('merged', MERGED, ids=[m.name for m in MERGED])
+def test_merged_expected_matches_hosts_schema(merged):
+    """The golden merged documents (#556) follow the published schema."""
+    VALIDATOR(load(HOSTS_SCHEMA)).validate(load(merged))

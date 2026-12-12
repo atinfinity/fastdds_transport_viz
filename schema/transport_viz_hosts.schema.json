@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atinfinity/fastdds_transport_viz/schema/transport_viz_hosts.schema.json",
+  "title": "transport_viz_hosts --json output (merged_schema_version 1)",
+  "description": "The merged document of several agents. Unknown keys are allowed so the tool can add fields without a schema bump; a breaking change bumps merged_schema_version. hosts[] follow the order of --agent; participants[] and pairs[] are sorted by their keys.",
+  "type": "object",
+  "required": ["merged_schema_version", "observed_at_ns", "hosts", "participants", "pairs", "warnings"],
+  "properties": {
+    "merged_schema_version": {
+      "const": 1
+    },
+    "observed_at_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Wall-clock time of the merge, nanoseconds since the Unix epoch"
+    },
+    "hosts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/host"}
+    },
+    "participants": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/participant"}
+    },
+    "pairs": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/pair"}
+    },
+    "warnings": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/warning"}
+    }
+  },
+  "$defs": {
+    "host": {
+      "type": "object",
+      "required": ["key", "id", "name", "state"],
+      "properties": {
+        "key": {"type": "string", "description": "The agent URL as given to --agent"},
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "state": {"enum": ["connected", "stale", "unreachable", "incompatible"]},
+        "boot_id": {"type": ["string", "null"]},
+        "local_host_id": {"type": ["string", "null"]},
+        "domain": {"type": ["integer", "null"]},
+        "clock": {
+          "type": ["object", "null"],
+          "required": ["offset_ns", "error_ns", "rtt_ns", "samples"],
+          "properties": {
+            "offset_ns": {"type": "integer"},
+            "error_ns": {"type": "integer", "minimum": 0},
+            "rtt_ns": {"type": "integer", "minimum": 0},
+            "samples": {"type": "integer", "minimum": 0}
+          }
+        },
+        "error": {"type": ["string", "null"]},
+        "document": {
+          "type": ["object", "null"],
+          "description": "The single-host document of the agent, unchanged (transport_viz.schema.json)"
+        }
+      }
+    },
+    "participant": {
+      "type": "object",
+      "required": ["guid_prefix", "host_id", "owner", "ownership", "claimed_by", "seen_by"],
+      "properties": {
+        "guid_prefix": {"type": "string"},
+        "host_id": {"type": "string"},
+        "owner": {"type": ["string", "null"], "description": "Agent id; null unless ownership is assigned"},
+        "ownership": {"enum": ["assigned", "ambiguous", "unclaimed"]},
+        "claimed_by": {"type": "array", "items": {"type": "string"}},
+        "seen_by": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["host", "transport", "confidence", "problem_codes"],
+      "properties": {
+        "host": {"type": "string"},
+        "transport": {"type": "string"},
+        "confidence": {"type": "string"},
+        "problem_codes": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "pair": {
+      "type": "object",
+      "required": ["domain", "writer", "reader", "topic", "seen_by", "flags",
+                   "writer_owner", "reader_owner", "authority", "views"],
+      "properties": {
+        "domain": {"type": "integer"},
+        "writer": {"type": "string", "description": "prefix|entity"},
+        "reader": {"type": "string", "description": "prefix|entity"},
+        "topic": {"type": "string"},
+        "seen_by": {"type": "array", "items": {"type": "string"}},
+        "flags": {
+          "type": "array",
+          "items": {"enum": ["views-disagree", "one-sided", "ambiguous"]}
+        },
+        "writer_owner": {"type": ["string", "null"]},
+        "reader_owner": {"type": ["string", "null"]},
+        "authority": {"type": ["string", "null"], "description": "The agent whose view decides, null when there is none"},
+        "views": {"type": "array", "items": {"$ref": "#/$defs/view"}}
+      }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "hosts", "detail"],
+      "properties": {
+        "code": {"type": "string"},
+        "hosts": {"type": "array", "items": {"type": "string"}},
+        "detail": {"type": "string"}
+      }
+    }
+  }
+}
