@@ -1080,9 +1080,10 @@ estimate across polls; `--samples` is then the number of recent GETs the estimat
 | `/hosts/<id>/latest.json` | the document of one agent, unchanged; 404 for an unknown `id`, 503 while that agent has no document |
 | anything else, including `/` | 404: there is no viewer yet |
 
-A host `state` is `connected` (documents keep arriving, or too few of them to judge: a failed GET within
-3 x the interval between documents does not change it), `stale` (GETs work but the document has not advanced for
-more than 3 x that interval; it is still merged) or `unreachable` (no document yet, or GETs have failed for more
-than 3 x that interval; the document is dropped), besides `incompatible`. The server has no authentication or
+A host `state` is `connected` (documents keep arriving; a failed GET within 3 x the interval between
+documents does not change it), `stale` (GETs work but the document has not advanced for
+more than 3 x that interval; it is still merged) or `unreachable` (no document yet, the last GET failed while there are
+too few documents to know the interval, or GETs have failed for more than 3 x that interval; the document is
+dropped), besides `incompatible`. The server has no authentication or
 encryption: a `--bind` that is not a loopback address prints a warning on stderr, so keep the default or use an
 SSH tunnel.
