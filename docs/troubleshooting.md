@@ -6,7 +6,7 @@
 Find the symptom, then the codes the tool printed for it. Run `ros2 transport --explain` to
 see the codes, and read the text of each with `ros2 transport codes`. The "Go to" column
 points to the section or the setting that deals with it; the cases with a reproduction are in
-[Common pitfalls](pitfalls.md).
+[Common pitfalls](pitfalls.md). Every code with its description and remedy is on [Reason codes](reason-codes.md).
 
 ## SHM was expected, UDP is shown {#shm-not-used}
 

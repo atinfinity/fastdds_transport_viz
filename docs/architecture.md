@@ -298,7 +298,7 @@ classDiagram
   description (`explain()`) and a remedy or an explicit none (`remedy()`) in one table in
   `decision.cpp`, which `--explain` / `--advise`, `--list-codes`, `ros2 transport codes`,
   the JSON `reason_code_descriptions` / `reason_code_remedies` objects and the web viewer
-  all use. What counts as a problem is in `decision.cpp` too (`severity()`, `doctor_codes()`):
+  all use, and so does the generated `docs/reason-codes.md` (`test_render_json` compares it with the table). What counts as a problem is in `decision.cpp` too (`severity()`, `doctor_codes()`):
   the JSON carries it as `reason_code_severities` and per-pair `problem_codes`, which are all
   the viewer's Problems tab counts (#256). The order of the rules is a table there as well
   (`decision_rules()`, the JSON `decision_rules`), from which the viewer draws a pair's decision

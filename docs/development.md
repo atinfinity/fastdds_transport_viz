@@ -337,6 +337,9 @@ run starts the longest first
   a grid of endpoints lead through the table to its transport with no code left over, and no
   answer of the table is one `decide()` never gives. `test_render_json` holds the table to
   `web/test/fixtures/decision_rules.json`, and `web/test/model.test.js` the samples to that file.
+  It also holds the generated blocks of `docs/reason-codes.md` and `.ja.md` to the table
+  (`ReasonCodesPage.ListsEveryCodeOfTheTable`); after a change to a code, its description, remedy or
+  severity, rewrite them with `FTV_UPDATE_DOCS=1 ./build/fastdds_transport_viz/test_render_json --gtest_filter='ReasonCodesPage.*'`.
   `Decision.MeasuredRulesAreThoseOfJudge` does the same for the `measured` table and
   `judge_measured()` (#309): every verdict of the grid (told apart by what the judge reads of it
   and by its predicted path) with every set of measured kinds and facts ends where the judge

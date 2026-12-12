@@ -41,6 +41,7 @@ nav = [
   ] },
   { "Reference" = [
     { "Command line" = "cli.md" },
+    { "Reason codes" = "reason-codes.md" },
     { "Glossary" = "glossary.md" },
   ] },
   { "Evidence" = [
@@ -139,6 +140,7 @@ site_description = "ROS 2 の各トピックが Fast DDS のどの transport で
 "Foxglove extension" = "Foxglove 拡張"
 "MCP server" = "MCP サーバー"
 "Asserting transports in tests" = "テストでトランスポートを検証する"
+"Reason codes" = "理由コード"
 "Glossary" = "用語集"
 "Limitations" = "制限事項"
 "Architecture" = "Architecture (英語)"

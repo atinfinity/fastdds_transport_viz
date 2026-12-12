@@ -6,14 +6,19 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -1281,4 +1286,126 @@ TEST(RenderCheckJson, StandaloneDocument)
   r.discovery_complete = false;
   EXPECT_EQ(json::parse(render_check_json(r))["discovery_complete"], false);
   EXPECT_EQ(json::parse(render_check_json(CheckReport{}))["ok"], true);
+}
+
+namespace
+{
+// Markdown text of one description for docs/reason-codes.md: `&`, `<` and `>` become entities,
+// the characters Markdown reads get a backslash, everything else stays.
+std::string md_escape(const std::string & text)
+{
+  std::string out;
+  for (const char c : text) {
+    switch (c) {
+      case '&': out += "&amp;"; break;
+      case '<': out += "&lt;"; break;
+      case '>': out += "&gt;"; break;
+      case '*': case '_': case '`': case '[': case ']': case '|':
+        out += '\\';
+        out += c;
+        break;
+      default: out += c;
+    }
+  }
+  return out;
+}
+
+// The generated block of one severity: a heading per code, in code order.
+std::string codes_block(Severity wanted)
+{
+  auto codes = known_codes();
+  std::sort(codes.begin(), codes.end());
+  std::string out;
+  for (const auto & code : codes) {
+    if (severity(code) != wanted) {continue;}
+    out += "### `" + code + "` {#" + code + "}\n\n";
+    out += md_escape(explain(code)) + "\n\n";
+    const auto fix = remedy(code);
+    out += "**Fix:** " + ((fix && !fix->empty()) ? md_escape(*fix) : std::string("none")) + "\n\n";
+    if (is_snapshot_code(code)) {
+      out += "Applies to the whole snapshot, not to one pair.\n\n";
+    }
+  }
+  return out;
+}
+
+std::string read_file(const std::filesystem::path & path)
+{
+  std::ifstream in(path, std::ios::binary);
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+// The part of `text` between the begin and the end marker of `name`; npos in `begin` when a
+// marker is missing.
+struct Region
+{
+  std::size_t begin{std::string::npos};
+  std::size_t end{std::string::npos};
+};
+
+Region find_region(const std::string & text, const std::string & name)
+{
+  const std::string b = "<!-- codes:" + name + ":begin -->";
+  const std::string e = "<!-- codes:" + name + ":end -->";
+  Region r;
+  const auto bp = text.find(b);
+  if (bp == std::string::npos) {return r;}
+  const auto ep_ = text.find(e, bp + b.size());
+  if (ep_ == std::string::npos) {return r;}
+  r.begin = bp + b.size();
+  r.end = ep_;
+  return r;
+}
+}  // namespace
+
+TEST(ReasonCodesPage, ListsEveryCodeOfTheTable)
+{
+  const std::filesystem::path docs =
+    std::filesystem::path(FTV_SOURCE_DIR) / ".." / ".." / "docs";
+  if (!std::filesystem::is_directory(docs)) {
+    GTEST_SKIP() << "no docs/ next to the package (release tarball)";
+  }
+  const std::string hint = " (run this test with FTV_UPDATE_DOCS=1 to rewrite the blocks)";
+  const std::vector<std::pair<std::string, Severity>> sections{
+    {"error", Severity::Error}, {"warning", Severity::Warning}, {"info", Severity::Info}};
+  const bool update = std::getenv("FTV_UPDATE_DOCS") != nullptr;
+
+  // an anchor of a section must not be the id of a code
+  for (const auto & code : known_codes()) {
+    for (const std::string clash : {"severity-error", "severity-warning", "severity-info"}) {
+      EXPECT_NE(code, clash);
+    }
+  }
+
+  std::size_t headings = 0;
+  for (const std::string name : {"reason-codes.md", "reason-codes.ja.md"}) {
+    const auto path = docs / name;
+    ASSERT_TRUE(std::filesystem::is_regular_file(path)) << path << " is missing";
+    auto text = read_file(path);
+    for (const auto & [section, wanted] : sections) {
+      const std::string expected = "\n" + codes_block(wanted);
+      auto region = find_region(text, section);
+      ASSERT_NE(region.begin, std::string::npos) <<
+        name << ": markers of codes:" << section << " missing";
+      if (update && text.substr(region.begin, region.end - region.begin) != expected) {
+        text.replace(region.begin, region.end - region.begin, expected);
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << text;
+        region = find_region(text, section);
+      }
+      const auto block = text.substr(region.begin, region.end - region.begin);
+      EXPECT_EQ(block, expected) << name << ": block codes:" << section << " differs" << hint;
+      if (name == "reason-codes.md") {
+        for (std::size_t p = block.find("\n### `"); p != std::string::npos;
+          p = block.find("\n### `", p + 1))
+        {
+          ++headings;
+        }
+        if (block.rfind("### `", 0) == 0) {++headings;}
+      }
+    }
+  }
+  EXPECT_EQ(headings, known_codes().size()) << hint;
 }
