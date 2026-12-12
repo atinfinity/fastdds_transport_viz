@@ -12,6 +12,8 @@
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
 
+共有メモリや data-sharing を使えるのに UDP になっているトピックも動きはしますが、コストは高くなります。1 台のホストで測ると (Jazzy、Fast DDS 2.14.7)、4 MiB のメッセージの中央値レイテンシは UDPv4 で 5.04 ms、SHM で 3.92 ms、data-sharing で 1.95 ms、1 メッセージあたりの CPU は 7123 µs に対して 5682 µs と 2112 µs でした。1 KiB では差は小さく、中央値は UDPv4 の 289 µs に対して SHM は 272 µs です。想定読者は、Linux 上の Fast DDS で ROS 2 ノードを動かしていて、トピックが期待どおりの transport を使っていることを確認したい人、または CI で検証したい人です ([ベンチマーク結果](docs/verification-log.md#transport-benchmark-results))。
+
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](docs/images/web-viewer-graph.jpg)
 
 [web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示。右が詳細ペイン)。
@@ -121,7 +123,6 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ([Stack results](docs/verification-log.md#stack-results-v1))。予測と実測の比較では、Jazzy で検証できた
 participant 対 159 件がすべて一致し、1314 ペアは検証できませんでした (大半は intra-process のペアで、測れる transport 上の通信がありません)
 ([予測の精度](docs/prediction-accuracy.ja.md))。
-同じホストで測った、transport ごとのレイテンシと CPU のコストは [Transport benchmark results](docs/verification-log.md#transport-benchmark-results) にあります。
 
 ## ロードマップ
 

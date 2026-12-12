@@ -69,6 +69,8 @@ alternate = [
 
 [project.theme]
 language = "en"
+# main.html: the page <title> and the Open Graph tags (also used by the Japanese build).
+custom_dir = "overrides"
 features = [
   "navigation.sections",
   "navigation.top",
@@ -107,6 +109,9 @@ custom_fences = [
 
 # The Japanese site, read by scripts/build_docs.py only (Zensical reads [project]). Pages
 # without a .ja.md translation are served in English under /ja/ as well.
+[i18n.ja]
+site_description = "ROS 2 の各トピックが Fast DDS のどの transport で通信しているか、その理由とともに表示するツール"
+
 [i18n.ja.nav]
 "Home" = "ホーム"
 "Get started" = "導入"

@@ -1,0 +1,37 @@
+{#- Theme override (custom_dir in zensical.toml; scripts/build_docs.py sets it for the Japanese
+    build too). Material style: main.html extends base.html and fills two blocks. The front
+    page title is the site name, not "Home - <site name>"; every page gets Open Graph and
+    Twitter card tags. The image is the one of the README, found under the site_url of each
+    build (docs/images is copied to / and to /ja/). -#}
+{% extends "base.html" %}
+
+{% block htmltitle %}
+  {% if page.canonical_url == config.site_url or not page.title %}
+    <title>{{ config.site_name }}</title>
+  {% else %}
+    <title>{{ page.title }} - {{ config.site_name }}</title>
+  {% endif %}
+{% endblock %}
+
+{% block extrahead %}
+  {% if page.canonical_url == config.site_url or not page.title %}
+    {% set og_title = config.site_name %}
+  {% else %}
+    {% set og_title = page.title ~ " - " ~ config.site_name %}
+  {% endif %}
+  {% if page.meta and page.meta.description %}
+    {% set og_description = page.meta.description %}
+  {% else %}
+    {% set og_description = config.site_description %}
+  {% endif %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ og_description }}">
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  <meta property="og:image" content="{{ config.site_url }}images/web-viewer-graph.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ og_title }}">
+  <meta name="twitter:description" content="{{ og_description }}">
+  <meta name="twitter:image" content="{{ config.site_url }}images/web-viewer-graph.jpg">
+{% endblock %}
