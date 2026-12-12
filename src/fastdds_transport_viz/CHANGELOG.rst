@@ -15,6 +15,9 @@ Forthcoming
 * ``docs/how-it-works.md`` and ``.ja.md`` have seven diagrams (#546): an overview, the decision
   rules, the GUID prefix, services and actions as DDS topics, the 3.5 s lower bound, split IPC
   namespaces and what is in ``/dev/shm``. No change to the tool itself.
+* ``docs/statistics.md``, ``pitfalls.md`` and ``data-sharing.md`` and their ``.ja.md`` have
+  three diagrams (#546): the statistics topics and what they feed, the pitfalls by symptom
+  and the confidence of a data-sharing verdict. No change to the tool itself.
 
 2.11.0 (2026-12-11)
 -------------------
