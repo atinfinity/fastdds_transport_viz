@@ -1022,10 +1022,10 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
 
 | Option | Meaning |
 |---|---|
-| `--agent URL` | `http://HOST[:PORT]` of one agent (port 80 if omitted); repeat for every host. At least one is required, and only `http` is accepted |
+| `--agent URL` | `http://HOST[:PORT]` of one agent (port 80 if omitted); repeat for every host. At least one is required, only `http` is accepted, and the same URL twice (apart from a trailing `/`) is an error |
 | `--json` | print the merged document once and exit; required for now, because no other output exists yet |
-| `--samples N` | GETs per agent for the clock estimate, default 16 (at least 1) |
-| `--timeout SEC` | socket timeout of one request, default 5 (must be positive) |
+| `--samples N` | GETs per agent for the clock estimate, default 16 (at least 1); sampling stops early, keeping the samples taken, once `--timeout` has passed since the first request |
+| `--timeout SEC` | socket timeout of one request, and the time budget for taking samples from one agent, default 5 (must be positive); one agent takes at most about twice this |
 
 The agents are asked in parallel, each over one connection. The answer with the smallest round
 trip gives the clock offset of that host, and the body of the last answer is its document.
@@ -1062,6 +1062,6 @@ A host that cannot be used does not stop the others: it appears in `hosts` with 
 
 | Exit status | Meaning |
 |---|---|
-| 0 | at least one agent answered |
+| 0 | at least one agent answered with a document (state `connected` or `incompatible`) |
 | 1 | no agent answered |
-| 2 | bad arguments (no `--agent`, no `--json`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive) |
+| 2 | bad arguments (no `--agent`, no `--json`, a URL that is not `http://HOST[:PORT]`, `--samples` below 1, `--timeout` not positive, the same `--agent` twice) |

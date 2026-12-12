@@ -93,7 +93,7 @@ def anonymize(text, name, mapping):
 
 def main(argv=None):
     """Run the command line."""
-    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser = argparse.ArgumentParser(description=__doc__.strip().split('\n')[0])
     parser.add_argument('input')
     parser.add_argument('output')
     parser.add_argument('--name', required=True, help='agent name to write')

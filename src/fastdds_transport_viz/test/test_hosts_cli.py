@@ -179,6 +179,37 @@ def test_schema_version_2_is_incompatible(agents):
     assert merged['hosts'][1]['state'] == 'connected'
 
 
+def test_only_incompatible_agent_exits_0(agents):
+    doc = document('pc', 'a-pc.json')
+    doc['schema_version'] = 2
+    new = agents(doc)
+    done, merged = run_json(new.url, extra=['--samples', '1'])
+    assert done.returncode == 0
+    check_schema(merged)
+    assert merged['hosts'][0]['state'] == 'incompatible'
+
+
+def test_repeated_agent_exits_2(agents):
+    a = agents(document('pc', 'a-pc.json'))
+    done = run('--agent', a.url, '--agent', a.url + '/', '--json')
+    assert done.returncode == 2
+    assert 'twice' in done.stderr
+    assert done.stdout == ''
+    assert a.hits == 0
+
+
+def test_sampling_is_bounded_by_the_timeout(agents):
+    # 16 samples at 0.3 s would take 4.8 s; the 1 s budget stops after about 4.
+    # The margins are wide so that a loaded CI runner does not make this flaky.
+    slow = agents(document('pc', 'a-pc.json'), delay=0.3)
+    start = time.monotonic()
+    done, merged = run_json(slow.url, extra=['--samples', '16', '--timeout', '1'])
+    assert time.monotonic() - start < 4.5
+    assert done.returncode == 0
+    assert merged['hosts'][0]['state'] == 'connected'
+    assert 2 <= slow.hits <= 6
+
+
 def test_duplicate_names_get_suffixed_ids_and_a_warning(agents):
     a = agents(document('box', 'a-pc.json'))
     b = agents(document('box', 'a-jetson.json'))

@@ -8,7 +8,8 @@ Fetch the documents of several transport_viz agents and merge them (#556).
 ``transport_viz_web`` of each host) for ``/latest.json`` and prints one merged document. Per
 agent it uses one connection and ``--samples`` GETs: the sample with the smallest round trip
 gives the clock offset, the body of the last one is the document. The agents are asked in
-parallel. Exit status: 0 if at least one agent answered, 1 if none did, 2 for bad arguments.
+parallel. Exit status: 0 if at least one agent answered with a document (connected or
+incompatible), 1 if none did, 2 for bad arguments.
 """
 import argparse
 import http.client
@@ -48,9 +49,12 @@ def fetch(url, samples, timeout):
     name = '%s:%d' % (host, port)
     estimator = tvm.ClockEstimator(max(samples, 1))
     document = None
+    first = time.monotonic()
     conn = http.client.HTTPConnection(host, port, timeout=timeout)
     try:
-        for _ in range(max(samples, 1)):
+        for i in range(max(samples, 1)):
+            if i and time.monotonic() - first > timeout:
+                break  # the whole sampling is bounded by the timeout too
             w0, m0 = time.time_ns(), time.monotonic_ns()
             conn.request('GET', '/latest.json')
             response = conn.getresponse()
@@ -109,7 +113,9 @@ def build_parser():
     parser.add_argument('--samples', type=int, default=DEFAULT_SAMPLES, metavar='N',
                         help='GETs per agent for the clock estimate (default %(default)s)')
     parser.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT, metavar='SEC',
-                        help='socket timeout of one request (default %(default)s)')
+                        help='socket timeout of one request; no new sample is taken once '
+                             'this long has passed since the first request '
+                             '(default %(default)s)')
     return parser
 
 
@@ -125,7 +131,12 @@ def main(argv=None):
         parser.error('--samples must be at least 1')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
+    seen = set()
     for url in args.agent:
+        key = url[:-1] if url.endswith('/') else url
+        if key in seen:
+            parser.error('--agent given twice: %s' % url)
+        seen.add(key)
         try:
             parse_agent(url)
         except ValueError as e:
@@ -146,7 +157,8 @@ def main(argv=None):
                 ': ' + entry['error'] if entry.get('error') else ''))
     json.dump(merged, sys.stdout, indent=2)
     sys.stdout.write('\n')
-    return 0 if any(e['state'] == 'connected' for e in merged['hosts']) else 1
+    answered = any(e['state'] in ('connected', 'incompatible') for e in merged['hosts'])
+    return 0 if answered else 1
 
 
 if __name__ == '__main__':
