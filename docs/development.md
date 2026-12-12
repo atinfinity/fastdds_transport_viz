@@ -1032,7 +1032,7 @@ flowchart LR
 
 `.github/workflows/docs.yml` runs the script on pull requests and deploys `site/` to GitHub
 Pages on pushes to `main`, in both cases only when `docs/**`, any `*.md` file,
-`zensical.toml`, the script or the workflow itself changed (the aggregate `Docs result`
+`zensical.toml`, `overrides/**`, the script or the workflow itself changed (the aggregate `Docs result`
 check passes otherwise). Broken links and anchors fail both builds (`--strict`). The same
 workflow runs [lychee](https://github.com/lycheeverse/lychee) offline over every Markdown
 file of the repository, which covers the files outside `docs/` and the links as GitHub

@@ -108,8 +108,8 @@ def main():
 
     with open(ROOT / 'zensical.toml', 'rb') as f:
         toml = tomllib.load(f)
-    project, titles = toml['project'], toml['i18n']['ja']['nav']
-    description = toml.get('i18n', {}).get('ja', {}).get('site_description')
+    project, ja = toml['project'], toml.get('i18n', {}).get('ja', {})
+    titles, description = ja.get('nav', {}), ja.get('site_description')
     if not description or 'custom_dir' not in project.get('theme', {}):
         raise SystemExit('zensical.toml: needs [i18n.ja] site_description and [project.theme] custom_dir')
 
