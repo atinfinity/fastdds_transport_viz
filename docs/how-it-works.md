@@ -805,32 +805,7 @@ viewer shows the same in the endpoint panel's `shm` row.
 ### Split IPC namespaces
 
 <!-- keep in sync with the text below -->
-```mermaid
-flowchart LR
-    subgraph SPLIT["network_mode: host without ipc: host (same host id)"]
-        subgraph CA["container A: own /dev/shm"]
-            WA["writer"]
-            PA["SHM port file"]
-        end
-        subgraph CB["container B: own /dev/shm"]
-            RB["reader"]
-        end
-    end
-    subgraph OK["network_mode: host with ipc: host (same host id)"]
-        subgraph CS["one shared /dev/shm"]
-            WC["writer"]
-            PC["SHM port file"]
-            RC["reader"]
-        end
-    end
-    WA -->|"writes"| PA
-    PA -.->|"no reader listens on it"| RB
-    RB --> LOST["the reader receives nothing<br/>no error on either side"]
-    LOST -->|"when the tool can tell"| VNONE["NONE, certain<br/>shm-ipc-namespace-split"]
-    WC -->|"writes"| PC
-    PC --> RC
-    RC --> VSHM["SHM"]
-```
+![Two containers with network_mode: host. Without ipc: host each has its own /dev/shm, the writer writes into a port file no reader listens on and the reader receives nothing; when the tool can tell, it reports the pair as NONE. With ipc: host one /dev/shm is shared and the pair is SHM.](images/ipc-namespaces.svg)
 
 Fast DDS takes the same host id as proof that shared memory reaches the other
 participant. With `network_mode: host`, containers share the host id, but each one without

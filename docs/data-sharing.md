@@ -4,6 +4,9 @@ Fast DDS can bypass every transport when writer and reader are on the same host 
 type is bounded: the reader maps the writer's history directly (data-sharing delivery).
 The tool reports it as `DATA_SHARING`, distinct from the `SHM` transport.
 
+<!-- keep in sync with the text below -->
+![On one host, the reader maps the writer's history directly and every transport is bypassed; the tool reports DATA_SHARING.](images/data-sharing.svg)
+
 ## What ROS 2 nodes announce
 
 `rmw_fastrtps_cpp` announces data-sharing `OFF` for every endpoint by default, so ROS 2

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="444" viewBox="0 -8 760 444">
+<!-- keep in sync with docs/how-it-works.md, section "Split IPC namespaces"; the .ja.svg differs in text only -->
+<style>
+.ln{fill:none;stroke:#7d8794;stroke-width:1.5}
+.ds{stroke-dasharray:6 4}
+.rg{fill:none;stroke:#7d8794;stroke-width:1.5}
+.tr{fill:#7d8794;fill-opacity:.15;stroke:#7d8794;stroke-width:1.5}
+.ch{stroke:#7d8794;stroke-width:1.5}
+.n{fill:#eef1f5}.f{fill:#fff4ce}.x{fill:#fde0dd}.ok{fill:#dff3e4}
+text{font-family:system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif;font-size:13px;fill:#1f2328;text-anchor:middle}
+text.m{font-family:ui-monospace, Menlo, Consolas, monospace}
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7d8794"/></marker></defs>
+<rect class="rg" x="1" y="14" width="358" height="410" rx="6"/>
+<rect class="rg" x="6" y="56" width="172" height="200" rx="6"/>
+<rect class="rg" x="182" y="56" width="172" height="200" rx="6"/>
+<rect class="rg" x="401" y="14" width="358" height="410" rx="6"/>
+<rect class="rg" x="406" y="56" width="172" height="84" rx="6"/>
+<rect class="rg" x="582" y="56" width="172" height="84" rx="6"/>
+<rect class="tr" x="14" y="170" width="156" height="76" rx="6"/>
+<rect class="tr" x="190" y="170" width="156" height="76" rx="6"/>
+<rect class="tr" x="406" y="190" width="348" height="130" rx="6"/>
+<polyline class="ln" points="60,104 60,204" marker-end="url(#ah)"/>
+<polyline class="ln ds" points="168,216 194,216 194,92 246,92" marker-end="url(#ah)"/>
+<path class="ln" d="M174,210L186,222M174,222L186,210"/>
+<polyline class="ln" points="270,256 270,281" marker-end="url(#ah)"/>
+<polyline class="ln" points="180,319 180,373" marker-end="url(#ah)"/>
+<polyline class="ln" points="460,104 460,255 505,255" marker-end="url(#ah)"/>
+<polyline class="ln" points="655,255 678,255 678,104" marker-end="url(#ah)"/>
+<polyline class="ln" points="660,320 660,371" marker-end="url(#ah)"/>
+<rect class="ch n" x="25" y="-7" width="310" height="42" rx="8"/>
+<text x="180" y="10.5">network_mode: host、ipc: host なし</text>
+<text x="180" y="26.5">(ホスト id は同じ)</text>
+<rect class="ch n" x="40" y="43" width="104" height="26" rx="8"/>
+<text x="92" y="60.5">コンテナ A</text>
+<rect class="ch n" x="216" y="43" width="104" height="26" rx="8"/>
+<text x="268" y="60.5">コンテナ B</text>
+<rect class="ch n" x="29" y="79" width="62" height="26" rx="8"/>
+<text x="60" y="96.5">writer</text>
+<rect class="ch n" x="247" y="79" width="62" height="26" rx="8"/>
+<text x="278" y="96.5">reader</text>
+<rect class="ch n" x="437" y="-7" width="286" height="42" rx="8"/>
+<text x="580" y="10.5">network_mode: host、ipc: host あり</text>
+<text x="580" y="26.5">(ホスト id は同じ)</text>
+<rect class="ch n" x="440" y="43" width="104" height="26" rx="8"/>
+<text x="492" y="60.5">コンテナ A</text>
+<rect class="ch n" x="616" y="43" width="104" height="26" rx="8"/>
+<text x="668" y="60.5">コンテナ B</text>
+<rect class="ch n" x="429" y="79" width="62" height="26" rx="8"/>
+<text x="460" y="96.5">writer</text>
+<rect class="ch n" x="647" y="79" width="62" height="26" rx="8"/>
+<text x="678" y="96.5">reader</text>
+<rect class="ch n" x="25" y="127" width="70" height="26" rx="8"/>
+<text x="60" y="144.5">書き込む</text>
+<rect class="ch n" x="79" y="157" width="82" height="26" rx="8"/>
+<text class="m" x="120" y="174.5">/dev/shm</text>
+<rect class="ch n" x="227" y="157" width="82" height="26" rx="8"/>
+<text class="m" x="268" y="174.5">/dev/shm</text>
+<rect class="ch f" x="19" y="203" width="146" height="26" rx="8"/>
+<text x="92" y="220.5">SHM ポートファイル</text>
+<rect class="ch n" x="214" y="113" width="128" height="42" rx="8"/>
+<text x="278" y="130.5">待ち受ける</text>
+<text x="278" y="146.5">reader はいない</text>
+<rect class="ch x" x="62" y="279" width="236" height="42" rx="8"/>
+<text x="180" y="296.5">reader には何も届かない</text>
+<text x="180" y="312.5">どちらの側にもエラーは出ない</text>
+<rect class="ch n" x="83" y="333" width="194" height="26" rx="8"/>
+<text x="180" y="350.5">ツールが判別できれば</text>
+<rect class="ch x" x="75" y="371" width="210" height="42" rx="8"/>
+<text class="m" x="180" y="388.5">NONE、certain</text>
+<text class="m" x="180" y="404.5">shm-ipc-namespace-split</text>
+<rect class="ch n" x="425" y="207" width="70" height="26" rx="8"/>
+<text x="460" y="224.5">書き込む</text>
+<rect class="ch f" x="505" y="242" width="150" height="26" rx="8"/>
+<text x="580" y="259.5">SHM ポートファイル</text>
+<rect class="ch n" x="435" y="307" width="170" height="26" rx="8"/>
+<text x="520" y="324.5">共有の /dev/shm 1 つ</text>
+<rect class="ch ok" x="641" y="371" width="38" height="26" rx="8"/>
+<text class="m" x="660" y="388.5">SHM</text>
+</svg>

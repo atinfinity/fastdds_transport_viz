@@ -69,6 +69,9 @@ QoS、受信バッファ、インスタンスの上限、data-sharing、残っ�
 **症状:** 同じマシンの 2 つのコンテナのノードが、共有メモリではなく UDP で通信する。または、両方に
 `--network host` を付けると、互いに discovery はできるのに何も届かない。
 
+<!-- keep in sync with the text below -->
+![同じマシン上の 3 つのコンテナ構成。bridge ネットワークでは、各コンテナが専用のネットワークと /dev/shm を持ち、ペアは UDPv4 になる。--network host だけでは、ネットワークは共有されるが /dev/shm は共有されず、サンプルはすべて失われる。--network host --ipc host ではどちらも共有される。](images/container-namespaces.ja.svg)
+
 Docker は既定でネットワーク名前空間と IPC 名前空間 (`/dev/shm`) の両方を分離します。2 つの場合で見え方が違います。
 
 | コンテナ | transport | コード |

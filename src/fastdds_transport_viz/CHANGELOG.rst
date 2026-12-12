@@ -25,6 +25,10 @@ Forthcoming
 * ``docs/development.md`` has three diagrams (#546): the namespaces of three multi-container
   scenarios, the two builds of the documentation site and the order of the release steps. No
   change to the tool itself.
+* ``docs/how-it-works.md``, ``pitfalls.md`` and ``data-sharing.md`` and their ``.ja.md`` have
+  three hand-drawn SVG illustrations (#546, ``docs/images/*.svg`` and ``*.ja.svg``): split IPC
+  namespaces (replacing the Mermaid diagram), the containers without a shared IPC namespace and
+  the data-sharing delivery. No change to the tool itself.
 
 2.11.0 (2026-12-11)
 -------------------
