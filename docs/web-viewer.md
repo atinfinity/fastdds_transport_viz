@@ -466,6 +466,7 @@ The server takes its own options; every other argument is forwarded to `transpor
 | `--verbose` | log requests and received documents |
 | `--record FILE` | also write every line `transport_viz` prints - one document each - to `FILE`, for [replay](#recording-and-replaying) (overwrites `FILE`; the server exits before starting `transport_viz` if it cannot write it) |
 | `--allow-origin ORIGIN` | let a page of `ORIGIN` read `/latest.json` and `/events` from another origin, e.g. `https://app.foxglove.dev` or `http://localhost:8080`; repeatable, see [Pages of another origin](#pages-of-another-origin) |
+| `--agent-name NAME` | the `name` in the [`agent` object](#agent-and-clock-header) of every document; default: the host name; an empty name is rejected |
 | anything else | forwarded: `--stats`, `--interval S`, `--domain N`, `--all`, `--topic REGEX`, `--timeout S` |
 
 If `transport_viz` exits, the server sends a `status` event (shown as "live: transport_viz
@@ -474,6 +475,19 @@ exited …") and stops; its exit code is 1 if `transport_viz` failed, 0 otherwis
 `transport_viz` it started, and the server then exits with 0. In the Docker environment, `docker compose run
 --rm --service-ports dev` publishes port 8765, so `transport_viz_web --bind 0.0.0.0` inside
 the container is reachable from the host browser.
+
+### Agent object and clock header {#agent-and-clock-header}
+
+For a collector that reads several hosts (#539), the server adds two things. Every document of
+`/latest.json` and `/events` has a root object `agent` with `name` (the host name, or
+`--agent-name`) and `boot_id` (random, new at every start of `transport_viz_web`, equal across
+the documents of one run). A document that already has `agent` is overwritten; `--record` files
+stay as `transport_viz` wrote them. `/latest.json` also answers, with 200 and with 503, with
+`X-Transport-Viz-Time-Ns: <time.time_ns() of this host>`, taken just before the headers are
+sent; no other path has it.
+
+With a `--bind` that is not a loopback address (`127.0.0.1`, `::1`, `localhost`), the server prints one
+warning line to stderr at start and still starts: it has no authentication.
 
 ### Pages of another origin
 

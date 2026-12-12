@@ -424,6 +424,7 @@ viewer は受信したフレームをすべて保持します
 | `--verbose` | リクエストと受信した文書をログに出す |
 | `--record FILE` | `transport_viz` が出力する行 (1 行に 1 文書) をすべて `FILE` にも書き、[再生](#録画と再生)に使えるようにする (`FILE` は上書き。書けないときは `transport_viz` を起動する前に終了する) |
 | `--allow-origin ORIGIN` | `ORIGIN` のページが別オリジンから `/latest.json` と `/events` を読めるようにする。例: `https://app.foxglove.dev`、`http://localhost:8080`。繰り返し指定できる。[別オリジンのページ](#pages-of-another-origin)を参照 |
+| `--agent-name NAME` | 全文書の[`agent` オブジェクト](#agent-and-clock-header)の `name`。既定はホスト名。空の名前は拒否される |
 | それ以外 | 転送: `--stats`、`--interval S`、`--domain N`、`--all`、`--topic REGEX`、`--timeout S` |
 
 `transport_viz` が終了するとサーバーは `status` イベントを送り (「live: transport_viz exited …」と
@@ -432,6 +433,18 @@ viewer は受信したフレームをすべて保持します
 `transport_viz` も一緒に止まり、サーバーは 0 で終了します。Docker 環境では `docker compose run --rm --service-ports dev` が
 ポート 8765 を公開するので、コンテナ内の `transport_viz_web --bind 0.0.0.0` にホストのブラウザから
 届きます。
+
+### agent オブジェクトと時刻ヘッダ {#agent-and-clock-header}
+
+複数ホストを読む収集側 (#539) のために、サーバーは 2 つ付け足します。`/latest.json` と `/events` の
+全文書のルートに `agent` オブジェクトがあり、`name` (ホスト名、または `--agent-name`) と `boot_id`
+(`transport_viz_web` を起動するたびに新しいランダム値。同じ実行の文書では同じ) を持ちます。すでに
+`agent` がある文書は上書きされます。`--record` のファイルは `transport_viz` が書いたままです。
+`/latest.json` は 200 でも 503 でも `X-Transport-Viz-Time-Ns: <このホストの time.time_ns()>` を返します
+(ヘッダを送る直前の値)。他のパスにはありません。
+
+`--bind` がループバックアドレス (`127.0.0.1`、`::1`、`localhost`) でないと、サーバーは起動時に警告を
+1 行 stderr に出します。起動はします。認証がないためです。
 
 ### 別オリジンのページ {#pages-of-another-origin}
 

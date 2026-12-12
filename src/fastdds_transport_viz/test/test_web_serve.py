@@ -700,3 +700,169 @@ def test_allow_origin_does_not_carry_over_to_the_next_request():
     # the check bites: without clearing the request state, the first Origin is echoed
     stale = second_answer_after_a_listed_origin(override=False)
     assert f'Access-Control-Allow-Origin: {FOXGLOVE}' in stale, stale
+
+
+# Multi-host P1 (#552): the clock header, the agent object and the non-loopback warning.
+def _first_event_data(base):
+    conn = http.client.HTTPConnection(base[len('http://'):], timeout=5)
+    try:
+        conn.request('GET', '/events')
+        resp = conn.getresponse()
+        assert resp.status == 200
+        while True:
+            line = resp.fp.readline().decode()
+            assert line
+            if line.startswith('data: '):
+                return json.loads(line[6:])
+    finally:
+        conn.close()
+
+
+def _wait_doc(base):
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        status, headers, body = request(base, '/latest.json')
+        if status == 200:
+            return headers, json.loads(body)
+        time.sleep(0.05)
+    raise AssertionError('no document')
+
+
+def test_time_header_on_latest_json_only(tmp_path):
+    gate = tmp_path / 'gate'
+    proc, base = start(tmp_path, FAKE_GATED, extra=(str(gate),))
+    try:
+        before = time.time_ns()
+        status, headers, _ = request(base, '/latest.json')
+        after = time.time_ns()
+        assert status == 503
+        assert before <= int(headers['X-Transport-Viz-Time-Ns']) <= after
+        gate.write_text('')
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            before = time.time_ns()
+            status, headers, _ = request(base, '/latest.json')
+            after = time.time_ns()
+            if status == 200:
+                break
+            time.sleep(0.05)
+        assert status == 200
+        assert before <= int(headers['X-Transport-Viz-Time-Ns']) <= after
+        for path in ('/metrics', '/events', '/index.html'):
+            _, headers, _ = request(base, path)
+            assert 'X-Transport-Viz-Time-Ns' not in headers, path
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_agent_object_in_latest_and_events(tmp_path):
+    runs = []
+    for i in range(2):
+        proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / f'pid{i}'), str(tmp_path / f'm{i}')))
+        try:
+            _, latest = _wait_doc(base)
+            event = _first_event_data(base)
+            again = _wait_doc(base)[1]
+        finally:
+            proc.kill()
+            proc.wait()
+        agent = latest['agent']
+        assert set(agent) == {'name', 'boot_id'}
+        assert agent['name'] == socket.gethostname() and agent['boot_id']
+        assert event['agent'] == agent == again['agent']
+        runs.append(agent['boot_id'])
+    assert runs[0] != runs[1]
+
+
+def test_agent_name_overwrites_and_record_is_untouched(tmp_path):
+    doc = tmp_path / 'with_agent.json'
+    old = {'name': 'old', 'boot_id': 'old'}
+    doc.write_text(json.dumps({**json.loads(SAMPLE.read_text()), 'agent': old}))
+    record = tmp_path / 'rec.jsonl'
+    proc, base = start(tmp_path, FAKE_FOREVER, doc=doc, extra=(
+        str(tmp_path / 'pid'), str(tmp_path / 'marker'), '--agent-name', 'robot1', '--record', str(record)))
+    try:
+        agent = _wait_doc(base)[1]['agent']
+        assert agent['name'] == 'robot1' and agent['boot_id'] != 'old'
+    finally:
+        proc.kill()
+        proc.wait()
+    # the recording is what transport_viz printed, the agent it had included
+    recorded = [json.loads(line) for line in record.read_text().splitlines()]
+    assert recorded and all(d['agent'] == old for d in recorded)
+
+
+def test_recording_has_no_agent_of_its_own(tmp_path):
+    record = tmp_path / 'rec.jsonl'
+    proc, base = start(tmp_path, FAKE, extra=('--record', str(record)))
+    try:
+        proc.wait(timeout=10)
+    finally:
+        proc.kill()
+        proc.wait()
+    recorded = [json.loads(line) for line in record.read_text().splitlines() if line.startswith('{')]
+    assert len(recorded) == 3 and all('agent' not in d for d in recorded)
+
+
+def test_empty_agent_name_is_rejected(tmp_path):
+    fake = tmp_path / 'fake.py'
+    fake.write_text(FAKE)
+    fake.chmod(0o755)
+    result = subprocess.run([sys.executable, str(SERVE), '--port', '0', '--agent-name', '',
+                             '--transport-viz', str(fake), str(SAMPLE)],
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 2 and '--agent-name' in result.stderr
+
+
+def test_agent_validates_against_schema():
+    schema = json.loads((PKG.parents[1] / 'schema' / 'transport_viz.schema.json').read_text())
+    agent = schema['properties']['agent']
+    assert agent['required'] == ['name', 'boot_id']
+    assert 'agent' not in schema['required'] and schema['properties']['schema_version'] == {'const': 1}
+    jsonschema = pytest.importorskip('jsonschema')
+    doc = json.loads(SAMPLE.read_text())
+    jsonschema.validate(doc, schema)
+    jsonschema.validate({**doc, 'agent': {'name': 'h', 'boot_id': 'ab'}}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({**doc, 'agent': {'name': 'h'}}, schema)
+
+
+@pytest.mark.parametrize('bind', ['127.0.0.1', 'localhost'])
+def test_loopback_bind_has_no_warning(tmp_path, bind):
+    proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / 'p'), str(tmp_path / 'm')))
+    proc.kill()
+    proc.wait()
+    fake = tmp_path / 'fake_transport_viz.py'
+    proc = subprocess.Popen([sys.executable, str(SERVE), '--port', '0', '--bind', bind,
+                             '--transport-viz', str(fake), str(SAMPLE), str(tmp_path / 'p'), str(tmp_path / 'm')],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert 'listening on' in proc.stdout.readline()
+        proc.terminate()
+        assert 'not a loopback' not in proc.stderr.read()
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_non_loopback_bind_warns_once_and_starts(tmp_path):
+    proc, base = start(tmp_path, FAKE_FOREVER, extra=(str(tmp_path / 'p'), str(tmp_path / 'm'), '--bind', '0.0.0.0'))
+    try:
+        assert 'not a loopback' in _stderr_line(proc, 'warning')
+        assert _wait_doc(base.replace('0.0.0.0', '127.0.0.1'))[1]['schema_version'] == 1
+        proc.terminate()
+        assert proc.stderr.read().count('not a loopback') == 0
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_is_loopback():
+    spec = importlib.util.spec_from_file_location('transport_viz_web_serve', SERVE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for bind in ('127.0.0.1', '127.1.2.3', '::1', 'localhost', 'LOCALHOST'):
+        assert module.is_loopback(bind), bind
+    for bind in ('0.0.0.0', '::', '192.168.1.8', 'robot1.local', ''):
+        assert not module.is_loopback(bind), bind

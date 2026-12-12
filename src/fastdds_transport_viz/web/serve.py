@@ -30,6 +30,13 @@ With ``--record FILE`` every line transport_viz prints is also written to FILE a
 arrives, which is what ``transport_viz --watch --json > FILE`` would have written: a
 recording the viewer replays with a timeline (#82).
 
+Every document of /latest.json and /events has a root object ``agent`` (#552): ``name`` is the
+host name or ``--agent-name``, ``boot_id`` a random value per start of this server. A document
+that has one is overwritten; ``--record`` files stay as transport_viz wrote them. /latest.json
+also answers with ``X-Transport-Viz-Time-Ns``, this host's ``time.time_ns()`` taken just before the
+headers (200 and 503), so a collector can estimate the clock offset. A ``--bind`` that is not a
+loopback address prints one warning to stderr: the server has no authentication.
+
 Standard library only. Unknown command-line options are forwarded verbatim to
 transport_viz (e.g. --stats, --interval 1, --domain 3, --all, --topic REGEX).
 """
@@ -42,11 +49,13 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+import uuid
 
 
 class Stream:
@@ -76,7 +85,7 @@ class Stream:
             return self.seq, self.latest, self.ended
 
 
-def pump(proc, stream, verbose, record=None):
+def pump(proc, stream, verbose, record=None, agent=None):
     """Read JSON Lines from the subprocess into the stream (and the recording)."""
     for raw in proc.stdout:
         line = raw.strip()
@@ -93,6 +102,8 @@ def pump(proc, stream, verbose, record=None):
         except json.JSONDecodeError as e:
             print(f'transport_viz_web: ignoring unparsable line: {e}', file=sys.stderr)
             continue
+        if agent is not None and isinstance(doc, dict):
+            doc['agent'] = dict(agent)   # after the recording: the file stays as transport_viz wrote it
         stream.push(doc)
         if verbose:
             print(f'transport_viz_web: document #{stream.seq} ({len(line)} bytes)', file=sys.stderr)
@@ -303,6 +314,22 @@ def origin(value):
     return f'{scheme}://{host}'
 
 
+def agent_name(value):
+    if not value:
+        raise argparse.ArgumentTypeError('the name must not be empty')
+    return value
+
+
+def is_loopback(bind):
+    """True for localhost and loopback addresses; a name that is neither is not trusted."""
+    if bind.lower().rstrip('.') == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(bind.split('%', 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
 def make_handler(web_dir, stream, verbose, allow_origins=()):
     allow_origins = frozenset(allow_origins)
 
@@ -334,6 +361,10 @@ def make_handler(web_dir, stream, verbose, allow_origins=()):
                 if allowed is not None:
                     self.send_header('Access-Control-Allow-Origin', allowed)
                 self.send_header('Vary', 'Origin')
+            if path == '/latest.json' and self.command == 'GET':
+                # the clock of this host, read as late as the headers allow: a collector
+                # that fetches from several hosts estimates each one's offset from it
+                self.send_header('X-Transport-Viz-Time-Ns', str(time.time_ns()))
             super().end_headers()
 
         def log_message(self, fmt, *args):
@@ -462,7 +493,10 @@ def main(argv=None):
         prog='transport_viz_web',
         description='Serve the fastdds_transport_viz web viewer with a live transport_viz stream.',
         epilog='Any other option is forwarded to transport_viz (e.g. --stats --interval 1 --domain 3).')
-    parser.add_argument('--bind', default='127.0.0.1', help='address to listen on (default: 127.0.0.1; use 0.0.0.0 for remote browsers)')
+    parser.add_argument('--bind', default='127.0.0.1', help='address to listen on (default: 127.0.0.1; use 0.0.0.0 for remote browsers; '
+                             'there is no authentication, so a non-loopback address is warned about)')
+    parser.add_argument('--agent-name', metavar='NAME', type=agent_name, default=None,
+                        help="the name in the documents' agent object (default: this host's name)")
     parser.add_argument('--port', type=int, default=8765, help='port to listen on (default: 8765; 0 = any free port)')
     parser.add_argument('--transport-viz', metavar='PATH', help='transport_viz executable (default: next to this script, then $PATH)')
     parser.add_argument('--record', metavar='FILE', help='also write every document to FILE (JSON Lines, overwritten) for replay in the viewer')
@@ -484,7 +518,9 @@ def main(argv=None):
     cmd = [binary, '--watch', '--json', *forward]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, bufsize=1)
     stream = Stream()
-    pumper = threading.Thread(target=pump, args=(proc, stream, args.verbose, record), daemon=True)
+    # who produced the documents: the name tells hosts apart, boot_id a restart of this server
+    agent = {'name': args.agent_name or socket.gethostname(), 'boot_id': uuid.uuid4().hex}
+    pumper = threading.Thread(target=pump, args=(proc, stream, args.verbose, record, agent), daemon=True)
     pumper.start()
 
     server = http.server.ThreadingHTTPServer((args.bind, args.port), make_handler(web_dir, stream, args.verbose, args.allow_origin))
@@ -495,6 +531,10 @@ def main(argv=None):
         print(f'transport_viz_web: recording to {args.record}', file=sys.stderr)
     print(f'transport_viz_web: listening on http://{host}:{port}/  (serving {web_dir})', flush=True)
     print(f'transport_viz_web: metrics: http://{host}:{port}/metrics', file=sys.stderr)
+    if not is_loopback(args.bind):
+        print(f'transport_viz_web: warning: listening on {args.bind}, which is not a loopback address; '
+              'the server has no authentication, so anyone who can reach it reads the documents',
+              file=sys.stderr)
     if args.allow_origin:
         print(f'transport_viz_web: allowing the origins {" ".join(args.allow_origin)}', file=sys.stderr)
 
