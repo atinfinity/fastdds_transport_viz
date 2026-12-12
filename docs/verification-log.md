@@ -360,7 +360,7 @@ publisher and the subscriber pinned to CPUs 2 and 3, `ROS_DOMAIN_ID` 62, image
 the run was 0.18 / 0.37 / 3.97. This is the second run: the first was disturbed by unrelated load on
 the host and was discarded, and this one was taken again. The rest of the host was not idle
 throughout either: the tool records the CPU used by the other cores in each repeat, and † in the
-tables marks the repeats where that was above 2 cores (the highest was 3.9). The data is
+tables marks the cells with a repeat where that was above 2 cores (the footnote names the repeats) (the highest was 3.9). The data is
 `docs/data/benchmark/jazzy.json.gz`; the tables are the output of
 `python3 scripts/benchmark_report.py docs/data/benchmark/jazzy.json.gz`.
 
@@ -402,13 +402,13 @@ Reading the numbers. Among UDPv4, SHM and data-sharing, data-sharing has the low
 per message at every size. At 4 MiB its p50 is 1.95 ms against 5.04 ms for UDPv4 (2.58x) and its CPU
 per message 2112 µs against 7123 µs (3.37x). The loan column does not write the payload, so it
 measures the path without the copy of the user's data and is a lower bound, not what an application
-that fills the message would see; it has the lowest p50 and CPU of the four columns at every size,
-but not the lowest p99 (at 1 KiB and 64 KiB data-sharing is lower). The gap between UDPv4 and SHM is
+that fills the message would see; it has the lowest p50 of the four columns at every size and the lowest CPU at 1 MiB and 4 MiB
+(at 1 KiB and 64 KiB its CPU overlaps data-sharing in min-max), but not the lowest p99 (at 1 KiB and 64 KiB data-sharing is lower). The gap between UDPv4 and SHM is
 small at 1 KiB and 64 KiB (p50 1.06x and 1.13x) and grows with the size (1.30x at 1 MiB, 1.28x at
 4 MiB). At 1 KiB the CPU of UDPv4 and SHM overlaps in min-max (387-425 and 373-388 µs), which the
 table reports as "no difference".
 
-The p99 of UDPv4 and SHM at 1 MiB and 4 MiB (11.41 to 14.52 ms) is far above their p50 (1.03 to
+The p99 of SHM at 1 MiB and of both at 4 MiB (11.41 to 14.52 ms) is far above their p50 (1.03 to
 5.04 ms), while the p99 of data-sharing (1.07 and 2.14 ms) is not. Per repeat, the p99 of UDPv4 and
 SHM is close to the pooled p50 in most repeats (UDPv4 1.37 ms at 1 MiB and 5.1 to 5.2 ms at 4 MiB in
 the quiet ones) and large in one or two: at 1 MiB in repeat 4 only (UDPv4 11.8 ms, SHM 13.3 ms),
