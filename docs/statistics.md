@@ -4,6 +4,37 @@ Discovery data tells you what *should* happen. With `--stats` the tool also subs
 the [Fast DDS statistics module](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/statistics/statistics.html)
 topics and shows what *did* happen:
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    NODES["observed ROS 2 nodes<br/>FASTDDS_STATISTICS set"]
+    subgraph TOPICS["statistics topics read by transport_viz"]
+        SENT["RTPS_SENT"]
+        LAT["HISTORY_LATENCY"]
+        PHYS["PHYSICAL_DATA"]
+        LOST["RTPS_LOST"]
+        RESENT["RESENT_DATAS"]
+        DCOUNT["DATA_COUNT"]
+    end
+    MEAS["measured transport and locators<br/>(--locators)"]
+    LATC["LATENCY"]
+    HZ["HZ"]
+    PROOF["proof that samples<br/>reached the reader"]
+    HOST["host name, user<br/>and process id"]
+    LOSS["LOSS column"]
+    DSC["zero-copy data-sharing<br/>confirmation"]
+    NODES --> TOPICS
+    SENT --> MEAS
+    LAT --> LATC
+    LAT --> HZ
+    LAT --> PROOF
+    PROOF --> DSC
+    PHYS --> HOST
+    LOST -->|"lost"| LOSS
+    RESENT -->|"resent"| LOSS
+    DCOUNT --> DSC
+```
+
 | Topic | Used for |
 |---|---|
 | `_fastdds_statistics_rtps_sent` | RTPS packets/bytes sent by each participant to each destination locator. Matched against the locators the reader announced, this gives the locator kind that actually carried packets (`measured=SHM 47pkt`) and the locators themselves (`--locators`, JSON `measured.locators[]`). A disagreement with the prediction is flagged `!measured-transport-mismatch` for the kind, and `!measured-locator-mismatch` when the kind agrees but the locator the prediction selected carried nothing at all. Split by destination it is also the metatraffic of the `discovery:` line ([Discovery load](how-it-works.md#discovery-load)). |
@@ -121,7 +152,7 @@ as the remote writer of a reader's `HISTORY_LATENCY` report, does not count.
 
 ## Granularity
 
-Statistics are per *participant* (one per ROS node), so a measurement applies to the
+The packet counts (`RTPS_SENT`) are per *participant* (one per ROS node), so a measurement applies to the
 writer's node → reader's node link. The prediction from discovery is what tells the
 individual pairs apart. `--stats` observes for at least 5 s so that counters can accumulate,
 and goes on until discovery has been quiet for `--quiet` seconds, every `RTPS_SENT` writer

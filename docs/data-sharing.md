@@ -92,6 +92,28 @@ reported as such.
 
 ## Confidence
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    L["likely (DATA_SHARING?)<br/>both announce data-sharing and their<br/>domain ids intersect (or one announces none)"]
+    SPLIT["NONE (certain)<br/>shm-ipc-namespace-split"]
+    INTRA["intra-process<br/>likely, never certain, unless packets are<br/>measured from the writer's participant"]
+    C1["certain<br/>datasharing-confirmed-no-traffic"]
+    C2["certain<br/>datasharing-confirmed-no-data-submessages"]
+    MIX["likely<br/>datasharing-ambiguous-mixed-readers"]
+    USED["measured transport (certain)<br/>datasharing-data-submessages-sent<br/>and warning datasharing-not-used"]
+    AMB["likely<br/>datasharing-ambiguous-participant-traffic"]
+    NODEL["datasharing-no-delivery-observed"]
+    L -->|"writer and reader in two IPC namespaces,<br/>when the tool can tell"| SPLIT
+    L -->|"writer and reader in one process"| INTRA
+    L -->|"--stats: HISTORY_LATENCY proves delivery,<br/>no packet reached the reader's locators"| C1
+    L -->|"--stats: HISTORY_LATENCY proves delivery,<br/>writer's DATA_COUNT did not grow"| C2
+    L -->|"writer also serves readers<br/>without data-sharing"| MIX
+    L -->|"every reader uses data-sharing<br/>and DATA_COUNT still grows"| USED
+    L -->|"no DATA_COUNT_TOPIC, or no delivery proof yet,<br/>and traffic on the link"| AMB
+    L -->|"no traffic and no delivery proof"| NODEL
+```
+
 The verdict is `likely` (`DATA_SHARING?`) when both endpoints announce data-sharing and
 their domain ids intersect (or at least one side announces none), with two exceptions:
 

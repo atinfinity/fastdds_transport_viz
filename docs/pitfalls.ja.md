@@ -7,6 +7,38 @@
 [仕組み](how-it-works.ja.md)、各コードの説明は `ros2 transport codes` を参照してください。理由コードから探すときは
 [症状から引く](troubleshooting.ja.md) を参照してください。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    ROOT["見えている症状"]
+    Q1["何も届かない"]
+    Q2["大きなメッセージが<br/>遅れる、または届かない"]
+    Q3["表や --stats の結果が<br/>期待より少ない、<br/>または期待と違う"]
+    Q4["/dev/shm が埋まる"]
+    S1["コンテナ"]
+    S1B["コンテナ"]
+    S2["QoS"]
+    S3["ホワイトリスト"]
+    S4["パケットを落とす回線"]
+    S5["受信バッファ"]
+    S6["インスタンスの上限"]
+    S7["Data-sharing"]
+    S8["残ったファイル"]
+    ROOT --> Q1
+    ROOT --> Q2
+    ROOT --> Q3
+    ROOT --> Q4
+    Q1 --> S1
+    Q1 --> S2
+    Q1 --> S3
+    Q2 -->|"Wi-Fi 越し"| S4
+    Q2 -->|"同じマシンの UDP"| S5
+    Q3 -->|"2 つのコンテナが UDP を使う"| S1B
+    Q3 -->|"--stats で一部のペアが<br/>実測されない"| S6
+    Q3 -->|"data-sharing のはずが<br/>SHM と表示される"| S7
+    Q4 -->|"クラッシュしたノードの<br/>ファイル"| S8
+```
+
 | 症状 | 節 |
 |---|---|
 | 同じマシンの 2 つのコンテナが UDP で通信する、または listener に何も届かない | [コンテナ](#containers-without-a-shared-ipc-namespace) |

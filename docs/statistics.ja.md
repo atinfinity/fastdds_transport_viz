@@ -6,6 +6,37 @@ discovery のデータは「こうなる*はず*」を教えてくれます。`-
 [Fast DDS statistics モジュール](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/statistics/statistics.html)
 のトピックも購読し、「実際に*こうなった*」を表示します。
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    NODES["観測対象の ROS 2 ノード<br/>FASTDDS_STATISTICS を設定"]
+    subgraph TOPICS["transport_viz が購読する統計トピック"]
+        SENT["RTPS_SENT"]
+        LAT["HISTORY_LATENCY"]
+        PHYS["PHYSICAL_DATA"]
+        LOST["RTPS_LOST"]
+        RESENT["RESENT_DATAS"]
+        DCOUNT["DATA_COUNT"]
+    end
+    MEAS["実測した transport と locator<br/>(--locators)"]
+    LATC["LATENCY"]
+    HZ["HZ"]
+    PROOF["サンプルが reader に<br/>届いた証明"]
+    HOST["ホスト名、ユーザー、<br/>プロセス id"]
+    LOSS["LOSS 列"]
+    DSC["zero-copy data-sharing<br/>の確認"]
+    NODES --> TOPICS
+    SENT --> MEAS
+    LAT --> LATC
+    LAT --> HZ
+    LAT --> PROOF
+    PROOF --> DSC
+    PHYS --> HOST
+    LOST -->|"lost"| LOSS
+    RESENT -->|"resent"| LOSS
+    DCOUNT --> DSC
+```
+
 | トピック | 用途 |
 |---|---|
 | `_fastdds_statistics_rtps_sent` | 各 participant が各宛先 locator に送った RTPS パケット数/バイト数。reader が広告した locator と突き合わせ、実際にパケットを運んだ locator の種類 (`measured=SHM 47pkt`) と locator そのもの (`--locators`、JSON の `measured.locators[]`) を得ます。種類が予測と食い違えば `!measured-transport-mismatch`、種類は合っていても予測が選んだ locator に何も流れていなければ `!measured-locator-mismatch` を付けます。宛先で分けたものが `discovery:` の行の metatraffic です ([discovery の負荷](how-it-works.ja.md#discovery-load))。 |
@@ -114,7 +145,7 @@ statistics が有効な participant とは、その participant 自身が publis
 
 ## 粒度
 
-statistics は *participant* 単位 (ROS ノードごとに 1 つ) なので、測定値は writer のノード →
+パケット数 (`RTPS_SENT`) は *participant* 単位 (ROS ノードごとに 1 つ) なので、測定値は writer のノード →
 reader のノードのリンクに対するものです。個々のペアを区別するのは discovery による予測の方です。
 `--stats` はカウンタが溜まるように少なくとも 5 秒観測し、その後は discovery が `--quiet` 秒
 静穏で、ツールの reader がマッチした `RTPS_SENT` writer (statistics 付きの participant ごとに

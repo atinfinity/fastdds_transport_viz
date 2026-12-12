@@ -6,6 +6,38 @@ confirm the fix. How the tool arrives at a verdict is in [How it works](how-it-w
 the text of every code is in `ros2 transport codes`. To start from a reason code instead, see
 [Troubleshooting by symptom](troubleshooting.md).
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    ROOT["What you see"]
+    Q1["Nothing arrives"]
+    Q2["Large messages arrive<br/>late or not at all"]
+    Q3["The table or --stats shows<br/>less or something else<br/>than you expect"]
+    Q4["/dev/shm fills up"]
+    S1["Containers"]
+    S1B["Containers"]
+    S2["QoS"]
+    S3["Interface whitelist"]
+    S4["Lossy link"]
+    S5["Receive buffer"]
+    S6["Instance limit"]
+    S7["Data-sharing"]
+    S8["Stale files"]
+    ROOT --> Q1
+    ROOT --> Q2
+    ROOT --> Q3
+    ROOT --> Q4
+    Q1 --> S1
+    Q1 --> S2
+    Q1 --> S3
+    Q2 -->|"over Wi-Fi"| S4
+    Q2 -->|"on one machine, over UDP"| S5
+    Q3 -->|"two containers use UDP"| S1B
+    Q3 -->|"--stats measures nothing<br/>on some pairs"| S6
+    Q3 -->|"data-sharing expected,<br/>SHM shown"| S7
+    Q4 -->|"files of nodes that crashed"| S8
+```
+
 | What you see | Section |
 |---|---|
 | Two containers on one machine use UDP, or the listener receives nothing | [Containers](#containers-without-a-shared-ipc-namespace) |
