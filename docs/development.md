@@ -1023,10 +1023,12 @@ flowchart LR
 - the English site is `zensical.toml` as it is, which leaves out the `*.ja.md` files;
 - the Japanese site is built from a staging copy of `docs/` in which each `x.ja.md` becomes
   `x.md` (its links to the other `.ja.md` pages follow), with a config derived from
-  `zensical.toml`: language `ja`, the nav titles of its `[i18n.ja.nav]` table and `site_url`
-  + `ja/`. Every nav title, sections included, needs an entry in that table: the build
+  `zensical.toml`: language `ja`, the nav titles of its `[i18n.ja.nav]` table, the
+  `site_description` of `[i18n.ja]` and `site_url` + `ja/`. Every nav title, sections included, needs an entry in that table: the build
   fails on one that has none, so a new page never shows in English on the Japanese site. An error of this build names the
-  staged `x.md`, which is `docs/x.ja.md` when that file exists.
+  staged `x.md`, which is `docs/x.ja.md` when that file exists;
+- both builds use the theme override `overrides/main.html` (`custom_dir`): the front page
+  title is the site name, and every page has Open Graph and Twitter card tags.
 
 `.github/workflows/docs.yml` runs the script on pull requests and deploys `site/` to GitHub
 Pages on pushes to `main`, in both cases only when `docs/**`, any `*.md` file,

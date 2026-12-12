@@ -13,7 +13,8 @@ Zensical has no i18n plugin (#243), so the two languages are two builds. The Eng
 is zensical.toml as it is, which leaves out docs/*.ja.md. The Japanese site is built from a
 staging copy of docs/ in which each x.ja.md becomes x.md (its links to the other .ja.md
 pages follow) and the pages without a translation stay in English, with a config derived
-from zensical.toml: language ja, the nav titles of [i18n.ja.nav] and site_url + ja/. The
+from zensical.toml: language ja, the nav titles of [i18n.ja.nav], the site_description of
+[i18n.ja], site_url + ja/ and the theme override overrides/ (custom_dir) by absolute path. The
 page URLs are those of the former mkdocs-static-i18n layout (/x/ and /ja/x/).
 """
 
@@ -108,7 +109,9 @@ def main():
     with open(ROOT / 'zensical.toml', 'rb') as f:
         toml = tomllib.load(f)
     project, titles = toml['project'], toml['i18n']['ja']['nav']
-    description = toml['i18n']['ja']['site_description']
+    description = toml.get('i18n', {}).get('ja', {}).get('site_description')
+    if not description or 'custom_dir' not in project.get('theme', {}):
+        raise SystemExit('zensical.toml: needs [i18n.ja] site_description and [project.theme] custom_dir')
 
     check_introduction()
     zensical(ROOT / 'zensical.toml')
