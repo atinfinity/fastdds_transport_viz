@@ -6,6 +6,9 @@ writer と reader が同じホストにあり、型が bounded (サイズ上限�
 transport を迂回できます。reader が writer の履歴を直接マップする data-sharing 配送です。
 ツールはこれを `SHM` transport とは区別して `DATA_SHARING` と表示します。
 
+<!-- keep in sync with the text below -->
+![同じホストでは、reader が writer の履歴を直接マップし、すべての transport が迂回される。ツールは DATA_SHARING と表示する。](images/data-sharing.ja.svg)
+
 ## ROS 2 ノードが広告するもの
 
 `rmw_fastrtps_cpp` は既定ですべてのエンドポイントに data-sharing `OFF` を広告するため、ROS 2 の

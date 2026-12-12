@@ -72,6 +72,9 @@ verifications instead.
 **Symptom.** Two containers on one machine, and the nodes talk over UDP instead of shared
 memory. Or, with `--network host` on both, they discover each other and nothing arrives.
 
+<!-- keep in sync with the text below -->
+![Three container setups on one machine: on a bridge network each container has its own network and /dev/shm and the pair is UDPv4; with --network host only, the network is shared, /dev/shm is not, and every sample is lost; with --network host --ipc host both are shared.](images/container-namespaces.svg)
+
 Docker separates the network and the IPC namespaces (`/dev/shm`) by default, and the two
 cases look different:
 

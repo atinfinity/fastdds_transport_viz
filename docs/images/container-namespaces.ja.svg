@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 -8 760 360">
+<!-- keep in sync with docs/pitfalls.md, section "Containers without a shared IPC namespace"; the .ja.svg differs in text only -->
+<style>
+.ln{fill:none;stroke:#7d8794;stroke-width:1.5}
+.ds{stroke-dasharray:6 4}
+.rg{fill:none;stroke:#7d8794;stroke-width:1.5}
+.tr{fill:#7d8794;fill-opacity:.15;stroke:#7d8794;stroke-width:1.5}
+.ch{stroke:#7d8794;stroke-width:1.5}
+.n{fill:#eef1f5}.f{fill:#fff4ce}.x{fill:#fde0dd}.ok{fill:#dff3e4}
+text{font-family:system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif;font-size:13px;fill:#1f2328;text-anchor:middle}
+text.m{font-family:ui-monospace, Menlo, Consolas, monospace}
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7d8794"/></marker></defs>
+<rect class="rg" x="1" y="24" width="234" height="312" rx="6"/>
+<rect class="rg" x="8" y="70" width="104" height="176" rx="6"/>
+<rect class="rg" x="128" y="70" width="104" height="176" rx="6"/>
+<rect class="tr" x="14" y="180" width="92" height="54" rx="6"/>
+<rect class="tr" x="134" y="180" width="92" height="54" rx="6"/>
+<rect class="rg" x="263" y="24" width="234" height="312" rx="6"/>
+<rect class="rg" x="270" y="70" width="104" height="130" rx="6"/>
+<rect class="rg" x="390" y="70" width="104" height="130" rx="6"/>
+<rect class="tr" x="276" y="140" width="92" height="54" rx="6"/>
+<rect class="tr" x="396" y="140" width="92" height="54" rx="6"/>
+<rect class="rg" x="525" y="24" width="234" height="312" rx="6"/>
+<rect class="rg" x="532" y="70" width="104" height="66" rx="6"/>
+<rect class="rg" x="652" y="70" width="104" height="66" rx="6"/>
+<rect class="tr" x="532" y="148" width="224" height="54" rx="6"/>
+<polyline class="ln" points="60,124 60,139" marker-end="url(#ah)"/>
+<polyline class="ln" points="109,152 131,152" marker-end="url(#ah)"/>
+<polyline class="ln" points="180,139 180,124" marker-end="url(#ah)"/>
+<polyline class="ln" points="118,246 118,275" marker-end="url(#ah)"/>
+<polyline class="ln" points="322,125 322,140" marker-end="url(#ah)"/>
+<polyline class="ln ds" points="368,167 382,167"/>
+<path class="ln" d="M376,161L388,173M376,173L388,161"/>
+<polyline class="ln" points="380,200 380,221" marker-end="url(#ah)"/>
+<polyline class="ln" points="584,125 584,148" marker-end="url(#ah)"/>
+<polyline class="ln" points="704,148 704,125" marker-end="url(#ah)"/>
+<polyline class="ln" points="642,202 642,237" marker-end="url(#ah)"/>
+<rect class="ch n" x="40" y="3" width="156" height="42" rx="8"/>
+<text x="118" y="20.5">bridge ネットワーク</text>
+<text x="118" y="36.5">(既定)</text>
+<rect class="ch n" x="8" y="57" width="104" height="26" rx="8"/>
+<text x="60" y="74.5">コンテナ A</text>
+<rect class="ch n" x="128" y="57" width="104" height="26" rx="8"/>
+<text x="180" y="74.5">コンテナ B</text>
+<rect class="ch n" x="29" y="99" width="62" height="26" rx="8"/>
+<text x="60" y="116.5">talker</text>
+<rect class="ch n" x="141" y="99" width="78" height="26" rx="8"/>
+<text x="180" y="116.5">listener</text>
+<rect class="ch n" x="19" y="194" width="82" height="26" rx="8"/>
+<text class="m" x="60" y="211.5">/dev/shm</text>
+<rect class="ch n" x="139" y="194" width="82" height="26" rx="8"/>
+<text class="m" x="180" y="211.5">/dev/shm</text>
+<rect class="ch n" x="11" y="139" width="98" height="26" rx="8"/>
+<text x="60" y="156.5">ネットワーク</text>
+<rect class="ch n" x="131" y="139" width="98" height="26" rx="8"/>
+<text x="180" y="156.5">ネットワーク</text>
+<rect class="ch n" x="51" y="275" width="134" height="42" rx="8"/>
+<text class="m" x="118" y="292.5">UDPv4</text>
+<text class="m" x="118" y="308.5">different-host</text>
+<rect class="ch n" x="287" y="3" width="186" height="42" rx="8"/>
+<text class="m" x="380" y="20.5">--network host、</text>
+<text x="380" y="36.5">IPC 名前空間は別々</text>
+<rect class="ch n" x="270" y="57" width="104" height="26" rx="8"/>
+<text x="322" y="74.5">コンテナ A</text>
+<rect class="ch n" x="390" y="57" width="104" height="26" rx="8"/>
+<text x="442" y="74.5">コンテナ B</text>
+<rect class="ch n" x="291" y="99" width="62" height="26" rx="8"/>
+<text x="322" y="116.5">talker</text>
+<rect class="ch n" x="403" y="99" width="78" height="26" rx="8"/>
+<text x="442" y="116.5">listener</text>
+<rect class="ch n" x="281" y="154" width="82" height="26" rx="8"/>
+<text class="m" x="322" y="171.5">/dev/shm</text>
+<rect class="ch n" x="401" y="154" width="82" height="26" rx="8"/>
+<text class="m" x="442" y="171.5">/dev/shm</text>
+<rect class="ch n" x="270" y="292" width="224" height="26" rx="8"/>
+<text x="382" y="309.5">ネットワーク</text>
+<rect class="ch x" x="275" y="221" width="210" height="58" rx="8"/>
+<text class="m" x="380" y="238.5">NONE:</text>
+<text x="380" y="254.5">サンプルはすべて失われる</text>
+<text class="m" x="380" y="270.5">shm-ipc-namespace-split</text>
+<rect class="ch n" x="575" y="3" width="134" height="42" rx="8"/>
+<text class="m" x="642" y="20.5">--network host</text>
+<text class="m" x="642" y="36.5">--ipc host</text>
+<rect class="ch n" x="532" y="57" width="104" height="26" rx="8"/>
+<text x="584" y="74.5">コンテナ A</text>
+<rect class="ch n" x="652" y="57" width="104" height="26" rx="8"/>
+<text x="704" y="74.5">コンテナ B</text>
+<rect class="ch n" x="553" y="99" width="62" height="26" rx="8"/>
+<text x="584" y="116.5">talker</text>
+<rect class="ch n" x="665" y="99" width="78" height="26" rx="8"/>
+<text x="704" y="116.5">listener</text>
+<rect class="ch n" x="603" y="162" width="82" height="26" rx="8"/>
+<text class="m" x="644" y="179.5">/dev/shm</text>
+<rect class="ch n" x="532" y="292" width="224" height="26" rx="8"/>
+<text x="644" y="309.5">ネットワーク</text>
+<rect class="ch ok" x="582" y="237" width="120" height="26" rx="8"/>
+<text x="642" y="254.5">共有メモリ</text>
+</svg>

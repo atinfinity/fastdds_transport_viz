@@ -751,32 +751,7 @@ participant の数)、`proof` (そのポートの held なロックが根拠に�
 ### IPC 名前空間の分断
 
 <!-- keep in sync with the text below -->
-```mermaid
-flowchart LR
-    subgraph SPLIT["network_mode: host、ipc: host なし(ホスト id は同じ)"]
-        subgraph CA["コンテナ A: 専用 /dev/shm"]
-            WA["writer"]
-            PA["SHM のポートファイル"]
-        end
-        subgraph CB["コンテナ B: 専用 /dev/shm"]
-            RB["reader"]
-        end
-    end
-    subgraph OK["network_mode: host、ipc: host あり(ホスト id は同じ)"]
-        subgraph CS["共有の /dev/shm 1 つ"]
-            WC["writer"]
-            PC["SHM のポートファイル"]
-            RC["reader"]
-        end
-    end
-    WA -->|"書き込む"| PA
-    PA -.->|"待ち受ける reader はいない"| RB
-    RB --> LOST["reader には何も届かない<br/>どちらの側にも<br/>エラーは出ない"]
-    LOST -->|"ツールが判別できれば"| VNONE["NONE、certain<br/>shm-ipc-namespace-split"]
-    WC -->|"書き込む"| PC
-    PC --> RC
-    RC --> VSHM["SHM"]
-```
+![network_mode: host の 2 つのコンテナ。ipc: host がないと、それぞれが専用の /dev/shm を持ち、writer は待ち受ける reader のいないポートファイルに書き込み、reader には何も届かず、ツールが判別できればこのペアを NONE と報告する。ipc: host があると /dev/shm は 1 つを共有し、このペアは SHM になる。](images/ipc-namespaces.ja.svg)
 
 Fast DDS はホスト id が同じなら共有メモリで相手の participant に届くとみなします。
 `network_mode: host` のコンテナはホスト id を共有しますが、`ipc: host` (または共通の

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="260" viewBox="0 -8 760 260">
+<!-- keep in sync with docs/data-sharing.md, section "Data-sharing (zero-copy) delivery"; the .ja.svg differs in text only -->
+<style>
+.ln{fill:none;stroke:#7d8794;stroke-width:1.5}
+.ds{stroke-dasharray:6 4}
+.rg{fill:none;stroke:#7d8794;stroke-width:1.5}
+.tr{fill:#7d8794;fill-opacity:.15;stroke:#7d8794;stroke-width:1.5}
+.ch{stroke:#7d8794;stroke-width:1.5}
+.n{fill:#eef1f5}.f{fill:#fff4ce}.x{fill:#fde0dd}.ok{fill:#dff3e4}
+text{font-family:system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif;font-size:13px;fill:#1f2328;text-anchor:middle}
+text.m{font-family:ui-monospace, Menlo, Consolas, monospace}
+</style>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7d8794"/></marker></defs>
+<rect class="rg" x="1" y="14" width="758" height="232" rx="6"/>
+<rect class="rg" x="195" y="60" width="180" height="140" rx="6"/>
+<rect class="ch f" x="265" y="92" width="40" height="16" rx="3"/>
+<rect class="ch f" x="265" y="112" width="40" height="16" rx="3"/>
+<rect class="ch f" x="265" y="132" width="40" height="16" rx="3"/>
+<rect class="ch f" x="265" y="152" width="40" height="16" rx="3"/>
+<rect class="ch f" x="265" y="172" width="40" height="16" rx="3"/>
+<polyline class="ln" points="111,146 195,146" marker-end="url(#ah)"/>
+<polyline class="ln" points="590,146 375,146" marker-end="url(#ah)"/>
+<polyline class="ln ds" points="80,158 80,216 605,216 605,158"/>
+<polyline class="ln" points="640,158 640,187" marker-end="url(#ah)"/>
+<rect class="ch n" x="336" y="1" width="88" height="26" rx="8"/>
+<text x="380" y="18.5">same host</text>
+<rect class="ch n" x="169" y="39" width="232" height="42" rx="8"/>
+<text x="285" y="56.5">writer&#x27;s history</text>
+<text x="285" y="72.5">bounded type</text>
+<rect class="ch n" x="49" y="133" width="62" height="26" rx="8"/>
+<text x="80" y="150.5">writer</text>
+<rect class="ch n" x="589" y="133" width="62" height="26" rx="8"/>
+<text x="620" y="150.5">reader</text>
+<rect class="ch n" x="422" y="133" width="120" height="26" rx="8"/>
+<text x="482" y="150.5">maps directly</text>
+<rect class="ch n" x="175" y="203" width="220" height="26" rx="8"/>
+<text x="285" y="220.5">every transport: bypassed</text>
+<rect class="ch ok" x="632" y="187" width="116" height="26" rx="8"/>
+<text class="m" x="690" y="204.5">DATA_SHARING</text>
+</svg>
