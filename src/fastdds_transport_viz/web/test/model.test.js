@@ -226,11 +226,12 @@ test('bundle with a document: warn is the verdict of the table, not a warning co
   const legacy = {};
   assert.equal(M.bundle([mk({ warnings: ['measured-transport-mismatch'] })], legacy)[0].warn, true);
   assert.equal(M.bundle([mk({})], legacy)[0].warn, false);
-  // the verdict of the table, also here: a NONE pair is an error without any warning, and a warning
-  // that a delivery proof contradicts is no verdict
+  // the verdict of the table, also here: a NONE pair is an error without any warning, and a
+  // contradicted incompatibility still warns through the code that says it was delivered
   assert.equal(M.bundle([mk({ transport: 'NONE', reasons: [] })], legacy)[0].warn, true);
-  assert.equal(M.bundle([mk({ warnings: ['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], reasons: [] })], legacy)[0].warn,
-    ['warning', 'error'].includes(M.pairVerdict(mk({ warnings: ['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], reasons: [] }).pair, legacy).level));
+  const delivered = mk({ warnings: ['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], reasons: [] });
+  assert.equal(M.pairVerdict(delivered.pair, legacy).level, 'warning');
+  assert.equal(M.bundle([delivered], legacy)[0].warn, true);
   // no document: a warning code decides, as before
   assert.equal(M.bundle([mk({ warnings: ['x'] })])[0].warn, true);
   assert.equal(M.bundle([mk({ problem_codes: ['some-warning'] })])[0].warn, false);
