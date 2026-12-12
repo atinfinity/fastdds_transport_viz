@@ -154,6 +154,19 @@ test('sceneEdges: the traffic only with a document', () => {
   assert.deepEqual(on.map(e => e.id), S.sceneEdges(sc).map(e => e.id));
 });
 
+test('sceneEdges: warn is the table verdict of a pair of the edge, with or without traffic', () => {
+  const sc = S.visibleScene(model, allFilter(), false, noDeco());
+  for (const withTraffic of [true, false]) {
+    const edges = S.sceneEdges(sc, sample, withTraffic);
+    assert.equal(edges.some(e => 'traffic' in e), withTraffic);
+    for (const e of edges) {
+      const levels = e.pairs.map(p => M.pairVerdict(p.pair, sample).level);
+      assert.equal(e.warn, levels.some(l => l === 'warning' || l === 'error'), e.id);
+    }
+    assert.equal(edges.find(e => e.source === '/talker' && e.target === '/listener_udp').warn, true);
+  }
+});
+
 test('edgeWidth: 1.5 px up to 1 kB/s, 9 px from 100 MB/s, logarithmic and monotone between', () => {
   const near = (v, w) => assert.ok(Math.abs(S.edgeWidth(v) - w) < 1e-9, `${v}: ${S.edgeWidth(v)} != ${w}`);
   near(1e-3, 1.5);
@@ -1111,6 +1124,19 @@ test('junctionEdges: a topic that does not save lines keeps its arrows (1 x 3, 3
   assert.equal(out.filter(e => e.junction === '/t').length, 5);
   assert.equal(out.filter(e => !e.junction).length, 3);
   assert.ok(out.filter(e => !e.junction).every(e => e.pairs[0].topic.topic === '/u'));
+});
+test('junctionEdges: warnDoc decides warn of a spoke and of the rest by the verdict (#566)', () => {
+  const warnDoc = { reason_code_severities: { 'some-warning': 'warning' } };
+  const ps = jtopic('/t', ['/a', '/b'], ['/x', '/y', '/z']).concat(jtopic('/u', ['/a'], ['/x']));
+  ps[0].pair.problem_codes = ['some-warning'];   // /a -> /x on /t: no warning code, a warning by severity
+  ps.forEach(p => { p.pair.reasons = []; });
+  const out = S.junctionEdges(jedges(ps), { warnDoc });
+  const spokes = out.filter(e => e.junction === '/t');
+  assert.deepEqual(spokes.filter(s => s.warn).map(s => s.id).length, 2);   // its writer spoke and its reader spoke
+  assert.ok(spokes.filter(s => s.warn).every(s => s.pairs.includes(ps[0])));
+  assert.ok(out.filter(e => !e.junction).every(e => !e.warn));
+  const plain = S.junctionEdges(jedges(ps));
+  assert.ok(plain.every(e => !e.warn));   // no warnDoc: a warning code decides
 });
 test('junctionEdges: services.json and sample_all.json with internal topics keep every pair and unique ids', () => {
   for (const f of ['services.json', 'sample_all.json']) {

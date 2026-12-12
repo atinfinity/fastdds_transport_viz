@@ -213,6 +213,30 @@ test('bundle: by writer node, reader node, transport and confidence; warn flag',
   assert.equal(edges.find(e => e.target === '/c').transport, 'UDPv4');
 });
 
+test('bundle with a document: warn is the verdict of the table, not a warning code', () => {
+  const mk = (pair) => ({ writerNode: '/a', readerNode: '/b', pair: { transport: 'SHM', confidence: 'certain', warnings: [], ...pair } });
+  const modern = { reason_code_severities: { 'some-warning': 'warning', 'some-error': 'error', 'some-info': 'info' } };
+  // no warning code, but a problem code of severity warning: the table says warning
+  assert.equal(M.bundle([mk({ problem_codes: ['some-warning'] })], modern)[0].warn, true);
+  assert.equal(M.bundle([mk({ problem_codes: ['some-error'] })], modern)[0].warn, true);
+  // an info code only: the table shows ok, so no warn
+  assert.equal(M.bundle([mk({ warnings: ['some-info'], problem_codes: [] })], modern)[0].warn, false);
+  assert.equal(M.bundle([mk({ problem_codes: [] })], modern)[0].warn, false);
+  // a document of before severities: its warnings are the warnings, as without a document
+  const legacy = {};
+  assert.equal(M.bundle([mk({ warnings: ['measured-transport-mismatch'] })], legacy)[0].warn, true);
+  assert.equal(M.bundle([mk({})], legacy)[0].warn, false);
+  // the verdict of the table, also here: a NONE pair is an error without any warning, and a
+  // contradicted incompatibility still warns through the code that says it was delivered
+  assert.equal(M.bundle([mk({ transport: 'NONE', reasons: [] })], legacy)[0].warn, true);
+  const delivered = mk({ warnings: ['qos-incompatible-reliability', 'qos-incompatible-but-delivered'], reasons: [] });
+  assert.equal(M.pairVerdict(delivered.pair, legacy).level, 'warning');
+  assert.equal(M.bundle([delivered], legacy)[0].warn, true);
+  // no document: a warning code decides, as before
+  assert.equal(M.bundle([mk({ warnings: ['x'] })])[0].warn, true);
+  assert.equal(M.bundle([mk({ problem_codes: ['some-warning'] })])[0].warn, false);
+});
+
 test('participantShmText: the endpoint panel line from the `participants` entry (#125)', () => {
   assert.equal(M.participantShmText(null, 'P1'), '');
   assert.equal(M.participantShmText({ topics: [] }, 'P1'), '', 'a document written before #125');

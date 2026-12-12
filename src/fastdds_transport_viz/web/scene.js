@@ -13,7 +13,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, (modelApi) => {
   'use strict';
-  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairKey, keyId, markedPairs, pruneNodes, serversOf, isIpcSplit } = modelApi;
+  const { isInternalTopic, filterRegex, visiblePairs, visibleNodesModel, bundle, pairWarns, pairKey, keyId, markedPairs, pruneNodes, serversOf, isIpcSplit } = modelApi;
 
   /** Mark of a visible pair, ' ' when none. */
   function markOf(vp, marks) {
@@ -60,10 +60,11 @@
   /**
    * Bundled edges plus one dashed ghost edge per removed pair whose nodes are both still
    * there, each with `k`, its index among the parallel edges of the same node pair.
-   * With `doc`, the document of the scene, each edge also gets its `traffic` (#255).
+   * With `doc`, the document of the scene, each edge also gets its `traffic` (#255) unless
+   * `withTraffic` is false (the default is true; app.js always passes it); `doc` also decides which edges are `warn` (the verdict of the table).
    */
-  function sceneEdges(scene, doc) {
-    const edges = bundle(scene.pairs);
+  function sceneEdges(scene, doc, withTraffic = true) {
+    const edges = bundle(scene.pairs, doc);
     for (const e of edges) {
       e.mark = e.pairs.reduce((best, vp) => { const m = markOf(vp, scene.marks); return MARK_RANK[m] > MARK_RANK[best] ? m : best; }, ' ');
       e.split = e.pairs.filter(vp => isIpcSplit(vp.pair)).length;
@@ -89,7 +90,7 @@
       groups.get(g).push(e);
     }
     for (const list of groups.values()) list.forEach((e, i) => { e.k = i - (list.length - 1) / 2; });
-    if (doc) for (const e of edges) e.traffic = edgeTraffic(e, doc);
+    if (doc && withTraffic) for (const e of edges) e.traffic = edgeTraffic(e, doc);
     return edges;
   }
 
@@ -333,9 +334,10 @@
    * pair. A spoke runs between a node and the pseudo end `junction:<topic>`; `out` writes, `in`
    * reads. Only plain topic edges are touched (no frame, ghost, client or quiet edge); a bundle of
    * several topics keeps the pairs of the others under its own id. Without such a topic the input
-   * array itself is returned. `marks` and `doc` as in sceneEdges.
+   * array itself is returned. `marks` and `doc` as in sceneEdges; `warnDoc` is the document whose
+   * verdicts decide `warn` of a spoke (none: a warning code does).
    */
-  function junctionEdges(edges, { marks = new Map(), doc = null } = {}) {
+  function junctionEdges(edges, { marks = new Map(), doc = null, warnDoc = null } = {}) {
     const plain = e => e.pairs && e.pairs.length && !e.frame && !e.ghost && !e.client && !e.quiet;
     const stat = new Map();   // topic -> { nodes, spokes, arrows }
     for (const e of edges) {
@@ -374,14 +376,14 @@
           }
           s.pairs.push(vp);
           if (e.confidence === 'likely') s.confidence = 'likely';
-          if (vp.pair.warnings.length) s.warn = true;
+          if (pairWarns(vp.pair, warnDoc)) s.warn = true;
           if (isIpcSplit(vp.pair)) s.split++;
           s.mark = rank(s.mark, vp);
         }
       }
       if (rest.length === e.pairs.length) out.push(e);
       else if (rest.length) {
-        const r = { ...e, pairs: rest, warn: rest.some(vp => vp.pair.warnings.length),
+        const r = { ...e, pairs: rest, warn: rest.some(vp => pairWarns(vp.pair, warnDoc)),
           split: rest.filter(vp => isIpcSplit(vp.pair)).length, mark: rest.reduce(rank, ' ') };
         if (doc) r.traffic = edgeTraffic(r, doc);
         out.push(r);

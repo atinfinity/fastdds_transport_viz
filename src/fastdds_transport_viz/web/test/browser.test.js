@@ -115,6 +115,15 @@ test('graph: the transport of an arrow label sits on a pill like the badge of th
   for (const p of pills) { assert.equal(p.fill, p.want); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
 }));
 
+test('graph: an arrow has the warn halo when a pair of it has a verdict of warning or error', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
+  const sc = scene(sample, filter());
+  const want = S.junctionEdges(S.sceneEdges(sc, sample, false), { marks: sc.marks, warnDoc: sample })
+    .filter(e => e.pairs.some(vp => M.pairWarns(vp.pair, sample))).map(e => e.id).sort();
+  assert.ok(want.some(id => id.includes('/talker') && id.includes('/listener_udp')), 'the fixture warns on /talker -> /listener_udp');
+  const got = await page.evaluate('[...document.querySelectorAll("#graph g.edge.warn")].map(g => d3.select(g).datum().id).sort()');
+  assert.deepEqual(got, want);
+}));
+
 test('graph: the sample renders every visible arrow, node and host box', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const want = expected(sample, filter());
   assert.ok(want.edges.length > 0 && want.nodes.length >= 5, 'the fixture must draw something');
