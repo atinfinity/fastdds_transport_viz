@@ -8,7 +8,7 @@ are in the [command line reference](cli.md#transport_viz_hosts-the-documents-of-
 reasons behind the merge in the [multi-host design](multi-host-design.md).
 
 If the nodes of the other machine do not show up at all, that is discovery, not this page: see
-[Troubleshooting by symptom](troubleshooting.md) and [Two physical hosts](development.md#two-physical-hosts).
+[Works on one host, not across hosts](troubleshooting.md#works-on-one-host-not-across) and [Two physical hosts](development.md#two-physical-hosts).
 
 ## What you see {#what-you-see}
 
@@ -48,8 +48,8 @@ ros2 run fastdds_transport_viz transport_viz_hosts \
     --agent http://127.0.0.1:8765 --agent http://127.0.0.1:8766 --json > merged.json
 ```
 
-Or keep it running, which serves the merge and the web viewer (on `127.0.0.1:8766` by default; use
-`--port` if the tunnel above already holds that port):
+Or keep it running, which serves the merge and the web viewer (on `127.0.0.1:8766` by default; the
+tunnel above holds that port, so `--port` moves it):
 
 ```bash
 ros2 run fastdds_transport_viz transport_viz_hosts \

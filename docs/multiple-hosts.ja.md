@@ -9,7 +9,7 @@
 統合の理由は [Multi-host design](multi-host-design.md) (英語) にあります。
 
 相手のマシンのノードがそもそも見えないときは、discovery の問題で、このページの対象ではありません。
-[症状から引く](troubleshooting.ja.md)と [Two physical hosts](development.md#two-physical-hosts) (英語) を参照してください。
+[1 台では動くのに、ホストをまたぐと動かない](troubleshooting.ja.md#works-on-one-host-not-across)と [Two physical hosts](development.md#two-physical-hosts) (英語) を参照してください。
 
 ## 見えるもの {#what-you-see}
 
