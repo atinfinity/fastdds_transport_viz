@@ -133,7 +133,7 @@ test('graph: the sample renders every visible arrow, node and host box', opts, (
   assert.equal(await page.evaluate('d3.selectAll("#graph g.edge text").nodes().filter(t => !t.textContent).length'), 0,
     'every arrow carries a label');
   const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
-  assert.ok(chips.includes('domain 0') && chips.includes('4 topics') && chips.includes('28 pairs'), chips.join(' | '));
+  assert.ok(chips.includes('domain 0') && chips.includes('2 of 4 topics') && chips.includes('3 of 28 pairs'), chips.join(' | '));
 }));
 
 test('header: what is known of the machine and of discovery has a row each (#253)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
@@ -1491,7 +1491,7 @@ test('drop: dropping a file shows the overlay and loads the document', opts, () 
   assert.equal(await page.evaluate('document.getElementById("drop-overlay").hidden'), true);
   assert.deepEqual(await page.evaluate(NODE_IDS), expected(load('shm_split.json'), filter()).nodes);
   const chips = await page.evaluate('[...document.querySelectorAll("#meta .stat")].map(e => e.textContent)');
-  assert.ok(chips.includes('3 topics') && chips.includes('5 pairs'), chips.join(' | '));
+  assert.ok(chips.includes('1 of 3 topics') && chips.includes('1 of 5 pairs'), chips.join(' | '));
 }));
 
 const loadError = page => page.waitFor('!document.getElementById("load-error").hidden', 'the load error');
@@ -2142,7 +2142,8 @@ test('pane: a localStorage that refuses is no error (#436)', opts, () => browser
 
 test('chips: the counts add up to the pairs, a switch filters and leaves the URL alone (#436)', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const counts = await page.evaluate('[...document.querySelectorAll("#filter-transports label")].map(l => Number(l.querySelector(".n").textContent))');
-  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.reduce((n, t) => n + t.pairs.length, 0));
+  // the counts follow the view (#566): the internal topics are hidden by default
+  assert.equal(counts.reduce((a, b) => a + b, 0), sample.topics.filter(t => !M.isInternalTopic(t)).reduce((n, t) => n + t.pairs.length, 0));
   const search = await page.evaluate('location.search');
   const before = await page.render();
   await setTransport(page, 'SHM', false);

@@ -531,7 +531,7 @@
   }
   // ---------------------------------------------------------------- layout
 
-  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 120 };
+  const L = { hostGap: 60, hostPad: 16, nodeW: 190, nodeH: 46, unmatchedH: 14, nodeGap: 20, colGap: 34, maxRows: 8, top: 40, left: 30, denseGap: 120 };
 
   // the boxes inside a host column (#254, #442): the nodes of a column are stacked by a running y.
   // Only a process of several nodes takes room for its frame (processTop for the label above,
@@ -574,7 +574,7 @@
    * one of the former. Zones are stacked, or side by side when a stack would have more than
    * `maxRows` rows. `processBoxes` surround the nodes of a process.
    */
-  function layout(model, wide = new Set(), matrices = new Map()) {
+  function layout(model, wide = new Set(), matrices = new Map(), tall = new Set()) {
     let x = L.left;
     const pos = new Map();
     const hostBoxes = [], zoneBoxes = [], processBoxes = [];
@@ -619,10 +619,11 @@
             if (!prev) y += multi(n) ? B.processTop : 0;
             else if (multi(n) && multi(prev) && n.process_key === prev.process_key) y += B.processGap;
             else y += L.nodeGap + (multi(prev) ? B.processPad : 0) + (multi(n) ? B.processTop : 0);
-            const p = { x: zx + pad + colX[c], y, w: L.nodeW, h: L.nodeH };
+            const h = tall.has(n.id) ? L.nodeH + L.unmatchedH : L.nodeH;   // a node with an unmatched line is taller
+            const p = { x: zx + pad + colX[c], y, w: L.nodeW, h };
             pos.set(n.id, p);
             if (n.process_key) byProcess.set(n.process_key, [...(byProcess.get(n.process_key) || []), p]);
-            y += L.nodeH;
+            y += h;
             prev = n;
           }
           colEnd = Math.max(colEnd, y + (prev && multi(prev) ? B.processPad : 0));

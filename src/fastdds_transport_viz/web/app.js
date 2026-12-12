@@ -11,7 +11,7 @@
 
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
-  const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex,
+  const { TRANSPORTS, isInternalTopic, visiblePairs, normalizeDocument, buildModel, filterRegex,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
@@ -23,6 +23,11 @@
   const COLORS = {
     UDPv4: 'var(--c-udpv4)', UDPv6: 'var(--c-udpv6)', TCPv4: 'var(--c-tcp)', TCPv6: 'var(--c-tcp)',
     SHM: 'var(--c-shm)', DATA_SHARING: 'var(--c-ds)', NONE: 'var(--c-none)',
+  };
+  // the text tone of a transport's hue (AA on the chip's surface); the pill keeps the hue itself
+  const TEXT_TONES = {
+    UDPv4: 'var(--tx-udpv4)', UDPv6: 'var(--tx-udpv6)', TCPv4: 'var(--tx-tcp)', TCPv6: 'var(--tx-tcp)',
+    SHM: 'var(--tx-shm)', DATA_SHARING: 'var(--tx-ds)', NONE: 'var(--tx-none)',
   };
 
   const state = {
@@ -254,7 +259,10 @@
     // topics with many endpoints are drawn through a junction point instead of direct arrows (#504)
     const edges = junctionEdges(plain, { marks: scene.marks, doc: widthOn() ? state.doc : null, warnDoc: state.doc });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
-    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
+    const hideInternal = state.filter.hideInternal;
+    const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
+    const tall = new Set([...model.nodes.values()].filter(n => unmatchedCount(n) > 0).map(n => n.id));   // their box has a third line
+    const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices, tall);
 
     const hosts = hostLayer.selectAll('g.host').data(hostBoxes, d => d.host.label);
     const hostsEnter = hosts.enter().append('g').attr('class', 'host');
@@ -346,7 +354,7 @@
       const tp = this.querySelector('tspan.tp');
       const rect = this.querySelector('rect.tpbg');
       rect.style.display = tp ? null : 'none';
-      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.75' : null; pills.push({ tp, rect }); }
+      if (tp) { rect.setAttribute('fill', COLORS[d.transport]); rect.style.opacity = d.confidence === 'likely' ? '.8' : null; pills.push({ tp, rect }); }
     });
     for (const p of pills) p.box = p.tp.getBBox();
     for (const { rect, box } of pills) {
@@ -405,8 +413,6 @@
         if (!clearBoxes.some(b => b.x < x1 && x0 < b.x + b.w && b.y < y1 && y0 < b.y + b.h)) { t.setAttribute('y', -10 - lift); break; }
       }
     });
-    const hideInternal = state.filter.hideInternal;
-    const unmatchedCount = n => n.unmatched.filter(u => !(hideInternal && isInternalTopic(u.topic))).length;
     const nodeData = [...model.nodes.values()].filter(n => !mkeys.has(n.process_key)).map(n => ({ n, p: pos.get(n.id), unmatched: unmatchedCount(n), matched: matched(n.id) }));
     const nodeSel = root.selectAll('g.node').data(nodeData, d => d.n.id);
     const nodeEnter = nodeSel.enter().append('g').attr('class', 'node');
@@ -423,12 +429,12 @@
       .on('click', (ev, d) => { ev.stopPropagation(); select({ kind: 'node', id: d.n.id }); })
       .on('keydown', onActivate((ev, d) => select({ kind: 'node', id: d.n.id })));
     // a Discovery Server is a pill, its second line its first locator instead of a pid
-    nodesAll.select('rect').attr('width', L.nodeW).attr('height', L.nodeH).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
+    nodesAll.select('rect').attr('width', L.nodeW).attr('height', d => d.p.h).attr('rx', d => d.n.server ? L.nodeH / 2 : 6);
     nodesAll.select('text.name').attr('x', d => d.n.server ? 18 : 10).attr('y', 19).text(d => d.n.name);
     nodesAll.select('text.proc').attr('x', d => d.n.server ? 18 : 10).attr('y', 36)
       .text(d => d.n.server ? (d.n.server.metatraffic_locators || []).slice(0, 1).map(locatorText).join('') : d.n.processes.length > 1 ? `${d.n.processes.length} processes` : d.n.process_key && lone.has(d.n.process_key) ? lone.get(d.n.process_key).label : d.n.process && !d.n.process_key ? `pid ${d.n.process}` : '');
     nodesAll.select('text.tag').attr('x', L.nodeW - 8).attr('y', 19).attr('text-anchor', 'end').text(d => nodeTag(d.n));
-    nodesAll.select('text.unmatched').attr('x', L.nodeW - 8).attr('y', 36).attr('text-anchor', 'end')
+    nodesAll.select('text.unmatched').attr('x', d => d.n.server ? 18 : 10).attr('y', 50)
       .text(d => d.unmatched ? `+${d.unmatched} unmatched` : '');
     elideNames(nodesAll);
     fitOnce();
@@ -1306,17 +1312,22 @@
       (nodes.some(n => n.ipc === 'tool') ? item('tool', "the tool's IPC namespace") : '');
   }
 
+  /** The pairs the filters let through, whatever the transport boxes say. */
+  function viewPairs() {
+    return state.model ? visiblePairs(state.model, { ...state.filter, transports: new Set(TRANSPORTS) }) : [];
+  }
+
   function renderToolbar() {
     const box = d3.select('#filter-transports');
     if (box.selectAll('label').empty()) {
       box.selectAll('label').data(TRANSPORTS).enter().append('label')
-        .attr('class', 'chip').style('--chip', t => COLORS[t])
+        .attr('class', 'chip').style('--chip', t => COLORS[t]).style('--chip-tx', t => TEXT_TONES[t] || COLORS[t])
         .html(t => `<input type="checkbox" checked><span class="name">${t}</span><span class="n">0</span>`)
         .select('input').on('change', function (ev, t) { this.checked ? state.filter.transports.add(t) : state.filter.transports.delete(t); render(); });
     }
-    // how many pairs each transport has in the document: the filters do not change it
+    // how many pairs each transport has in the view (#566): the topic, node and internal filters count, the transport boxes themselves do not
     const perTransport = new Map();
-    if (state.doc) for (const tp of state.doc.topics) for (const p of tp.pairs) perTransport.set(p.transport, (perTransport.get(p.transport) || 0) + 1);
+    for (const vp of viewPairs()) perTransport.set(vp.pair.transport, (perTransport.get(vp.pair.transport) || 0) + 1);
     box.selectAll('label').select('.n').text(t => String(perTransport.get(t) || 0));
     d3.select('#legend').html(
       '<span class="item"><span class="sw" style="border-top-color:var(--c-none)"></span>certain</span>' +
@@ -1376,10 +1387,14 @@
     const c = state.changes;
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
     const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
-    announceMeta(`${d.topics.length} topics, ${n} pairs`);
+    const shown = viewPairs();
+    const ofTotal = (k, total, noun) => (k < total ? `${k} of ${total} ${noun}` : `${total} ${noun}`);
+    const topicsText = ofTotal(new Set(shown.map(vp => vp.topic)).size, d.topics.length, 'topics');
+    const pairsText = ofTotal(shown.length, n, 'pairs');
+    announceMeta(`${topicsText}, ${pairsText}`);
     d3.select('#meta').html(
       (sampleActive ? stat('SAMPLE', 'sample') : '') + stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
-      stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
+      stat(escapeHtml(topicsText)) + stat(escapeHtml(pairsText)) +
       stat(statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies)) +
       (vs ? stat(escapeHtml(vs.replace(/^ · /, ''))) : ''));
     // in the simple view a line of the machine is there when it warns (the CLI's rule)
