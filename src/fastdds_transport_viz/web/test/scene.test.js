@@ -154,6 +154,19 @@ test('sceneEdges: the traffic only with a document', () => {
   assert.deepEqual(on.map(e => e.id), S.sceneEdges(sc).map(e => e.id));
 });
 
+test('sceneEdges: warn is the table verdict of a pair of the edge, with or without traffic', () => {
+  const sc = S.visibleScene(model, allFilter(), false, noDeco());
+  for (const withTraffic of [true, false]) {
+    const edges = S.sceneEdges(sc, sample, withTraffic);
+    assert.equal(edges.some(e => 'traffic' in e), withTraffic);
+    for (const e of edges) {
+      const levels = e.pairs.map(p => M.pairVerdict(p.pair, sample).level);
+      assert.equal(e.warn, levels.some(l => l === 'warning' || l === 'error'), e.id);
+    }
+    assert.equal(edges.find(e => e.source === '/talker' && e.target === '/listener_udp').warn, true);
+  }
+});
+
 test('edgeWidth: 1.5 px up to 1 kB/s, 9 px from 100 MB/s, logarithmic and monotone between', () => {
   const near = (v, w) => assert.ok(Math.abs(S.edgeWidth(v) - w) < 1e-9, `${v}: ${S.edgeWidth(v)} != ${w}`);
   near(1e-3, 1.5);

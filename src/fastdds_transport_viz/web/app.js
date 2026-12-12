@@ -119,7 +119,7 @@
   /** Line width of an arrow in the bytes/s mode, null where the stylesheet's stays. */
   const lineWidth = d => (!inWidthMode(d) || notMeasured(d) ? null : edgeWidth(d.traffic.bytesPerS));
   /** The edges of a scene, bundled once; with their measured traffic when the mode is on. */
-  const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, widthOn() ? state.doc : null));
+  const edgesOf = scene => scene.edges || (scene.edges = sceneEdges(scene, state.doc, widthOn()));
   /** Every process of two or more nodes (#516), dense or not, found once per scene from all its edges. */
   const insideOf = scene => scene.insides || (scene.insides = processInsides(scene.model, edgesOf(scene)));
   /** The dense processes of a scene (#499): the dense entries of insideOf, the same objects. */
@@ -148,7 +148,7 @@
   const summarised = key => state.insideOverride.has(key) ? !state.insideOverride.get(key) : !state.insideShow;
   const expandedOf = scene => new Set([...denseOf(scene).keys()].filter(k => !summarised(k)));
   /** A pair that warns is an error when its verdict is: its marks are red then, amber (a warning) otherwise. */
-  const warnErr = pairs => (pairs || []).some(vp => vp.pair.warnings.length && verdictOf(vp.pair).level === 'error');
+  const warnErr = pairs => (pairs || []).some(vp => verdictOf(vp.pair).level === 'error');
   const warnClass = (warn, pairs, err) => (warn ? (err || warnErr(pairs) ? 'warn warn-error' : 'warn') : '');
   /** A pair of `pairs` that the newest live frame added or changed (a removed one is a ghost, not lit). */
   const isFresh = pairs => !!state.fresh && (pairs || []).some(vp => { const m = markOf(vp, state.fresh); return m === '+' || m === '~'; });
@@ -236,7 +236,7 @@
     for (const k of mkeys) { const m = matrixFor(scene, k); insideOf(scene).get(k).cells = m.cells.length; matrices.set(k, { order: m.order, size: m.size }); }
     const plain = drawnEdges(all, model, foldsOf(scene, mkeys), { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: mkeys });
     // topics with many endpoints are drawn through a junction point instead of direct arrows (#504)
-    const edges = junctionEdges(plain, { marks: scene.marks, doc: widthOn() ? state.doc : null });
+    const edges = junctionEdges(plain, { marks: scene.marks, doc: widthOn() ? state.doc : null, warnDoc: state.doc });
     // a dense process keeps room beside its frame for the labels of its bundled arrows, summarised or not (#499)
     const { pos, hostBoxes, zoneBoxes, processBoxes } = layout(model, new Set(dense.keys()), matrices);
 
@@ -1151,7 +1151,7 @@
       if (!p || !selectable(p)) { select(null); return; }
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
-      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs))).find(x => x.id === sel.id) ||
+      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs, state.doc))).find(x => x.id === sel.id) ||
         (sel.id.startsWith('frame|') || sel.id.startsWith('junction|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
       if (!e) { select(null); return; }
       if (e.client) {
@@ -1429,7 +1429,7 @@
   function drawnOf(scene) {
     return junctionEdges(drawnEdges(edgesOf(scene), scene.model, foldsOf(scene, matrixKeys(scene)),
       { expanded: expandedOf(scene), selection: state.selection, all: false, doc: widthOn() ? state.doc : null, matrix: matrixKeys(scene) }),
-      { marks: scene.marks, doc: widthOn() ? state.doc : null });
+      { marks: scene.marks, doc: widthOn() ? state.doc : null, warnDoc: state.doc });
   }
   /** The ids of the edges drawn now, to tell whether a selection changes them (#499). */
   function drawnIds() { return drawnOf(state.scene).map(e => e.id).join('\n'); }

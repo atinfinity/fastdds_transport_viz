@@ -231,8 +231,19 @@
     return { model: { ...model, nodes, hosts }, matched: id => nre.test(id) };
   }
 
-  /** Bundle pairs into edges: same writer node, reader node, transport and confidence. */
-  function bundle(pairs) {
+  /** Whether a pair warns: its verdict is a warning or an error; with no `doc`, whether it has a warning code. */
+  function pairWarns(pair, doc) {
+    if (!doc) return pair.warnings.length > 0;
+    const level = pairVerdict(pair, doc).level;
+    return level === 'warning' || level === 'error';
+  }
+
+  /**
+   * Bundle pairs into edges: same writer node, reader node, transport and confidence.
+   * An edge is `warn` when a pair of it has a verdict of warning or error (as the table says);
+   * without `doc` a pair that has a warning code counts.
+   */
+  function bundle(pairs, doc) {
     const edges = new Map();
     for (const vp of pairs) {
       const key = `${vp.writerNode}→${vp.readerNode}|${vp.pair.transport}|${vp.pair.confidence}`;
@@ -241,7 +252,7 @@
       }
       const e = edges.get(key);
       e.pairs.push(vp);
-      if (vp.pair.warnings.length) e.warn = true;
+      if (pairWarns(vp.pair, doc)) e.warn = true;
     }
     return [...edges.values()];
   }
@@ -1276,7 +1287,7 @@
     return v;
   }
 
-  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, discoveryHtml, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
+  return { TRANSPORTS, INTERNAL_TOPICS, UNKNOWN_NODE_NAME, isFoldedBufferCompanion, isInternalTopic, normalizeDocument, processKeyOf, ipcOf, IPC_TEXT, SPLIT_CODE, isIpcSplit, buildModel, isDiscoveryServer, isDiscoveryClient, serverNodeId, clientParticipants, serversOf, discoveryText, discoveryHtml, participantTrafficText, filterRegex, visiblePairs, visibleNodesModel, bundle, pairWarns, humanBytes, humanSeconds, measuredText, latencyText, rateText, rateTitle, lossText, topicLatencyText, topicLossText, groupKeyOf, groupTypeOf, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText,
     pairKey, keyId, pairState, sameState, forEachIdent, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, markedPairs, pruneNodes,
     SEVERITY_RANK, hasSeverities, problemsOf, problemCodes, diffProblems, holdProblems,
     decisionPath, measuredPath, pathFacts,
