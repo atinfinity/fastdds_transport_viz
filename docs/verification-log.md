@@ -350,14 +350,17 @@ memory is higher than with Lyrical on x86_64: 14-28 MB for the nodes, 26-34 MB f
 publisher and one subscriber of `ftv_bench` on the same host, 16 cells (UDPv4, SHM, data-sharing and
 data-sharing with loaned messages, at 1 KiB, 64 KiB, 1 MiB and 4 MiB). Reliable, KEEP_LAST 10, 30 Hz.
 Each cell is 5 repeats of a 30 s window after 5 s of settling; the latency percentiles are taken over
-the samples of all repeats pooled, the CPU is the median (min-max) of the repeats, in us of
+the samples of all repeats pooled, the CPU is the median (min-max) of the repeats, in µs of
 publisher plus subscriber CPU per message.
 
 2026-12-11, x86_64, Intel Core i7-9800X (16 CPUs), kernel 7.0.0-28-generic, governor `schedutil`,
 Jazzy, Fast DDS 2.14.7, `docker run --rm --init --shm-size=1g` (1024 MB free in `/dev/shm`), the
 publisher and the subscriber pinned to CPUs 2 and 3, `ROS_DOMAIN_ID` 62, image
-`sha256:b1211a44bccbc268b7c98bb4b37bc71ad11f449b17c24b434d7ad7fd19282336`. The host was not idle:
-the load average before the run was 2.14 / 13.32 / 15.05. The data is
+`sha256:b1211a44bccbc268b7c98bb4b37bc71ad11f449b17c24b434d7ad7fd19282336`. The load average before
+the run was 0.18 / 0.37 / 3.97. This is the second run: the first was disturbed by unrelated load on
+the host and was discarded, and this one was taken again. The rest of the host was not idle
+throughout either: the tool records the CPU used by the other cores in each repeat, and † in the
+tables marks the repeats where that was above 2 cores (the highest was 3.9). The data is
 `docs/data/benchmark/jazzy.json.gz`; the tables are the output of
 `python3 scripts/benchmark_report.py docs/data/benchmark/jazzy.json.gz`.
 
@@ -365,57 +368,63 @@ the load average before the run was 2.14 / 13.32 / 15.05. The data is
 
 | Size | UDPv4 | SHM | data-sharing | data-sharing + loan | UDPv4 ÷ SHM | UDPv4 ÷ DS |
 |---|---|---|---|---|---|---|
-| 1 KiB | 291 µs | 273 µs | 211 µs | 196 µs | 1.06x | 1.38x |
-| 64 KiB | 331 µs | 292 µs | 233 µs | 195 µs | 1.13x | 1.42x |
-| 1 MiB | 1.35 ms | 1.03 ms | 611 µs | 197 µs | 1.31x | 2.21x |
-| 4 MiB | 5.04 ms | 4.00 ms * | 1.95 ms | 196 µs | 1.26x | 2.58x |
+| 1 KiB | 289 µs | 272 µs | 210 µs | 196 µs † | 1.06x | 1.38x |
+| 64 KiB | 328 µs † | 291 µs | 233 µs | 195 µs † | 1.13x | 1.41x |
+| 1 MiB | 1.33 ms | 1.03 ms | 612 µs † | 195 µs † | 1.30x | 2.18x |
+| 4 MiB | 5.04 ms | 3.92 ms † | 1.95 ms | 196 µs | 1.28x | 2.58x |
 
 ### Latency p99 (µs or ms)
 
 | Size | UDPv4 | SHM | data-sharing | data-sharing + loan | UDPv4 ÷ SHM | UDPv4 ÷ DS |
 |---|---|---|---|---|---|---|
-| 1 KiB | 1.09 ms | 644 µs | 777 µs | 766 µs | 1.69x | 1.40x |
-| 64 KiB | 1.13 ms | 1.30 ms | 760 µs | 857 µs | 0.87x | 1.49x |
-| 1 MiB | 45.87 ms | 12.13 ms | 756 µs | 306 µs | 3.78x | 60.70x |
-| 4 MiB | 260.32 ms | 302.72 ms * | 2.26 ms | 944 µs | 0.86x | 114.98x |
+| 1 KiB | 403 µs | 334 µs | 282 µs | 284 µs † | 1.20x | 1.43x |
+| 64 KiB | 614 µs † | 763 µs | 328 µs | 388 µs † | 0.80x | 1.87x |
+| 1 MiB | 1.86 ms | 11.41 ms | 1.07 ms † | 382 µs † | 0.16x | 1.75x |
+| 4 MiB | 14.52 ms | 14.03 ms † | 2.14 ms | 269 µs | 1.04x | 6.77x |
 
 ### CPU per message (pub+sub) (µs/msg, median (min-max))
 
 | Size | UDPv4 | SHM | data-sharing | data-sharing + loan | UDPv4 ÷ SHM | UDPv4 ÷ DS |
 |---|---|---|---|---|---|---|
-| 1 KiB | 400 (399-473) | 389 (386-407) | 344 (336-354) | 336 (331-338) | no difference | 1.16x |
-| 64 KiB | 665 (657-672) | 606 (601-630) | 372 (365-408) | 338 (335-361) | 1.10x | 1.79x |
-| 1 MiB | 2115 (1875-2369) | 1667 (1658-1704) | 759 (752-766) | 340 (336-366) | 1.27x | 2.79x |
-| 4 MiB | 7105 (6154-8505) | 5706 (5300-6083) * | 2127 (1606-2180) | 339 (331-352) | 1.25x | 3.34x |
+| 1 KiB | 399 (387-425) | 385 (373-388) | 340 (339-344) | 335 (334-382) † | no difference | 1.18x |
+| 64 KiB | 657 (605-662) † | 602 (596-605) | 368 (363-378) | 340 (334-375) † | 1.09x | 1.79x |
+| 1 MiB | 2099 (2084-2136) | 1671 (1666-1696) | 755 (746-877) † | 338 (335-402) † | 1.26x | 2.78x |
+| 4 MiB | 7123 (6912-7391) | 5682 (5579-5801) † | 2112 (2099-2139) | 340 (330-379) | 1.25x | 3.37x |
 
-\* received/sent below 99%: SHM at 4 MiB: 96.6%
+† host busy during a repeat (other cores > 2): data-sharing + loan at 1 KiB (r3); UDPv4 at 64 KiB (r3, r5); data-sharing + loan at 64 KiB (r3); data-sharing at 1 MiB (r4); data-sharing + loan at 1 MiB (r4); SHM at 4 MiB (r3)
 
 Checks. A shortened run (`--repeats 1 --window 5`) passed all 16 cells. In the full run the transport
-the tool saw in every cell equals the expected one. `--no-build --cells udpv4:1k --expect-override SHM`
+the tool saw in every repeat equals the expected one. `--no-build --cells udpv4:1k --expect-override SHM`
 exits 1 with `transport_benchmark: udpv4:1k: the tool saw UDPv4, expected SHM`. The loan column worked
-on Jazzy (no `n/a`). Only SHM at 4 MiB is below 99 % received (96.6 %); that is above the 90 %
-threshold for measuring a cell again at 10 Hz, so there is no 10 Hz row.
+on Jazzy (no `n/a`). Every cell received at least 99 % of what was sent, so there is no 10 Hz row.
 
-Reading the numbers. Data-sharing is the fastest column at every size: at 4 MiB its p50 is 1.95 ms
-against 5.04 ms for UDPv4 (2.58x) and its CPU per message 2127 us against 7105 us (3.34x). The loan
-column does not write the payload, so it measures the path without the copy of the user's data and is
-a lower bound, not what an application that fills the message would see. The gap between UDPv4 and SHM
-is small at 1 KiB and 64 KiB (p50 1.06x and 1.13x) and grows with the size (1.31x at 1 MiB, 1.26x at
-4 MiB). At 1 KiB the CPU of UDPv4 and SHM overlaps in min-max, which the table reports as "no
-difference", and 1 KiB of CPU at 30 Hz is close to what the measurement resolves. The p99 of UDPv4 and
-SHM at 1 MiB and 4 MiB (12 to 303 ms) is far above their p50. The data does not say why; the sizes
-suggest UDP fragmentation and retransmission for UDPv4, and the default 512 KB SHM segment, which
-is smaller than the message, for SHM, but neither was isolated here. Because of that the
-UDPv4 ÷ SHM ratios of p99 (3.78x at 1 MiB, 0.86x at 4 MiB) say little about the transports; the
-SHM at 4 MiB cell, also under 99 % received, is the roughest. SHM with a larger segment was not measured.
+Reading the numbers. Among UDPv4, SHM and data-sharing, data-sharing has the lowest p50, p99 and CPU
+per message at every size. At 4 MiB its p50 is 1.95 ms against 5.04 ms for UDPv4 (2.58x) and its CPU
+per message 2112 µs against 7123 µs (3.37x). The loan column does not write the payload, so it
+measures the path without the copy of the user's data and is a lower bound, not what an application
+that fills the message would see; it has the lowest p50 and CPU of the four columns at every size,
+but not the lowest p99 (at 1 KiB and 64 KiB data-sharing is lower). The gap between UDPv4 and SHM is
+small at 1 KiB and 64 KiB (p50 1.06x and 1.13x) and grows with the size (1.30x at 1 MiB, 1.28x at
+4 MiB). At 1 KiB the CPU of UDPv4 and SHM overlaps in min-max (387-425 and 373-388 µs), which the
+table reports as "no difference".
+
+The p99 of UDPv4 and SHM at 1 MiB and 4 MiB (11.41 to 14.52 ms) is far above their p50 (1.03 to
+5.04 ms), while the p99 of data-sharing (1.07 and 2.14 ms) is not. Per repeat, the p99 of UDPv4 and
+SHM is close to the pooled p50 in most repeats (UDPv4 1.37 ms at 1 MiB and 5.1 to 5.2 ms at 4 MiB in
+the quiet ones) and large in one or two: at 1 MiB in repeat 4 only (UDPv4 11.8 ms, SHM 13.3 ms),
+at 4 MiB in repeats 3 and 4 (UDPv4 23 and 39 ms, SHM 24 and 15 ms). Those repeats had other cores at
+0.6 to 3.5, so some had a busier host than the rest, but only some are marked †, and this run does not
+show whether the host or the transport causes these tails; it was not isolated. For the same reason
+the UDPv4 ÷ SHM ratios of p99 (0.80x at 64 KiB, 0.16x at 1 MiB, 1.04x at 4 MiB) say little about the
+transports: the p99 of SHM is above that of UDPv4 at 64 KiB and 1 MiB in this run.
 
 What "SHM intended but UDP happened" costs, from these numbers: at 30 Hz and one pair, a pair that
-falls back to UDPv4 instead of SHM needs 1.06x (1 KiB) to 1.31x (1 MiB) the latency at p50 and about
-1.1x to 1.27x the CPU per message (no difference at 1 KiB). That is not large, and with the default
-SHM settings the p99 of the two is of the same order at 4 MiB. Compared with data-sharing, which
-is what a pair with a fixed-size message type can have, UDPv4 costs 1.38x to 2.58x the p50, up to 115x
-the p99 and 1.16x to 3.34x the CPU per message. These are one pair on an otherwise quiet pinned host;
-many pairs, a busy host or a slower network stack are not covered.
+falls back to UDPv4 instead of SHM needs 1.06x (1 KiB) to 1.30x (1 MiB) the p50 latency and 1.09x
+to 1.26x the CPU per message at 64 KiB to 4 MiB (no difference at 1 KiB, where the min-max
+overlap). That is not large. The p99 does not give a consistent direction (see above). Compared
+with data-sharing, which is what a pair with a fixed-size message type can have, UDPv4 costs 1.38x to
+2.58x the p50 and 1.18x to 3.37x the CPU per message. These are one pair, with the rest of the host
+not always idle; many pairs, a busy host or a slower network stack are not covered.
 
 ## Verification results
 
