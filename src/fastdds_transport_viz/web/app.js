@@ -1315,6 +1315,9 @@
     if (ev.target.open !== state.statusWant) state.statusUser = ev.target.open;
   });
 
+  // the empty state (no ?src, ?sample or ?live, or a load that failed) and the SAMPLE chip (#566)
+  let emptyWanted = false, sampleRequested = false, sampleActive = false;
+
   function renderMeta() {
     const d = state.doc;
     if (!d) { d3.select('#meta').text('no document loaded'); document.getElementById('status').hidden = true; return; }
@@ -1323,7 +1326,7 @@
     const vs = c && c.before ? ` · vs ${c.before.observed_at}${c.before.domain !== d.domain ? ` (domain ${c.before.domain})` : ''} by ${c.key || 'guid'} key` : '';
     const stat = (html, cls) => `<span class="stat${cls ? ' ' + cls : ''}">${html}</span>`;
     d3.select('#meta').html(
-      stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
+      (sampleActive ? stat('SAMPLE', 'sample') : '') + stat(escapeHtml(`domain ${d.domain}`)) + stat(escapeHtml(d.observed_at)) +
       stat(escapeHtml(`${d.topics.length} topics`)) + stat(escapeHtml(`${n} pairs`)) +
       stat(statsText(d.stats, d.reason_code_descriptions, d.reason_code_remedies)) +
       (vs ? stat(escapeHtml(vs.replace(/^ · /, ''))) : ''));
@@ -1354,6 +1357,7 @@
   function rendered() { document.body.dataset.render = String(++renders); }
 
   function render() {
+    document.body.classList.toggle('empty', emptyWanted && !state.doc && !mg.doc);
     if (renderMergedChrome()) { rendered(); return; }
     renderMeta();
     renderToolbar();
@@ -1459,6 +1463,8 @@
    * is shown as it is.
    */
   function setDocument(doc, sourceName, keepSelection, opts = {}) {
+    sampleActive = sampleRequested; sampleRequested = false;
+    document.getElementById('load-error').hidden = true;
     if (MERGED.isMerged(doc)) { showMerged(doc, sourceName, opts); return; }
     if (!opts.fromMerged) {   // a single-host document replaces the merged one
       mg.doc = null; mg.host = null; mg.sel = null;
@@ -1926,7 +1932,7 @@
   async function openBlob(blob, name, { fromUrl = false, frame = 1 } = {}) {
     stopReplay();
     const token = replay.token;
-    const fail = msg => (fromUrl ? loadFailed(name, new Error(msg)) : alert(msg));
+    const fail = (msg, kind) => (fromUrl ? loadFailed(name, Object.assign(new Error(msg), { kind })) : alert(msg));
     const head = await blob.slice(0, Math.min(blob.size, CHUNK)).text();
     if (token !== replay.token) return;
     let from = 0;
@@ -1979,7 +1985,8 @@
       // no recording after all: one document is shown as any other, none is an error
       stopReplay();
       if (first) setDocument(first, name);
-      else opts.fail(opts.parseError ? `Invalid JSON: ${opts.parseError.message}` : `Not a transport_viz --json document (schema_version 1): ${name}`);
+      else if (opts.parseError) opts.fail(`Invalid JSON: ${opts.parseError.message}`, 'json');
+      else opts.fail(`Not a transport_viz --json document (schema_version 1): ${name}`, 'doc');
       return;
     }
     replay.xs = frameX(rec);
@@ -2200,19 +2207,40 @@
     });
   }
 
+  /** The body of a fetch, or an error that says the server answered with a status (#566). */
+  function okResponse(r) {
+    if (!r.ok) throw Object.assign(new Error(`${r.status} ${r.statusText}`.trim()), { kind: 'http' });
+    return r;
+  }
+
   function fetchDocument(url) {
-    return fetch(url).then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.text(); }).then(lastDocument);
+    return fetch(url).then(okResponse).then(r => r.text()).then(lastDocument);
+  }
+
+  /** The reason for a failed load, by cause: an HTTP status, a JSON that does not parse, a fetch that never left (#566). */
+  function loadFailedText(url, e) {
+    if (e.kind === 'http') return `Failed to load ${url}: the server answered ${e.message}.`;
+    if (e.kind === 'json' || e instanceof SyntaxError) return `Failed to load ${url}: it is not valid JSON (${e.message.replace(/^Invalid JSON: /, '')}).`;
+    if (e.kind === 'doc') return `Failed to load ${url}: ${e.message}`;
+    if (location.protocol === 'file:') {
+      return `Failed to load ${url}: browsers block fetch from a file:// page. Serve this folder over HTTP (for example python3 -m http.server in web/), or use Open… or drop the file.`;
+    }
+    return `Failed to load ${url}: ${e.message} (the request did not complete: the server is down, the address is wrong, or CORS blocks it).`;
   }
 
   function loadFailed(url, e) {
-    d3.select('#meta').text(`failed to load ${url}: ${e.message} (fetch does not work from file://; use "Open JSON…")`);
+    const box = document.getElementById('load-error');
+    box.textContent = loadFailedText(url, e);
+    box.hidden = false;
+    emptyWanted = true;
+    render();
   }
 
   /** ?src=: a document or a recording, whose frame `frame` (1-based, ?frame=) is shown. */
   function loadUrl(url, frame = 1) {
     stopReplay();
     const token = replay.token;
-    fetch(url).then(r => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.blob(); })
+    fetch(url).then(okResponse).then(r => r.blob())
       .then(blob => { if (token === replay.token) return openBlob(blob, url, { fromUrl: true, frame }); })
       .catch(e => loadFailed(url, e));
   }
@@ -2230,6 +2258,8 @@
 
   // wiring
   d3.select('#file').on('change', function () { if (this.files[0]) loadFile(this.files[0]); this.value = ''; });
+  d3.select('#file-empty').on('change', function () { if (this.files[0]) loadFile(this.files[0]); this.value = ''; });
+  d3.select('#load-sample-empty').on('click', () => loadSample());
   d3.select('#file-diff').on('change', function () { if (this.files[0]) loadFile(this.files[0], true); this.value = ''; });
   d3.select('#filter-changes').on('change', function () { state.changesOnly = this.checked; render(); });
   d3.select('#diff-key').on('change', function () {
@@ -2268,6 +2298,7 @@
 
   function loadSample() {
     stopReplay();
+    sampleRequested = true;
     // sample/sample.js embeds sample.json so this also works from file://
     if (window.TRANSPORT_VIZ_SAMPLE) setDocument(window.TRANSPORT_VIZ_SAMPLE, 'sample/sample.json');
     else loadUrl('sample/sample.json');
@@ -2336,5 +2367,6 @@
   if (params.get('live')) connectLive(params);
   else if (params.get('src') && params.get('diff')) loadDiffUrls(params.get('src'), params.get('diff'));
   else if (params.get('src')) loadUrl(params.get('src'), Number(params.get('frame')) || 1);
-  else loadSample();
+  else if (params.get('sample')) loadSample();
+  else { emptyWanted = true; render(); }
 })();

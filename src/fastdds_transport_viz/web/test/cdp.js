@@ -140,10 +140,11 @@ class Page {
     }, `${url} to render`, 30000);
     // A ?src= page renders once while it is still empty and fetches afterwards, so the
     // render counter alone is a race a fast test can win (#191): wait for #meta to stop
-    // saying the page has nothing. A failed fetch says so there too and lets the test's
-    // own assertion report it, which is more useful than a timeout here.
+    // saying the page has nothing. A failed fetch says so in #load-error (#566) and lets the
+    // test's own assertion report it, which is more useful than a timeout here.
     if (/[?&]src=/.test(url)) {
       await poll(async () => {
+        if (await this.evaluate('!!document.getElementById("load-error") && !document.getElementById("load-error").hidden')) return 'load error';
         const meta = await this.text('#meta');
         return meta && !meta.startsWith('no document loaded') ? meta : false;
       }, `${url} to load its document`, 30000);
