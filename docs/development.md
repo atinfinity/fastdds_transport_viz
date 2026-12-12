@@ -71,6 +71,35 @@ ros2 transport list -v                                         # second pair -> 
 builds the workspace, starts demo nodes in separate containers, runs `transport_viz`
 in a third container on the same scope and asserts the verdict:
 
+<!-- keep in sync with the table below -->
+```mermaid
+flowchart TB
+    subgraph s3["hostnet_noipc_shm"]
+        direction TB
+        c1["talker + listener in one container<br/>network_mode: host, no ipc: host"]
+        c2["same host id as the tool<br/>in hostnet, another /dev/shm"]
+        c3["SHM, shm-not-visible"]
+        c1 --> c2
+        c2 --> c3
+    end
+    subgraph s2["hostnet_shm"]
+        direction TB
+        b1["two hostnet containers<br/>network_mode: host + ipc: host"]
+        b2["same host id,<br/>shared /dev/shm"]
+        b3["SHM"]
+        b1 --> b2
+        b2 --> b3
+    end
+    subgraph s1["multi_container"]
+        direction TB
+        a1["talker, listener<br/>separate network and IPC namespaces"]
+        a2["different host ids"]
+        a3["UDPv4"]
+        a1 --> a2
+        a2 --> a3
+    end
+```
+
 | Scenario | Containers | Expected |
 |---|---|---|
 | `multi_container` (default) | `talker`, `listener`: separate network and IPC namespaces ⇒ different host ids | `UDPv4`, `different-host`, `shm-not-visible` |
@@ -962,6 +991,22 @@ This documentation is built with [Zensical](https://zensical.org/) (#243): Engli
 Japanese at `/ja/` from the `*.ja.md` files, English fallback for untranslated pages.
 Zensical has no i18n plugin, so `scripts/build_docs.py` runs two builds:
 
+<!-- keep in sync with the text below -->
+```mermaid
+flowchart LR
+    SCRIPT["scripts/build_docs.py"]
+    EN["English build<br/>zensical.toml as it is,<br/>without the *.ja.md files"]
+    STAGE["staging copy of docs/<br/>each x.ja.md becomes x.md"]
+    JA["Japanese build<br/>language ja, [i18n.ja.nav],<br/>site_url + ja/"]
+    SITE["site/"]
+    SITEJA["site/ja/"]
+    SCRIPT --> EN
+    SCRIPT --> STAGE
+    EN --> SITE
+    STAGE --> JA
+    JA --> SITEJA
+```
+
 - the English site is `zensical.toml` as it is, which leaves out the `*.ja.md` files;
 - the Japanese site is built from a staging copy of `docs/` in which each `x.ja.md` becomes
   `x.md` (its links to the other `.ja.md` pages follow), with a config derived from
@@ -1049,6 +1094,35 @@ The packages are released together under one version; 1.1.0, 2.0.0, 2.0.1 and 2.
 by hand, later versions by release-please
 ([`release-please.yml`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/.github/workflows/release-please.yml),
 [#326](https://github.com/atinfinity/fastdds_transport_viz/issues/326)).
+
+<!-- keep in sync with the steps below -->
+```mermaid
+flowchart LR
+    subgraph PR["one ordinary pull request"]
+        direction TB
+        S1["1. CHANGELOGs<br/>add the missing Forthcoming entries"]
+        S2["2. Version<br/>check the release pull request title"]
+        S3["3. Roadmap<br/>update the Roadmap and the READMEs"]
+        S1 --> S2
+        S2 --> S3
+    end
+    subgraph REL["release pull request"]
+        direction TB
+        S5["5. Check it<br/>date Forthcoming commit, checks passed"]
+        S6["6. Merge it<br/>release vX.Y.Z is marked latest"]
+        S5 --> S6
+    end
+    subgraph AFTER["after the merge"]
+        direction TB
+        S7["7. Release notes<br/>summary + new CHANGELOG sections"]
+        S8["8. Images<br/>X.Y.Z-distro for every distribution"]
+        S9["9. Foxglove extension<br/>the .foxe asset is attached"]
+        S7 --> S8
+        S8 --> S9
+    end
+    PR -->|"4. merge it"| REL
+    REL --> AFTER
+```
 
 ### What release-please does
 
