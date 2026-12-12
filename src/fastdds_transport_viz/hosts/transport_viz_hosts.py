@@ -16,8 +16,9 @@ thread per agent polls ``/latest.json`` every ``--poll`` seconds over a keep-ali
 and keeps its clock estimate across polls, one thread merges when an agent's document
 changed or once a second. ``/merged.json``, ``/merged/events`` (Server-Sent Events, pushed
 only when the merge changed apart from ``observed_at_ns``) and ``/hosts/<id>/latest.json``
-(the document of one agent, unchanged) are served; everything else answers 404. There is no
-authentication: keep the default loopback bind unless the network is trusted.
+(the document of one agent, unchanged) are served. When the web viewer is installed (``web/``
+next to the source tree, or ``share/<pkg>/web`` of the install) ``/`` redirects to it and its
+files are served read-only; everything else answers 404. There is no authentication: keep the default loopback bind unless the network is trusted.
 """
 import argparse
 import http.client
@@ -42,7 +43,42 @@ DEFAULT_TIMEOUT = 5.0
 DEFAULT_PORT = 8766
 DEFAULT_POLL = 1.0
 MERGE_PERIOD = 1.0
+CONTENT_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.ico': 'image/x-icon',
+    '.map': 'application/json',
+    '.ts': 'text/plain; charset=utf-8',
+}
 NO_VIEWER = 'viewer not installed (FTV_INSTALL_WEB=OFF); /merged.json is available\n'
+
+
+def find_web_dir():
+    """Return the directory of the web viewer (it has index.html), or None."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for candidate in (os.path.join(here, '..', 'web'),
+                      os.path.join(here, '..', '..', 'share', 'fastdds_transport_viz', 'web')):
+        if os.path.isfile(os.path.join(candidate, 'index.html')):
+            return os.path.realpath(candidate)
+    return None
+
+
+def static_file(web_dir, path):
+    """Return the real path of the file ``path`` names under ``web_dir``, or None."""
+    name = urllib.parse.unquote(path)
+    if '\0' in name or '\\' in name or not name.startswith('/'):
+        return None
+    parts = name.split('/')[1:]
+    if any(p in ('', '.', '..') for p in parts):
+        return None
+    full = os.path.realpath(os.path.join(web_dir, *parts))
+    if os.path.commonpath([web_dir, full]) != web_dir or not os.path.isfile(full):
+        return None
+    return full
 
 
 def parse_agent(url):
@@ -212,8 +248,8 @@ class Hub:
         return 404, None
 
 
-def make_handler(hub):
-    """Return the request handler class serving ``hub``."""
+def make_handler(hub, web_dir=None):
+    """Return the request handler class serving ``hub`` (and ``web_dir`` when given)."""
 
     class Handler(BaseHTTPRequestHandler):
 
@@ -237,8 +273,37 @@ def make_handler(hub):
                     self.reply(503, 'no document yet\n')
                 else:
                     self.reply(404, 'unknown host id\n')
-            else:
+            elif web_dir is None:
                 self.reply(404, NO_VIEWER)
+            elif path == '/':
+                self.send_response(302)
+                self.send_header('Location', '/index.html?live=merged')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+            elif path in ('/latest.json', '/events', '/metrics'):
+                self.reply(404, 'not available on the merge server\n')
+            else:
+                self.send_static(path)
+
+        def send_static(self, path):
+            full = static_file(web_dir, path)
+            if full is None:
+                self.reply(404, 'not found\n')
+                return
+            try:
+                with open(full, 'rb') as f:
+                    body = f.read()
+            except OSError:
+                self.reply(404, 'not found\n')
+                return
+            ctype = CONTENT_TYPES.get(os.path.splitext(full)[1].lower(),
+                                      'application/octet-stream')
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
 
         def reply(self, status, text):
             body = text.encode()
@@ -258,6 +323,7 @@ def make_handler(hub):
 def serve(args):
     """Poll the agents and serve the merge until interrupted; return the exit status."""
     hub = Hub(args.agent, args.samples, args.poll, args.timeout)
+    web_dir = find_web_dir()
     # SIGTERM and SIGHUP take the Ctrl-C path, so that they end the process with status 0,
     # also when one arrives before the server runs.
     for name in ('SIGTERM', 'SIGHUP'):
@@ -269,13 +335,14 @@ def serve(args):
         if not tvh.is_loopback(args.bind):
             sys.stderr.write(tvh.bind_warning('transport_viz_hosts', args.bind) + '\n')
         try:
-            server = ThreadingHTTPServer((args.bind, args.port), make_handler(hub))
+            server = ThreadingHTTPServer((args.bind, args.port), make_handler(hub, web_dir))
         except OSError as e:
             sys.stderr.write('transport_viz_hosts: cannot listen on %s:%d: %s\n'
                              % (args.bind, args.port, e))
             return 1
         server.daemon_threads = True
-        sys.stderr.write('transport_viz_hosts: no viewer is served; the API only\n')
+        if web_dir is None:
+            sys.stderr.write('transport_viz_hosts: no viewer is served; the API only\n')
         host, port = server.server_address[:2]
         print('transport_viz_hosts: listening on http://%s:%d/'
               % ('[%s]' % host if ':' in host else host, port), flush=True)
