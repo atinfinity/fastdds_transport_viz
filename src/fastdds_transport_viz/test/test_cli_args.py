@@ -1824,8 +1824,8 @@ def test_check_rejects_a_bad_domain_and_a_second_policy():
         r = run('check', '--expect', PASS, '--domain', domain)
         assert r.returncode == 3 and '--domain expects' in r.stderr, (domain, r)
     r = subprocess.run([BINARY, 'check', '--expect', PASS], capture_output=True, text=True,
-                       timeout=30, env={**os.environ, 'ROS_DOMAIN_ID': '300'})
-    assert r.returncode == 3 and 'ROS_DOMAIN_ID=300' in r.stderr, r
+                       timeout=30, env={**os.environ, 'ROS_DOMAIN_ID': '300'})  # domain-range: ok
+    assert r.returncode == 3 and 'ROS_DOMAIN_ID=300' in r.stderr, r  # domain-range: ok
     r = run('check', '--expect', FAIL, '--expect', PASS, SAMPLE)
     assert r.returncode == 3 and '--expect given more than once' in r.stderr, r
 
