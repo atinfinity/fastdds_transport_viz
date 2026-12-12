@@ -49,3 +49,21 @@ test('a likely badge keeps the fill and text, with a dashed outline and no mixin
   assert.ok(!/style\.opacity = d\.confidence === 'likely'/.test(app), 'no opacity on the likely pill');
   assert.ok(app.includes("rect.setAttribute('fill', FILLS[d.transport])"), 'the pill rect uses the fill');
 });
+
+// text on the selected row and on the panel, and the badges of the warning and the kind (#566)
+const ruleVars = sel => { const m = css.match(new RegExp(sel.replace(/\./g, '\\.') + '\\s*\\{([^}]*)\\}')); assert.ok(m, sel); return m[1]; };
+for (const [theme, v] of [['light', light], ['dark', dark]]) {
+  test(`warning, muted and body text are AA on the selected row and the panel, ${theme} (#566)`, () => {
+    for (const bg of ['--select', '--panel']) {
+      for (const fg of ['--lvl-warning', '--muted', '--fg']) {
+        assert.ok(ratio(v[fg], v[bg]) >= 4.5, `${theme} ${fg} on ${bg} ${ratio(v[fg], v[bg]).toFixed(2)}`);
+      }
+    }
+  });
+  test(`the warn and kind badges are AA in the ${theme} theme (#566)`, () => {
+    assert.match(ruleVars('.badge.warn'), /(^|[;\s])color:\s*var\(--panel\)/);
+    assert.ok(ratio(v['--panel'], v['--lvl-warning']) >= 4.5, `${theme} warn ${ratio(v['--panel'], v['--lvl-warning']).toFixed(2)}`);
+    assert.match(ruleVars('.badge.kind'), /background:\s*var\(--f-none\)/);
+    assert.ok(ratio(v['--on-pill'], v['--f-none']) >= 4.5, `${theme} kind ${ratio(v['--on-pill'], v['--f-none']).toFixed(2)}`);
+  });
+}

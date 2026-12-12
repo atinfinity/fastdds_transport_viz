@@ -10,7 +10,7 @@
   --on-pill: #fff;
   --surface: #f6f8fa; --surface-hover: #eef1f4; --surface-hover2: #eef1f5; --select: #ddf4ff; --match: #eef6ff;
   --rail: #b6bec8; --halo: #fff; --server-bg: #fff8e6; --server-line: #b08a3e;
-  --lvl-warning: #9a6700; --lvl-ok: #1a7f37;
+  --lvl-warning: #8a5d00; --lvl-ok: #1a7f37;
   --change-bg: #fff8ec; --added-bg: #ecf8ee; --removed-bg: #f2f2f3; --drop-bg: rgba(9,105,218,.15);
 }
 @media (prefers-color-scheme: dark) {
@@ -22,7 +22,7 @@
     --tx-udpv4: #4a9fd8; --tx-udpv6: #2fd0e0; --tx-tcp: #b08ad6; --tx-shm: #3fb950; --tx-ds: #ff9a3c; --tx-none: #8d96a0;
     --f-udpv4: #1a659c; --f-udpv6: #0b6e77; --f-tcp: #7b4fa5; --f-shm: #1d7a1d; --f-ds: #b34d00; --f-none: #5f666d;
     --on-pill: #fff;
-    --surface: #21262d; --surface-hover: #2a313a; --surface-hover2: #2a313a; --select: #12304f; --match: #10294a;
+    --surface: #21262d; --surface-hover: #2a313a; --surface-hover2: #2a313a; --select: #0f2a45; --match: #10294a;
     --rail: #4b5563; --halo: #0d1117; --server-bg: #2a2412; --server-line: #b08a3e;
     --lvl-warning: #d29922; --lvl-ok: #3fb950;
     --change-bg: #2d2412; --added-bg: #12261a; --removed-bg: #22262c; --drop-bg: rgba(68,147,248,.2);
@@ -116,11 +116,11 @@ main { --panel-w: 440px; display: grid; grid-template-columns: minmax(0, 1fr) 6p
 /* a likely badge keeps the fill and the white text; the "?" and a dashed outline tell it apart */
 .badge.likely { outline: 1px dashed var(--fg); outline-offset: 1px; }
 /* a warning is an amber triangle with the !, an error the red square */
-.badge.warn { background: var(--lvl-warning); border-radius: 0; padding: 3px 5px 0; line-height: 1; font-weight: 700;
+.badge.warn { background: var(--lvl-warning); color: var(--panel); border-radius: 0; padding: 3px 5px 0; line-height: 1; font-weight: 700;
   clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .badge.warn.warn-error { background: var(--warn); border-radius: 10px; padding: 0 6px; line-height: inherit; font-weight: inherit; clip-path: none; }
 /* #84: says whether a header row is a service or an action, not a plain topic */
-.badge.kind { background: var(--muted); font-weight: 600; letter-spacing: .04em; }
+.badge.kind { background: var(--f-none); font-weight: 600; letter-spacing: .04em; }
 /* graph */
 .host rect { fill: var(--panel); stroke: var(--line); }
 .host text.label { font-weight: 600; fill: var(--muted); }

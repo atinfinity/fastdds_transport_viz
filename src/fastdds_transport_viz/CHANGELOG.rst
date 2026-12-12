@@ -7,7 +7,7 @@ Forthcoming
 * Web viewer graph legibility (#566): the pair and topic counts in the header and the transport
   filter counts follow the view (the topic, node and internal-topic filters, and changes only in a
   comparison), an unmatched endpoint count has its own muted line on the node, the transport badges and
-  pills use white text on darker fills (WCAG AA contrast, a likely one keeps a dashed outline), edge labels no longer overlap each other, junction
+  pills use white text on darker fills (WCAG AA contrast, a likely one keeps a dashed outline; the warning and kind badges and the text of the selected row meet it too), edge labels no longer overlap each other, junction
   names or nodes (labels that collide are spread up and down around where they belong), and the fit
   on load leaves room for the legend.
 * Fix the web viewer on narrow screens (#566): the detail pane is collapsed while nothing is selected

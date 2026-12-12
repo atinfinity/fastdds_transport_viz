@@ -115,6 +115,27 @@ test('graph: the transport of an arrow label sits on a pill like the badge of th
   for (const p of pills) { assert.equal(p.fill, p.want.replace('--c-', '--f-')); assert.equal(p.rx, '6'); assert.ok(p.holds, 'the rect holds the text of the pill'); }
 }));
 
+test('graph: a likely pill has a dashed stroke, a certain one none, and a re-render that makes the pair certain clears it (#566)', opts, () => browser.withPage(url('?src=sample/junction.json'), async (page) => {
+  // the spokes of a junction keep their <g.edge> and rect across renders (the id has no confidence)
+  const doc = load('junction.json');
+  const vp = M.buildModel(doc).pairs.find(x => x.topic.topic === '/chatter');
+  vp.pair.confidence = 'likely';
+  const PILLS = `[...document.querySelectorAll("#graph g.edge")].filter(g => g.querySelector("tspan.tp") && g.querySelector("rect.tpbg").style.display !== 'none').map(g => ({ likely: g.classList.contains('likely'), dash: g.querySelector("rect.tpbg").style.strokeDasharray }))`;
+  let before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the document with a likely pair');
+  const got = await page.evaluate(PILLS);
+  assert.ok(got.some(p => p.likely), 'a likely arrow is drawn');
+  assert.ok(got.some(p => !p.likely), 'a certain arrow is drawn');
+  for (const p of got) assert.equal(p.dash !== '', p.likely, JSON.stringify(p));
+  vp.pair.confidence = 'certain';
+  before = await page.render();
+  await dropDocument(page, doc);
+  await page.waitForRender(before, 'the document with the pair certain');
+  const after = await page.evaluate(PILLS);
+  assert.ok(after.length > 0 && after.every(p => !p.likely && p.dash === ''), JSON.stringify(after));
+}));
+
 test('graph: an arrow has the warn halo when a pair of it has a verdict of warning or error', opts, () => browser.withPage(url('?src=sample/sample.json'), async (page) => {
   const sc = scene(sample, filter());
   const want = S.junctionEdges(S.sceneEdges(sc, sample, false), { marks: sc.marks, warnDoc: sample })

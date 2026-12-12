@@ -222,11 +222,11 @@
     if (d.ghost || d.client) return [{ cls: 'topic', text: full }];
     const tp = `${d.transport}${d.confidence === 'likely' ? '?' : ''}`;
     // a spoke of a topic junction carries the transport pill only; the topic is named at the junction (#504)
-    if (d.junction) return [{ cls: 'tp', text: tp, color: COLORS[d.transport] }];
+    if (d.junction) return [{ cls: 'tp', text: tp }];
     const i = full.lastIndexOf(` · ${tp}`);
     if (i < 0) return [{ cls: 'topic', text: full }];
     return [{ cls: 'topic', text: full.slice(0, i) }, { cls: 'sep', text: ' · ' },
-      { cls: 'tp', text: tp, color: COLORS[d.transport] }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
+      { cls: 'tp', text: tp }, { cls: 'topic after', text: full.slice(i + 3 + tp.length) }];
   }
 
   /**
@@ -378,7 +378,7 @@
       const tp = this.querySelector('tspan.tp');
       const rect = this.querySelector('rect.tpbg');
       rect.style.display = tp ? null : 'none';
-      if (tp) { rect.setAttribute('fill', FILLS[d.transport]); if (d.confidence === 'likely') { rect.style.stroke = 'var(--fg)'; rect.style.strokeDasharray = '3 2'; rect.style.strokeWidth = '1'; } pills.push({ tp, rect }); }
+      if (tp) { rect.setAttribute('fill', FILLS[d.transport]); const likely = d.confidence === 'likely'; rect.style.stroke = likely ? 'var(--fg)' : ''; rect.style.strokeDasharray = likely ? '3 2' : ''; rect.style.strokeWidth = likely ? '1' : ''; pills.push({ tp, rect }); }
     });
     for (const p of pills) p.box = p.tp.getBBox();
     for (const { rect, box } of pills) {
