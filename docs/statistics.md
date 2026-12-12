@@ -396,8 +396,8 @@ start refusing samples once enough instances exist, and a refusal is counted as
 `samples_rejected` - exactly the loss the limit is meant to prevent.
 
 Receiving `HISTORY_LATENCY` reliably is not affordable either: measured at 20 processes and
-2400 pairs, its acknacks and retransmissions took the tool below the coverage it had before
-#141 (0.746 against 0.947) and its `--watch` frame p95 to 20 s. Best-effort makes the losses on
+2400 pairs, its acknacks and retransmissions took the tool below the coverage it had
+before #141 (0.746 against 0.947) and its `--watch` frame p95 to 20 s. Best-effort makes the losses on
 that topic visible instead - see `stats.samples_lost_latency` below - which is a report, not
 a regression.
 

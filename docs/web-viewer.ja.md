@@ -10,7 +10,7 @@
 
 ![graph view](images/web-viewer-graph.jpg)
 
-## 開き方
+## 開き方 {#open-it}
 
 ```
 transport_viz --json --stats > snapshot.json
@@ -25,7 +25,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
   `python3 -m http.server`。ブラウザは `file://` からの `fetch` を禁止しています)
 
 同じ 3 通りで録画 (複数の文書を並べた JSON Lines ファイル、`.jsonl`。
-[録画と再生](#録画と再生) 参照) も開けます。
+[録画と再生](#recording-and-replaying) 参照) も開けます。
 
 `?src=`、`?sample=`、`?live=` のどれも付けずに開くと、ページは空の状態です。短い説明と **Open…**、
 **Load sample**、ファイルをドロップする案内が出ます。読み込めない `?src=` は、理由をグラフの上の
@@ -61,7 +61,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 以降の節とほかのページの説明は detailed 表示のものです。ペアやエンドポイントのカードについての説明
 (endpoint の host と GUID、決定パスなど) は、detailed 表示にだけ出ます。
 
-## ページの構成
+## ページの構成 {#the-page}
 
 - **ヘッダ。** タブ、文書の名前、2 つのチップ。**SHM / Fast DDS** は共有メモリ (`/dev/shm`)、ホスト、
   discovery (Fast DDS) の行を開きます。どれかに警告があると琥珀色になります。
@@ -79,7 +79,7 @@ open web/index.html            # macOS。あるいはファイルをダブルク
   左端のバーをドラッグすると幅を変えられます (320 px からウィンドウの 60 % まで。矢印キーでも。幅はブラウザが記憶します)。
 - **ダークモード。** ブラウザの `prefers-color-scheme` に従います。専用の切り替えはありません。
 
-## グラフの読み方
+## グラフの読み方 {#reading-the-graph}
 
 | 要素 | 意味 |
 |---|---|
@@ -89,11 +89,11 @@ open web/index.html            # macOS。あるいはファイルをダブルク
 | 行列 `pid 72 · 43 node pairs (4 warnings)` `matrix \| lines` | ノードが 2 個以上あるプロセスの枠にはすべて `matrix \| lines` の切り替えが付きます ([#516](https://github.com/atinfinity/fastdds_transport_viz/issues/516))。ノードが 8 個を超え、そのノード同士を結ぶ矢印が 30 本を超えるプロセスは、既定で行列として描きます ([#510](https://github.com/atinfinity/fastdds_transport_viz/issues/510))。それ以外のプロセスは矢印で開き、`matrix` で行列に切り替えられます (ラベルは `<label> · N node pairs` になり、ラベルが収まるように行列の幅を広げます。`lines` の枠では長いプロセス名を `…` で切り、全文はマウスを載せると出ます)。行列ではノード名が行 (writer) と列 (reader) になり、セルは writer → reader のノードの組で、中にトピック数を出します。色は transport の色 (複数の transport なら灰色)、ペアに warning があれば赤い縁、diff では `+` / `-` / `~` の印が付きます。セルにマウスを載せると 2 つのノード名とトピックが出ます。セルをクリックすると右のパネルにそのペアの一覧が出ます。行名・列名をクリックするとそのノードを選び、その行と列を強調して、外向きの矢印を個別に描きます。行は、プロセス内で通信する相手のノード数の多い順、同数なら名前順です。枠のラベルの `lines` をクリックすると矢印で描き (下記)、`matrix` で戻ります。どちらのモードを選んだかは、ページを開いている間、プロセスごとに保たれます。`?inside=lines` を付けると密なプロセスを矢印で開きます。それ以外のプロセスは常に矢印で開きます。ほかのプロセスとの間の束ねた矢印は、どちらのモードでも同じです |
 | 枠のラベル `pid 72 · 211 arrows inside hidden (20 warnings) · show` (`lines`) | `lines` モードでは、ノードが 8 個を超え、そのノード同士を結ぶ矢印が 30 本を超えるプロセスは、内部の矢印を描きません。ほかのプロセスへの矢印を読みやすくするためです ([#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499))。ラベルは隠した矢印の数と、そのうちの warning の数を示します (1 件なら `1 warning`、0 件なら括弧は出ません)。クリックすると描き (`211 arrows inside (20 warnings) · hide`)、もう一度クリックすると隠します。プロセス内のノードを選ぶとそのノードの矢印だけを描いて残りを薄くし、Table の行を選んだときも同じです 外のノードと畳んだプロセスを結ぶ矢印は、ノード・向き・トランスポートごとに 1 本へ束ね、枠の辺につないで、トピック名 (複数ならその数) と届くノード数を示します (`/clock → 20 nodes · SHM`)。クリックするとその pair の一覧が出ます。プロセス内のノードを選ぶと、そのノードの矢印だけ個別に描きます。プロセス内の矢印は線だけで、ラベルは付けません (詳細は右のパネル)。その矢印を単独で選んだときはラベルが付きます。内部を表示した状態 (`?inside=show`) ではすべて個別に描くため、重なることがあります。 |
 | `/bt_navigator_navi…poses_rclcpp_node` | 箱に収まらない長いノード名は、先頭と末尾を残して中ほどを省略します。全名は箱にマウスを載せると表示されます。箱の幅は変わりません |
-| 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespace-とプロセス)) |
+| 枠 `the tool's IPC namespace` | ツールと同じ IPC namespace にいると証明できたノード ([後述](#ipc-namespaces-and-processes)) |
 | 矢印 | 2 ノード間の同じ transport・同じ確信度の writer → reader ペアを束ねたもの。ラベル (transport の色のピル) はペアが 1 つなら `<topic> · <TRANSPORT>` (確信度が `likely` なら transport の後に `?`)、N 個のペアを束ねたものなら `<N> topics · <TRANSPORT>`。線が減るトピックは [ジャンクション](images/web-viewer-junction.jpg) で描くため、この矢印は引きません |
 | ジャンクション | トピック名を 1 回だけ添えた小さな点 ([例](images/web-viewer-junction.jpg))。トピックのノード箱が 3 つ以上 (writer と reader の合計) あり、ペアごとに 1 本の矢印を引くより線が減るときに使います。たとえば publisher 2 × subscriber 3 なら 矢印 6 本が スポーク 5 本になります (`web/sample/junction.json`)。正確には、スポーク (ノード・役割・transport ごとに 1 本) の数が 矢印の数より少ないトピックだけです。publisher または subscriber が 1 つのトピック、2 × 2 のトピック、transport が混在して スポークが増えるトピックは、従来どおりペアごとの矢印です。スポークはノードと点を結び、transport のピルが付き、矢じりは reader 側にだけ付きます。点をクリックするとトピックの全ペアを選択し (詳細ペインに一覧)、いずれかのペアに warning があれば 点とそのスポークに赤いハローが付きます。畳まれた密プロセス frame の内側とマトリクスでは使いません |
 | 丸い箱 | Discovery Server (`SERVER` / `BACKUP` の participant。アナウンスされた名前、なければ `Discovery Server`、下に最初の locator)。そのホストの列に出ます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86)) |
-| `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#ノードと同じ場所で実行する) 参照)。transport の凡例の外で、束ねられません |
+| `CLIENT` タグ | participant が `CLIENT` / `SUPER_CLIENT` とアナウンスしたノード。文書がどのサーバーか判定できた場合はラベルのない灰色の点線がサーバーへ伸びます ([how-it-works.ja.md](how-it-works.ja.md#run-it-where-the-nodes-run) 参照)。transport の凡例の外で、束ねられません |
 | 色 | UDPv4 青 · UDPv6 水色 · TCP 紫 · SHM 緑 · DATA_SHARING 橙 · NONE 灰 (ツールバーの transport チップと、グラフ左下の凡例) |
 | 破線 | 確信度 `likely` |
 | 琥珀色の縁 | 警告が 1 つ以上ある (例: `measured-transport-mismatch`)。そのペアの `!` バッジは琥珀色の三角形で、行列のセルの枠とジャンクションの縁も琥珀色 |
@@ -122,7 +122,7 @@ partition)、`data-sharing` 行 (writer の履歴のサイズと、エンドポ�
 `shm` 行 (その participant のツールの IPC 名前空間からの SHM 可視性と、アナウンスされた SHM
 ポートのロック状態、[#125](https://github.com/atinfinity/fastdds_transport_viz/issues/125))、エンドポイントが ROS 2 の type hash をアナウンスしていれば
 その先頭 8 文字を出す `type hash` 行 (マウスを乗せると全体が出ます、[#85](https://github.com/atinfinity/fastdds_transport_viz/issues/85)) です。`unbounded` 行には、
-[型が data-sharing を使えない原因](data-sharing.ja.md#どの型で使えるか)のメンバーが、ツールにわかる場合に出ます
+[型が data-sharing を使えない原因](data-sharing.ja.md#which-types-can-use-it)のメンバーが、ツールにわかる場合に出ます
 ([#251](https://github.com/atinfinity/fastdds_transport_viz/issues/251))。ノードをクリックするとプロセス、IPC namespace、publisher、subscription、
 相手のいないトピックが出ます。さらに、アナウンスした discovery プロトコル、participant の prefix、
 metatraffic locator、エンドポイント数、測れていれば送った metatraffic が出ます
@@ -133,10 +133,10 @@ metatraffic locator、エンドポイント数、測れていれば送った met
 持っているサンプル数と、ツールが取り逃したぶんがあれば `N lost` です。その損失で実測まで失われた
 ときは `!stats-samples-lost` の印が続きます (印にマウスを乗せると説明と対処が出ます)。この印が
 あるときは、実際には通信していてもペアが `(unmeasured, delivered)` と表示されることがあります。印は文書の
-`stats.warnings` に従うので、印の無い `N lost` は害の無かった損失です ([statistics.ja.md](statistics.ja.md#大規模なシステム) 参照)。
+`stats.warnings` に従うので、印の無い `N lost` は害の無かった損失です ([statistics.ja.md](statistics.ja.md#large-systems) 参照)。
 
 ヘッダの 2 行目は `transport_viz` が動いた環境の共有メモリの要約です (文書の `shm`
-オブジェクト。[how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ) 参照): `/dev/shm` の容量、
+オブジェクト。[how-it-works.ja.md](how-it-works.ja.md#shared-memory-of-the-environment) 参照): `/dev/shm` の容量、
 Fast DDS が置いているもの、stale なファイル、`shm-*` の警告。3 行目は文書の `host` オブジェクト、
 つまり文書を作ったマシンの [カーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host) と、
 データグラムを失ったノードです (無い文書には行自体がありません)。最後の行には、通常の discovery でなかった
@@ -183,7 +183,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 正規表現の欄への入力は、打鍵が 100 ms 止まった時点、または Enter か欄からフォーカスが外れた時点で
 適用されます。
 
-### IPC namespace とプロセス
+### IPC namespace とプロセス {#ipc-namespaces-and-processes}
 
 同じ IPC namespace のノードは SHM を使え、異なる namespace のノードは使えません。ビューアが
 描くのは文書が証明することだけです
@@ -202,7 +202,7 @@ unmatched の理由です。ペア行を足し合わせることはないので�
 
 `shm-ipc-namespace-split-but-*` の警告もあるペアは split と表示しません。
 
-### 矢印の太さ: bytes/s
+### 矢印の太さ: bytes/s {#arrow-width-bytess}
 
 ツールバーの **width: bytes/s**、またはアドレスの `&width=bytes` で、矢印をその上で実測した RTPS の
 bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255))。既定ではオフで、
@@ -239,7 +239,7 @@ bytes/s の太さで描きます ([#255](https://github.com/atinfinity/fastdds_t
 このモードの間、選択した矢印は太さを保ったまま青い輪郭が付き、矢じりは同じ大きさになり、赤・緑・橙の縁は
 太さの外側に付きます。
 
-## Problems タブ
+## Problems タブ {#problems}
 
 **Problems** タブは、文書の理由コードと警告コードを `transport_viz doctor` と同じくコードごとに
 まとめて一覧します。重大度、コードと説明、出現したペアとトピックの数、対処です。タブのピルは
@@ -274,7 +274,7 @@ Problems タブが開きます。Problems タブの表示中、統合ビュー�
 です。録画やライブ履歴をたどっている間は描かれません。片方の文書だけが重大度を持つときも描かれず、
 これは表の上の行が伝えます。
 
-## 判定パス
+## 判定パス {#decision-path}
 
 選択したペア (表の行、または選択した Problems のペア) のカードは、
 [判定ルール](how-it-works.ja.md#decision-rules) がどのようにその transport に至ったかを示します。ツールが
@@ -306,9 +306,9 @@ document* となって止まり、transport は出ません。その先の問い
 一緒にしか問いを書きません。以前の版の文書と、それらから `diff` が作る文書には問いが無く、カードはそう伝えて、
 ほかのカードと同じようにコードを並べます。
 
-## 2 つの文書の比較
+## 2 つの文書の比較 {#comparing-two-documents}
 
-viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.md#2-つのスナップショットの比較)
+viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.md#comparing-two-snapshots)
 参照) をブラウザ内で行います。方法は 3 つ:
 
 - **Compare with…** で 2 つ目の文書を読み込むと、表示中の文書 (before) とそれ (after) を比較し、
@@ -321,7 +321,7 @@ viewer は `transport_viz diff` の比較 ([how-it-works.ja.md](how-it-works.ja.
 ヘッダには before の文書 (`vs 2026-09-13T09:00:00Z by node key`)、ツールバーには CLI と同じ
 `changes:` の要約、印の付いたペアとそのノードだけを残す **changes only**、そしてここで比較した場合は
 **key** (既定の `node` か `guid`。それぞれが何を乗り越えるかは
-[how-it-works.ja.md](how-it-works.ja.md#2-つのスナップショットの比較)) が出ます。比較そのものは
+[how-it-works.ja.md](how-it-works.ja.md#comparing-two-snapshots)) が出ます。比較そのものは
 `web/model.js` の `diffDocuments()` で、C++ の関数の移植です。同じ fixture (`web/sample/diff_before.json`、
 `diff_after.json`、`diff.json`) に対してバイナリの出力と一致することをテストしているので、両者は
 食い違いません。
@@ -369,7 +369,7 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1
 表示された URL を開きます。`/` は `index.html?live=1` にリダイレクトされ、`/events` に接続して
 文書ごとに再描画します。選択状態、フィルタ、ズームは保たれます (レイアウトは決定的なので位置が
 跳びません)。ヘッダにはライブ状態と最終更新時刻が出ます。受信したフレームはページに残ります
-([ライブ履歴](#ライブ履歴))。`/latest.json` は常に最新の文書を返します (`?src=/latest.json` で使えます。両方あるときは
+([ライブ履歴](#live-history))。`/latest.json` は常に最新の文書を返します (`?src=/latest.json` で使えます。両方あるときは
 `?live=1` が優先)。
 
 接続が切れたとき (サーバーの停止、ネットワークの切断、ラップトップのスリープなど) は、
@@ -378,11 +378,11 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1
 サーバーは新しい接続ごとに最新の文書を送るので、再びサーバーが待ち受けていれば次の
 `--interval` を待たずにこの表示は消えます。
 
-### ライブ履歴
+### ライブ履歴 {#live-history}
 
 viewer は受信したフレームをすべて保持します
 ([#218](https://github.com/atinfinity/fastdds_transport_viz/issues/218))。1 分前に UDPv4 に
-切り替わったペアもあとから見られます。2 フレーム目からは[再生のタイムライン](#録画と再生)が
+切り替わったペアもあとから見られます。2 フレーム目からは[再生のタイムライン](#recording-and-replaying)が
 ツールバーの下に出て最新フレームに追従し、選択したペアのカードのチャートは保持中のフレーム
 全体を描き、フレームごとに伸びます。
 
@@ -402,7 +402,7 @@ viewer は受信したフレームをすべて保持します
 
 履歴はページの中にあります。各フレームのテキストを Blob として持ち、表示するときに解析し直します。
 ページを開いた時点から始まり、閉じるか再読み込みすると消えます。それより前の時間や、ブラウザを
-開いていない間のためには、サーバーを [`--record`](#録画と再生) 付きで動かしてください。
+開いていない間のためには、サーバーを [`--record`](#recording-and-replaying) 付きで動かしてください。
 `?history=<MB>` で上限を決めます (既定 512。`0` で履歴を持たず、その場合 **Pause** は
 **Resume** まで最新フレームの反映を止めます)。`/` は `index.html?live=1` にリダイレクトされ
 クエリは捨てられるので、パラメータはそのアドレスに付けてください:
@@ -434,7 +434,7 @@ viewer は受信したフレームをすべて保持します
 | `--port N` | 既定 `8765`。`0` で空きポートを選ぶ |
 | `--transport-viz PATH` | 実行するバイナリ (既定: スクリプトの隣、次に `$PATH`) |
 | `--verbose` | リクエストと受信した文書をログに出す |
-| `--record FILE` | `transport_viz` が出力する行 (1 行に 1 文書) をすべて `FILE` にも書き、[再生](#録画と再生)に使えるようにする (`FILE` は上書き。書けないときは `transport_viz` を起動する前に終了する) |
+| `--record FILE` | `transport_viz` が出力する行 (1 行に 1 文書) をすべて `FILE` にも書き、[再生](#recording-and-replaying)に使えるようにする (`FILE` は上書き。書けないときは `transport_viz` を起動する前に終了する) |
 | `--allow-origin ORIGIN` | `ORIGIN` のページが別オリジンから `/latest.json` と `/events` を読めるようにする。例: `https://app.foxglove.dev`、`http://localhost:8080`。繰り返し指定できる。[別オリジンのページ](#pages-of-another-origin)を参照 |
 | `--agent-name NAME` | 全文書の[`agent` オブジェクト](#agent-and-clock-header)の `name`。既定はホスト名。空の名前は拒否される |
 | それ以外 | 転送: `--stats`、`--interval S`、`--domain N`、`--all`、`--topic REGEX`、`--timeout S` |
@@ -491,10 +491,10 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 \
 `transport_viz --watch --json` 自体は 1 行に 1 つのコンパクトな文書 (JSON Lines) を出力するので、
 他のプログラムからも同じストリームを読めます。その文書の `changes` オブジェクトは
 `transport_viz diff --json before.json after.json` が出すものと同じです
-([how-it-works.ja.md](how-it-works.ja.md#2-つのスナップショットの比較) 参照)。viewer は
-どちらの場合もそれを強調表示します ([2 つの文書の比較](#2-つの文書の比較))。
+([how-it-works.ja.md](how-it-works.ja.md#comparing-two-snapshots) 参照)。viewer は
+どちらの場合もそれを強調表示します ([2 つの文書の比較](#comparing-two-documents))。
 
-### Prometheus メトリクス
+### Prometheus メトリクス {#prometheus-metrics}
 
 `transport_viz_web` は `/metrics` も提供します。最新の文書を Prometheus のテキスト形式にしたもので、
 スクレイプされた時点で組み立てます (起動時の行に URL が出ます:
@@ -579,12 +579,12 @@ ros2 run fastdds_transport_viz transport_viz_hosts --agent http://pc:8765 --agen
   Graph、Table、Problems で見られます。チップは押された状態のままで、ヘッダには Merged タブが
   残ります。同じチップか Merged タブをクリックすると表に戻ります。
 
-## 録画と再生
+## 録画と再生 {#recording-and-replaying}
 
 一時的な問題 (ノードの再起動中に 10 秒だけ UDPv4 に落ちるペアなど) は、誰かが viewer を開く前に
 消えてしまいます。ライブのストリームを録画しておき、あとで再生できます
 ([#82](https://github.com/atinfinity/fastdds_transport_viz/issues/82))。すでにライブモードで
-開いていた viewer は自分でフレームを持っていて、保存もできます ([ライブ履歴](#ライブ履歴))。
+開いていた viewer は自分でフレームを持っていて、保存もできます ([ライブ履歴](#live-history))。
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --record rec.jsonl
@@ -695,7 +695,7 @@ ros2 bag record -o run1 -a
 メッセージの時刻は記録側が受信した時刻になり、このトピックはどの文書にも入りません。
 [`--watch --publish`](cli.ja.md#--watch---publish-the-documents-as-a-topic) を参照してください。
 
-## 大きな文書
+## 大きな文書 {#large-documents}
 
 スケール検証の文書を Apple M3 上のヘッドレス Chrome で開き、
 [#136](https://github.com/atinfinity/fastdds_transport_viz/issues/136) の後に測りました (詳細は
@@ -718,7 +718,7 @@ ros2 bag record -o run1 -a
 ([#255](https://github.com/atinfinity/fastdds_transport_viz/issues/255))。オフ / オンを 2 回ずつで、初回描画
 292、336 / 310、305 ms、フィルタの解除 262、257 / 276、277 ms、選択 98、99 / 119、109 ms でした。
 
-## JSON スキーマ
+## JSON スキーマ {#json-schema}
 
 `schema/transport_viz.schema.json` (JSON Schema 2020-12) が viewer の依存する契約です。必須キーと
 列挙値を列挙し、未知のキーは許容するので、ツールは `schema_version` を上げずにフィールドを追加

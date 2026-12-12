@@ -1,4 +1,4 @@
-# よくある落とし穴
+# よくある落とし穴 {#common-pitfalls}
 
 > 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
 
@@ -119,7 +119,7 @@ measurement not enabled (run with --stats)
 IPC 名前空間の分断については、`ros2 transport advise` がこのオプション、Compose のキー、片側の SHM を無効にする代替案を、
 それぞれの副作用とともに出します。ツールも同じオプションで実行してください。
 
-**詳細:** [IPC 名前空間の分断](how-it-works.ja.md#ipc-名前空間の分断)、
+**詳細:** [IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces)、
 [ノードと同じ場所で実行する](how-it-works.ja.md#run-it-where-the-nodes-run)、
 [Multi-container scenarios](development.md#multi-container-scenarios) (英語)
 
@@ -213,9 +213,9 @@ changes: ~1 changed
 ```
 
 **詳細:** [判定ルール](how-it-works.ja.md#decision-rules)、
-[Doctor](how-it-works.ja.md#doctor-コードごとの報告)、
-[Advise](how-it-works.ja.md#advise-適用できる設定)、
-[2 つのスナップショットの比較](how-it-works.ja.md#2-つのスナップショットの比較)
+[Doctor](how-it-works.ja.md#doctor-a-report-by-code)、
+[Advise](how-it-works.ja.md#advise-configuration-to-apply)、
+[2 つのスナップショットの比較](how-it-works.ja.md#comparing-two-snapshots)
 
 ## パケットを落とす回線での大きなメッセージ {#large-messages-over-a-lossy-link}
 
@@ -260,11 +260,11 @@ IP ではなく Fast DDS にフラグメント化させるか、経路全体で 
 `ros2 transport advise --stats --kind xml` は、行の MTU に合わせた数値でそのプロファイルを出します。
 必要なのは writer のノードだけです。このプロパティは participant が送る大きさを制限します。transport
 descriptor の `<maxMessageSize>` は受信バッファの大きさも決めるので、そのノードは自分宛てのそれより
-大きなデータグラムをすべて失います ([advise](how-it-works.ja.md#advise-適用できる設定))。
+大きなデータグラムをすべて失います ([advise](how-it-works.ja.md#advise-configuration-to-apply))。
 
 **詳細:** [RTPS_LOST](statistics.ja.md#rtps_lost)、
 [ホストのカーネルカウンタ](how-it-works.ja.md#kernel-counters-of-the-host)、
-[LATENCY 列、HZ 列、LOSS 列](how-it-works.ja.md#latency-列hz-列loss-列)
+[LATENCY 列、HZ 列、LOSS 列](how-it-works.ja.md#the-latency-hz-and-loss-columns)
 
 ## あふれる受信バッファ {#a-receive-buffer-that-overflows}
 
@@ -458,7 +458,7 @@ changes: ~12 changed
 ...
 ```
 
-**詳細:** [落とし穴: 10 インスタンスの上限](statistics.ja.md#instance-limit)
+**詳細:** [落とし穴: 10 インスタンスの上限](statistics.ja.md#pitfall-the-10-instance-limit)
 
 ## data-sharing のはずが SHM になる {#data-sharing-expected-shm-shown}
 
@@ -535,9 +535,9 @@ changes: ~1 changed
 文字列に上限を付けても変わりません。原因のメンバー (`data: string`) は JSON と web viewer に出ます。
 `?` は確信度 `likely` を表し、`--stats` で確認できます。
 
-**詳細:** [ROS 2 ノードが広告するもの](data-sharing.ja.md#ros-2-ノードが広告するもの)、
-[どの型で使えるか](data-sharing.ja.md#どの型で使えるか)、
-[確信度](data-sharing.ja.md#確信度)
+**詳細:** [ROS 2 ノードが広告するもの](data-sharing.ja.md#what-ros-2-nodes-announce)、
+[どの型で使えるか](data-sharing.ja.md#which-types-can-use-it)、
+[確信度](data-sharing.ja.md#confidence)
 
 ## 強制終了したノードの残したファイル {#stale-files-of-killed-nodes}
 
@@ -604,7 +604,7 @@ shared memory: /dev/shm 4.83 MB used of 67.1 MB (62.3 MB free) | Fast DDS 2.56 M
 ここでは `ros2 transport diff` は役に立ちません。diff はペアを比べるもので、残ったファイルはどのペアにも属さないためです。
 削除の前後の文書に対しては `changes: none` になります。
 
-**詳細:** [環境の共有メモリ](how-it-works.ja.md#環境の共有メモリ)
+**詳細:** [環境の共有メモリ](how-it-works.ja.md#shared-memory-of-the-environment)
 
 ## discovery が負荷になるとき {#when-discovery-is-the-load}
 
@@ -726,8 +726,7 @@ note: discovery: nodes here use multicast discovery on a Wi-Fi interface
 
 **下の 3 行ではツールにペアが 1 つも見えていません。** そのため、そこでコードが付いていないことは、その設定でコードが
 消えることの証拠にはなりません。確認できたのは 21650 のソケットが無いことだけです。その後の
-実行で次のことが分かりました (Lyrical、Fast DDS 3.6.2。特に書かない限り実際の Wi-Fi での実行です。[検証ログ](verification-log.md#verification-results) の
-#387 の 2026-12-04 から 2026-12-08 の行。回数を書いていないものは 1 回ずつの実行で、無線リンクでは何も測っていません):
+実行で次のことが分かりました (Lyrical、Fast DDS 3.6.2。特に書かない限り実際の Wi-Fi での実行です。[検証ログ](verification-log.md#verification-results) の #387 の 2026-12-04 から 2026-12-08 の行。回数を書いていないものは 1 回ずつの実行で、無線リンクでは何も測っていません):
 
 - **Wi-Fi だけのホスト。** `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`、`ROS_STATIC_PEERS` と `LOCALHOST` の
   組み合わせ、Discovery Server、`config/unicast_discovery.xml` のいずれでも、ツールにペアが見えたうえでコードが
@@ -811,7 +810,7 @@ Wi-Fi が立ち上がっているホストでは、ツールをそのホスト�
 |---|---|---|
 | participant を減らす: ノードを 1 つのプロセスにまとめる (composition)。1 プロセスのノードは 1 つの participant を共有する | すべて | `component_container` と `ros2 component load`、または launch ファイル |
 | Discovery Server: クライアントは、マルチキャストで全員とではなく、サーバーと discovery データをやり取りする | すべて | ノードに `ROS_DISCOVERY_SERVER=<ip>:<port>`。サーバーは Humble と Jazzy では `fastdds discovery -i 0 -l <ip> -p <port>`、Lyrical では `fastdds discovery -l <ip> -p <port>` |
-| Easy Mode: ホストごとの Discovery Server を Fast DDS が起動する | Fast DDS 3.2 以降 (Kilted、Lyrical、Rolling) | `ROS2_EASY_MODE=<ip>`。ホスト間のユーザーデータも TCP になる ([仕組み](how-it-works.ja.md#ノードと同じ場所で実行する)) |
+| Easy Mode: ホストごとの Discovery Server を Fast DDS が起動する | Fast DDS 3.2 以降 (Kilted、Lyrical、Rolling) | `ROS2_EASY_MODE=<ip>`。ホスト間のユーザーデータも TCP になる ([仕組み](how-it-works.ja.md#run-it-where-the-nodes-run)) |
 | 相手を指定する (マルチキャストが届かないネットワーク) | Jazzy 以降 | `ROS_STATIC_PEERS=<相手のホスト>;<自分のホスト>` と `config/unicast_discovery.xml` (両方が要る理由は [2 台の物理ホスト](development.md#two-physical-hosts))。マルチキャストのアナウンスは止まらない (下を参照) |
 | | Humble (この変数は無い) | `initialPeersList` と、`config/unicast_discovery.xml` のロケータのリストを書いた XML プロファイル |
 | ネットワークに discovery を流さない (すべてのノードが 1 台のホストにあるとき) | Jazzy 以降 | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` |
@@ -855,7 +854,7 @@ Humble でも Discovery Server、composition、initial peers で participant と
 - **`LOCALHOST` には 1 台のマシンの中でのコストがあります。** ノードは、待ち受けがあってもなくても一連の
   ループバックのポートに自分をアナウンスします。Lyrical では 7410 から 7472 までの偶数の 32 ポートでした。誰も
   アナウンスしていないポートは **other** に入るので、先頭の数字ではなく行の合計を比べてください。(`statistics.xml` を使わない Jazzy のノードの
-  報告は最大 [10 個の locator](statistics.ja.md#instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
+  報告は最大 [10 個の locator](statistics.ja.md#pitfall-the-10-instance-limit) なので、「以上」の数字は実際より少ないことがあります。)
 
-**詳細:** [ノードと同じ場所で実行する](how-it-works.ja.md#ノードと同じ場所で実行する)、
+**詳細:** [ノードと同じ場所で実行する](how-it-works.ja.md#run-it-where-the-nodes-run)、
 [2 台の物理ホスト](development.md#two-physical-hosts)

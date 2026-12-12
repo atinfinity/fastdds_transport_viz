@@ -1,4 +1,4 @@
-# rqt パネル
+# rqt パネル {#rqt-panel}
 
 > 英語版が正です。この文書は 2026-12-03 時点の英語版に対応しています。
 
@@ -12,7 +12,7 @@ writer -> reader のペア、それぞれの transport と問題を、ノード�
 
 ## ビルドと起動 {#build-and-start}
 
-他のパッケージと一緒にビルドされます ([はじめに](getting-started.ja.md#ネイティブ環境-推奨))。rqt は `rosdep` が
+他のパッケージと一緒にビルドされます ([はじめに](getting-started.ja.md#native-recommended))。rqt は `rosdep` が
 入れます (desktop のインストールには含まれています)。公開している Docker イメージには入っていません。
 
 ```bash
@@ -22,7 +22,7 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 
 `--force-discover` は、rqt が新しいプラグインを見つけるために 1 回だけ必要です。コマンドラインと同じく
 **ノードの環境で** 起動してください: 同じドメイン、RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です
-([どこで実行するか](how-it-works.ja.md#ノードと同じ場所で実行する))。Fast DDS 以外の RMW では、その旨を表示して
+([どこで実行するか](how-it-works.ja.md#run-it-where-the-nodes-run))。Fast DDS 以外の RMW では、その旨を表示して
 観測しません。パネルは複数開けて、それぞれ別のドメインにできます。
 
 ## 操作 {#the-controls}
@@ -53,12 +53,12 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 - **Codes** は問題のコードと、残りのコードの数 `+N` です。トピックの行は、エンドポイントがマッチしない理由の
   コードです。行を選ぶと、すべてのコードを説明と対処つきで表示し、フィルタが
   その行を隠しても残ります。
-- **色の付いた行** には問題があります: [`doctor`](cli.ja.md#doctor-コードごとの報告) が warning か error とするコード、
+- **色の付いた行** には問題があります: [`doctor`](cli.ja.md#doctor-a-report-by-code) が warning か error とするコード、
   または transport が `NONE` のペアです。
 - **Change** は、新しいもの (`+`)、変わったもの (`~`、前後の transport つき)、無くなったもの (`-`) に、
   更新 3 回の間だけ付く印です。
 
-**Doctor** タブは、最新の文書に対する [`transport_viz doctor --all`](cli.ja.md#doctor-コードごとの報告) の報告です:
+**Doctor** タブは、最新の文書に対する [`transport_viz doctor --all`](cli.ja.md#doctor-a-report-by-code) の報告です:
 コードごとに 1 行で、重大度と、そのコードを持つペアとトピックの数を表示します。warning と error が先頭で、
 色が付きます。選んだ行については、説明、対処、トピックを表示します。フィルタに関係なく文書全体に対する
 報告で、タブを表示している間だけ作ります。その上の行は、最も重い重大度と件数、または報告が無い理由です:
@@ -74,7 +74,7 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 (`http://` または `https://` で始まるもの) を入力して Enter か `Start` を押します。他の操作と同じく、rqt が perspective と一緒に保存します。
 
 - **ファイル**: `transport_viz --json` が出力した文書、または録画です。録画は `transport_viz --watch --json`
-  か `transport_viz_web --record` の JSON Lines で、web viewer が[再生](web-viewer.ja.md#録画と再生)するものと
+  か `transport_viz_web --record` の JSON Lines で、web viewer が[再生](web-viewer.ja.md#recording-and-replaying)するものと
   同じです。`Open…` でファイルを選べます。
     - 録画は最後の文書を表示して開き、`Frame` で他の文書に移れます。**Change** は録画中と同じで、
       そのフレームと直前 2 フレームの印です。

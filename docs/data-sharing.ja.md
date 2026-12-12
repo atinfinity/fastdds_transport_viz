@@ -1,4 +1,4 @@
-# Data-sharing (zero-copy) 配送
+# Data-sharing (zero-copy) 配送 {#data-sharing-zero-copy-delivery}
 
 > 英語版が正です。この文書は 2026-12-04 時点の英語版に対応しています。
 
@@ -9,7 +9,7 @@ transport を迂回できます。reader が writer の履歴を直接マップ�
 <!-- keep in sync with the text below -->
 ![同じホストでは、reader が writer の履歴を直接マップし、すべての transport が迂回される。ツールは DATA_SHARING と表示する。](images/data-sharing.ja.svg)
 
-## ROS 2 ノードが広告するもの
+## ROS 2 ノードが広告するもの {#what-ros-2-nodes-announce}
 
 `rmw_fastrtps_cpp` は既定ですべてのエンドポイントに data-sharing `OFF` を広告するため、ROS 2 の
 トピックは通常 `SHM` になり、`DATA_SHARING` にはなりません。Fast DDS は `AUTO` を型の boundedness
@@ -33,7 +33,7 @@ ros2 transport list -v                              # /bounded -> DATA_SHARING? 
 通る綴り) を使ってください。`ON` だと `/rosout` のような
 unbounded な型で writer の作成が失敗します。
 
-### どの型で使えるか
+### どの型で使えるか {#which-types-can-use-it}
 
 data-sharing を使うには型が bounded である必要があり、それは型のフィールドだけで決まります。rmw は、生成された
 シリアライズコードがメッセージの大きさの上限を持つときに型を bounded として Fast DDS に伝え、
@@ -76,7 +76,7 @@ ROS 2 Jazzy 以降では、ツールがこれを表示します ([#251](https://
 
 ツールは、メッセージパッケージとともにインストールされた型の記述
 (`share/<package>/msg/<Name>.json`) を読みます。使うのは、その型のハッシュがエンドポイントの広告する
-[type hash](how-it-works.ja.md#ros-2-の-type-hash) と一致するときだけです。それ以外では何も言わず、
+[type hash](how-it-works.ja.md#the-ros-2-type-hash) と一致するときだけです。それ以外では何も言わず、
 `type_bounded` は `null` で、ペアには `datasharing-disabled-*` だけが付きます。
 
 - type hash を広告しないエンドポイント (ROS 2 Humble、または ROS 2 ノードでないもの)
@@ -91,7 +91,7 @@ Lyrical の `rmw_fastrtps_cpp` は、`uint8[]` のフィールドを持つトピ
 (`/_buf_cpu` の companion) を作り、ツールはそれを親にまとめます。型は unbounded のままで、そのように
 報告されます。
 
-## 確信度
+## 確信度 {#confidence}
 
 <!-- keep in sync with the text below -->
 ```mermaid
@@ -126,7 +126,7 @@ domain id を広告していなければ)、判定は `likely` (`DATA_SHARING?`)
 - writer と reader が別々の IPC 名前空間にある場合
   ([#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)): Fast DDS はそれでも QoS だけで
   両者をペアにしますが、reader は writer の履歴を開けず、何も届きません。ツールがそれを判別できる
-  とき (両方が SHM を持ち [IPC 名前空間の分断](how-it-works.ja.md#ipc-名前空間の分断) の SHM の
+  とき (両方が SHM を持ち [IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) の SHM の
   証拠がある場合、または 2 つの data-sharing セグメントの片方だけがツールの `/dev/shm` にある場合。
   `datasharing-reader-segment-not-visible` / `datasharing-writer-segment-not-visible`) は、判定は
   `NONE` (`certain`) で警告 `shm-ipc-namespace-split` が付き、`--stats` でも変わりません (配送の
@@ -174,18 +174,18 @@ JSON の `measured` オブジェクトには `data_submessages` (`DATA_COUNT` �
 `null`) と `delivered_samples` が入ります。
 
 `ros2 transport advise` は data-sharing のプロファイルを出しません
-(理由は [Advise](how-it-works.ja.md#advise-適用できる設定) 参照)。
+(理由は [Advise](how-it-works.ja.md#advise-configuration-to-apply) 参照)。
 
-## 履歴のサイズ
+## 履歴のサイズ {#history-size}
 
 data-sharing の writer は履歴を `/dev/shm` の `fast_datasharing_<writer の GUID>` というファイルに
 置きます。ツールからそのファイルが見える (同じ IPC 名前空間) 場合、そのサイズを writer に紐付けて
 JSON の `datasharing_history_bytes` と web viewer のエンドポイント詳細に出します。data-sharing の
 エンドポイントのセグメント (writer の履歴、reader の通知ファイル) がそもそもそこにあるかは
 `datasharing_segment_visibility` です ([#163](https://github.com/atinfinity/fastdds_transport_viz/issues/163))。環境の共有メモリの
-行はこうした履歴をすべて数えます ([how-it-works.ja.md](how-it-works.ja.md#環境の共有メモリ) 参照)。
+行はこうした履歴をすべて数えます ([how-it-works.ja.md](how-it-works.ja.md#shared-memory-of-the-environment) 参照)。
 Fast DDS は writer が kill されてもこのファイルを消さないので、終了した writer の履歴は
 `fastdds shm clean` を実行するまで *unmatched* として現れます。data-sharing の reader は通知セグメント
 `fast_datasharing_<reader の GUID>` を作り、これは `datasharing_notifications` として数えます。writer の
 履歴とその reader の通知セグメントの片方だけがツールの `/dev/shm` にあれば、2 つは別々の IPC 名前空間に
-います ([IPC 名前空間の分断](how-it-works.ja.md#ipc-名前空間の分断) を参照)。
+います ([IPC 名前空間の分断](how-it-works.ja.md#split-ipc-namespaces) を参照)。

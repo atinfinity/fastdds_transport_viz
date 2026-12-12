@@ -1,10 +1,10 @@
-# テストでトランスポートを検証する
+# テストでトランスポートを検証する {#asserting-transports-in-tests}
 
 > 英語版が正です。この文書は 2026-12-11 時点の英語版に対応しています。
 
 `fastdds_transport_viz_cli.testing` を使うと、unittest、pytest、`launch_testing` のテストから、
 動いているシステムの各ペアがどの Fast DDS トランスポートを使うかを、
-[`ros2 transport check`](cli.ja.md#check-期待するトランスポートのポリシー) と同じやり方で検証できます。
+[`ros2 transport check`](cli.ja.md#check-a-policy-of-expected-transports) と同じやり方で検証できます。
 `transport_viz check --json` (または `doctor --json`) を実行し、その答えを例外に変えます。
 判定は Python ではなくバイナリが行うので、テストと `check` を回す CI の結果は一致します。
 標準ライブラリとパッケージの `api` モジュールにしか依存せず、pytest プラグインも

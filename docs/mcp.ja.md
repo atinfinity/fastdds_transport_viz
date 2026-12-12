@@ -1,4 +1,4 @@
-# MCP サーバー
+# MCP サーバー {#mcp-server}
 
 > 英語版が正です。この文書は 2026-12-10 時点の英語版に対応しています。
 
@@ -12,7 +12,7 @@
 ## クライアントの設定 {#configure-a-client}
 
 サーバーはクライアントが起動するので、コマンドラインと同じく **ノードの環境で** 起動する必要があります: 同じドメイン、
-RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([どこで実行するか](how-it-works.ja.md#ノードと同じ場所で実行する))。
+RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([どこで実行するか](how-it-works.ja.md#run-it-where-the-nodes-run))。
 ワークスペースが `~/ws` の場合の、多くのクライアントが使う形式の例です:
 
 ```json
@@ -39,8 +39,8 @@ RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([ど
 | `diff` | 保存した 2 つの文書に対する `transport_viz diff --json --changes-only` | 件数と、追加、変化、削除されたペアの 1 ページ |
 
 `list_pairs` と `doctor` の引数 `topic_regex`、`node_regex`、`all`、`stats`、`domain`、`timeout_s` は
-[`list` のオプション](cli.ja.md#オプション) にあたり、`diff` は最初の 3 つと `key` を取ります。観測が discovery を
-待つ時間はコマンドラインと同じで、既定で最大 6 秒 ([cli.ja.md](cli.ja.md#オプション))、`stats` があると最大 30 秒です。
+[`list` のオプション](cli.ja.md#options) にあたり、`diff` は最初の 3 つと `key` を取ります。観測が discovery を
+待つ時間はコマンドラインと同じで、既定で最大 6 秒 ([cli.ja.md](cli.ja.md#options))、`stats` があると最大 30 秒です。
 
 - **ページ。** `limit` と `offset` で行を選びます。結果は約 20 kB まで (応答には、テキストと構造化された内容として 2 回入ります) なので、
   ページは `limit` より短くなることがあります (`truncated`)。`next_offset` が次のページの始まりで、最後は `null` です。名前は 256 文字で切ります。
