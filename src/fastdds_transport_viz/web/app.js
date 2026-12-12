@@ -1326,6 +1326,7 @@
   function rendered() { document.body.dataset.render = String(++renders); }
 
   function render() {
+    if (renderMergedChrome()) { rendered(); return; }
     renderMeta();
     renderToolbar();
     d3.selectAll('.tab').classed('active', function () { return this.dataset.view === state.view; });
@@ -1430,6 +1431,11 @@
    * is shown as it is.
    */
   function setDocument(doc, sourceName, keepSelection, opts = {}) {
+    if (MERGED.isMerged(doc)) { showMerged(doc, sourceName, opts); return; }
+    if (!opts.fromMerged) {   // a single-host document replaces the merged one
+      mg.doc = null; mg.host = null; mg.sel = null;
+      if (state.view === 'merged') state.view = 'graph';
+    }
     if (!isDocument(doc)) {
       alert(`Not a transport_viz --json document (schema_version 1): ${sourceName}`);
       return;
@@ -1465,6 +1471,136 @@
     else if (opts.reselect && state.selection) state.selection = opts.reselect(state.selection, oldModel, state.model);
     render();
     document.title = `transport_viz viewer – ${sourceName}`;
+  }
+
+
+  // ---------------------------------------------------------------- merged multi-host document (merged.js)
+
+  const MERGED = globalThis.TRANSPORT_VIZ_MERGED;
+  /** The merged document shown, the host whose own document is shown instead (null: the Merged tab), the selected row. */
+  const mg = { doc: null, name: '', host: null, sel: null };
+
+  const MERGED_COLUMNS = [
+    { key: 'topic', label: 'Topic', get: r => r.topic },
+    { key: 'writer', label: 'Writer', get: r => r.writerNode || r.writer },
+    { key: 'writerOwner', label: 'Writer owner', get: r => r.writerOwner },
+    { key: 'reader', label: 'Reader', get: r => r.readerNode || r.reader },
+    { key: 'readerOwner', label: 'Reader owner', get: r => r.readerOwner },
+    { key: 'transport', label: 'Transport', get: r => r.transport },
+    { key: 'seenBy', label: 'Seen by', get: r => r.seenBy.join(', ') },
+    { key: 'flags', label: 'Flags', get: r => r.flags },
+  ];
+
+  /** A merged document arrives (file, ?src=, ?live=merged); live frames keep the host and the selection. */
+  function showMerged(doc, sourceName, opts = {}) {
+    if (!opts.live) stopReplay();
+    const first = !mg.doc;
+    mg.doc = doc; mg.name = sourceName;
+    if (!opts.live || first) { mg.host = null; mg.sel = null; state.view = 'merged'; }
+    document.title = `transport_viz viewer – ${sourceName}`;
+    if (mg.host !== null) {
+      const hd = MERGED.hostDocument(doc, mg.host);
+      if (hd) { setDocument(hd, `${sourceName} / ${mg.host}`, true, { fromMerged: true }); return; }
+      mg.host = null; state.view = 'merged';
+    }
+    render();
+  }
+
+  function showMergedTable() {
+    if (!mg.doc) return;
+    mg.host = null; state.view = 'merged'; render();
+  }
+
+  function showHost(id) {
+    if (!mg.doc) return;
+    if (mg.host === id) { showMergedTable(); return; }   // the chip again goes back
+    const hd = MERGED.hostDocument(mg.doc, id);
+    if (!hd) return;
+    mg.host = id;
+    if (state.view === 'merged') state.view = 'graph';
+    setDocument(hd, `${mg.name} / ${id}`, false, { fromMerged: true });
+  }
+
+  const mergedText = (v, fallback = '') => (v === null || v === undefined || v === '' ? fallback : String(v));
+
+  /** The hosts band and the Merged tab; true when the Merged table is what the page shows. */
+  function renderMergedChrome() {
+    const on = !!mg.doc;
+    d3.select('#hosts').attr('hidden', on ? null : true);
+    d3.select('#merged-tab').attr('hidden', on ? null : true);
+    const table = on && state.view === 'merged' && mg.host === null;
+    document.querySelector('.toolbar').hidden = table;
+    d3.select('#merged-view').attr('hidden', table ? null : true);
+    if (on) renderBand();
+    if (!table) return false;
+    d3.selectAll('.tab').classed('active', function () { return this.dataset.view === 'merged'; });
+    for (const id of ['graph-view', 'table-view', 'problems-view']) d3.select('#' + id).attr('hidden', true);
+    d3.select('#table-tools').attr('hidden', true);
+    d3.select('#problems-tools').attr('hidden', true);
+    const rows = MERGED.mergedRows(mg.doc);
+    d3.select('#meta').html([`${mg.doc.hosts.length} hosts`, `${rows.length} pairs`, `${rows.filter(r => r.warn).length} flagged`]
+      .map(t => `<span class="stat">${escapeHtml(t)}</span>`).join(''));
+    document.getElementById('status').hidden = true;
+    renderMergedTable(rows);
+    renderMergedPanel(rows);
+    return true;
+  }
+
+  function renderBand() {
+    const band = MERGED.hostBand(mg.doc);
+    const box = d3.select('#hosts');
+    const hosts = box.selectAll('button.host').data(band.hosts, d => d.id).join('button').attr('type', 'button')
+      .attr('class', d => `host chip state-${d.knownState ? d.state : 'unknown'}${mg.host === d.id ? ' active' : ''}`)
+      .attr('data-host', d => d.id).attr('title', d => d.title).attr('aria-pressed', d => String(mg.host === d.id))
+      .attr('disabled', d => (d.hasDocument ? null : true))
+      .html(d => `<b>${escapeHtml(d.id)}</b><span class="state">${escapeHtml(d.state)}</span>${d.clock ? `<span class="clock">${escapeHtml(d.clock)}</span>` : ''}`)
+      .on('click', (ev, d) => showHost(d.id));
+    hosts.order();
+    box.selectAll('span.hostwarn').data(band.warnings).join('span').attr('class', 'hostwarn chip')
+      .attr('title', d => d.title).text(d => '⚠ ' + d.text);
+  }
+
+  function renderMergedTable(rows) {
+    d3.select('#merged-head').selectAll('th').data(MERGED_COLUMNS).join('th').attr('scope', 'col').text(d => d.label);
+    d3.select('#merged-empty').attr('hidden', rows.length ? true : null);
+    const tr = d3.select('#merged-body').selectAll('tr').data(rows, d => d.index).join('tr')
+      .attr('class', d => `${d.warn ? 'warn' : ''}${mg.sel === d.index ? ' selected' : ''}`.trim())
+      .on('click', (ev, d) => { mg.sel = mg.sel === d.index ? null : d.index; render(); });
+    tr.selectAll('td').data(d => MERGED_COLUMNS.map(c => ({ c, d }))).join('td')
+      .attr('class', x => 'c-' + x.c.key)
+      .html(x => {
+        const v = x.c.get(x.d);
+        if (x.c.key === 'flags') return v.map(f => `<span class="badge flag${MERGED.KNOWN_FLAGS.includes(f) ? '' : ' unknown'}">${escapeHtml(f)}</span>`).join(' ');
+        const raw = x.c.key === 'writer' ? x.d.writer : x.c.key === 'reader' ? x.d.reader : null;
+        return `<span${raw && v !== raw ? ` title="${escapeHtml(raw)}"` : ''}>${escapeHtml(mergedText(v))}</span>`;
+      });
+  }
+
+  function mergedEndHtml(role, end, node) {
+    const claimed = end.claimed_by.length ? end.claimed_by.join(', ') : '–';
+    return `<div class="vcard"><h4>${escapeHtml(role)}</h4>
+      <div>${escapeHtml(node || end.endpoint)}</div>
+      <div class="muted"><code>${escapeHtml(end.endpoint)}</code></div>
+      <div>owner: <b>${escapeHtml(mergedText(end.owner, '–'))}</b></div>
+      <div>ownership: <b>${escapeHtml(mergedText(end.ownership, '–'))}</b></div>
+      <div>claimed_by: <b>${escapeHtml(claimed)}</b></div></div>`;
+  }
+
+  function renderMergedPanel(rows) {
+    const r = rows.find(x => x.index === mg.sel);
+    if (!r) { panel.html('<div class="panel-empty">Click a row for what each host saw.</div>'); return; }
+    const views = r.views.map(v => `<div class="vcard mview">
+      <h4>${escapeHtml(v.host)}${v.authority ? ' <span class="badge">authority</span>' : ''}</h4>
+      <div><span class="badge">${escapeHtml(mergedText(v.transport, '–'))}</span> ${v.confidence ? `<span class="muted">${escapeHtml(String(v.confidence))}</span>` : ''}</div>
+      <div class="muted">${v.problem_codes.length ? escapeHtml(v.problem_codes.join(', ')) : 'no problems'}</div></div>`).join('');
+    panel.html(`<h3>${escapeHtml(r.topic)}</h3>
+      <div>${r.flags.map(f => `<span class="badge flag">${escapeHtml(f)}</span>`).join(' ')}</div>
+      <div class="mviews">${views}</div>
+      <div class="mviews">${mergedEndHtml('Writer', r.writerEnd, r.writerNode)}${mergedEndHtml('Reader', r.readerEnd, r.readerNode)}</div>`);
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'close'; x.textContent = '×'; x.title = 'Close (clear the selection)';
+    x.addEventListener('click', () => { mg.sel = null; render(); });
+    panel.node().appendChild(x);
   }
 
   /** Compare the loaded document with `doc` (which becomes the one shown). */
@@ -1518,7 +1654,7 @@
   function connectLive(params) {
     const mb = params.get('history');
     if (mb !== null && Number.isFinite(Number(mb)) && Number(mb) >= 0) live.limit = Number(mb) * (1 << 20);
-    live.es = new EventSource('events');
+    live.es = new EventSource(params.get('live') === 'merged' ? 'merged/events' : 'events');
     liveHeader();
     live.es.addEventListener('document', (e) => {
       if (live.conn !== 'ended') live.conn = '';
@@ -1527,7 +1663,19 @@
       if (kind === 'duplicate') { liveHeader(); return; }
       // a restarted server's first frame is not compared with the old stream's last one
       if (kind === 'restart') live.restarted = true;
-      const doc = parseFrame(e.data);
+      let doc = parseFrame(e.data);
+      if (!doc && params.get('live') === 'merged') {   // the merged document: no timeline or history, Pause holds the newest
+        try { doc = JSON.parse(e.data); } catch { doc = null; }
+        if (MERGED.isMerged(doc)) {
+          live.received++;
+          live.newest = String(doc.observed_at || new Date().toLocaleTimeString());
+          if (live.following) showMerged(doc, 'live', { live: true });
+          else live.pending = doc;
+          liveHeader();
+          return;
+        }
+        doc = null;
+      }
       if (!doc) { console.error('live: not a transport_viz --json document', e.data.slice(0, 200)); liveHeader(); return; }
       const first = live.restarted;
       live.restarted = false;
@@ -2054,7 +2202,10 @@
     if (state.before) { state.changes = diffDocuments(state.before, state.doc, state.key); render(); }
   });
   d3.select('#load-sample').on('click', () => loadSample());
-  d3.selectAll('.tab').on('click', function () { state.view = this.dataset.view; render(); });
+  d3.selectAll('.tab').on('click', function () {
+    if (this.dataset.view === 'merged') { showMergedTable(); return; }
+    state.view = this.dataset.view; render();
+  });
   // typing re-renders once per pause of FILTER_DEBOUNCE_MS, or at once on Enter / blur (#136)
   const FILTER_DEBOUNCE_MS = 100;
   let filterTimer = null;

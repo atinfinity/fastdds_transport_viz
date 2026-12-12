@@ -23,6 +23,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
+const http = require('node:http');
 
 const M = require('../model.js');
 const S = require('../scene.js');
@@ -516,3 +517,39 @@ test('live mode: a restarted server is not compared with the stream before it (#
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('live mode: ?live=merged follows the merged document of /merged/events', opts, async () => {
+  const doc = JSON.parse(fs.readFileSync(path.join(WEB, '..', 'test', 'fixtures', 'hosts', 'expected', 'a.merged.json'), 'utf8'));
+  const fewer = { ...doc, pairs: doc.pairs.slice(0, 1) };
+  const streams = [];
+  const server = http.createServer((req, res) => {
+    const rel = new URL(req.url, 'http://x').pathname.replace(/^\/+/, '');
+    if (rel === 'merged/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+      res.write(`id: 1\nevent: document\ndata: ${JSON.stringify(doc)}\n\n`);
+      streams.push(res);
+      return;
+    }
+    const file = path.join(WEB, rel);
+    if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await cdp.launch();
+  const page = await browser.open(`http://127.0.0.1:${server.address().port}/index.html?live=merged`);
+  try {
+    await page.waitFor(`document.querySelectorAll("#merged-body tr").length === ${doc.pairs.length}`, 'the first merged frame');
+    assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#hosts .host")].map(b => b.dataset.host)'), doc.hosts.map(h => h.id));
+    assert.equal(await page.evaluate('document.getElementById("timeline").hasAttribute("hidden")'), true);
+    for (const r of streams) r.write(`id: 2\nevent: document\ndata: ${JSON.stringify(fewer)}\n\n`);
+    await page.waitFor('document.querySelectorAll("#merged-body tr").length === 1', 'the second merged frame');
+  } finally {
+    await page.close();
+    await browser.close();
+    for (const r of streams) r.destroy();
+    await new Promise(done => server.close(done));
+  }
+});
+

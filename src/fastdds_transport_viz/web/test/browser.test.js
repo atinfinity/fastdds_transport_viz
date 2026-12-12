@@ -2789,3 +2789,33 @@ test('lod: a junction keeps its name when selected or hovered while zoomed out',
   await page.waitFor('document.querySelector("#graph g.junction.selected")', 'the junction selected');
   assert.equal(await page.evaluate(NAMES), 1);
 }));
+
+test('merged: ?src= a merged document shows the hosts band and the Merged table', opts, () => browser.withPage(url('?src=fixtures/hosts/expected/a.merged.json'), async (page) => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'hosts', 'expected', 'a.merged.json'), 'utf8'));
+  await page.waitFor('document.querySelectorAll("#merged-body tr").length > 0', 'the Merged table');
+  assert.equal(await page.evaluate('document.querySelectorAll("#merged-body tr").length'), doc.pairs.length);
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#hosts .host")].map(b => b.dataset.host)'), doc.hosts.map(h => h.id));
+  assert.equal(await page.evaluate(hidden('hosts')), false);
+  assert.equal(await page.evaluate(hidden('merged-tab')), false);
+  assert.equal(await page.evaluate(hidden('graph-view')), true);
+}));
+
+test('merged: a host chip shows that host document in the existing views, and the way back to Merged', opts, () => browser.withPage(url('?src=fixtures/hosts/expected/a.merged.json'), async (page) => {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'test', 'fixtures', 'hosts', 'expected', 'a.merged.json'), 'utf8'));
+  const ROWS = 'document.querySelectorAll("#merged-body tr").length';
+  await page.waitFor(`${ROWS} > 0`, 'the Merged table');
+  await page.evaluate('document.querySelector("#merged-body tr").click()');
+  await page.waitFor('document.querySelectorAll("#panel .mview").length >= 2', 'the views in the side panel');
+  const host = doc.hosts.find(h => h.document).id;
+  await page.evaluate(`document.querySelector('#hosts .host[data-host=${JSON.stringify(host)}]').click()`);
+  await page.waitFor('document.getElementById("merged-view").hasAttribute("hidden") && !document.getElementById("graph-view").hasAttribute("hidden")', 'the host graph');
+  assert.equal(await page.evaluate(hidden('merged-tab')), false);
+  await page.evaluate('document.querySelector(".tab[data-view=table]").click()');
+  await page.waitFor('document.querySelectorAll("#pairs-body tr").length > 0', 'the host table rows');
+  await page.evaluate('document.getElementById("merged-tab").click()');
+  await page.waitFor(`${ROWS} === ${doc.pairs.length}`, 'the Merged table again');
+  await page.evaluate(`document.querySelector('#hosts .host[data-host=${JSON.stringify(host)}]').click()`);
+  await page.evaluate(`document.querySelector('#hosts .host[data-host=${JSON.stringify(host)}]').click()`);
+  await page.waitFor(`${ROWS} === ${doc.pairs.length}`, 'back by the same chip');
+}));
+
