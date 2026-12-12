@@ -1869,6 +1869,9 @@ double observation_floor(Options & o)
   return least;
 }
 
+// set once rclcpp::init has returned, so a later !rclcpp::ok() means a signal shut it down
+bool g_rclcpp_initialized = false;
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -1956,6 +1959,7 @@ int observe(int argc, char ** argv, Options & o)
   }
   fastdds_transport_viz::disable_intraprocess_delivery();
   rclcpp::init(argc, argv, init_opts);
+  g_rclcpp_initialized = true;
   int rc = 0;
   {
     rclcpp::NodeOptions node_opts;
@@ -2563,6 +2567,13 @@ int main(int argc, char ** argv)
     return o.command == "check" ? run_check(argc, argv, o) :
            o.command == "advise" ? run_advise(argc, argv, o) : run_doctor(argc, argv, o);
   } catch (const std::exception & e) {
+    if (g_rclcpp_initialized && !rclcpp::ok()) {
+      // SIGINT/SIGTERM shut the context down while the node was being created: that is the
+      // interrupted run, not a failure of rclcpp::init or of the node
+      std::cerr << "transport_viz " << o.command
+                << ": interrupted before the observation ended\n";
+      return 3;
+    }
     std::cerr << "transport_viz " << o.command << ": " << fastdds_transport_viz::printable(e.what())
               << "\n";
     return 3;
