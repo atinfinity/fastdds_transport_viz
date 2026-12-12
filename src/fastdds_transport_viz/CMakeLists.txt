@@ -139,6 +139,11 @@ if(FTV_INSTALL_WEB)
     PATTERN "*.d.ts" EXCLUDE)
   install(PROGRAMS ${WEB_DIR}/serve.py RENAME transport_viz_web DESTINATION lib/${PROJECT_NAME})
 endif()
+# The multi-host merge tool and its library (hosts/). transport_viz_hosts imports
+# transport_viz_merge from its own directory, so both go to the same place.
+install(PROGRAMS hosts/transport_viz_hosts.py RENAME transport_viz_hosts
+  DESTINATION lib/${PROJECT_NAME})
+install(FILES hosts/transport_viz_merge.py DESTINATION lib/${PROJECT_NAME})
 # The statistics profiles are generated for the Fast DDS of this build (#152): 3.6 delivers
 # the counters almost only on the periodic heartbeat, so 3.x gets a heartbeat period on the
 # counter writers. 2.x needs none, and spells the element differently (heartbeatPeriod): an
@@ -263,6 +268,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_json_schema test/test_json_schema.py)
   ament_add_pytest_test(test_web_serve test/test_web_serve.py)
   ament_add_pytest_test(test_hosts_merge test/test_hosts_merge.py)
+  ament_add_pytest_test(test_hosts_cli test/test_hosts_cli.py)
   # some 110 runs of the binary, a dozen of them live: 82 s alone on Jazzy, more with
   # --coverage and other tests running, where 120 s cut it at 74 % (the coverage job of #381)
   # pytest-xdist spreads its tests over four processes where it is installed (a test_depend,

@@ -113,3 +113,8 @@ with urllib.request.urlopen(base + '/index.html', timeout=2) as r:
     assert b'<html' in r.read().lower()
 PY
 echo "PASS: transport_viz_web"
+
+docker run --rm "${host[@]}" "$image" \
+  ros2 run fastdds_transport_viz transport_viz_hosts --help >/dev/null \
+  || fail "transport_viz_hosts --help"
+echo "PASS: transport_viz_hosts --help"
