@@ -603,12 +603,12 @@
   const COLUMNS = [
     { key: 'mark', label: '', get: v => (v.mark || ' '), diff: true, group: () => '' },
     { key: 'topic', label: 'Topic', get: v => v.topic.topic, group: g => g.name },
+    { key: 'transport', label: 'Transport', get: v => v.pair.transport, group: g => g.transports.join(' ') },
     { key: 'type', label: 'Type', get: v => v.topic.type, group: g => g.topic.type },
     { key: 'writer', label: 'Writer', get: v => `${v.pair.writer_node || v.writerNode}@${v.pair.writer_host}`,
       group: g => (g.pubs === null ? '' : `${g.pubs} pub${g.pubs === 1 ? '' : 's'}`), groupSort: g => g.pubs },
     { key: 'reader', label: 'Reader', get: v => `${v.pair.reader_node || v.readerNode}@${v.pair.reader_host}`,
       group: g => (g.subs === null ? '' : `${g.subs} sub${g.subs === 1 ? '' : 's'}`), groupSort: g => g.subs },
-    { key: 'transport', label: 'Transport', get: v => v.pair.transport, group: g => g.transports.join(' ') },
     { key: 'confidence', label: 'Confidence', get: v => v.pair.confidence, group: () => '' },
     { key: 'latency', label: 'Latency', get: v => latencyText(meas(v)), sort: v => (meas(v) && meas(v).latency_s ? meas(v).latency_s.mean : null),
       group: g => g.latency, groupSort: g => g.latencyValue, groupTitle: g => (g.latency ? 'slowest pair, mean' : '') },
@@ -621,11 +621,11 @@
   // the simple view's (#299): some of them under shorter names, and the verdict in words
   const SIMPLE_LABELS = { mark: '', topic: 'Topic', writer: 'Pubs', reader: 'Subs', transport: 'Transport', latency: 'Latency', loss: 'Loss' };
   const levelSort = v => (v && v.level ? LEVEL_RANK.get('error') - LEVEL_RANK.get(v.level) : null);   // the worst first
-  const SIMPLE_COLUMNS = [
+  const SIMPLE_COLUMNS = ((cols) => ['mark', 'topic', 'transport', 'verdict', 'writer', 'reader', 'latency', 'loss'].map(k => cols.find(c => c.key === k)).filter(Boolean))([   // Transport and Verdict right after Topic (#566)
     ...COLUMNS.filter(c => Object.hasOwn(SIMPLE_LABELS, c.key)).map(c => ({ ...c, label: SIMPLE_LABELS[c.key], ifAny: c.key === 'latency' || c.key === 'loss' })),
     { key: 'verdict', label: 'Verdict', get: v => (v.ghost ? '' : verdictText(verdictOf(v.pair))), sort: v => (v.ghost ? null : levelSort(verdictOf(v.pair))),
       group: g => { const v = topicVerdict(g.members, state.doc); return v ? v.text : ''; }, groupSort: g => levelSort(topicVerdict(g.members, state.doc)) },
-  ];
+  ]);
   const sortValue = (c, v) => (c.sort ? c.sort(v) : c.get(v));
   const groupSortValue = (c, g) => (c.groupSort ? c.groupSort(g) : c.group(g));
 
@@ -1502,7 +1502,18 @@
     d3.select('#problems-body').selectAll('tr').attr('class', problemClass)
       .attr('aria-selected', d => (selectable(d) ? String(problemSelected(d)) : null));
     renderPanel(state.scene);
+    revealSelectedRows();
     rendered();
+  }
+
+  /** Below 900px a selection shrinks the view and moves it up: keep the selected row visible once the layout settles. */
+  function revealSelectedRows() {
+    if (!window.matchMedia('(max-width: 899px)').matches) return;
+    requestAnimationFrame(() => {
+      for (const row of document.querySelectorAll('#pairs-body tr[aria-selected="true"], #problems-body tr[aria-selected="true"]')) {
+        if (row.getClientRects().length) row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
   }
 
   function isDocument(doc) { return doc && doc.schema_version === 1 && Array.isArray(doc.topics); }
@@ -2392,6 +2403,13 @@
   function storedDetail() {
     try { return localStorage.getItem(DETAIL_KEY); } catch { return null; }
   }
+  // an empty detail pane is collapsed under 900px (#566): the main view takes the whole width
+  (function panelCollapse() {
+    const main = document.querySelector('main'), node = panel.node();
+    const sync = () => main.classList.toggle('no-detail', node.children.length === 0 || node.children.length === 1 && node.firstElementChild.classList.contains('panel-empty'));
+    new MutationObserver(sync).observe(node, { childList: true });
+    sync();
+  })();
   // the detail pane's width (#436): 320px to 60vw, kept across reloads
   (function panelResize() {
     const KEY = 'transport_viz.panel', main = document.querySelector('main'), bar = document.getElementById('panel-resize');
