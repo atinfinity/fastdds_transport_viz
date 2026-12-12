@@ -707,6 +707,41 @@
   const MIDPOINT_SAMPLES = 16;
 
   /**
+   * Edge labels that do not overlap (#566). `boxes` are label rectangles {x, y, w, h} (top left), `fixed: true` for a
+   * text that must stay (a junction's name). Boxes that intersect form a cluster; a cluster is stacked in order of y
+   * (`gap` between) and placed so that the total move is least (the mean of its members' own places), so labels move
+   * up and down; a cluster with a fixed box keeps that box where it is. Clusters that now touch are merged, until none
+   * does. x never changes. Returns the dy of every box (0 for a fixed one); the input is not changed.
+   */
+  function spreadLabels(boxes, gap = 2) {
+    const n = boxes.length;
+    const y = boxes.map(b => b.y);
+    const root = boxes.map((b, i) => i);
+    const find = i => { while (root[i] !== i) i = root[i] = root[root[i]]; return i; };
+    const hit = (i, j) => boxes[i].x < boxes[j].x + boxes[j].w + gap && boxes[j].x < boxes[i].x + boxes[i].w + gap
+      && y[i] < y[j] + boxes[j].h + gap && y[j] < y[i] + boxes[i].h + gap;
+    for (let merged = true; merged;) {
+      merged = false;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        if (find(i) !== find(j) && hit(i, j)) { root[find(i)] = find(j); merged = true; }
+      }
+      if (!merged) break;
+      const groups = new Map();
+      for (let i = 0; i < n; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+      for (const g of groups.values()) {
+        if (g.length < 2) continue;
+        g.sort((i, j) => boxes[i].y - boxes[j].y || boxes[i].x - boxes[j].x || i - j);
+        const off = [];
+        let top = 0;
+        for (const i of g) { off.push(top); top += boxes[i].h + gap; }
+        const pin = g.findIndex(i => boxes[i].fixed);
+        const start = pin >= 0 ? boxes[g[pin]].y - off[pin] : g.reduce((s, i, k) => s + boxes[i].y - off[k], 0) / g.length;
+        g.forEach((i, k) => { y[i] = start + off[k]; });
+      }
+    }
+    return boxes.map((b, i) => (b.fixed ? 0 : y[i] - b.y));
+  }
+  /**
    * The point half way along the curve's length, like getPointAtLength(getTotalLength()/2)
    * but from the control points alone: the polyline through 16 samples is within a pixel
    * of the arc on these gently bent curves, and no SVG layout is forced per arrow (#136).
@@ -734,5 +769,5 @@
 
   /** Below this zoom factor edge labels, pills and junction names are hidden (selected / hovered ones stay). */
   const LOD_LABEL_K = 0.6;
-  return { LOD_LABEL_K, L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, bezierAt };
+  return { LOD_LABEL_K, L, B, D, denseProcesses, processInsides, drawnEdges, junctionEdges, junctionPoints, JUNCTION_MIN, processSummary, M, matrixOf, matrixSize, elideMiddle, markOf, visibleGhosts, visibleScene, sceneEdges, hasStats, edgeTraffic, edgeWidth, shortenCurve, edgeLabel, zoneGrid, layout, splitCrossings, edgeCurve, edgePathD, edgePath, edgeMidpoint, spreadLabels, bezierAt };
 });

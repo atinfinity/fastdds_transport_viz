@@ -2631,8 +2631,9 @@ test('fit: a document opened while the Table or the Problems tab is shown is fit
   for (const tab of ['table', 'problems']) {
     await openTab(page, 'graph');
     await openTab(page, tab);
+    const was = await page.evaluate(TX);   // the sample's own fit (it leaves room for the legend, #566)
     await openDoc(page, denseDoc(), HAS_TOPICS(denseDoc()));
-    assert.equal(await page.evaluate(TX), IDENTITY, "not fitted while another tab is shown");
+    assert.equal(await page.evaluate(TX), was, "not fitted while another tab is shown");
     await openTab(page, 'graph');
     await page.waitFor(`${K} < 1`, `the graph fitted after the ${tab} tab`);
     assert.equal(await page.evaluate(BOXES_IN_VIEW), true);
@@ -3152,3 +3153,44 @@ test('narrow: the simple table has Transport and Verdict right after Topic', opt
   await page.click('[data-view=table]');
   assert.deepEqual((await page.evaluate(HEADERS)).slice(0, 3), ['Topic', 'Transport', 'Verdict']);
 }));
+
+test('graph: edge labels do not overlap, sample_all with the internal topics shown (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/sample_all.json'));
+    const before = await page.render();
+    await setChecked(page, '#filter-internal', false);
+    await page.waitForRender(before, 'the internal topics to render');
+    const n = await page.evaluate(`(() => {
+      // the edge labels (the pill is the transport tspan) and the names of the junctions
+      const r = [...document.querySelectorAll('g.edge text, g.junction text')].filter(t => t.textContent !== '').map(t => t.getBoundingClientRect());
+      let hits = 0;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        const a = r[i], b = r[j];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits++;
+      }
+      return { labels: r.length, hits };
+    })()`);
+    assert.ok(n.labels > 10, 'the labels must be drawn');
+    assert.equal(n.hits, 0);
+  } finally { await page.close(); }
+});
+
+test('graph: after the fit the legend does not cover a node, services.json at 1280x800 (#566)', opts, async () => {
+  const page = await browser.open(null);
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.goto(url('?src=sample/services.json'));
+    await page.render();
+    const m = await page.evaluate(`(() => {
+      const lg = document.querySelector('#legend').getBoundingClientRect();
+      const ns = [...document.querySelectorAll('g.node')].map(n => n.getBoundingClientRect());
+      const low = ns.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+      return { nodes: ns.length, legendTop: lg.top, bottom: low.bottom, left: low.left, right: low.right, lgL: lg.left, lgR: lg.right };
+    })()`);
+    assert.ok(m.nodes > 0);
+    const overlap = m.left < m.lgR && m.lgL < m.right && m.bottom > m.legendTop - 8;   // with room to breathe
+    assert.equal(overlap, false, JSON.stringify(m));
+  } finally { await page.close(); }
+});

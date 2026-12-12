@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer graph legibility (#566): the counts in the header follow the view (the filters and the
+  host chip), an unmatched endpoint count has its own muted line on the node, the transport pill and
+  the arrow labels reach WCAG AA contrast, edge labels and junction names no longer overlap (labels
+  that collide are spread up and down around the arrows they belong to, instead of in one column
+  below them), and the fit on load leaves room for the legend.
 * Fix the web viewer on narrow screens (#566): the detail pane is collapsed while nothing is selected
   and, on screens below 900 px, shares the height with the view once something is selected, so the
   graph and the table keep the full width; the selected row is kept in view, and the Transport and

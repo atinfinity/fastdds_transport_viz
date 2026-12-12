@@ -15,7 +15,7 @@
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
-  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, LOD_LABEL_K, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint,
+  const { L, B, markOf, visibleScene, sceneEdges, hasStats, edgeWidth, LOD_LABEL_K, shortenCurve, edgeLabel, layout, splitCrossings, edgeCurve, edgePathD, edgeMidpoint, spreadLabels,
     processInsides, drawnEdges, junctionEdges, junctionPoints, processSummary, elideMiddle, M, matrixOf, matrixSize } = globalThis.TransportVizScene;
   // recordings (#82): a JSON Lines file of documents, replayed frame by frame; the live history (#218)
   const { lineSplitter, parseFrame, createRecording, addFrame, identsOf, frameLatency, frameLoss, hasValues,
@@ -102,8 +102,11 @@
    */
   function fitOnce() {
     if (!state.fitPending) return;
-    const w = svg.node().clientWidth, h = svg.node().clientHeight;
-    if (!w || !h) return;   // not laid out (another tab is shown): wait
+    const w = svg.node().clientWidth, full = svg.node().clientHeight;
+    if (!w || !full) return;   // not laid out (another tab is shown): wait
+    // #566: the legend is an overlay at the bottom of the canvas; the graph is fitted above it
+    const ov = document.querySelector('.overlay');
+    const h = Math.max(1, full - (ov ? ov.offsetHeight + 12 : 0));
     const bb = root.node().getBBox();   // what is drawn: boxes, arrows, labels and pills
     if (!bb.width || !bb.height) return;
     state.fitPending = false;
@@ -348,6 +351,24 @@
       // lifted above the frame (4px: the pill reaches 1px below the text); x stays at the midpoint
       if (tops.length) el.setAttribute('y', d.mid.y - 6 - (bb.y + bb.height - (Math.min(...tops) - 4)));
     }
+    // #566: labels that would overlap (parallel arrows, spokes at one point) are pushed apart; the pill follows its tspan
+    const spread = [];
+    edgesAll.each(function () {
+      const el = this.querySelector('text');
+      if (el.textContent) spread.push({ el, bb: el.getBBox() });
+    });
+    // the names of the junctions stay where they are (centred above the dot) and are obstacles the labels move around
+    const jnames = [];
+    const probe = root.append('g').attr('class', 'junction');
+    for (const [id, pt] of jpoints) {
+      const t = probe.append('text').attr('text-anchor', 'middle').attr('y', -10).text(id.slice(9)).node();
+      const bb = t.getBBox();
+      jnames.push({ x: pt.x + bb.x - 4, y: pt.y + bb.y - 4, w: bb.width + 8, h: bb.height + 8, fixed: true });
+      t.remove();
+    }
+    probe.remove();
+    const dys = spreadLabels([...spread.map(({ bb }) => ({ x: bb.x - 8, y: bb.y - 1, w: bb.width + 16, h: bb.height + 2 })), ...jnames]);
+    spread.forEach(({ el }, i) => { if (dys[i]) el.setAttribute('y', +el.getAttribute('y') + dys[i]); });
     // the transport pill: a rect behind the tp tspan like the badge of the verdict card; all writes first, then one pass of reads (#136)
     const pills = [];
     edgesAll.each(function (d) {
