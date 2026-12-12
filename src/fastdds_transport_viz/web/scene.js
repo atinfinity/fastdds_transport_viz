@@ -61,7 +61,7 @@
    * Bundled edges plus one dashed ghost edge per removed pair whose nodes are both still
    * there, each with `k`, its index among the parallel edges of the same node pair.
    * With `doc`, the document of the scene, each edge also gets its `traffic` (#255) unless
-   * `withTraffic` is false; `doc` also decides which edges are `warn` (the verdict of the table).
+   * `withTraffic` is false (the default is true; app.js always passes it); `doc` also decides which edges are `warn` (the verdict of the table).
    */
   function sceneEdges(scene, doc, withTraffic = true) {
     const edges = bundle(scene.pairs, doc);

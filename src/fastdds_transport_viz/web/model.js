@@ -231,7 +231,11 @@
     return { model: { ...model, nodes, hosts }, matched: id => nre.test(id) };
   }
 
-  /** Whether a pair warns: its verdict is a warning or an error; with no `doc`, whether it has a warning code. */
+  /**
+   * Whether a pair warns: its verdict in the table is a warning or an error, also for a document
+   * without severities (a NONE pair is an error there; a contradicted warning code does not count).
+   * With no `doc` (null), whether it has a warning code.
+   */
   function pairWarns(pair, doc) {
     if (!doc) return pair.warnings.length > 0;
     const level = pairVerdict(pair, doc).level;
@@ -240,8 +244,8 @@
 
   /**
    * Bundle pairs into edges: same writer node, reader node, transport and confidence.
-   * An edge is `warn` when a pair of it has a verdict of warning or error (as the table says);
-   * without `doc` a pair that has a warning code counts.
+   * An edge is `warn` when a pair of it has a verdict of warning or error, as the table says, for
+   * any document, with or without severities; without `doc` (null) a pair that has a warning code counts.
    */
   function bundle(pairs, doc) {
     const edges = new Map();

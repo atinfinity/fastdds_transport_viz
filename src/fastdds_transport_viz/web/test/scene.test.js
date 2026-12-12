@@ -1125,6 +1125,19 @@ test('junctionEdges: a topic that does not save lines keeps its arrows (1 x 3, 3
   assert.equal(out.filter(e => !e.junction).length, 3);
   assert.ok(out.filter(e => !e.junction).every(e => e.pairs[0].topic.topic === '/u'));
 });
+test('junctionEdges: warnDoc decides warn of a spoke and of the rest by the verdict (#566)', () => {
+  const warnDoc = { reason_code_severities: { 'some-warning': 'warning' } };
+  const ps = jtopic('/t', ['/a', '/b'], ['/x', '/y', '/z']).concat(jtopic('/u', ['/a'], ['/x']));
+  ps[0].pair.problem_codes = ['some-warning'];   // /a -> /x on /t: no warning code, a warning by severity
+  ps.forEach(p => { p.pair.reasons = []; });
+  const out = S.junctionEdges(jedges(ps), { warnDoc });
+  const spokes = out.filter(e => e.junction === '/t');
+  assert.deepEqual(spokes.filter(s => s.warn).map(s => s.id).length, 2);   // its writer spoke and its reader spoke
+  assert.ok(spokes.filter(s => s.warn).every(s => s.pairs.includes(ps[0])));
+  assert.ok(out.filter(e => !e.junction).every(e => !e.warn));
+  const plain = S.junctionEdges(jedges(ps));
+  assert.ok(plain.every(e => !e.warn));   // no warnDoc: a warning code decides
+});
 test('junctionEdges: services.json and sample_all.json with internal topics keep every pair and unique ids', () => {
   for (const f of ['services.json', 'sample_all.json']) {
     const { edges } = sceneOf(loadSample(f));

@@ -7,6 +7,7 @@ Forthcoming
 * Fix the web viewer graph not marking a pair whose verdict is a warning or an error (#566): an
   edge, a junction spoke and the red mark now follow the verdict that Table and Problems show, so a
   pair warned only by a reason-code severity gets the warning halo too; the halo is darker and wider.
+  A document without severities follows the same verdict (a NONE pair now gets the error halo).
 * Web viewer Problems pill and live motion (#563): the Problems tab pill shows ``errors · warnings``
   in red (any error) or yellow (warnings only), a problems summary in the header opens the tab, and in
   live mode the rows and edges changed by the newest frame light up briefly and the pill blinks when

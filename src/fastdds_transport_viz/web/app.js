@@ -11,7 +11,7 @@
 
   // pure model / formatting functions live in model.js, the scene (filters, layout, edge
   // geometry) in scene.js; both unit-tested under Node
-  const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex, bundle,
+  const { TRANSPORTS, isInternalTopic, normalizeDocument, buildModel, filterRegex,
     humanBytes, measuredText, latencyText, rateText, rateTitle, lossText, groupPairsByTopic, compareCells, escapeHtml, codeListHtml, shmText, hostText, participantShmText, datasharingText, typeHashText, unboundedText, statsText, clientParticipants, discoveryHtml, participantTrafficText, IPC_TEXT, SPLIT_CODE,
     pairKey, keyId, diffDocuments, changeText, changesSummary, decorations, holdChanges, heldDecorations, humanSeconds, SEVERITY_RANK, problemsOf, diffProblems, holdProblems, decisionPath, measuredPath, pathFacts,
     LEVEL_RANK, codeSentence, pairVerdict, pairsVerdict, verdictText, topicVerdict } = globalThis.TransportVizModel;
@@ -1151,7 +1151,7 @@
       if (!p || !selectable(p)) { select(null); return; }
       problemPanel(p, scene);
     } else if (sel.kind === 'edge') {
-      const e = (scene.edges || (widthOn() ? edgesOf(scene) : bundle(scene.pairs, state.doc))).find(x => x.id === sel.id) ||
+      const e = edgesOf(scene).find(x => x.id === sel.id) ||
         (sel.id.startsWith('frame|') || sel.id.startsWith('junction|') ? drawnOf(scene).find(x => x.id === sel.id) : null);
       if (!e) { select(null); return; }
       if (e.client) {
