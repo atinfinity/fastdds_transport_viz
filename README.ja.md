@@ -140,7 +140,7 @@ participant 対 159 件がすべて一致し、1314 ペアは検証できませ�
 [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues) で、全体は
 [Roadmap](https://atinfinity.github.io/fastdds_transport_viz/ja/roadmap/) (英語) にあります。
 
-- 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。
+- 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。index への登録はレビュー中 ([ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)) で、そのあと release リポジトリ ([#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594)) と最初のリリース ([#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595))。
 - upstream への報告: Fast DDS と eProsima へ ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)、[#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)、[#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。
 - Rolling: `rmw_fastrtps` が `FASTRTPS_DEFAULT_PROFILES_FILE` を読まなくなった件 ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329))。
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49))。

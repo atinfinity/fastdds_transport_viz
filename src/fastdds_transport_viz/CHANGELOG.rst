@@ -4,8 +4,6 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
-* A one-shot run whose ``--topic`` matches no topic prints ``note: no topic matches '<regex>'`` on
-  stderr (#600); stdout and the exit status are as before, and ``--watch`` prints no note.
 * The package ``rqt_transport_viz`` is renamed to ``rqt_fastdds_transport_viz`` (#606), as the
   rosdistro review asked: the panel covers Fast DDS only. This breaks its public API: the Python
   module, the plugin type ``rqt_fastdds_transport_viz.plugin.TransportPlugin`` and the executable
@@ -13,6 +11,8 @@ Forthcoming
   perspective that has the panel no longer finds it: add the panel again. The panel itself, its
   label ``Fast DDS Transports`` and its settings are unchanged. A source build must remove
   ``build/rqt_transport_viz`` and ``install/rqt_transport_viz`` once, or rqt lists the panel twice.
+* A one-shot run whose ``--topic`` matches no topic prints ``note: no topic matches '<regex>'`` on
+  stderr (#600); stdout and the exit status are as before, and ``--watch`` prints no note.
 
 2.12.0 (2026-12-13)
 -------------------
