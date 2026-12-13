@@ -146,7 +146,6 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
 No priority label:
 
-- Foxglove extension panel with the transport of each pair — [#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` — [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)
 - Transport benchmark — [#538](https://github.com/atinfinity/fastdds_transport_viz/issues/538)
 - Multi-host aggregate view (design first) — [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539)

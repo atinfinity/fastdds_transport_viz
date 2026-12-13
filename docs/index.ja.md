@@ -12,6 +12,13 @@
 [web viewer](web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示。右が詳細ペイン)。
 用語は [用語集](glossary.ja.md) に 1 行ずつまとめています。
 
+同じペアを、すでに開いているかもしれないツールで見ることもできます。
+
+| [rqt パネル](rqt.ja.md) | [Foxglove パネル](foxglove.ja.md) |
+|---|---|
+| ![rqt パネル: トピックとノードの組を transport とともに並べた表と、理由コードと選んだコードの対処を表示する Doctor タブ](images/rqt-panel.png) | ![Foxglove デスクトップアプリの Transport Viz パネル (ライブ): 3 つのペアの transport を色つきのピル (DATA_SHARING は橙、UDPv4 は青、SHM は緑) で表示](images/foxglove-panel-live.png) |
+| rqt の他のパネルと並べて使う。Doctor タブがある。 | `transport_viz_web` からのライブ、または bag から、Foxglove の他のパネルと並べて使う。 |
+
 ## 目的から探す {#what-do-you-want-to-do}
 
 - **試してみる。** [はじめに](getting-started.ja.md):
@@ -26,6 +33,9 @@
   どちらも [終了コード](cli.ja.md#exit-statuses) で結果が分かります。テストの中では
   [テストでトランスポートを検証する](testing.ja.md) のヘルパーを使います。
 - **ブラウザで見る。** [Web viewer](web-viewer.ja.md): グラフ、表、Problems タブ、ライブモード、録画。
+- **他のツールと並べて見る。** rqt なら [rqt パネル](rqt.ja.md)、Foxglove なら
+  [Foxglove 拡張](foxglove.ja.md) (ライブまたは bag から)。
+- **1 つのトピックを見る。** `ros2 transport list /chatter` (名前は完全一致。[詳細](cli.ja.md#topic-names))。
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
 - **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS

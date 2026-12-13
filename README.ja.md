@@ -18,6 +18,13 @@
 
 [web viewer](docs/web-viewer.ja.md): ノードの組と transport ごとに矢印を引き、選んだ矢印には何が正しく何が問題かを表示します (図は detailed 表示。右が詳細ペイン)。
 
+同じペアを、すでに開いているかもしれないツールで見ることもできます。
+
+| [rqt パネル](docs/rqt.ja.md) | [Foxglove パネル](docs/foxglove.ja.md) |
+|---|---|
+| ![rqt パネル: トピックとノードの組を transport とともに並べた表と、理由コードと選んだコードの対処を表示する Doctor タブ](docs/images/rqt-panel.png) | ![Foxglove デスクトップアプリの Transport Viz パネル (ライブ): 3 つのペアの transport を色つきのピル (DATA_SHARING は橙、UDPv4 は青、SHM は緑) で表示](docs/images/foxglove-panel-live.png) |
+| rqt の他のパネルと並べて使う。Doctor タブがある。 | `transport_viz_web` からのライブ、または bag から、Foxglove の他のパネルと並べて使う。 |
+
 - *このトピックは本当に共有メモリか?* writer → reader のペアごとの transport を示します。
 - *なぜ違うのか?* すべての判定に [理由コード](docs/glossary.ja.md) が付きます。
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
@@ -134,7 +141,6 @@ participant 対 159 件がすべて一致し、1314 ペアは検証できませ�
 
 - 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。
 - upstream への報告: Fast DDS と eProsima へ ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)、[#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)、[#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。
-- Foxglove パネル: ペアごとのトランスポートを表示。実装済みで、残りは実際の Foxglove アプリでの手動確認 ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313))。
 - Rolling: `rmw_fastrtps` が `FASTRTPS_DEFAULT_PROFILES_FILE` を読まなくなった件 ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329))。
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49))。
 

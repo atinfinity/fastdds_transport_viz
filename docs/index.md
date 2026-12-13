@@ -10,6 +10,13 @@ A topic that ends up on UDP when it could have used shared memory or data-sharin
 The [web viewer](web-viewer.md): an arrow per pair of nodes and transport, and what is right or wrong with the
 selected one (above: the detailed view, with the details pane on the right). The [glossary](glossary.md) has the terms, one line each.
 
+The same pairs in the tools you may already have open:
+
+| [rqt panel](rqt.md) | [Foxglove panel](foxglove.md) |
+|---|---|
+| ![The rqt panel: a table of topics and node pairs with their transports, and the Doctor tab listing the reason codes with the fix for the selected one](images/rqt-panel.png) | ![The Transport Viz panel in the Foxglove desktop app, live: three pairs with their transports as coloured pills (DATA_SHARING orange, UDPv4 blue, SHM green)](images/foxglove-panel-live.png) |
+| Next to the other rqt panels, with the Doctor tab. | Live from `transport_viz_web` or from a bag, next to the other Foxglove panels. |
+
 ## What do you want to do?
 
 - **Try it.** [Getting started](getting-started.md): the
@@ -24,6 +31,9 @@ selected one (above: the detailed view, with the details pane on the right). The
   [asserting transports in tests](testing.md).
 - **Look at it in the browser.** [Web viewer](web-viewer.md): graph, table, problems, live mode
   and recordings.
+- **Look at it next to other tools.** [rqt panel](rqt.md) in rqt, [Foxglove extension](foxglove.md)
+  in Foxglove, live or from a bag.
+- **Look at one topic.** `ros2 transport list /chatter` (exact names; [more](cli.md#topic-names)).
 - **Know how it decides.** [How it works](how-it-works.md): the decision rules and the reason
   codes; [measuring](statistics.md) instead of predicting.
 - **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux. No, for another RMW,
