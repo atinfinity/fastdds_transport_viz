@@ -537,9 +537,10 @@ each other, and a profile with a longer announcement period needs a longer `--qu
 - A name matches the whole topic name and nothing else: `/chatter` does not show `/chatter_raw`.
 - Several names are allowed; a topic is shown if it equals any of them.
 - A name without a leading `/` gets one: `chatter` is `/chatter`. Nothing else is expanded, neither `~` nor namespaces.
+- Write the names together: `list /a /b -v`, not `/a -v /b` (argparse rejects it with "unrecognized arguments").
 - Names and `--topic REGEX` cannot be given together (exit status 2).
 - They name topics. For services and actions use `--all --topic REGEX`.
-- When nothing matches, a line on stderr says so (`note: no topic matches '...'`); the output and the exit status do not change.
+- When nothing matches, a line on stderr says so (`note: no topic matches '...'`); the output and the exit status do not change. The note is not printed with `--node` or `--watch`.
 - `--watch` shows the names as the regex `^/chatter$` in its header.
 - The other commands, and `transport_viz` run directly, take `--topic REGEX` only.
 
