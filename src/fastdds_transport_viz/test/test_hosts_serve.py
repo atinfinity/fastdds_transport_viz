@@ -106,9 +106,9 @@ class Server:
 class Sse:
     """A reader of /merged/events that collects the raw text and the parsed events."""
 
-    def __init__(self, server):
+    def __init__(self, server, path='/merged/events'):
         self.conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=30)
-        self.conn.request('GET', '/merged/events')
+        self.conn.request('GET', path)
         self.response = self.conn.getresponse()
         self.raw = ''
         self.events = []
@@ -184,7 +184,8 @@ def serve():
         made.append(Server(*args, **kwargs))
         return made[-1]
 
-    make.sse = lambda server: streams.append(Sse(server)) or streams[-1]
+    make.sse = lambda server, path='/merged/events': streams.append(Sse(server, path)) or \
+        streams[-1]
     yield make
     for s in streams:
         s.close()
@@ -269,6 +270,56 @@ def test_host_route(agents, serve):
     assert server.get('/hosts/nobody/latest.json')[0] == 404
     server.wait_state('127.0.0.1:%d' % down.port, 'unreachable')
     assert server.get('/hosts/127.0.0.1:%d/latest.json' % down.port)[0] == 503
+
+
+def test_host_events_stream_per_host(agents, serve):
+    pc_doc = document('pc', 'a-pc.json')
+    jet_doc = document('jetson', 'a-jetson.json')
+    pc = agents(pc_doc, time_header=False)
+    jet = agents(jet_doc, time_header=False)
+    server = serve([pc.url, jet.url])
+    server.wait_state('pc', 'connected')
+    server.wait_state('jetson', 'connected')
+    pc_sse = serve.sse(server, '/hosts/pc/events')
+    jet_sse = serve.sse(server, '/hosts/jetson/events')
+    wait_for(lambda: pc_sse.documents() and jet_sse.documents(), 'the first events')
+    assert pc_sse.raw.startswith('retry: 1000\n')
+    assert pc_sse.documents()[0]['data'] == pc_doc    # the current document on connect
+    assert jet_sse.documents()[0]['data'] == jet_doc
+    newer = advanced(pc_doc, 1)
+    pc.set_document(newer)
+    wait_for(lambda: pc_sse.documents()[-1]['data'] == newer, 'the new pc document')
+    assert json.loads(server.get('/hosts/pc/latest.json')[2]) == newer
+    count = len(jet_sse.documents())
+    time.sleep(1.2)
+    assert len(jet_sse.documents()) == count          # only pc changed
+    assert [e['data'] for e in jet_sse.documents()] == [jet_doc]
+    assert len(pc_sse.documents()) == 2
+
+
+def test_host_events_unknown_id_and_no_document(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    down = agents(document('jetson', 'a-jetson.json'), status=503)
+    server = serve([pc.url, down.url])
+    server.wait_state('pc', 'connected')
+    status, response, body = server.get('/hosts/nobody/events')
+    assert status == 404
+    assert b'/hosts/<id>/events' in body
+    down_id = '127.0.0.1:%d' % down.port
+    server.wait_state(down_id, 'unreachable')
+    sse = serve.sse(server, '/hosts/%s/events' % down_id)
+    assert sse.response.status == 200
+    time.sleep(1.0)
+    assert sse.documents() == []            # no document yet: nothing to send
+
+
+def test_other_404_points_to_the_host_routes(agents, serve, tmp_path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    assert b'/hosts/<id>/events' in server.get('/events')[2]
+    assert b'/hosts/<id>/latest.json' in server.get('/latest.json')[2]
+    server.wait_state('pc', 'connected')
+    assert b'/hosts/<id>/latest.json' in server.get('/hosts/x/latest.json')[2]
 
 
 def test_stale_keeps_the_pairs(agents, serve):

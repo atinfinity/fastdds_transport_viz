@@ -145,6 +145,7 @@ Decision: pull over HTTP, in a new Python executable (`transport_viz_hosts`, sta
   | `/merged.json` | The latest merged document (503 before the first merge). |
   | `/merged/events` | Server-Sent Events; a merged document is pushed only when it changed apart from `observed_at_ns`. |
   | `/hosts/<id>/latest.json` | The document of one agent, unchanged (404 for an unknown id, 503 before its first document). |
+  | `/hosts/<id>/events` | Server-Sent Events of that same document: sent on connect, then only when that agent's document changed (404 for an unknown id; no event while it has none). |
 
   Everything else answers 404. There is no authentication; a non-loopback `--bind` prints a
   warning. SIGINT, SIGTERM and SIGHUP stop it with status 0.

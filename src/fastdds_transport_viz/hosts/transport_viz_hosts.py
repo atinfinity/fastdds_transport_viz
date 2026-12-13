@@ -15,8 +15,10 @@ Without ``--json`` it stays up and serves the merge over HTTP (default 127.0.0.1
 thread per agent polls ``/latest.json`` every ``--poll`` seconds over a keep-alive connection
 and keeps its clock estimate across polls, one thread merges when an agent's document
 changed or once a second. ``/merged.json``, ``/merged/events`` (Server-Sent Events, pushed
-only when the merge changed apart from ``observed_at_ns``) and ``/hosts/<id>/latest.json``
-(the document of one agent, unchanged) are served. When the web viewer is installed (``web/``
+only when the merge changed apart from ``observed_at_ns``), ``/hosts/<id>/latest.json`` (the
+document of one agent, unchanged) and ``/hosts/<id>/events`` (the same document as Server-Sent
+Events: the current one on connect, then one per change of that agent only) are served.
+When the web viewer is installed (``web/``
 next to the source tree, or ``share/<pkg>/web`` of the install) ``/`` redirects to it and its
 files are served read-only; everything else answers 404. There is no authentication: keep
 the default loopback bind unless the network is trusted.
@@ -181,6 +183,8 @@ class Hub:
         self.changed = threading.Event()
         self.stop = threading.Event()
         self.stream = tvh.Stream()
+        self.host_streams = {url: tvh.Stream() for url in urls}   # one per agent, by URL
+        self._host_last = {}    # URL -> the document last pushed to its stream
         self.current = None     # the latest merge, refreshed every round
         self._last_pushed = None
 
@@ -226,6 +230,32 @@ class Hub:
             self._last_pushed = compare
         if push:
             self.stream.push(merged)
+        self.push_hosts(merged)
+
+    def push_hosts(self, merged):
+        """Push the document of every agent whose document changed to its own stream."""
+        for entry in merged['hosts']:
+            stream = self.host_streams.get(entry['key'])
+            if stream is None:
+                continue
+            document = entry.get('document')
+            if document is None:
+                # no document (unreachable): a new subscriber gets none until it is back
+                if self._host_last.pop(entry['key'], None) is not None:
+                    with stream.cond:
+                        stream.latest = None
+            elif document != self._host_last.get(entry['key']):
+                self._host_last[entry['key']] = document
+                stream.push(document)
+
+    def host_stream(self, host_id):
+        """Return the stream of the agent whose id is ``host_id``, or None if unknown."""
+        with self.lock:
+            merged = self.current
+        for entry in (merged or {}).get('hosts', []):
+            if entry['id'] == host_id:
+                return self.host_streams.get(entry['key'])
+        return None
 
     def merge_loop(self):
         """Merge when an agent updated or every ``MERGE_PERIOD`` seconds, until stopped."""
@@ -268,6 +298,13 @@ def make_handler(hub, web_dir=None):
                     tvh.send_json(self, merged)
             elif path == '/merged/events':
                 tvh.serve_event_stream(self, hub.stream)
+            elif path.startswith('/hosts/') and path.endswith('/events'):
+                host_id = urllib.parse.unquote(path[len('/hosts/'):-len('/events')])
+                stream = hub.host_stream(host_id)
+                if stream is None:
+                    self.reply(404, 'unknown host id; see /hosts/<id>/events\n')
+                else:
+                    tvh.serve_event_stream(self, stream)
             elif path.startswith('/hosts/') and path.endswith('/latest.json'):
                 host_id = urllib.parse.unquote(path[len('/hosts/'):-len('/latest.json')])
                 status, document = hub.host_document(host_id)
@@ -276,7 +313,7 @@ def make_handler(hub, web_dir=None):
                 elif status == 503:
                     self.reply(503, 'no document yet\n')
                 else:
-                    self.reply(404, 'unknown host id\n')
+                    self.reply(404, 'unknown host id; see /hosts/<id>/latest.json\n')
             elif web_dir is None:
                 self.reply(404, NO_VIEWER)
             elif path == '/':
@@ -284,7 +321,12 @@ def make_handler(hub, web_dir=None):
                 self.send_header('Location', '/index.html?live=merged')
                 self.send_header('Content-Length', '0')
                 self.end_headers()
-            elif path in ('/latest.json', '/events', '/metrics'):
+            elif path == '/latest.json':
+                self.reply(404, 'not available on the merge server; use /hosts/<id>/latest.json\n')
+            elif path == '/events':
+                self.reply(404, 'not available on the merge server; use /hosts/<id>/events '
+                                'or /merged/events\n')
+            elif path == '/metrics':
                 self.reply(404, 'not available on the merge server\n')
             else:
                 self.send_static(path)
@@ -357,6 +399,8 @@ def serve(args):
     finally:
         hub.stop.set()
         hub.stream.end('transport_viz_hosts stopped')
+        for stream in hub.host_streams.values():
+            stream.end('transport_viz_hosts stopped')
         if server is not None:
             server.server_close()
     return 0
