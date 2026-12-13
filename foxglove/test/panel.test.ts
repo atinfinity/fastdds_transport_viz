@@ -167,7 +167,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
         topic: "/t", dds_topic: "rt/t",
         writers: [{ guid: "w", node: "/w", host: "h" }],
         readers: [{ guid: "r", node: "/r", host: "h" }],
-        pairs: [pair("UDPv4", "certain"), pair("SHM", "likely"), pair("FUTURE", "certain")],
+        pairs: [pair("UDPv4", "certain"), pair("SHM", "likely"), pair("FUTURE", "certain"), pair("", "certain")],
         unmatched_reasons: [],
       }],
     };
@@ -184,8 +184,11 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     ];
     for (const scheme of ["light", "dark"]) {
       await page.evaluate(`ctx.render({ colorScheme: ${JSON.stringify(scheme)} })`);
+      assert.equal(await page.evaluate('document.querySelector(".tv-root").dataset.colorScheme'), scheme);
+      // a pair without a transport has an empty cell, no pill
       assert.deepEqual(await page.evaluate(pills), expected, scheme);
-      assert.deepEqual(await page.evaluate(column("tv-confidence")), ["certain", "likely", "certain"], scheme);
+      assert.deepEqual(await page.evaluate(column("tv-transport")), ["UDPv4", "SHM?", "FUTURE", ""], scheme);
+      assert.deepEqual(await page.evaluate(column("tv-confidence")), ["certain", "likely", "certain", "certain"], scheme);
     }
   }));
 
