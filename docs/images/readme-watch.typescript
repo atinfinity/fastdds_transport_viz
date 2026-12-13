@@ -1,0 +1,101 @@
+Script started on 2026-12-13 04:57:28+00:00 [COMMAND="stty cols 80 rows 24; ros2 transport list /chatter --watch" <not executed on terminal>]
+[?1049h[?25l[H[Ktransport_viz  domain 0  2026-12-13T04:57:29Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [34mUDPv4[0m 1 | 0 errors, [33m1 warning[0m | 1 host, 2 nodes
+[K[34mUDPv4 ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K   /chatter  1     1     [34mUDPv4[0m x1   [33mwarning[0m
+[K     [33m![0m /talker@local -> /listener@local: same host, but the reader has no shared
+[K       memory transport (reader-no-shm-locator)
+[K       fix: Enable SHM on the reader's participant: unset
+[K         FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+[K         2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+[K         <transport_descriptor> to its XML participant profile.
+[K
+[K[1mchanges: [0mfirst frame
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:31Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [34mUDPv4[0m 1 | 0 errors, [33m1 warning[0m | 1 host, 2 nodes
+[K[34mUDPv4 ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K   /chatter  1     1     [34mUDPv4[0m x1   [33mwarning[0m
+[K     [33m![0m /talker@local -> /listener@local: same host, but the reader has no shared
+[K       memory transport (reader-no-shm-locator)
+[K       fix: Enable SHM on the reader's participant: unset
+[K         FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+[K         2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+[K         <transport_descriptor> to its XML participant profile.
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:33Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [34mUDPv4[0m 1 | 0 errors, [33m1 warning[0m | 1 host, 2 nodes
+[K[34mUDPv4 ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K   /chatter  1     1     [34mUDPv4[0m x1   [33mwarning[0m
+[K     [33m![0m /talker@local -> /listener@local: same host, but the reader has no shared
+[K       memory transport (reader-no-shm-locator)
+[K       fix: Enable SHM on the reader's participant: unset
+[K         FASTDDS_BUILTIN_TRANSPORTS or set it to DEFAULT / LARGE_DATA (Fast DDS
+[K         2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+), or add a SHM
+[K         <transport_descriptor> to its XML participant profile.
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:35Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[K[32mSHM ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K[32m+[0m  /chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+[K
+[K[1mchanges: [0m+1 pair  -1 pair
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:37Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[K[32mSHM ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K[32m+[0m  /chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:39Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[K[32mSHM ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K[32m+[0m  /chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:41Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[K[32mSHM ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K   /chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[H[Ktransport_viz  domain 0  2026-12-13T04:57:43Z  refresh 2s  [topic: ^/chatter$]
+[K
+[K1 topic, 1 pair: [32mSHM[0m 1 | no errors or warnings | 1 host, 2 nodes
+[K[32mSHM ████████████████████████████████████████[0m
+[K
+[K   TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
+[K   /chatter  1     1     [32mSHM[0m x1     [32mok: shared memory[0m
+[K
+[K[1mchanges: [0mnone
+[K
+[J q quit   p pause   d details   a all   / topic   w problems   s sort   ? help[?25h[?1049l
+Script done on 2026-12-13 04:57:44+00:00 [COMMAND_EXIT_CODE="0"]
