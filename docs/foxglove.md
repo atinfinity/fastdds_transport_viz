@@ -12,6 +12,8 @@ viewer; next to rqt there is the [rqt panel](rqt.md).
 
 ## What it shows
 
+![The Transport Viz panel in the Foxglove web app, live from transport_viz_web: three pairs, a DATA_SHARING pair and an SHM pair with an ok verdict, and a UDPv4 pair with the warning that the reader has no shared memory transport](images/foxglove-panel-live.png)
+
 The latest document on the topic at the current time of Foxglove: live, the newest one; when a
 bag plays, the one of that moment, so the transports move with the data. One row per pair:
 
@@ -65,15 +67,17 @@ The panel can also read the documents straight from the `/events` stream of
 document when the panel connects and then every new one, each a whole document, so the table
 shows the newest; Foxglove's timeline, playback and seeking do not move it.
 
-The server has to let the Foxglove app read the stream: start it with `--allow-origin` and the
+For the web app, the server has to let it read the stream: start it with `--allow-origin` and the
 origin of the app ([Pages of another origin](server.md#pages-of-another-origin)):
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev
 ```
 
-- **Which origin.** The web app, `https://app.foxglove.dev`, sends that origin. Foxglove does
-  not document the origin of its desktop app, so the panel names it: when it cannot read the
+- **Which origin.** The web app, `https://app.foxglove.dev`, sends that origin. The desktop app
+  for macOS reads the stream of a server started without `--allow-origin`; Foxglove does not
+  document the origin of its desktop app, so if another desktop app cannot read it, the panel
+  names the origin: when it cannot read the
   stream, its state ends with `Is transport_viz_web running, with --allow-origin ORIGIN?`,
   where `ORIGIN` is the origin of the page the panel runs in. Give that value. If the state
   names no origin, the app has an opaque origin (`null`), which no server can allow
@@ -84,8 +88,11 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
   `localhost` or `127.0.0.1` is the exception browsers make, so the web app reads a server on
   the same computer, or one forwarded to it (`ssh -L 8765:localhost:8765 HOST`, with
   `http://localhost:8765` as the URL). For a server on another host, use the desktop app, or
-  use a topic through foxglove_bridge. A newer browser may also ask the user to allow an
-  https page to reach `localhost` or the local network before it lets the page connect.
+  use a topic through foxglove_bridge.
+- **Local network access.** Chrome asks, the first time the web app connects to `localhost`,
+  whether `app.foxglove.dev` may reach devices on the local network. Until it is allowed, the
+  bar stays at `connecting to URL`; allow it, and the table fills. Another browser may ask in
+  the same way.
 - **The URL** is `http://` or `https://` only, with no user name, query or fragment; a path is
   kept (`http://HOST/viz` reads `http://HOST/viz/events`). Another value is refused, and the
   panel says why instead of connecting.
