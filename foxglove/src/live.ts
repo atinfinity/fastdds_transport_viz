@@ -47,7 +47,13 @@ export type LiveState =
    * listens. `wasOpen`: the stream was open before, so the connection was lost rather than
    * never made.
    */
-  | { state: "error"; retrying: boolean; wasOpen: boolean }
+  | { state: "error"; retrying: boolean; wasOpen: boolean; host?: boolean }
+  /**
+   * A "status" event of the merge server that is not the end (stale, unreachable, or a state
+   * not known): the stream stays open and the last document stays, but is not current. The
+   * next document ("live") clears it.
+   */
+  | { state: "warning"; message: string; status: string }
   /**
    * The server's "status" event: transport_viz exited, with the server's message. The stream
    * is closed and not opened again: the server stops too.
@@ -82,6 +88,8 @@ export function openLiveSource(url: string, options: LiveOptions): () => void {
   let source: EventSourceLike | undefined;
   let retry: unknown;
   let closed = false;
+  // a merge server answers 404 for /hosts/<id>/ until its first poll of that host
+  const hostUrl = /\/hosts\/[^/]+\//.test(url);
 
   const open = (): void => {
     retry = undefined;
@@ -105,8 +113,12 @@ export function openLiveSource(url: string, options: LiveOptions): () => void {
       let message = "";
       try {
         const status = JSON.parse(event.data) as { state?: unknown; message?: unknown };
-        if (status.state !== "ended") return;
         message = typeof status.message === "string" ? status.message : "";
+        if (status.state !== "ended") {
+          const name = typeof status.state === "string" ? status.state : "unknown";
+          options.onState({ state: "warning", message: message !== "" ? message : name, status: name });
+          return;
+        }
       } catch {
         return;
       }
@@ -125,7 +137,7 @@ export function openLiveSource(url: string, options: LiveOptions): () => void {
         retry = setTimer(() => {
           if (!closed) open();
         }, RETRY_MS);
-        options.onState({ state: "error", retrying: true, wasOpen });
+        options.onState({ state: "error", retrying: true, wasOpen, ...(hostUrl ? { host: true } : {}) });
       } else {
         options.onState({ state: "error", retrying: false, wasOpen });
       }

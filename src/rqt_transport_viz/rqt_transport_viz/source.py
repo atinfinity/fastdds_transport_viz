@@ -10,6 +10,7 @@ A file is one ``--json`` document or a recording, the JSON Lines of ``--watch --
 import collections
 import json
 import os
+import re
 import stat
 import urllib.parse
 
@@ -27,7 +28,15 @@ def is_url(location):
 
 
 def events_url(location):
-    """Return the URL of the events of the ``transport_viz_web`` at a URL, as its page does."""
+    """
+    Return the URL of the events of the ``transport_viz_web`` at a URL, as its page does.
+
+    A host of a merge server, ``/hosts/<id>/`` with or without the last ``/``, gives
+    ``/hosts/<id>/events``.
+    """
+    parts = urllib.parse.urlsplit(location)
+    if re.search(r'/hosts/[^/]+$', parts.path):
+        location = urllib.parse.urlunsplit(parts._replace(path=parts.path + '/'))
     return urllib.parse.urljoin(location, 'events')
 
 
@@ -45,8 +54,31 @@ def number(value):
     return int(value) if value.isascii() and value.isdigit() and len(value) <= MAX_DIGITS else None
 
 
+def is_merged(value):
+    """Return whether a value is a merged document of a merge server; it is judged first."""
+    return isinstance(value, dict) and 'merged_schema_version' in value
+
+
+def merged_message(value, base='http://<merge>'):
+    """Return why a merged document is not shown, with the hosts to open one by one."""
+    hosts = value.get('hosts') if isinstance(value, dict) else None
+    ids = [str(h['id']) for h in hosts if isinstance(h, dict) and 'id' in h] \
+        if isinstance(hosts, list) else []
+    return ('this is a merged document of several hosts, which this panel does not show: '
+            f'hosts: {", ".join(ids) if ids else "(none)"}; '
+            f'open one host with the URL {base}/hosts/<id>/')
+
+
 def _is_document(value):
     return isinstance(value, dict) and isinstance(value.get('topics'), list)
+
+
+def _parse(data):
+    """Return the JSON value of bytes, or None when they are none."""
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError):
+        return None
 
 
 def load(path):
@@ -61,20 +93,20 @@ def load(path):
         data = f.read(MAX_FILE + 1)
     if len(data) > MAX_FILE:            # it grew
         raise ValueError(f'a file of more than {MAX_FILE} bytes')
-    try:
-        # one document, which --json prints on many lines
-        if _is_document(json.loads(data)):
-            return Recording([data], 0)
-        lines = []
-    except (ValueError, RecursionError):
-        lines = [line for line in data.split(b'\n') if line.strip()]
+    whole = _parse(data)
+    if is_merged(whole):
+        raise ValueError(merged_message(whole))
+    # one document, which --json prints on many lines
+    if _is_document(whole):
+        return Recording([data], 0)
+    lines = [] if whole is not None else [line for line in data.split(b'\n') if line.strip()]
     frames = []
     for line in lines:
-        try:
-            if _is_document(json.loads(line)):
-                frames.append(line)
-        except (ValueError, RecursionError):
-            pass
+        value = _parse(line)
+        if is_merged(value):
+            raise ValueError(merged_message(value))
+        if _is_document(value):
+            frames.append(line)
     if not frames:
         raise ValueError('no transport_viz --json document')
     return Recording(frames, len(lines) - len(frames))

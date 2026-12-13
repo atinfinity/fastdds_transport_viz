@@ -103,3 +103,20 @@ test("an empty document has no rows", () => {
   const result = adaptDocumentMessage({ data: '{"topics": []}' });
   assert.deepEqual(result, { ok: true, rows: [], observedAt: undefined });
 });
+
+const mergedText = (name: string): string =>
+  readFileSync(new URL(`../../src/fastdds_transport_viz/test/fixtures/hosts/expected/${name}`, import.meta.url), "utf8");
+
+test("a merged document names the hosts and the URL of one host, not an empty table", () => {
+  const result = adaptDocumentMessage({ data: mergedText("a.merged.json") });
+  assert.ok(!result.ok);
+  assert.match(result.error, /hosts: pc, jetson;/);
+  assert.match(result.error, /http:\/\/<merge>\/hosts\/<id>\//);
+});
+
+test("a merged document that has topics is still merged", () => {
+  const doc = { ...JSON.parse(mergedText("a.merged.json")), topics: [] };
+  const result = adaptDocumentMessage({ data: JSON.stringify(doc) });
+  assert.ok(!result.ok);
+  assert.match(result.error, /merged document/);
+});

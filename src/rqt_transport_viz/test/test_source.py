@@ -166,3 +166,30 @@ def test_an_event_that_is_too_long(monkeypatch):
     events.feed(b'data: ' + b'x' * 60 + b'\n')
     with pytest.raises(ValueError):
         events.feed(b'data: ' + b'x' * 60 + b'\n')
+
+
+def test_a_host_of_a_merge_server():
+    for location in ('http://merge:8765/hosts/pc/', 'http://merge:8765/hosts/pc'):
+        assert events_url(location) == 'http://merge:8765/hosts/pc/events'
+    assert events_url('http://merge/viz/hosts/pc') == 'http://merge/viz/hosts/pc/events'
+    assert events_url('http://merge:8765/hosts/pc/events') == 'http://merge:8765/hosts/pc/events'
+
+
+MERGED = os.path.join(os.path.dirname(__file__), 'fixtures', 'a.merged.json')
+
+
+def test_a_merged_document_is_no_empty_view():
+    with pytest.raises(ValueError, match=r'hosts: pc, jetson;.*http://<merge>/hosts/<id>/'):
+        load(MERGED)
+
+
+def test_a_merged_document_with_topics_is_still_merged(tmp_path):
+    value = json.loads(open(MERGED).read())
+    value['topics'] = []
+    path = tmp_path / 'm.json'
+    path.write_text(json.dumps(value))
+    with pytest.raises(ValueError, match='merged document'):
+        load(str(path))
+    path.write_text(json.dumps(value, indent=None) + '\n' + json.dumps(value) + '\n')
+    with pytest.raises(ValueError, match='merged document'):
+        load(str(path))

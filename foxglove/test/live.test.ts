@@ -156,11 +156,48 @@ describe("openLiveSource", () => {
     h.sources[0]!.emit("error");
     assert.deepEqual(h.states.at(-1), { state: "ended", message: "transport_viz exited with 1" });
     assert.equal(h.timers.size, 0);
-    // another status, or a malformed one, changes nothing
+    // a malformed status changes nothing
     const g = harness();
     g.sources[0]!.emit("status", "{not json");
-    g.sources[0]!.emit("status", JSON.stringify({ state: "other" }));
     assert.deepEqual(g.states, [{ state: "connecting" }]);
     g.close();
+  });
+});
+
+describe("eventsUrl of a host of a merge server", () => {
+  it("opens /hosts/<id>/events with or without the last slash", () => {
+    for (const input of ["http://merge:8765/hosts/pc/", "http://merge:8765/hosts/pc"]) {
+      assert.deepEqual(eventsUrl(input), { ok: true, url: "http://merge:8765/hosts/pc/events" });
+    }
+  });
+});
+
+describe("host streams of a merge server", () => {
+  for (const status of ["stale", "unreachable", "something_new"]) {
+    it(`shows a ${status} status as a warning, and the next document clears it`, () => {
+      const h = harness("http://m:8765/hosts/a/events");
+      const es = h.sources[0]!;
+      es.emit("open");
+      es.emit("document", "{}");
+      es.emit("status", JSON.stringify({ state: status, message: "host is down" }));
+      assert.deepEqual(h.states.at(-1), { state: "warning", message: "host is down", status });
+      assert.equal(es.closed, false);
+      assert.equal(h.sources.length, 1);
+      es.emit("document", "{}");
+      assert.deepEqual(h.states.at(-1), { state: "live" });
+      assert.equal(h.documents.length, 2);
+    });
+  }
+
+  it("keeps retrying a 404 of a /hosts/ URL, and says why", () => {
+    const h = harness("http://m:8765/hosts/a/events");
+    // the browser gave up after a 404: readyState CLOSED
+    h.sources[0]!.readyState = 2;
+    h.sources[0]!.emit("error");
+    assert.deepEqual(h.states.at(-1), { state: "error", retrying: true, wasOpen: false, host: true });
+    h.runTimers();
+    assert.equal(h.sources.length, 2);
+    h.sources[1]!.emit("document", "{}");
+    assert.deepEqual(h.states.at(-1), { state: "live" });
   });
 });

@@ -62,10 +62,15 @@ function liveStateText(live: LiveState, events: string): string {
       if (!live.retrying) {
         return live.wasOpen ? "connection lost, reconnecting" : `not connected to ${events}, retrying. Is transport_viz_web running?`;
       }
+      if (live.host) {
+        return `cannot read ${events}; retrying in ${RETRY_MS / 1000} s. The merge server may not have polled that host yet (HTTP 404)`;
+      }
       const origin = pageOrigin();
       return `cannot read ${events}; retrying in ${RETRY_MS / 1000} s. Is transport_viz_web running` +
         (origin != undefined ? `, with --allow-origin ${origin}?` : "?");
     }
+    case "warning":
+      return `${live.message} (${live.status}; the document shown is not current)`;
     case "ended":
       return `the stream ended${live.message !== "" ? `: ${live.message}` : ""}`;
   }
@@ -85,7 +90,7 @@ const STYLE = `
 .tv-live[hidden] { display: none; }
 .tv-live[data-state="connecting"] { color: var(--muted); }
 .tv-live[data-state="live"] { color: var(--ok); }
-.tv-live[data-state="error"], .tv-live[data-state="ended"] { color: var(--error); }
+.tv-live[data-state="error"], .tv-live[data-state="warning"], .tv-live[data-state="ended"] { color: var(--error); }
 .tv-bar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .tv-message { color: var(--muted); padding: 1em 0; }
 .tv-message.tv-error { color: var(--error); }
