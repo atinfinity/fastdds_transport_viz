@@ -6,7 +6,8 @@ Forthcoming
 -----------
 * A host of a merge server opens as it is: ``http://<merge>/hosts/<id>/`` (with or without the last
   ``/``) reads ``/hosts/<id>/events``. A merged document, from a file or from a stream, is not shown
-  silently empty: the panel names the hosts and the URL ``http://<merge>/hosts/<id>/``.
+  silently empty: the panel names the hosts and the URL ``http://<merge>/hosts/<id>/``, also when
+  it read ``/merged/events``.
 * The event stream bounds Qt's read buffer to 1 MiB (part of #559): Qt no longer reads ahead
   without limit, so an answer that is not a stream (``text/plain``, an HTTP error) is closed after
   at most 1 MiB, and a stream the panel does not keep up with pushes back on ``transport_viz_web``.
