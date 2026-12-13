@@ -724,7 +724,30 @@ def test_list_hosts_is_capped(hosts, tmp_path):
             assert len(mcp_server._dumps(result)) <= mcp_server.MAX_RESULT
             assert result['head_truncated'] is True and result['pairs']
         assert result['truncated'] is True
-        assert len(result['pairs'][0]['views']) == mcp_server.MAX_VIEWS
+        assert len(result['pairs'][0]['views']) <= mcp_server.MAX_VIEWS
+    finally:
+        server.close()
+
+
+@pytest.mark.parametrize('fill', ['\U0001F600' * 256, '\x01' * 256, 'x' * 256],
+                         ids=['astral', 'control', 'ascii'])
+def test_list_hosts_row_fits_by_bytes(hosts, tmp_path, fill):
+    def swell(doc):
+        for pair in doc['pairs'][:1]:
+            pair['flags'] = ['one-sided'] * 100000
+            for key in ('topic', 'writer', 'reader', 'authority'):
+                pair[key] = fill
+            pair['seen_by'] = [fill] * 100
+            pair['views'] = [{
+                'host': fill, 'transport': fill, 'confidence': fill,
+                'problem_codes': [fill] * 100}] * 100
+    server, path = tamper(tmp_path, 'a', swell)
+    try:
+        for arguments in ({'limit': 1}, {}):
+            result = good(server, 'list_hosts', document=path, **arguments)
+            assert len(mcp_server._dumps(result)) <= mcp_server.MAX_RESULT
+            assert result['pairs']
+            assert result['pairs'][0]['flags'] == ['one-sided']
     finally:
         server.close()
 

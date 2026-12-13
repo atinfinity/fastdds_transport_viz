@@ -41,6 +41,8 @@ INTERNAL_ERROR = -32603
 UNSUPPORTED_VERSION = -32022
 
 MAX_RESULT = 20000              # bytes of one result, which an answer carries twice
+MAX_ROW = MAX_RESULT // 4        # bytes of one merged row that list_hosts names
+MAX_HEAD = MAX_RESULT // 2       # bytes of what list_hosts says before the rows
 MAX_TEXT = 256                  # characters of a name of the observed system
 MAX_LONG_TEXT = 1000            # characters of a description or a remedy
 MAX_CODE = 80                   # characters of a reason code
@@ -64,7 +66,9 @@ INSTRUCTIONS = (
     'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; '
     'explain_code says what a reason code means. A merged document of several hosts '
     '(transport_viz_hosts --json): list_hosts shows its hosts and pairs, and list_pairs takes '
-    '`host` to read the document of one host. list_pairs returns the path of the saved '
+    '`host` to read the document of one host; list_hosts says head_truncated when it left hosts or '
+    'warnings out (summary.hosts and warnings_total are the full counts) and marks a row that '
+    'lost views, seen_by or text with truncated. list_pairs returns the path of the saved '
     'document: pass it back as `document` to read more pages without observing again, and two '
     'of them to diff. An observation takes seconds: up to 6 by default, up to 30 with stats.')
 
@@ -149,7 +153,10 @@ TOOLS = (
         'list_hosts', 'List the hosts of a merged document',
         'Read a merged document (transport_viz_hosts --json) and list its hosts (id, name, '
         'state, clock offset, whether the host has a document, warnings) and its merged rows '
-        'with seen_by and the flags one-sided, views-disagree and ambiguous. Observes nothing.',
+        'with seen_by and the flags one-sided, views-disagree and ambiguous. Observes nothing. '
+        'head_truncated: true when hosts or warnings were left out of the head (summary.hosts '
+        'and warnings_total are the full counts); a row with truncated: true lost some of its '
+        'views, seen_by or text (total and summary.pairs count all rows).',
         {'document': _path('the merged document'), **_page(20)}, ['document']),
     _tool(
         'doctor', 'Report problems',
@@ -395,9 +402,9 @@ def host_row(host, warnings):
 
 
 def merged_row(pair):
-    """Return what list_hosts says about a merged row."""
-    flags = [_text(f, MAX_CODE) for f in _list(pair['flags'])]
-    return {
+    """Return what list_hosts says about a merged row, of at most MAX_ROW bytes."""
+    flags = [f for f in FLAGS if f in _list(pair['flags'])]
+    row = {
         'topic': _text(pair['topic']), 'writer': _text(pair['writer']),
         'reader': _text(pair['reader']), 'domain': _number(pair['domain']),
         'seen_by': [_text(h) for h in _list(pair['seen_by'])[:MAX_VIEWS]],
@@ -407,6 +414,18 @@ def merged_row(pair):
              'confidence': _text(v['confidence'], MAX_CODE),
              'problem_codes': _codes(v['problem_codes'], MAX_VIEW_CODES)}
             for v in _list(pair['views'])[:MAX_VIEWS]]}
+    # The size is measured in bytes of the JSON (a character is up to 12 of them).
+    for key in ('views', 'seen_by'):
+        while len(_dumps(row)) > MAX_ROW and row[key]:
+            row['truncated'] = True
+            row[key].pop()
+    for limit in (64, 16, 4, 0):
+        if len(_dumps(row)) <= MAX_ROW:
+            break
+        row['truncated'] = True
+        for key in ('topic', 'writer', 'reader', 'authority'):
+            row[key] = row[key][:limit]
+    return row
 
 
 def document_summary(doc):
@@ -688,12 +707,14 @@ class Server:
                 'warnings': warnings[:MAX_WARNINGS], 'warnings_total': len(warnings),
                 'document': path, 'head_truncated': len(hosts) > MAX_HOSTS
                 or len(warnings) > MAX_WARNINGS}
-            while len(_dumps(head)) > MAX_RESULT // 2:      # the rows need room too
+            while len(_dumps(head)) > MAX_HEAD:      # the rows need room too
                 head['head_truncated'] = True
                 key = 'warnings' if head['warnings'] else 'hosts'
                 if not head[key]:
                     break
                 head[key].pop()
+            # head + one row (which page() always adds) + the paging keys fit the cap
+            assert len(_dumps(head)) + MAX_ROW + 200 <= MAX_RESULT, 'list_hosts head too big'
         return page(head, 'pairs', rows, arguments, 20)
 
     def doctor(self, arguments):
