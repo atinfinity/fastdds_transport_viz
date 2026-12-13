@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.0 (2026-12-13)
+------------------
 * The package ``rqt_transport_viz`` is renamed to ``rqt_fastdds_transport_viz`` (#606), as the
   rosdistro review asked: the panel covers Fast DDS only. This breaks its public API: the Python
   module, the plugin type ``rqt_fastdds_transport_viz.plugin.TransportPlugin`` and the executable

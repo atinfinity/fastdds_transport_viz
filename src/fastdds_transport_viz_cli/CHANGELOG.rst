@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.0 (2026-12-13)
+------------------
 * ``ros2 transport list`` takes topic names as arguments (``ros2 transport list /chatter /tf``)
   and shows only the topics with exactly these names; ``--topic REGEX`` stays for the rest (#600).
 
