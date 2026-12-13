@@ -358,6 +358,43 @@ def test_ros2_transport_list_forwards_arguments(fake_binary):
     assert json.loads(proc.stdout) == ['--timeout', '2', '-v', '--stats']
 
 
+def parse_list_verb(argv):
+    parser = argparse.ArgumentParser()
+    ListVerb().add_arguments(parser, 'transport')
+    return parser.parse_args(argv)
+
+
+def test_list_topic_names_become_an_exact_topic_regex():
+    assert list_argv(parse_list_verb(['/chatter'])) == ['--topic', '^/chatter$']
+    assert list_argv(parse_list_verb(['chatter'])) == ['--topic', '^/chatter$']
+    assert list_argv(parse_list_verb(['/a', 'b'])) == ['--topic', '^(?:/a|/b)$']
+    assert list_argv(parse_list_verb(['--domain', '7', '/chatter', '-v'])) \
+        == ['--domain', '7', '--topic', '^/chatter$', '-v']
+    assert list_argv(parse_list_verb(['--topic', '^/ch'])) == ['--topic', '^/ch']
+    assert list_argv(parse_list_verb([])) == []
+    regex = list_argv(parse_list_verb(['/a.b']))[1]
+    assert re.search(regex, '/a.b') and not re.search(regex, '/axb')
+
+
+def test_ros2_transport_list_forwards_topic_names(fake_binary):
+    proc = run_ros2(['list', '/chatter', '-v'], {BINARY_ENV: fake_binary})
+    assert proc.returncode == 3, proc.stderr
+    assert json.loads(proc.stdout) == ['--topic', '^/chatter$', '-v']
+
+
+def test_list_topic_names_and_topic_option_are_exclusive(monkeypatch, capsys):
+    monkeypatch.setenv(BINARY_ENV, '/nonexistent/transport_viz')
+    monkeypatch.delenv('RMW_IMPLEMENTATION', raising=False)
+    assert ListVerb().main(args=parse_list_verb(['/chatter', '--topic', 'x'])) == 2
+    assert 'not both' in capsys.readouterr().err
+    assert ListVerb().main(args=parse_list_verb([''])) == 2
+    assert 'empty' in capsys.readouterr().err
+
+
+def test_doctor_keeps_a_slash_name_as_the_document():
+    assert doctor_argv(parse_doctor(['/chatter'])) == ['doctor', '/chatter']
+
+
 def test_ros2_transport_diff_forwards_arguments(fake_binary, tmp_path):
     before = tmp_path / 'before.json'
     after = tmp_path / 'after.json'

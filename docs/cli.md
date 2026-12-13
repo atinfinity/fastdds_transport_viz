@@ -10,7 +10,7 @@ exit statuses. `--help` prints the options too. The first steps are in
 **`list`**: observe a domain and show the pairs ([Options](#options))
 
 ```
-ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+ros2 transport list [TOPIC ...] [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
@@ -181,7 +181,7 @@ row: the transport, the latency, the rate and the loss of each topic and, with `
 a reason code only where it is a problem.
 
 ```
-$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+$ ros2 transport list -v --stats /chatter /bounded
 2 topics, 3 pairs: UDPv4 1, SHM 1, DATA_SHARING 1 | 0 errors, 1 warning | 1 host, 5 nodes
 UDPv4 █████████████  SHM █████████████  DATA_SHARING █████████████
 
@@ -209,7 +209,7 @@ without the option. `--explain` keeps the table of the terminal and adds the rea
 row and what they mean.
 
 ```
-$ ros2 transport list -v --stats --wide --topic '^/(chatter|bounded)$'
+$ ros2 transport list -v --stats --wide /chatter /bounded
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
     WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
 /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
@@ -515,7 +515,7 @@ each other, and a profile with a longer announcement period needs a longer `--qu
 | `--stats` | also show measured transports, latency and loss; observed nodes need `FASTDDS_STATISTICS`, see [Measured transports](statistics.md) |
 | `--json` | machine-readable output (`schema_version: 1`, see [JSON schema](json.md#json-schema)); open it in the [web viewer](web-viewer.md) |
 | `--csv` | one CSV row per writer → reader pair (RFC 4180 quoting, LF line ends, a header line first; an empty cell where the JSON value is null, lists joined with `;`), for a spreadsheet or pandas; exclusive with `--json`, not accepted by `diff` and `whatif`. With `--watch` the header is printed once and each frame adds its rows, `observed_at` telling the frames apart |
-| `--topic REGEX` | only topics whose name matches |
+| `--topic REGEX` | only topics whose name matches; for `list`, `TOPIC` names are the shorter way to pick topics, see [Topic names](#topic-names) |
 | `--node REGEX` | only pairs involving a node whose full name matches (its unpaired endpoints stay visible) |
 | `--problems` | only the pairs with an error or a warning, as `doctor` and the simple view count them: the shortest answer to "what is wrong" in a large system |
 | `--transport LIST` | only the pairs whose transport is one of the comma separated list: `UDPv4`, `UDPv6`, `TCPv4`, `TCPv6`, `SHM`, `DATA_SHARING`, `NONE` (the names of the `TRANSPORT` column and of a `check` policy, in any case); `--transport UDPv4,NONE` |
@@ -529,6 +529,19 @@ each other, and a profile with a longer announcement period needs a longer `--qu
 | `--color` | ANSI colors for transports, errors and warnings (`auto` = only on a terminal) |
 | `--view simple\|detailed` | which view of the table, see [Simple and detailed](#simple-and-detailed); the default is `$TRANSPORT_VIZ_VIEW`, else `simple`; an error together with `-v`, `--explain`, `--locators`, `--advise` or `--group` when it is `simple`, ignored with `--json` and `--csv` |
 | `--wide` | print the detailed table on a terminal in full, as a pipe gets it, see [Simple and detailed](#simple-and-detailed) and [The `REASON` column](#the-reason-column), and in the simple view do not wrap its lines; with `--watch`, lines are still cut at the edge |
+
+## Topic names
+
+`ros2 transport list` takes topic names as positional arguments: `ros2 transport list /chatter /tf`.
+
+- A name matches the whole topic name and nothing else: `/chatter` does not show `/chatter_raw`.
+- Several names are allowed; a topic is shown if it equals any of them.
+- A name without a leading `/` gets one: `chatter` is `/chatter`. Nothing else is expanded, neither `~` nor namespaces.
+- Names and `--topic REGEX` cannot be given together (exit status 2).
+- They name topics. For services and actions use `--all --topic REGEX`.
+- When nothing matches, a line on stderr says so (`note: no topic matches '...'`); the output and the exit status do not change.
+- `--watch` shows the names as the regex `^/chatter$` in its header.
+- The other commands, and `transport_viz` run directly, take `--topic REGEX` only.
 
 ## Filtering the pairs
 

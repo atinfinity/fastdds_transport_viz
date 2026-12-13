@@ -10,6 +10,7 @@ binary's.
 """
 import argparse
 import os
+import re
 import shutil
 import sys
 
@@ -242,11 +243,20 @@ _LIST_OPTIONS = (
 )
 
 
+def exact_topic_regex(names):
+    """Return the --topic regex of exactly these topic names (a missing leading / is added)."""
+    escaped = [re.escape(n if n.startswith('/') else '/' + n) for n in names]
+    return f'^{escaped[0]}$' if len(escaped) == 1 else f'^(?:{"|".join(escaped)})$'
+
+
 def list_argv(args):
     """Translate parsed ``list`` arguments into transport_viz arguments."""
     argv = []
+    names = getattr(args, 'topic_names', None)
     for dest, option, has_value in _LIST_OPTIONS:
         value = getattr(args, dest, None)
+        if dest == 'topic' and names:
+            value = exact_topic_regex(names)
         if has_value:
             if value is not None:
                 argv += [option, _format(value)]
