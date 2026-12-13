@@ -15,6 +15,7 @@ import type {
 } from "@foxglove/extension";
 
 import { adaptDocumentMessage, DOCUMENT_TOPIC, type AdaptResult, type PairRow } from "./adapter";
+import { transportFill } from "./colors";
 import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS, serverOf } from "./live";
 
 /** How long the panel waits after an edit of the server URL before it connects. */
@@ -77,9 +78,10 @@ function liveStateText(live: LiveState, events: string): string {
 }
 
 // Colours by theme; the level colours follow web/style.css, lightened for a dark background.
+// The transport pill fills come from src/colors.ts (the same in both themes, white text).
 const STYLE = `
 .tv-root { --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --head: #f6f8fa;
-  --ok: #1a7f37; --likely: #1f2328; --warning: #9a6700; --error: #cf222e;
+  --ok: #1a7f37; --likely: #1f2328; --warning: #9a6700; --error: #cf222e; --on-pill: #fff;
   font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
   height: 100%; overflow: auto; box-sizing: border-box; padding: 6px 8px; }
 .tv-root[data-color-scheme="dark"] { --fg: #e6edf3; --muted: #8d96a0; --line: #3d444d; --head: #262c36;
@@ -100,6 +102,8 @@ const STYLE = `
 .tv-table th { position: sticky; top: 0; background: var(--head); font-weight: 600; white-space: nowrap; }
 .tv-table td.tv-transport, .tv-table td.tv-warnings { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tv-table td.tv-transport { white-space: nowrap; }
+.tv-pill { display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 11px; color: var(--on-pill); }
+.tv-pill.likely { outline: 1px dashed var(--fg); outline-offset: 1px; }
 .tv-level { font-weight: 600; }
 .tv-level.ok { color: var(--ok); }
 .tv-level.likely { color: var(--likely); }
@@ -129,7 +133,13 @@ function rowElement(row: PairRow): HTMLTableRowElement {
   cell("tv-topic", row.topic);
   cell("tv-endpoints", `${row.writerNode} → ${row.readerNode}`,
     [row.writerHost, row.readerHost].some(h => h !== "") ? `${row.writerHost || "?"} → ${row.readerHost || "?"}` : undefined);
-  cell("tv-transport", row.transport);
+  const transport = cell("tv-transport", "");
+  if (row.transport !== "") {
+    const likely = row.confidence === "likely";
+    const pill = el("span", likely ? "tv-pill likely" : "tv-pill", likely ? `${row.transport}?` : row.transport);
+    pill.style.background = transportFill(row.transport);
+    transport.append(pill);
+  }
   cell("tv-confidence", row.confidence);
   cell("tv-measured", row.measured);
   const verdict = cell("tv-verdict", "");

@@ -15,6 +15,9 @@ import { bundle, cdp, type CdpBrowser, type CdpPage, messageEvent, openPanel, sa
 const skip = cdp.browserSkip() ||
   (!process.env.FOXGLOVE_REQUIRE_BUNDLE && !existsSync(bundle) ? "no dist/extension.js" : "");
 
+/** The text of a Transport pill: a likely pair carries a "?" as in the web viewer. */
+const pillText = (r: PairRow): string => r.confidence === "likely" ? `${r.transport}?` : r.transport;
+
 const sampleRows = (): PairRow[] => {
   const result = adaptDocumentMessage({ data: sampleText("sample.json") });
   assert.ok(result.ok);
@@ -72,7 +75,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     assert.equal(await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(event)}] })`), 1);
 
     assert.equal(await page.evaluate(ROWS), shown.length);
-    assert.deepEqual(await page.evaluate(column("tv-transport")), shown.map(r => r.transport));
+    assert.deepEqual(await page.evaluate(column("tv-transport")), shown.map(pillText));
     assert.deepEqual(await page.evaluate(column("tv-topic")), shown.map(r => r.topic));
     assert.deepEqual(await page.evaluate(column("tv-endpoints")), shown.map(r => `${r.writerNode} → ${r.readerNode}`));
     assert.deepEqual(await page.evaluate(column("tv-verdict")), shown.map(r => r.verdict));
@@ -89,7 +92,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
 
     await clickToggle(page);
     assert.equal(await page.evaluate(ROWS), rows.length);
-    assert.deepEqual(await page.evaluate(column("tv-transport")), rows.map(r => r.transport));
+    assert.deepEqual(await page.evaluate(column("tv-transport")), rows.map(pillText));
     assert.deepEqual(await page.evaluate("ctx.saved.at(-1)"), { source: "topic", topic: DOCUMENT_TOPIC, url: DEFAULT_LIVE_URL, hideInternal: false });
     assert.equal(await page.evaluate("ctx.settings.nodes.general.fields.hideInternal.value"), false);
 
@@ -154,6 +157,36 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     assert.deepEqual(await page.evaluate(column("tv-warnings")), [evil]);
     assert.equal(await page.evaluate('document.querySelectorAll("img").length'), 0);
     assert.equal(await page.evaluate("window.pwned ?? null"), null);
+  }));
+
+  it("the Transport pill: the fill of the web viewer, a dashed outline and a ? when likely", () => withPanel(undefined, async page => {
+    const pair = (transport: string, confidence: string) =>
+      ({ writer_guid: "w", reader_guid: "r", transport, confidence, warnings: [] });
+    const doc = {
+      topics: [{
+        topic: "/t", dds_topic: "rt/t",
+        writers: [{ guid: "w", node: "/w", host: "h" }],
+        readers: [{ guid: "r", node: "/r", host: "h" }],
+        pairs: [pair("UDPv4", "certain"), pair("SHM", "likely"), pair("FUTURE", "certain")],
+        unmatched_reasons: [],
+      }],
+    };
+    await page.evaluate(`ctx.render({ currentFrame: [${JSON.stringify(messageEvent(DOCUMENT_TOPIC, JSON.stringify(doc)))}] })`);
+    const pills = `[...document.querySelectorAll(".tv-table tbody td.tv-transport .tv-pill")].map(p => {
+      const s = getComputedStyle(p);
+      return [p.textContent, p.className, s.backgroundColor, s.color, s.outlineStyle];
+    })`;
+    const white = "rgb(255, 255, 255)";
+    const expected = [
+      ["UDPv4", "tv-pill", "rgb(26, 101, 156)", white, "none"],
+      ["SHM?", "tv-pill likely", "rgb(29, 122, 29)", white, "dashed"],
+      ["FUTURE", "tv-pill", "rgb(95, 102, 109)", white, "none"],
+    ];
+    for (const scheme of ["light", "dark"]) {
+      await page.evaluate(`ctx.render({ colorScheme: ${JSON.stringify(scheme)} })`);
+      assert.deepEqual(await page.evaluate(pills), expected, scheme);
+      assert.deepEqual(await page.evaluate(column("tv-confidence")), ["certain", "likely", "certain"], scheme);
+    }
   }));
 
   it("the topic setting: suggestions, a new subscription, the saved state", () => withPanel({ topic: "/other/doc", hideInternal: false }, async page => {
@@ -229,7 +262,7 @@ describe("the Transport Viz panel", skip ? { skip } : {}, () => {
     await page.evaluate(emit(0, "document", sampleText("sample.json")));
     const shown = sampleRows().filter(r => !r.internal);
     assert.equal(await page.evaluate(ROWS), shown.length);
-    assert.deepEqual(await page.evaluate(column("tv-transport")), shown.map(r => r.transport));
+    assert.deepEqual(await page.evaluate(column("tv-transport")), shown.map(pillText));
     assert.match(String(await page.evaluate('document.querySelector(".tv-summary").textContent')), new RegExp(`^${DEFAULT_LIVE_URL} · ${shown.length} pairs`));
 
     // Foxglove's timeline: a message on the topic, or a seek, changes nothing
