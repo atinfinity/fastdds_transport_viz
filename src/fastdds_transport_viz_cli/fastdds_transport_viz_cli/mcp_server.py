@@ -63,14 +63,14 @@ OBSERVE_EXTRA_SECONDS = 15      # on top of the discovery timeout
 
 INSTRUCTIONS = (
     'Which Fast DDS transport (SHM, data-sharing, UDP, TCP) each ROS 2 writer -> reader pair '
-    'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; '
-    'explain_code says what a reason code means. A merged document of several hosts '
-    '(transport_viz_hosts --json): list_hosts shows its hosts and pairs, and list_pairs takes '
-    '`host` to read the document of one host; list_hosts says head_truncated when it left hosts or '
-    'warnings out (summary.hosts and warnings_total are the full counts) and marks a row that '
-    'lost views, seen_by or text with truncated. list_pairs returns the path of the saved '
-    'document: pass it back as `document` to read more pages without observing again, and two '
-    'of them to diff. An observation takes seconds: up to 6 by default, up to 30 with stats.')
+    'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; explain_code'
+    ' says what a reason code means. A merged document of several hosts (transport_viz_hosts '
+    '--json): list_hosts shows its hosts and pairs, and list_pairs takes `host` to read the '
+    'document of one host; list_hosts says head_truncated when it left hosts or warnings out '
+    '(summary.hosts and warnings_total are the full counts) and marks a row that lost views, '
+    'seen_by or text with truncated. list_pairs returns the path of the saved document: pass it '
+    'back as `document` to read more pages without observing again, and two of them to diff. An '
+    'observation takes seconds: up to 6 by default, up to 30 with stats.')
 
 
 class ProtocolError(Exception):
