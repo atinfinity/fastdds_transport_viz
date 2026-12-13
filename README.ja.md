@@ -30,14 +30,15 @@
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
 
 同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです。
-表が原因と対処を示し、この環境変数なしで起動し直すとペアは SHM になります:
+`ros2 transport list /chatter --watch` が原因と対処を示し、別の端末でこの環境変数なしに listener を起動し直すと、
+表が自動で更新されてペアは SHM になります:
 
-![ターミナル: UDPv4 の listener は原因と対処つきの warning、起動し直すとペアは SHM で ok](docs/images/readme-before-after.gif)
+![ros2 transport list /chatter --watch を動かした端末: UDPv4 の listener は原因と対処つきの warning、listener を起動し直すと同じ表が SHM と ok に変わる](docs/images/readme-before-after.gif)
 
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list --topic '^/chatter$'
+$ ros2 transport list /chatter
 TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 /chatter  1     1     UDPv4 x1   warning
   ! /talker@local -> /listener@local: same host, but the reader has no shared
@@ -47,7 +48,7 @@ TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 …
 $ pkill listener
 $ ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list --topic '^/chatter$'
+$ ros2 transport list /chatter
 TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 /chatter  1     1     SHM x1     ok: shared memory
 …
@@ -64,7 +65,7 @@ Docker で、デモノード 2 つをコンテナの中で動かして試しま�
 ```
 docker run --rm -it ghcr.io/atinfinity/fastdds_transport_viz:jazzy bash
 ros2 run demo_nodes_cpp talker &> /dev/null & ros2 run demo_nodes_cpp listener &> /dev/null &
-ros2 transport list -v --explain --topic '^/chatter$'
+ros2 transport list -v --explain /chatter
 ```
 
 ペアは `SHM` になり、表の下に理由コードの説明が出ます。自分のノードを見るには、ノードが動いている Linux

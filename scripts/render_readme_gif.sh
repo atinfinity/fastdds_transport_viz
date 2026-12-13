@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Regenerates the GIF at the top of the README (run on the Docker host):
+# Regenerates the GIF at the top of the README:
 #   scripts/render_readme_gif.sh [capture|render]     (no argument = both)
-#   capture: docs/images/readme-before.ansi / readme-after.ansi
-#            real `ros2 transport list --topic '^/chatter$'` output at 80 columns, first with a
-#            UDPv4-only listener (warning), then with a default listener (SHM, ok)
-#   render:  docs/images/readme-before-after.gif (needs no Docker)
+#   capture: (Docker host, Linux) docs/images/readme-watch.{typescript,timing,events}
+#            a real `ros2 transport list /chatter --watch` on an 80x24 pseudo-terminal, recorded
+#            by util-linux `script`: first with a UDPv4-only listener (warning), then, after
+#            the listener is restarted without it, with SHM (ok). events = the second of the restart
+#   render:  (needs no Docker; macOS or Linux) docs/images/readme-before-after.gif, one frame per
+#            repaint of --watch, at the real speed (node >= 22, ffmpeg, ffprobe, headless Chrome)
 #
-# capture runs one container of the published image (FTV_IMAGE overrides it): no compose,
-# no --net host / --ipc host, as talker, listener and the tool all live in that container;
-# --network none keeps its discovery off every other container on the host.
+# capture runs one container (FTV_IMAGE overrides the image): no compose, no --net host /
+# --ipc host, as talker, listener and the tool all live in that container; --network none keeps
+# its discovery off every other container on the host. --watch needs a build that has it:
+# build the checkout first, e.g.
+#   docker build --target release --build-arg ROS_DISTRO=jazzy -t ftv-release:jazzy -f docker/Dockerfile .
+#   FTV_IMAGE=ftv-release:jazzy scripts/render_readme_gif.sh capture
 # Not run in CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,34 +22,47 @@ image="${FTV_IMAGE:-ghcr.io/atinfinity/fastdds_transport_viz:jazzy}"
 
 capture() {
   mkdir -p "$out"
-  # The container runs as root; hand the captures back through a tar stream so that the
+  # The container runs as root; hand the recording back through a tar stream so that the
   # files in docs/images stay owned by the user running this script. The entrypoint sources
   # ROS, so bash -c sees ros2. Only the tar goes to stdout; everything else goes to stderr.
+  # `script` records the real terminal output (raw typescript + timing). The `q` that ends
+  # --watch is a real key press, sent to its stdin after 16 s (this also keeps stdin open).
   docker run --rm -i --network none "$image" bash -c '
 set -eo pipefail
 exec 3>&1 1>&2
 ros2 run demo_nodes_cpp talker &> /dev/null &
 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
 sleep 5
-script -qfec "stty cols 80; ros2 transport list --topic \"^/chatter\$\"" /dev/null | sed "s/\r\$//" > /tmp/readme-before.ansi
-# anchored: the pattern must not match this bash -c command line itself
-pkill -f "^/opt/ros/[^ ]*/demo_nodes_cpp/listener" || true
-sleep 5
-ros2 run demo_nodes_cpp listener &> /dev/null &
-sleep 5
-script -qfec "stty cols 80; ros2 transport list --topic \"^/chatter\$\"" /dev/null | sed "s/\r\$//" > /tmp/readme-after.ansi
+t0="$(date +%s.%N)"
+(
+  sleep 6
+  # anchored: the pattern must not match this bash -c command line itself
+  pkill -f "^/opt/ros/[^ ]*/demo_nodes_cpp/listener" || true
+  ros2 run demo_nodes_cpp listener &> /dev/null &
+  echo "$(date +%s.%N) $t0" | awk "{ printf \"restart %.2f\\n\", \$1 - \$2 }" > /tmp/readme-watch.events
+) &
+restarter=$!
+{ sleep 16; printf q; } | script -qf -c "stty cols 80 rows 24; ros2 transport list /chatter --watch" \
+  -O /tmp/readme-watch.typescript -T /tmp/readme-watch.timing
+wait "$restarter"
 pkill -f demo_nodes_cpp || true
-tar -C /tmp -c readme-before.ansi readme-after.ansi >&3
+tar -C /tmp -c readme-watch.typescript readme-watch.timing readme-watch.events >&3
 ' | tar -x -C "$out"
-  local f s
-  for s in "readme-before.ansi:UDPv4 x1" "readme-before.ansi:warning" \
-    "readme-before.ansi:reader-no-shm-locator" "readme-before.ansi:fix:" \
-    "readme-after.ansi:SHM x1" "readme-after.ansi:ok: shared memory"; do
-    f="$out/${s%%:*}"
-    # the colour codes split "UDPv4 x1" and the like: match the text without them
-    sed "s/\x1b\[[0-9;]*m//g" "$f" | grep -qF -- "${s#*:}" || { echo "FAIL: '${s#*:}' is not in $f" >&2; exit 1; }
+  local f="$out/readme-watch.typescript" plain
+  # the colour codes split "UDPv4 x1" and the like: match the text without them
+  plain="$(LC_ALL=C sed $'s/\x1b\\[[0-9;]*m//g' "$f")"
+  grep -qF -- $'\x1b[?1049h' "$f" || { echo "FAIL: --watch did not enter the alternate screen in $f" >&2; exit 1; }
+  local s
+  for s in "UDPv4 x1" "warning" "reader-no-shm-locator" "fix:" "SHM x1" "ok: shared memory"; do
+    grep -qF -- "$s" <<< "$plain" || { echo "FAIL: '$s' is not in $f" >&2; exit 1; }
   done
-  ls -l "$out"/readme-*.ansi
+  # order: SHM x1 first appears after the last UDPv4 x1 (the listener changed in between)
+  local last_udp first_shm
+  last_udp="$(grep -boF -- "UDPv4 x1" <<< "$plain" | tail -n 1 | cut -d: -f1)"
+  first_shm="$(grep -boF -- "SHM x1" <<< "$plain" | head -n 1 | cut -d: -f1)"
+  [ "$first_shm" -gt "$last_udp" ] || { echo "FAIL: 'SHM x1' appears before the last 'UDPv4 x1' in $f" >&2; exit 1; }
+  ls -l "$out"/readme-watch.*
+  cat "$out/readme-watch.events"
 }
 
 render() {
@@ -55,22 +73,24 @@ render() {
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   node scripts/readme_gif.js "$tmp"
-  # seconds each of the six frames is shown (about 12.5 s in all); the last frame is listed
-  # twice because the concat demuxer ignores the duration of the final entry
-  local secs=(1.2 0.6 5.0 1.2 0.6 3.8) i
+  # seconds each frame is shown: the real time between repaints (frames.txt, written by
+  # readme_gif.js); the last frame is listed twice because the concat demuxer ignores the
+  # duration of the final entry
+  local i=0 secs
   : > "$tmp/list.txt"
-  for i in 1 2 3 4 5 6; do
-    printf "file '%s'\nduration %s\n" "$tmp/frame-$i.png" "${secs[i-1]}" >> "$tmp/list.txt"
-  done
-  printf "file '%s'\n" "$tmp/frame-6.png" >> "$tmp/list.txt"
+  while read -r secs; do
+    i=$((i + 1))
+    printf "file '%s'\nduration %s\n" "$tmp/frame-$i.png" "$secs" >> "$tmp/list.txt"
+  done < "$tmp/frames.txt"
+  printf "file '%s'\n" "$tmp/frame-$i.png" >> "$tmp/list.txt"
   ffmpeg -v error -y -f concat -safe 0 -i "$tmp/list.txt" \
     -vf "split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none" \
     -loop 0 "$gif"
   local len size
   len="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$gif")"
-  size="$(stat -c %s "$gif")"
+  size="$(wc -c < "$gif" | tr -d ' ')"
   echo "$gif: ${len} s, ${size} bytes, $(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$gif")"
-  awk -v l="$len" 'BEGIN { exit !(l >= 9 && l <= 13) }' || { echo "FAIL: length ${len} s is not 9-13 s" >&2; exit 1; }
+  awk -v l="$len" 'BEGIN { exit !(l >= 13 && l <= 19) }' || { echo "FAIL: length ${len} s is not 13-19 s" >&2; exit 1; }
   [ "$size" -le 1048576 ] || { echo "FAIL: ${size} bytes is over 1 MB (try SCALE = 1 in readme_gif.js)" >&2; exit 1; }
 }
 

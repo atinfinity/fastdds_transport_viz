@@ -327,11 +327,15 @@ verification nodes in the dev container, captures `transport_viz --color always`
 fitted, the `--watch` frames without a terminal), and `scripts/ansi2svg.py` renders the ANSI colors as SVG. Re-run
 the script (Docker host) after changing the table layout or the palette and commit the
 `.ansi` and `.svg` files; it is not part of CI.
-`docs/images/readme-before-after.gif` (the README, #517) is the same story as a terminal recording:
-`scripts/render_readme_gif.sh [capture|render]` captures the before and after output of the README example
-from the published image (`ghcr.io/atinfinity/fastdds_transport_viz:jazzy`, or `FTV_IMAGE`) run with
-`--network none` into `docs/images/readme-*.ansi`, then renders six frames (`scripts/readme_gif.js`, headless
-Chrome, ffmpeg) into the GIF and checks its length and size (1 MB at most); it is not part of CI.
+`docs/images/readme-before-after.gif` (the README, #517) is a terminal recording of
+`ros2 transport list /chatter --watch` while the listener is restarted. `scripts/render_readme_gif.sh capture`
+(Docker host, Linux) runs the published image (`ghcr.io/atinfinity/fastdds_transport_viz:jazzy`, or `FTV_IMAGE`,
+for example a local `docker build --target release --build-arg ROS_DISTRO=jazzy -t <tag> -f docker/Dockerfile .`)
+with `--network none`, restarts the listener without `FASTDDS_BUILTIN_TRANSPORTS` and keeps the session as
+`docs/images/readme-watch.{typescript,timing,events}`. `render` (macOS or Linux, no Docker; `CHROME` names the
+browser) turns it into the GIF with `scripts/readme_gif.js`, headless Chrome and ffmpeg: about 18 s and 9 frames, a
+caption under the terminal saying what the other terminal did, and a check of length and size (1 MB at most). It is
+not part of CI.
 
 `docs/images/rqt-panel.png` (used by `rqt.md`) is the panel itself with `web/sample/sample.json`
 and the report of the built `transport_viz doctor`, rendered without a display
