@@ -136,7 +136,7 @@ def test_discover(server):
 def test_tools_list(server):
     result = server.handle(request('tools/list'))['result']
     assert [t['name'] for t in result['tools']] == [
-        'list_pairs', 'doctor', 'explain_code', 'diff']
+        'list_pairs', 'list_hosts', 'doctor', 'explain_code', 'diff']
     assert result['cacheScope'] == 'public' and result['resultType'] == 'complete'
     for tool in result['tools']:
         assert tool['inputSchema']['additionalProperties'] is False
@@ -542,3 +542,164 @@ def test_signal_during_a_call(fake, tmp_path, monkeypatch, number):
     assert (process.returncode, out) == (0, b''), err
     assert os.listdir(snapshots) == []
     assert gone(tmp_path)
+
+
+# ---- merged documents of several hosts ----
+
+HOSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'hosts')
+
+
+@pytest.fixture
+def hosts(fake):
+    server = Server(allow_dirs=[HOSTS])
+    yield server
+    server.close()
+
+
+def merged(name):
+    return os.path.join(HOSTS, name + '.merged.json')
+
+
+def tamper(tmp_path, name, change):
+    with open(merged(name)) as f:
+        doc = json.load(f)
+    change(doc)
+    path = tmp_path / 'broken.json'
+    path.write_text(json.dumps(doc))
+    return Server(allow_dirs=[str(tmp_path)]), str(path)
+
+
+def test_list_hosts_normal(hosts):
+    result = good(hosts, 'list_hosts', document=merged('a'), limit=100)
+    assert [(h['id'], h['state'], h['has_document'], h['warnings']) for h in result['hosts']] == [
+        ('pc', 'connected', True, []), ('jetson', 'connected', True, [])]
+    assert result['summary']['hosts'] == 2 and result['summary']['pairs'] == result['total'] == 5
+    assert result['summary']['by_flag'] == {'views-disagree': 0, 'one-sided': 0, 'ambiguous': 0}
+    assert all(r['seen_by'] == ['pc', 'jetson'] and r['flags'] == [] for r in result['pairs'])
+    assert {r['topic'] for r in result['pairs']} == {'/chatter', '/parameter_events'}
+    assert result['warnings'] == []
+
+
+def test_list_hosts_ambiguous(hosts):
+    result = good(hosts, 'list_hosts', document=merged('b'), limit=100)
+    assert [h['id'] for h in result['hosts']] == ['jetson-a', 'jetson-b']
+    assert result['hosts'][0]['warnings'] == ['host-id-collision']
+    assert result['warnings'][0]['code'] == 'host-id-collision'
+    assert result['warnings'][0]['hosts'] == ['jetson-a', 'jetson-b']
+    assert result['summary']['by_flag']['ambiguous'] > 0
+    assert any(r['flags'] == ['ambiguous'] for r in result['pairs'])
+
+
+def test_list_hosts_one_sided(hosts):
+    result = good(hosts, 'list_hosts', document=merged('c'), limit=100)
+    sided = [r for r in result['pairs'] if 'one-sided' in r['flags']]
+    assert sided and all(r['seen_by'] == ['jetson'] for r in sided)
+    assert result['summary']['by_flag']['one-sided'] == len(sided)
+    assert any(r['seen_by'] == ['pc', 'jetson'] for r in result['pairs'])
+
+
+def test_list_hosts_clock_and_state(hosts, tmp_path):
+    def change(doc):
+        doc['hosts'][0]['clock'] = {'offset_ns': -5, 'error_ns': 2, 'rtt_ns': 9, 'samples': 3}
+        doc['hosts'][1].update(state='unreachable', error='timed out', document=None)
+    server, path = tamper(tmp_path, 'a', change)
+    try:
+        first, second = good(server, 'list_hosts', document=path)['hosts']
+    finally:
+        server.close()
+    assert (first['clock_offset_ns'], first['clock_error_ns']) == (-5, 2)
+    assert (second['state'], second['has_document'], second['error']) == (
+        'unreachable', False, 'timed out')
+
+
+def test_list_hosts_is_paged(hosts):
+    first = good(hosts, 'list_hosts', document=merged('b'), limit=3)
+    assert (first['total'], len(first['pairs']), first['next_offset']) == (7, 3, 3)
+    rest = good(hosts, 'list_hosts', document=merged('b'), limit=100, offset=3)
+    assert len(rest['pairs']) == 4 and rest['next_offset'] is None
+    every = good(hosts, 'list_hosts', document=merged('b'), limit=100)['pairs']
+    assert first['pairs'] + rest['pairs'] == every
+
+
+def test_list_hosts_needs_a_merged_document(hosts, server):
+    path = good(server, 'list_pairs')['document']
+    assert 'not a merged document' in bad(server, 'list_hosts', document=path)
+    assert "'document' is required" in bad(hosts, 'list_hosts')
+
+
+def test_list_hosts_refuses_other_paths(hosts, tmp_path):
+    other = tmp_path / 'm.json'
+    other.write_text(open(merged('a')).read())
+    assert '--allow-dir' in bad(hosts, 'list_hosts', document=str(other))
+
+
+def test_list_pairs_of_a_host(hosts):
+    pc = good(hosts, 'list_pairs', document=merged('a'), host='pc', limit=100)
+    jetson = good(hosts, 'list_pairs', document=merged('a'), host='jetson', limit=100)
+    assert pc['host'] == 'pc' and jetson['host'] == 'jetson'
+    with open(merged('a')) as f:
+        docs = {h['id']: h['document'] for h in json.load(f)['hosts']}
+    for result, name in ((pc, 'pc'), (jetson, 'jetson')):
+        expected = [p for t in docs[name]['topics'] for p in t['pairs']]
+        assert result['total'] == len(expected) > 0
+        assert result['summary']['pairs'] == len(expected)
+        assert result['summary']['observed_at'] == docs[name]['observed_at']
+    # the two documents differ, so a host that is ignored would show
+    assert pc['pairs'] != jetson['pairs'] or pc['summary'] != jetson['summary']
+
+
+def test_host_is_not_ignored(hosts, tmp_path):
+    def change(doc):
+        doc['hosts'][1]['document']['topics'] = []
+    server, path = tamper(tmp_path, 'a', change)
+    try:
+        assert good(server, 'list_pairs', document=path, host='jetson')['total'] == 0
+        assert good(server, 'list_pairs', document=path, host='pc')['total'] > 0
+    finally:
+        server.close()
+
+
+def test_list_pairs_unknown_host(hosts):
+    text = bad(hosts, 'list_pairs', document=merged('a'), host='nope')
+    assert "unknown host 'nope'" in text and 'pc' in text and 'jetson' in text
+
+
+def test_list_pairs_of_a_merged_document_needs_a_host(hosts):
+    text = bad(hosts, 'list_pairs', document=merged('b'))
+    assert "needs 'host'" in text and 'jetson-a' in text and 'jetson-b' in text
+
+
+def test_host_without_a_document(hosts, tmp_path):
+    def change(doc):
+        doc['hosts'][0].update(state='unreachable', document=None)
+    server, path = tamper(tmp_path, 'a', change)
+    try:
+        assert 'no document' in bad(server, 'list_pairs', document=path, host='pc')
+    finally:
+        server.close()
+
+
+def test_host_of_a_single_host_document(hosts, server):
+    path = good(server, 'list_pairs')['document']
+    assert 'merged' in bad(server, 'list_pairs', document=path, host='pc')
+    assert "'host' needs 'document'" in bad(server, 'list_pairs', host='pc')
+
+
+@pytest.mark.parametrize('change', [
+    lambda d: d.update(hosts={}),
+    lambda d: d.update(hosts=[1]),
+    lambda d: d['hosts'].append({'id': 'x'}),
+    lambda d: d['hosts'][0].update(state='gone'),
+    lambda d: d['hosts'][0].update(id=7),
+    lambda d: d['hosts'][0].update(document=[]),
+    lambda d: d['hosts'][0].update(clock={'offset_ns': 1}),
+    lambda d: d.pop('pairs'),
+    lambda d: d.update(merged_schema_version=2),
+])
+def test_broken_hosts_are_rejected(hosts, tmp_path, change):
+    server, path = tamper(tmp_path, 'a', change)
+    try:
+        assert bad(server, 'list_hosts', document=path)
+        assert bad(server, 'list_pairs', document=path, host='pc')
+    finally:
+        server.close()

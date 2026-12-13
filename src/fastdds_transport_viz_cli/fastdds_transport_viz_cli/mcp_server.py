@@ -48,6 +48,10 @@ MAX_CODES = 40                  # codes of one pair
 MAX_LOCATORS = 8                # locators of one side of a change
 MAX_DOCUMENT = 64 * 1024 * 1024
 MAX_SNAPSHOTS = 16
+MAX_HOSTS = 50                  # hosts of a merged document that list_hosts names
+MAX_WARNINGS = 20               # warnings of a merged document that list_hosts names
+HOST_STATES = ('connected', 'stale', 'unreachable', 'incompatible')
+FLAGS = ('views-disagree', 'one-sided', 'ambiguous')
 CALL_SECONDS = 10               # a call that reads nothing
 DOCUMENT_SECONDS = 60           # a call that reads documents: two of 64 MiB take about 25
 OBSERVE_EXTRA_SECONDS = 15      # on top of the discovery timeout
@@ -55,7 +59,9 @@ OBSERVE_EXTRA_SECONDS = 15      # on top of the discovery timeout
 INSTRUCTIONS = (
     'Which Fast DDS transport (SHM, data-sharing, UDP, TCP) each ROS 2 writer -> reader pair '
     'uses, and why. Start with doctor for the problems, or list_pairs for the pairs; '
-    'explain_code says what a reason code means. list_pairs returns the path of the saved '
+    'explain_code says what a reason code means. A merged document of several hosts '
+    '(transport_viz_hosts --json): list_hosts shows its hosts and pairs, and list_pairs takes '
+    '`host` to read the document of one host. list_pairs returns the path of the saved '
     'document: pass it back as `document` to read more pages without observing again, and two '
     'of them to diff. An observation takes seconds: up to 6 by default, up to 30 with stats.')
 
@@ -130,8 +136,18 @@ TOOLS = (
         {**_FILTERS, **_OBSERVE,
          'document': _path(
              'read this document (from an earlier call) instead of observing; then no other '
-             'argument than limit and offset'),
+             'argument than limit and offset (and host)'),
+         'host': {
+             **_REGEX,
+             'description': 'a merged document of several hosts: the id of the host whose own '
+                            'document is read (ids: list_hosts); needed for such a document'},
          **_page(20)}),
+    _tool(
+        'list_hosts', 'List the hosts of a merged document',
+        'Read a merged document (transport_viz_hosts --json) and list its hosts (id, name, '
+        'state, clock offset, whether the host has a document, warnings) and its merged rows '
+        'with seen_by and the flags one-sided, views-disagree and ambiguous. Observes nothing.',
+        {'document': _path('the merged document'), **_page(20)}, ['document']),
     _tool(
         'doctor', 'Report problems',
         'Observe the ROS 2 system (or read a saved document) and report the problems grouped '
@@ -303,6 +319,92 @@ def pair_row(topic, pair):
     return row
 
 
+def merged_hosts(doc):
+    """Return hosts[] of a merged document, checked against what its schema requires."""
+    if doc['merged_schema_version'] != 1:
+        raise ToolError(
+            f"merged_schema_version {_cut(str(doc['merged_schema_version']))} is not supported "
+            '(1 is)')
+    if isinstance(doc['observed_at_ns'], bool) or not isinstance(doc['observed_at_ns'], int):
+        raise TypeError('observed_at_ns must be an integer')
+    for key in ('participants', 'pairs', 'warnings'):
+        _list(doc[key])
+    hosts = _list(doc['hosts'])
+    for host in hosts:
+        for key in ('key', 'id', 'name'):
+            if not isinstance(host[key], str):
+                raise TypeError(f'a host needs a string {key}')
+        if host['state'] not in HOST_STATES:
+            raise ValueError(f"a host state is one of {', '.join(HOST_STATES)}")
+        document = host.get('document')
+        if document is not None and not isinstance(document, dict):
+            raise TypeError('the document of a host is an object or null')
+        clock = host.get('clock')
+        if clock is not None:
+            for key in ('offset_ns', 'error_ns', 'rtt_ns', 'samples'):
+                _number(clock[key])
+    return hosts
+
+
+def merged_host_document(doc, host):
+    """Return the document of the host ``host`` of a merged document, or raise ToolError."""
+    hosts = merged_hosts(doc)
+    ids = [_text(h['id']) for h in hosts[:MAX_HOSTS]]
+    if host is None:
+        raise ToolError(
+            "a merged document of several hosts needs 'host': one of "
+            f"{', '.join(ids) or '(none)'}")
+    found = [h for h in hosts if h['id'] == host]
+    if not found:
+        raise ToolError(f"unknown host '{_cut(host)}'; the hosts: {', '.join(ids) or '(none)'}")
+    if len(found) > 1:
+        raise ToolError(f"the host id '{_cut(host)}' is not unique in the document")
+    document = found[0].get('document')
+    if document is None:
+        raise ToolError(
+            f"the host '{_cut(host)}' has no document (state {found[0]['state']})")
+    return document
+
+
+def merged_warning(warning):
+    """Return a warning of a merged document as list_hosts says it."""
+    return {
+        'code': _text(warning['code'], MAX_CODE),
+        'hosts': [_text(h) for h in _list(warning['hosts'])[:MAX_HOSTS]],
+        'detail': _text(warning['detail'], MAX_LONG_TEXT)}
+
+
+def host_row(host, warnings):
+    """Return what list_hosts says about a host of a merged document."""
+    clock = host.get('clock') or {}
+    row = {
+        'id': _text(host['id']), 'name': _text(host['name']),
+        'state': _text(host['state'], MAX_CODE),
+        'clock_offset_ns': _number(clock.get('offset_ns')),
+        'clock_error_ns': _number(clock.get('error_ns')),
+        'has_document': host.get('document') is not None,
+        'warnings': [w['code'] for w in warnings if host['id'] in w['hosts']],
+    }
+    if host.get('error'):
+        row['error'] = _text(host['error'], MAX_LONG_TEXT)
+    return row
+
+
+def merged_row(pair):
+    """Return what list_hosts says about a merged row."""
+    flags = [_text(f, MAX_CODE) for f in _list(pair['flags'])]
+    return {
+        'topic': _text(pair['topic']), 'writer': _text(pair['writer']),
+        'reader': _text(pair['reader']), 'domain': _number(pair['domain']),
+        'seen_by': [_text(h) for h in _list(pair['seen_by'])[:MAX_HOSTS]],
+        'flags': flags, 'authority': _text(pair['authority']),
+        'views': [
+            {'host': _text(v['host']), 'transport': _text(v['transport'], MAX_CODE),
+             'confidence': _text(v['confidence'], MAX_CODE),
+             'problem_codes': _codes(v['problem_codes'])}
+            for v in _list(pair['views'])[:MAX_HOSTS]]}
+
+
 def document_summary(doc):
     """Return the numbers of a document that do not grow with the observed system."""
     pairs = [p for t in doc['topics'] for p in t['pairs']]
@@ -400,7 +502,7 @@ class Server:
         self.count = 0
         self.codes = None
         self.tools = {
-            'list_pairs': self.list_pairs, 'doctor': self.doctor,
+            'list_pairs': self.list_pairs, 'list_hosts': self.list_hosts, 'doctor': self.doctor,
             'explain_code': self.explain_code, 'diff': self.diff}
 
     def close(self):
@@ -531,6 +633,8 @@ class Server:
             self._no_observation(arguments, ('topic_regex', 'node_regex', 'all'))
             path = self._allowed(arguments['document'])
             return self._pairs(path, '', arguments)
+        if 'host' in arguments:
+            raise ToolError("'host' needs 'document': the merged document to read")
         self._check_rmw()
         path = self._snapshot(self.count + 1)
         try:
@@ -547,9 +651,37 @@ class Server:
 
     def _pairs(self, path, notes, arguments):
         doc = self._read(path)
+        host = arguments.get('host')
         with _document_errors():
+            merged = isinstance(doc, dict) and 'merged_schema_version' in doc
+            if merged:
+                doc = merged_host_document(doc, host)
+            elif host is not None:
+                raise ToolError("'host' is for a merged document; this one has a single host")
             rows = [pair_row(t, p) for t in _list(doc['topics']) for p in _list(t['pairs'])]
             head = {'summary': document_summary(doc), 'document': path, **_notes(notes)}
+            if merged:
+                head['host'] = host
+        return page(head, 'pairs', rows, arguments, 20)
+
+    def list_hosts(self, arguments):
+        doc = self._read(self._allowed(arguments['document']))
+        with _document_errors():
+            if not isinstance(doc, dict) or 'merged_schema_version' not in doc:
+                raise ToolError(
+                    'not a merged document (no merged_schema_version); list_pairs reads a '
+                    'document of a single host')
+            hosts = merged_hosts(doc)
+            warnings = [merged_warning(w) for w in _list(doc['warnings'])]
+            rows = [merged_row(p) for p in _list(doc['pairs'])]
+            head = {
+                'summary': {
+                    'observed_at_ns': _number(doc['observed_at_ns']),
+                    'hosts': len(hosts), 'pairs': len(rows),
+                    'by_flag': {f: sum(1 for r in rows if f in r['flags']) for f in FLAGS}},
+                'hosts': [host_row(h, warnings) for h in hosts[:MAX_HOSTS]],
+                'warnings': warnings[:MAX_WARNINGS], 'warnings_total': len(warnings),
+                'document': arguments['document']}
         return page(head, 'pairs', rows, arguments, 20)
 
     def doctor(self, arguments):
