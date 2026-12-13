@@ -50,6 +50,9 @@ MAX_DOCUMENT = 64 * 1024 * 1024
 MAX_SNAPSHOTS = 16
 MAX_HOSTS = 50                  # hosts of a merged document that list_hosts names
 MAX_WARNINGS = 20               # warnings of a merged document that list_hosts names
+MAX_VIEWS = 8                   # views (and hosts that saw it) of one merged row
+MAX_VIEW_CODES = 5              # codes of one view of a merged row
+MAX_HOST_WARNINGS = 10          # warning codes of one host that list_hosts names
 HOST_STATES = ('connected', 'stale', 'unreachable', 'incompatible')
 FLAGS = ('views-disagree', 'one-sided', 'ambiguous')
 CALL_SECONDS = 10               # a call that reads nothing
@@ -383,7 +386,8 @@ def host_row(host, warnings):
         'clock_offset_ns': _number(clock.get('offset_ns')),
         'clock_error_ns': _number(clock.get('error_ns')),
         'has_document': host.get('document') is not None,
-        'warnings': [w['code'] for w in warnings if host['id'] in w['hosts']],
+        'warnings': list(dict.fromkeys(
+            w['code'] for w in warnings if host['id'] in w['hosts']))[:MAX_HOST_WARNINGS],
     }
     if host.get('error'):
         row['error'] = _text(host['error'], MAX_LONG_TEXT)
@@ -396,13 +400,13 @@ def merged_row(pair):
     return {
         'topic': _text(pair['topic']), 'writer': _text(pair['writer']),
         'reader': _text(pair['reader']), 'domain': _number(pair['domain']),
-        'seen_by': [_text(h) for h in _list(pair['seen_by'])[:MAX_HOSTS]],
+        'seen_by': [_text(h) for h in _list(pair['seen_by'])[:MAX_VIEWS]],
         'flags': flags, 'authority': _text(pair['authority']),
         'views': [
             {'host': _text(v['host']), 'transport': _text(v['transport'], MAX_CODE),
              'confidence': _text(v['confidence'], MAX_CODE),
-             'problem_codes': _codes(v['problem_codes'])}
-            for v in _list(pair['views'])[:MAX_HOSTS]]}
+             'problem_codes': _codes(v['problem_codes'], MAX_VIEW_CODES)}
+            for v in _list(pair['views'])[:MAX_VIEWS]]}
 
 
 def document_summary(doc):
@@ -665,7 +669,8 @@ class Server:
         return page(head, 'pairs', rows, arguments, 20)
 
     def list_hosts(self, arguments):
-        doc = self._read(self._allowed(arguments['document']))
+        path = self._allowed(arguments['document'])
+        doc = self._read(path)
         with _document_errors():
             if not isinstance(doc, dict) or 'merged_schema_version' not in doc:
                 raise ToolError(
@@ -681,7 +686,14 @@ class Server:
                     'by_flag': {f: sum(1 for r in rows if f in r['flags']) for f in FLAGS}},
                 'hosts': [host_row(h, warnings) for h in hosts[:MAX_HOSTS]],
                 'warnings': warnings[:MAX_WARNINGS], 'warnings_total': len(warnings),
-                'document': arguments['document']}
+                'document': path, 'head_truncated': len(hosts) > MAX_HOSTS
+                or len(warnings) > MAX_WARNINGS}
+            while len(_dumps(head)) > MAX_RESULT // 2:      # the rows need room too
+                head['head_truncated'] = True
+                key = 'warnings' if head['warnings'] else 'hosts'
+                if not head[key]:
+                    break
+                head[key].pop()
         return page(head, 'pairs', rows, arguments, 20)
 
     def doctor(self, arguments):

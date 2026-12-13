@@ -703,3 +703,50 @@ def test_broken_hosts_are_rejected(hosts, tmp_path, change):
         assert bad(server, 'list_pairs', document=path, host='pc')
     finally:
         server.close()
+
+
+def test_list_hosts_is_capped(hosts, tmp_path):
+    def swell(doc):
+        doc['warnings'] = [
+            {'code': f'w{i}', 'hosts': ['pc'] * 50, 'detail': 'd' * 5000} for i in range(500)]
+        for host in doc['hosts']:
+            host['error'] = 'e' * 5000
+        view = {
+            'host': 'h' * 1000, 'transport': 't', 'confidence': 'c',
+            'problem_codes': ['p' * 500] * 100}
+        for pair in doc['pairs']:
+            pair['views'] = [view] * 100
+            pair['seen_by'] = ['h' * 1000] * 100
+    server, path = tamper(tmp_path, 'a', swell)
+    try:
+        for limit in (1, 100):
+            result = good(server, 'list_hosts', document=path, limit=limit)
+            assert len(mcp_server._dumps(result)) <= mcp_server.MAX_RESULT
+            assert result['head_truncated'] is True and result['pairs']
+        assert result['truncated'] is True
+        assert len(result['pairs'][0]['views']) == mcp_server.MAX_VIEWS
+    finally:
+        server.close()
+
+
+def test_list_hosts_path_is_the_one_of_list_pairs(hosts, tmp_path):
+    link = tmp_path / 'link.json'
+    link.symlink_to(merged('a'))
+    server = Server(allow_dirs=[str(tmp_path), HOSTS])
+    try:
+        hosts_path = good(server, 'list_hosts', document=str(link))['document']
+        pairs_path = good(server, 'list_pairs', document=str(link), host='pc')['document']
+        assert hosts_path == pairs_path == os.path.realpath(merged('a'))
+    finally:
+        server.close()
+
+
+def test_list_hosts_big_document_is_rejected(hosts, tmp_path):
+    big = tmp_path / 'big.json'
+    with open(big, 'w') as f:
+        f.truncate(mcp_server.MAX_DOCUMENT + 1)
+    server = Server(allow_dirs=[str(tmp_path)])
+    try:
+        assert '64 MiB' in bad(server, 'list_hosts', document=str(big))
+    finally:
+        server.close()
