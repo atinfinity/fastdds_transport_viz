@@ -133,10 +133,9 @@ Foxglove needs an account, the free plan is enough
 ([Getting started](https://docs.foxglove.dev/docs/getting-started)). Then:
 
 1. **Install the extension.** Download the `.foxe`, then drag it onto the Foxglove window, in the
-   desktop app or the web app, or open the Extensions settings and install it as a local
-   extension ([Extensions](https://docs.foxglove.dev/docs/extensions)).
+   desktop app or the web app ([Extensions](https://docs.foxglove.dev/docs/extensions)).
 2. **Open a data source.** The panel goes into a layout; if Foxglove shows none, open a data
-   source: a bag, a connection or a sample. For the [live source](#live-from-transport_viz_web), any data
+   source, such as a bag or a sample. For the [live source](#live-from-transport_viz_web), any data
    source will do; the panel does not read it.
 3. **Add the panel.** Click the add panel button of the top bar, search for **Transport Viz**
    and add it.

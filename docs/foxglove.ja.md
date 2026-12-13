@@ -126,10 +126,9 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 ([Getting started](https://docs.foxglove.dev/docs/getting-started))。その後:
 
 1. **拡張をインストールする。** `.foxe` をダウンロードし、デスクトップアプリでも web アプリでも Foxglove の
-   ウィンドウにドラッグするか、拡張機能 (Extensions) の設定を開いてローカルの拡張としてインストールします
-   ([Extensions](https://docs.foxglove.dev/docs/extensions))。
-2. **データソースを開く。** パネルはレイアウトに置きます。レイアウトが表示されていなければ、bag、接続、
-   サンプルのどれかのデータソースを開きます。[ライブソース](#live-from-transport_viz_web)ではデータソースは何でもよく、
+   ウィンドウにドラッグします ([Extensions](https://docs.foxglove.dev/docs/extensions))。
+2. **データソースを開く。** パネルはレイアウトに置きます。レイアウトが表示されていなければ、bag や
+   サンプルなどのデータソースを開きます。[ライブソース](#live-from-transport_viz_web)ではデータソースは何でもよく、
    パネルはそれを読みません。
 3. **パネルを追加する。** 上部バーのパネル追加ボタンを押し、**Transport Viz** を検索して追加します。
 4. **設定する。** パネルのタイトルバーの設定ボタンを押すと、サイドバーに[設定](#settings)が出ます。
