@@ -448,7 +448,8 @@ def test_transport_viz_web(tmp_path, seen):
         server.stdout.close()
 
 
-def test_a_merged_document_ends_the_stream_with_the_hosts(serve, seen):
+@pytest.mark.parametrize('path', ['/events', '/merged/events'])
+def test_a_merged_document_ends_the_stream_with_the_hosts(serve, seen, path):
     merged = json.loads((pathlib.Path(__file__).parent / 'fixtures' / 'a.merged.json').read_text())
 
     def answer(handler, n):
@@ -457,7 +458,7 @@ def test_a_merged_document_ends_the_stream_with_the_hosts(serve, seen):
         server.wait()
 
     server = serve(answer)
-    seen.start(server.url + '/events')
+    seen.start(server.url + path)
     qt.wait_until(lambda: seen.why)
     assert seen.got == [] and not seen.running
     assert 'hosts: pc, jetson' in seen.why[0]

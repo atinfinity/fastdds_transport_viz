@@ -62,6 +62,8 @@ describe("serverOf", () => {
   it("is the server of a stream, or of one host of a merge server", () => {
     assert.equal(serverOf("http://merge:8765/events"), "http://merge:8765");
     assert.equal(serverOf("http://merge:8765/hosts/pc/events"), "http://merge:8765");
+    assert.equal(serverOf("http://merge:8765/merged/events"), "http://merge:8765");
+    assert.equal(serverOf("http://host/viz/merged/events"), "http://host/viz");
   });
 });
 
