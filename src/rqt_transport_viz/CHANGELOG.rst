@@ -2,8 +2,8 @@
 Changelog for package rqt_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.12.0 (2026-12-13)
+-------------------
 * A host of a merge server opens as it is: ``http://<merge>/hosts/<id>/`` (with or without the last
   ``/``) reads ``/hosts/<id>/events``. A merged document, from a file or from a stream, is not shown
   silently empty: the panel names the hosts and the URL ``http://<merge>/hosts/<id>/``, also when

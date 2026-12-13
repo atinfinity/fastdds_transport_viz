@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+2.12.0 (2026-12-13)
+-------------------
 * Foxglove panel: the Transport column shows a pill in the colour of the web viewer (white text on
   the ``--f-*`` fills, the same in both themes); a ``likely`` pair gets a dashed outline and a
   ``?`` after the name.
