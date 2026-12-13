@@ -1,11 +1,15 @@
 # Copyright 2026 atinfinity
 # SPDX-License-Identifier: Apache-2.0
-"""`ros2 run rqt_transport_viz rqt_transport_viz`: the plugin in a window of its own."""
+"""
+The plugin in a window of its own.
+
+`ros2 run rqt_fastdds_transport_viz rqt_fastdds_transport_viz`.
+"""
 import sys
 
 from rqt_gui.main import Main
 
-PLUGIN = 'rqt_transport_viz.plugin.TransportPlugin'
+PLUGIN = 'rqt_fastdds_transport_viz.plugin.TransportPlugin'
 
 
 def main():

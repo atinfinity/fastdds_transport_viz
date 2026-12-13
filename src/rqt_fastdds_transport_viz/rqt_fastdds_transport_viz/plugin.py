@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The rqt plugin: the widget, its settings and its end."""
 from python_qt_binding.QtCore import QTimer
+from rqt_fastdds_transport_viz.widget import TransportWidget
 from rqt_gui_py.plugin import Plugin
-
-from rqt_transport_viz.widget import TransportWidget
 
 
 class TransportPlugin(Plugin):

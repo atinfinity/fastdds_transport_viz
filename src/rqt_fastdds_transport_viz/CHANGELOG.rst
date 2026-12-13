@@ -1,6 +1,16 @@
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Changelog for package rqt_transport_viz
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Changelog for package rqt_fastdds_transport_viz
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Forthcoming
+-----------
+* The package ``rqt_transport_viz`` is renamed to ``rqt_fastdds_transport_viz`` (#606), as the
+  rosdistro review asked: the panel covers Fast DDS only. This breaks its public API: the Python
+  module, the plugin type ``rqt_fastdds_transport_viz.plugin.TransportPlugin`` and the executable
+  (``ros2 run rqt_fastdds_transport_viz rqt_fastdds_transport_viz``) use the new name, and a saved
+  perspective that has the panel no longer finds it: add the panel again. The panel itself, its
+  label ``Fast DDS Transports`` and its settings are unchanged. A source build must remove
+  ``build/rqt_transport_viz`` and ``install/rqt_transport_viz`` once, or rqt lists the panel twice.
 
 2.12.0 (2026-12-13)
 -------------------

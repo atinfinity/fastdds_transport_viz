@@ -303,7 +303,7 @@ run starts the longest first
 - `fastdds_transport_viz_cli/test/test_graph.py` (pytest): `ros2 transport graph`, the Mermaid and DOT it writes,
   names that try to leave a label, the limit, every file of `web/sample`, and the examples of
   `docs/cli.md` against its output; DOT is run through `dot` where Graphviz is installed. No DDS.
-- `rqt_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
+- `rqt_fastdds_transport_viz/test` (pytest): `test_model.py` (rows and details of documents, every file of
   `web/sample`, the rows of a report of `doctor`, values of the wrong type) and `test_source.py` (a
   file of documents, the events of a stream) need no Qt. `test_stream.py` (a server on the loopback:
   its documents, a lost connection, what is no stream; the events of the real `web/serve.py`) needs it.
@@ -314,7 +314,7 @@ run starts the longest first
   x86_64 job of `rolling.yml`
   ([#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)). By hand, for Jazzy:
   `docker compose --profile gui build gui`, then, after a `colcon build` of the workspace,
-  `docker compose run --rm gui colcon test --packages-select rqt_transport_viz`.
+  `docker compose run --rm gui colcon test --packages-select rqt_fastdds_transport_viz`.
 
 Line coverage of the C++ sources is measured with `scripts/coverage.sh` (a `--coverage`
 build in `build/<distro>/coverage/`, the package's test suite, then `gcovr`; extra `gcovr`
@@ -421,7 +421,7 @@ packages, and `colcon build`, `colcon test` and `colcon test-result --verbose` m
 failure; `ament_xmllint` is the one test left out, because it fetches `package_format3.xsd` over
 http (the build farm has a network for its tests). Last, still offline, each package is built alone
 from a `git archive` of its own directory, in dependency order (`fastdds_transport_viz`,
-`fastdds_transport_viz_cli`, `rqt_transport_viz`) with `-DBUILD_TESTING=OFF`, and the install of
+`fastdds_transport_viz_cli`, `rqt_fastdds_transport_viz`) with `-DBUILD_TESTING=OFF`, and the install of
 `fastdds_transport_viz` must hold `transport_viz_web` and `web/index.html`. A dependency that no
 `package.xml` declares, or a file outside a package's directory, fails the job. The tests run 8 at
 a time, as in the job above, and the job takes 10 to 15 minutes (`timeout-minutes`: 90).
@@ -586,7 +586,7 @@ of the merge of the release pull request. The script has its own tests, on tempo
 The three packages declare REP 2004 Quality Level 3 (Linux only, so with an exception for
 Windows 10): [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md),
 [`fastdds_transport_viz_cli`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md),
-[`rqt_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_transport_viz/QUALITY_DECLARATION.md), and the
+[`rqt_fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_fastdds_transport_viz/QUALITY_DECLARATION.md), and the
 [security policy](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md)
 ([#87](https://github.com/atinfinity/fastdds_transport_viz/issues/87),
 [#315](https://github.com/atinfinity/fastdds_transport_viz/issues/315)). They state facts about

@@ -76,5 +76,5 @@ Source and issues: [github.com/atinfinity/fastdds_transport_viz](https://github.
 Apache-2.0. Quality declarations (REP 2004, Level 3):
 [`fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md),
 [`fastdds_transport_viz_cli`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md),
-[`rqt_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_transport_viz/QUALITY_DECLARATION.md). Vulnerabilities:
+[`rqt_fastdds_transport_viz`](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/rqt_fastdds_transport_viz/QUALITY_DECLARATION.md). Vulnerabilities:
 [SECURITY.md](https://github.com/atinfinity/fastdds_transport_viz/blob/main/SECURITY.md).

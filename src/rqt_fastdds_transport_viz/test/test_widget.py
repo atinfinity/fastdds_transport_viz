@@ -12,12 +12,12 @@ from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtCore import Signal
 from python_qt_binding.QtGui import QPalette
 from python_qt_binding.QtWidgets import QWidget
-from rqt_transport_viz import model
-from rqt_transport_viz import plugin as plugin_module
-from rqt_transport_viz import runner
-from rqt_transport_viz import widget as module
-from rqt_transport_viz.plugin import TransportPlugin
-from rqt_transport_viz.widget import TransportWidget
+from rqt_fastdds_transport_viz import model
+from rqt_fastdds_transport_viz import plugin as plugin_module
+from rqt_fastdds_transport_viz import runner
+from rqt_fastdds_transport_viz import widget as module
+from rqt_fastdds_transport_viz.plugin import TransportPlugin
+from rqt_fastdds_transport_viz.widget import TransportWidget
 from sse_server import event
 from sse_server import head
 from sse_server import Server
@@ -204,7 +204,7 @@ def test_filter_and_problems_only(panel):
 
 
 def test_rows_left_out(panel, monkeypatch):
-    monkeypatch.setattr('rqt_transport_viz.model.MAX_ROWS', 2)
+    monkeypatch.setattr('rqt_fastdds_transport_viz.model.MAX_ROWS', 2)
     show(panel, *two())
     assert [t.text(0) for t in tops(panel)] == [
         '/a', '3 more rows not shown: narrow the filter']

@@ -7,9 +7,9 @@ import pathlib
 
 import pytest
 
-from rqt_transport_viz import model
-from rqt_transport_viz.model import Model
-from rqt_transport_viz.model import text
+from rqt_fastdds_transport_viz import model
+from rqt_fastdds_transport_viz.model import Model
+from rqt_fastdds_transport_viz.model import text
 
 SAMPLES = pathlib.Path(__file__).resolve().parents[3] / 'web' / 'sample'
 

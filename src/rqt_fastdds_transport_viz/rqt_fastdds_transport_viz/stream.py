@@ -11,10 +11,10 @@ from python_qt_binding.QtNetwork import QNetworkAccessManager
 from python_qt_binding.QtNetwork import QNetworkReply
 from python_qt_binding.QtNetwork import QNetworkRequest
 
-from rqt_transport_viz.source import Events
-from rqt_transport_viz.source import is_merged
-from rqt_transport_viz.source import merged_message
-from rqt_transport_viz.source import number
+from rqt_fastdds_transport_viz.source import Events
+from rqt_fastdds_transport_viz.source import is_merged
+from rqt_fastdds_transport_viz.source import merged_message
+from rqt_fastdds_transport_viz.source import number
 
 RETRY_MS = 3000                 # before a new connection, when the stream asks for nothing else
 RETRY_RANGE_MS = (200, 60000)   # of what a stream may ask for

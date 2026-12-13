@@ -146,7 +146,7 @@ is the source of truth; the full list is in the [Roadmap](https://atinfinity.git
 
 ## Quality declaration
 
-[REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md), [`rqt_transport_viz`](src/rqt_transport_viz/QUALITY_DECLARATION.md).
+[REP 2004](https://www.ros.org/reps/rep-2004.html) Quality Level 3, Linux only: [`fastdds_transport_viz`](src/fastdds_transport_viz/QUALITY_DECLARATION.md), [`fastdds_transport_viz_cli`](src/fastdds_transport_viz_cli/QUALITY_DECLARATION.md), [`rqt_fastdds_transport_viz`](src/rqt_fastdds_transport_viz/QUALITY_DECLARATION.md).
 
 ## License
 

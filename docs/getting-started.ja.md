@@ -34,7 +34,7 @@ Kilted は 1.0.0 までの対応で、EOL が 2026 年 12 月のため 1.1.0 以
 ## 1. ビルド {#1-build-it}
 
 `src/` に 3 つのパッケージがあります: `fastdds_transport_viz` (C++ のツール本体)、
-`fastdds_transport_viz_cli` (`ros2 transport` コマンド) と `rqt_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
+`fastdds_transport_viz_cli` (`ros2 transport` コマンド) と `rqt_fastdds_transport_viz` ([rqt パネル](rqt.ja.md))。他の ROS 2 パッケージと同じように colcon
 ワークスペースでビルドします。
 
 ### ネイティブ環境 (推奨) {#native-recommended}
