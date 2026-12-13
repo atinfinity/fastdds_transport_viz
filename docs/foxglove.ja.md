@@ -12,6 +12,8 @@ publish する文書を、foxglove_bridge 経由のライブまたは bag から
 
 ## 表示 {#what-it-shows}
 
+![Foxglove の web アプリで transport_viz_web からライブで読んだ Transport Viz パネル。3 ペアのうち DATA_SHARING と SHM のペアは判定が ok、UDPv4 のペアは reader に共有メモリの transport がないという警告](images/foxglove-panel-live.png)
+
 Foxglove の現在時刻における、トピックの最新の文書を表示します。ライブでは最も新しい文書、bag の再生中はその時点の
 文書なので、transport がデータと一緒に動きます。1 ペア 1 行です:
 
@@ -63,15 +65,17 @@ foxglove_bridge も使わずに文書を直接読むこともできます。**So
 パネルの接続時に最新の文書を、その後は新しい文書を毎回、文書全体で送るので、表は最も新しい文書を表示します。
 Foxglove のタイムライン、再生、シークでは動きません。
 
-サーバーは Foxglove アプリにストリームを読ませる必要があります。`--allow-origin` にアプリのオリジンを付けて
-起動します ([別オリジンのページ](server.ja.md#pages-of-another-origin)):
+web アプリから読むには、サーバーが web アプリにストリームを読ませる必要があります。`--allow-origin` にアプリの
+オリジンを付けて起動します ([別オリジンのページ](server.ja.md#pages-of-another-origin)):
 
 ```
 ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-origin https://app.foxglove.dev
 ```
 
-- **どのオリジンか。** web アプリ `https://app.foxglove.dev` はそのオリジンを送ります。デスクトップアプリの
-  オリジンは Foxglove が文書化していないので、パネルが示します。ストリームを読めないとき、状態の末尾が
+- **どのオリジンか。** web アプリ `https://app.foxglove.dev` はそのオリジンを送ります。macOS のデスクトップ
+  アプリは、`--allow-origin` なしで起動したサーバーのストリームを読めます。デスクトップアプリのオリジンは
+  Foxglove が文書化していないので、別の OS のデスクトップアプリでストリームを読めないときは、パネルがオリジンを
+  示します。状態の末尾が
   `Is transport_viz_web running, with --allow-origin ORIGIN?` になり、`ORIGIN` はパネルが動いているページの
   オリジンです。その値を指定してください。状態にオリジンが出ないときは、アプリのオリジンが不透明 (`null`) で、
   どのサーバーも許可できません (`--allow-origin` は `null` を拒否します)。そのときはトピックを使ってください。
@@ -80,8 +84,11 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
   サーバーが何を許可しても、ブラウザが混在コンテンツとしてブロックします。`localhost` と `127.0.0.1` の
   サーバーはブラウザの例外なので、web アプリは同じコンピュータのサーバー、またはそこへ転送したサーバー
   (`ssh -L 8765:localhost:8765 HOST` で、URL は `http://localhost:8765`) を読めます。別ホストのサーバーには、
-  デスクトップアプリを使うか、foxglove_bridge 経由のトピックを使ってください。新しいブラウザでは、https の
-  ページが `localhost` やローカルネットワークに接続する前に、ユーザーに許可を求めることもあります。
+  デスクトップアプリを使うか、foxglove_bridge 経由のトピックを使ってください。
+- **ローカルネットワークへのアクセス。** Chrome は、web アプリが初めて `localhost` に接続するとき、
+  `app.foxglove.dev` にローカルネットワーク上のデバイスへのアクセスを許可するかを尋ねます。許可するまで
+  バーは `connecting to URL` のままで、許可すると表が埋まります。ブロックしたときは、Chrome のサイト設定
+  (アドレスバー左のアイコン) で許可し直してください。他のブラウザも同じように尋ねることがあります。
 - **URL** は `http://` か `https://` だけで、ユーザー名、クエリ、フラグメントは付けられません。パスは残ります
   (`http://HOST/viz` は `http://HOST/viz/events` を読みます)。それ以外の値は拒否され、パネルは接続せずに
   その理由を表示します。
@@ -90,7 +97,7 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 
 | 状態 | |
 |---|---|
-| `connecting to URL` | パネルがストリームを開き、サーバーを待っています |
+| `connecting to URL` | パネルがストリームを開き、サーバー、またはブラウザが[ローカルネットワークへのアクセス](#live-from-transport_viz_web)を許可するのを待っています |
 | `live` | ストリームが開いています。表はその最新の文書です |
 | `not connected to URL, retrying` | ストリームがまだ開いていません。URL で何も待ち受けていないときなどです。ブラウザが数秒ごとに試し続けます |
 | `connection lost, reconnecting` | 開いていたストリームが切れました。サーバーの指定どおり、ブラウザが 1 秒後に開き直します |
@@ -115,12 +122,18 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 ## インストール {#install}
 
 2.3.0 の次のものからは、各 [リリース](https://github.com/atinfinity/fastdds_transport_viz/releases) に拡張が
-`atinfinity.fastdds-transport-viz-foxglove-X.Y.Z.foxe` として添付されます。ダウンロードして、Foxglove で:
+`atinfinity.fastdds-transport-viz-foxglove-X.Y.Z.foxe` として添付されます。Foxglove にはアカウントが必要で、無料プランで足ります
+([Getting started](https://docs.foxglove.dev/docs/getting-started))。その後:
 
-- `.foxe` ファイルを Foxglove のウィンドウにドラッグする、または
-- 拡張機能 (Extensions) の設定を開き、ローカルの拡張としてインストールする。
-
-その後、パネルの一覧から **Transport Viz** をレイアウトに追加します。
+1. **拡張をインストールする。** `.foxe` をダウンロードし、デスクトップアプリでも web アプリでも Foxglove の
+   ウィンドウにドラッグします ([Extensions](https://docs.foxglove.dev/docs/extensions))。
+2. **データソースを開く。** パネルはレイアウトに置きます。レイアウトが表示されていなければ、bag や
+   サンプルなどのデータソースを開きます。[ライブソース](#live-from-transport_viz_web)ではデータソースは何でもよく、
+   パネルはそれを読みません。
+3. **パネルを追加する。** 上部バーのパネル追加ボタンを押し、**Transport Viz** を検索して追加します。
+4. **設定する。** パネルのタイトルバーの設定ボタンを押すと、サイドバーに[設定](#settings)が出ます。
+   トピックの文書を読むなら **Source** は **Topic** のまま、サーバーから読むなら **Source** を
+   **Live (transport_viz_web)** にして **Server URL** を設定します。
 
 ソースからビルドするには、Node.js 22.18 以降で `foxglove/` の中で: `npm ci && npm run package` が `.foxe` を
 書き、`npm run local-install` がビルドをこのユーザーの Foxglove デスクトップアプリにインストールします

@@ -53,7 +53,7 @@
 ## 別オリジンのページ {#pages-of-another-origin}
 
 ブラウザはページに自分のオリジンの応答しか読ませません。`--allow-origin ORIGIN` を付けると、`ORIGIN` の
-ページ ([Foxglove 拡張](foxglove.ja.md)の[ライブソース](foxglove.ja.md#live-from-transport_viz_web)のための Foxglove アプリなど) も
+ページ ([Foxglove 拡張](foxglove.ja.md)の[ライブソース](foxglove.ja.md#live-from-transport_viz_web)のための Foxglove の web アプリなど) も
 `/latest.json` と `/events` ストリームを読めます
 (CORS、[#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)):
 
