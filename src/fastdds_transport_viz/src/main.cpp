@@ -1913,6 +1913,16 @@ double observation_floor(Options & o)
 // set once rclcpp::init has returned, so a later !rclcpp::ok() means a signal shut it down
 bool g_rclcpp_initialized = false;
 
+// A name typed wrong shows an empty table, which looks like a quiet system (#600).
+template<typename Snapshot>
+void note_no_topic_match(const Snapshot & snap, const Options & o)
+{
+  if (!o.topic_regex.empty() && o.node_regex.empty() && snap.topics.empty()) {
+    std::cerr << "note: no topic matches '" << o.topic_regex << "'"
+              << (o.all ? "" : " (services, actions and raw DDS topics need --all)") << "\n";
+  }
+}
+
 int observe(int argc, char ** argv, Options & o)
 {
   if (o.list_codes) {
@@ -2251,6 +2261,7 @@ int observe(int argc, char ** argv, Options & o)
           fastdds_transport_viz::render_check(report, ropt.color);
         rc = report.exit_code();
       } else {
+        note_no_topic_match(snap, o);
         apply_pair_filter(snap, o, ropt);
         apply_row_order(snap, o, ropt);
         set_width(ropt, o, terminal_columns());   // of now, not of the start

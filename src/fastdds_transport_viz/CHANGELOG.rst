@@ -2,6 +2,11 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* A one-shot run whose ``--topic`` matches no topic prints ``note: no topic matches '<regex>'`` on
+  stderr (#600); stdout and the exit status are as before, and ``--watch`` prints no note.
+
 2.12.0 (2026-12-13)
 -------------------
 * Foxglove panel: the Transport column shows a pill in the colour of the web viewer (white text on
