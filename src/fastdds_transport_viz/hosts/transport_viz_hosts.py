@@ -253,6 +253,9 @@ class Hub:
                 if state == 'unreachable':
                     message = 'the agent of host %s is unreachable: %s' % (
                         entry['id'], entry.get('error') or 'no document yet')
+                elif state == 'incompatible':
+                    message = 'the agent of host %s is incompatible: %s' % (
+                        entry['id'], entry.get('error') or 'unknown reason')
                 else:
                     message = 'the agent of host %s has sent no new document for a while' % \
                         entry['id']
@@ -410,9 +413,10 @@ def serve(args):
     finally:
         hub.stop.set()
         # the handler threads are daemons: let them send ``ended`` before the process exits
-        hub.stream.end('transport_viz_hosts stopped', drain=2)
-        for stream in hub.host_streams.values():
-            stream.end('transport_viz_hosts stopped', drain=2)
+        deadline = time.monotonic() + 2     # one deadline for all the streams
+        for stream in [hub.stream] + list(hub.host_streams.values()):
+            stream.end('transport_viz_hosts stopped',
+                       drain=max(0.0, deadline - time.monotonic()))
         if server is not None:
             server.server_close()
     return 0

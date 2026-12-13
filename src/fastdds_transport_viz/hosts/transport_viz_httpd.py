@@ -124,10 +124,6 @@ def serve_event_stream(handler, stream):
             if seq != seen:
                 seen = seq      # always advance, or wait() would return at once again
                 status, status_seq, latest, doc_seq = stream.snapshot()
-                if status is not None and status_seq != seen_status:
-                    send_sse(handler, 'status', status)
-                    sent = True
-                seen_status = status_seq
                 if latest is not None and doc_seq != seen_doc:
                     seen_doc = doc_seq
                     # the id is the document's number in this server's stream: the
@@ -135,6 +131,10 @@ def serve_event_stream(handler, stream):
                     # by its gaps, and a restarted server by its going down (#218)
                     send_sse(handler, 'document', latest, doc_seq)
                     sent = True
+                if status is not None and status_seq != seen_status:
+                    send_sse(handler, 'status', status)
+                    sent = True
+                seen_status = status_seq
             if not sent and ended is None:
                 handler.wfile.write(b': keep-alive\n\n')   # comment line keeps proxies awake
                 handler.wfile.flush()

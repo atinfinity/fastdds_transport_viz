@@ -537,3 +537,39 @@ def test_host_events_end_on_shutdown(agents, serve):
     wait_for(lambda: sse.documents(), 'the first document')
     server.proc.send_signal(signal.SIGINT)
     wait_for(lambda: [s for s in statuses(sse) if s['state'] == 'ended'], 'the ended status')
+
+
+def test_host_events_stale_keeps_the_document_and_tells_it(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    for step in (1, 2):
+        newer = advanced(doc, step)
+        pc.set_document(newer)
+        wait_for(lambda: ((server.host('pc') or {}).get('document') or {})
+                 .get('observed_at_ns') == newer['observed_at_ns'], 'document %d' % step)
+    old = serve.sse(server, '/hosts/pc/events')
+    server.wait_state('pc', 'stale')
+    wait_for(lambda: statuses(old), 'the stale status')
+    assert statuses(old)[0]['state'] == 'stale'
+    assert old.documents()      # the document stays
+    new = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(new), 'the stale status for a new subscriber')
+    assert statuses(new)[0]['state'] == 'stale'
+    assert new.documents()
+    kinds = [e['event'] for e in list(new.events)]
+    assert kinds.index('document') < kinds.index('status')     # the document first
+
+
+def test_host_events_incompatible_sends_its_reason(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    doc['schema_version'] = 999
+    pc = agents(doc)
+    server = serve([pc.url])
+    server.wait_state('pc', 'incompatible')
+    sse = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(sse), 'the incompatible status')
+    status = statuses(sse)[0]
+    assert status['state'] == 'incompatible'
+    assert 'schema_version 999' in status['message']
+    assert 'no new document' not in status['message']
