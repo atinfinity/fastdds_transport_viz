@@ -35,6 +35,7 @@ build from this repository): `docker run -i --rm --net host --ipc host <image> r
 | Tool | What it runs | What it returns |
 |---|---|---|
 | `list_pairs` | `transport_viz --json`, or reads a saved `document` | a summary (pairs by transport, warning codes, topics without a pair, whether discovery was complete) and a page of pairs: nodes, transport, confidence, reason codes, warnings, measurement |
+| `list_hosts` | reads a saved merged `document` of [`transport_viz_hosts`](multiple-hosts.md) | the hosts and a page of merged rows ([Merged documents](#merged-documents)) |
 | `doctor` | `transport_viz doctor --json`, observing or on a saved `document` | the worst severity, the counts and a page of problems, errors first: code, description, remedy, topics |
 | `explain_code` | `transport_viz --list-codes` | the description and the remedy of a reason code |
 | `diff` | `transport_viz diff --json --changes-only` on two saved documents | the counts and a page of added, changed and removed pairs |
@@ -59,6 +60,28 @@ and `key`. An observation waits for discovery as the command line does: 6 s at m
 A session: "why is `/chatter` not on shared memory?" → `list_pairs {"topic_regex": "^/chatter$"}`
 shows `UDPv4` with the reason code `reader-no-shm-locator` → `explain_code` gives the remedy → after
 restarting the node, `list_pairs` again and `diff` of the two documents shows `UDPv4` → `SHM`.
+
+## Merged documents
+
+A merged document (`transport_viz_hosts --json`, saved to a file) has the transports of several hosts.
+Two tools read it.
+
+- `list_hosts` lists the hosts (id, name, state, clock offset, whether the host has a document,
+  warnings) and a page of merged rows with `seen_by` and the flags `one-sided`, `views-disagree` and
+  `ambiguous`. `head_truncated: true` says that hosts or warnings were left out of that head
+  (`summary.hosts` and `warnings_total` are the full counts); a row with `truncated: true` lost some of its
+  views, `seen_by` or text.
+- `list_pairs` with `host` reads the document of one host of it, in the pages as above; the ids are those of
+  `list_hosts`, and a merged document needs `host`. An error names the hosts when `host` is missing or
+  unknown, and says so when the id is not unique or the host has no document (with its state).
+
+```json
+{"name": "list_hosts", "arguments": {"document": "/home/me/merged.json", "limit": 20}}
+{"name": "list_pairs", "arguments": {"document": "/home/me/merged.json", "host": "jetson"}}
+```
+
+The file has to be in a directory that `--allow-dir` names ([Documents](#the-tools)). How to make it:
+[Multiple hosts](multiple-hosts.md).
 
 ## What it can and cannot do
 

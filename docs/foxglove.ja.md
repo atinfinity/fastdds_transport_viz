@@ -97,6 +97,21 @@ ros2 run fastdds_transport_viz transport_viz_web --stats --interval 1 --allow-or
 | `cannot read URL; retrying in 5 s` | ブラウザが諦めました。サーバーがオリジンを許可していないときです。パネルが 5 秒ごとにストリームを開き直します |
 | `the stream ended: …` | `transport_viz` が終了し、サーバーが止まりました。接続し直すにはソースか URL を変えてください |
 
+## 複数のホスト {#multiple-hosts}
+
+ノードが複数のマシンにあるときは、[`transport_viz_hosts`](multiple-hosts.ja.md) が各ホストの文書を統合して配信します。
+**Source** を **Live (transport_viz_web)** に、**Server URL** を `http://<merge>/hosts/<id>/` (ホストの id は統合した文書にあります) に
+すると、パネルはそのホストを表示します。`/hosts/<id>/events` を読み、表はそのホストの文書です。
+[https と http](#live-from-transport_viz_web) の注意と `--allow-origin` は、他のサーバーと同じです。
+
+- **統合した文書は表示しません。** 統合サーバー自身のアドレスは統合した文書で、パネルは表示しません。
+  ホストの id と、代わりに指定する URL を表示します。
+- **status は警告になります。** サーバーがホストを `stale`、`unreachable`、`incompatible` と伝えると、バーに status つきで
+  そのメッセージを表示します。表は最後の文書を保持し、次の文書が来るまで最新ではないと表示します。
+- ホストの URL への **404** (サーバーがまだそのホストをポーリングしていないとき) は、再接続します。
+
+全ホストの統合表示には [web viewer](web-viewer.ja.md#merged-view) を使ってください。
+
 ## インストール {#install}
 
 2.3.0 の次のものからは、各 [リリース](https://github.com/atinfinity/fastdds_transport_viz/releases) に拡張が

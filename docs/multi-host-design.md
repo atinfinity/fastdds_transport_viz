@@ -1,9 +1,9 @@
 # Multi-host design
 
-**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 done ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)), P3 done ([#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558)) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
+**Status:** P0 done (PC + Jetson, main@7d8c684), P1 done ([#552](https://github.com/atinfinity/fastdds_transport_viz/issues/552)), P2 done ([#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556)), P3 done ([#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558)), P4 done ([#587](https://github.com/atinfinity/fastdds_transport_viz/issues/587)) — tracks [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539).
 
 How to show the transports of several hosts in one place, for example a PC and a Jetson on
-the same domain. Phases P0 to P3 are built; P4 is not (see Phases).
+the same domain. Phases P0 to P4 are built (see Phases).
 Every statement about the tool as it is today links to the page or the source that backs
 it. Every statement about what is not built yet is a proposal and can change in review.
 
@@ -425,7 +425,7 @@ Each phase becomes one issue after review.
 | P1 | The three additions to the agent: the time header, the `agent` object, and the warning for a non-loopback bind. The source of Fast DDS (2.14.x and 3.x) was read for how `host_id` is derived; the result is under Host identity. |
 | P2 | Done in [#556](https://github.com/atinfinity/fastdds_transport_viz/issues/556). Merge library, `transport_viz_hosts --json`, the schema, tests from recorded fixtures (selected P0 documents become fixtures). Includes the `one-sided` flag, the lowest-RTT clock estimate, and the decision on matching by address. |
 | P3 | Done in [#558](https://github.com/atinfinity/fastdds_transport_viz/issues/558). Web viewer. The server (resident `transport_viz_hosts`: `/merged.json`, `/merged/events`, `/hosts/<id>/latest.json`, `stale` / `unreachable`, clock estimate across polls) also serves the viewer; the Merged tab, the host band and the per-host views are in [the web viewer](web-viewer.md#merged-view). Live images from two real hosts are left to P4. |
-| P4 | rqt, Foxglove and MCP; user guide with Japanese translation; verification log on three distributions. |
+| P4 | Done in [#587](https://github.com/atinfinity/fastdds_transport_viz/issues/587). rqt, Foxglove and MCP: `GET /hosts/<id>/events` on the merge server, the panels show one host, `list_hosts` and `list_pairs` with `host` on a saved merged document; user guide with Japanese translation ([Multiple hosts](multiple-hosts.md)). |
 
 ## Alternatives considered
 

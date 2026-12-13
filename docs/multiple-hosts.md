@@ -66,6 +66,20 @@ Open `http://127.0.0.1:8780/?live=merged` (the port you gave). A saved `merged.j
 state and clock offset, a table with one row per pair (Seen by, Flags), and, for a selected row, what each
 host saw side by side. A click on a host chip shows that host's own document.
 
+## 5. Other tools {#other-tools}
+
+The same merge server and the saved document open in the other tools too:
+
+| Where | What to give | What it shows |
+|---|---|---|
+| [Web viewer](web-viewer.md#merged-view) | `http://<merge>/?live=merged` | all hosts: chips, one row per pair, the views side by side |
+| [rqt panel](rqt.md#multiple-hosts), [Foxglove panel](foxglove.md#multiple-hosts) | `http://<merge>/hosts/<id>/` as the Source (rqt) or the Server URL (Foxglove) | one host, as its own document; a merged document is refused with the host ids |
+| [MCP server](mcp.md#merged-documents) | `list_hosts` and `list_pairs` with `host`, on a saved `merged.json` | the hosts and rows of the merge, or one host |
+
+![the web viewer with the merged view of two hosts, live](images/web-viewer-merged-live.jpg)
+
+![the rqt panel with one host of the merge](images/rqt-panel-host.png)
+
 ## Limits {#limits}
 
 - The agents are reached over plain HTTP with no authentication; use a tunnel (step 2). Serving mode
