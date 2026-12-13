@@ -12,7 +12,7 @@ publish する文書を、foxglove_bridge 経由のライブまたは bag から
 
 ## 表示 {#what-it-shows}
 
-![Foxglove の web アプリで transport_viz_web からライブで読んだ Transport Viz パネル。3 ペアのうち DATA_SHARING と SHM のペアは判定が ok、UDPv4 のペアは reader に共有メモリの transport がないという警告](images/foxglove-panel-live.png)
+![Foxglove デスクトップアプリの Transport Viz パネル (ライブ): 3 つのペアの transport を色つきのピル (DATA_SHARING は橙、UDPv4 は青、SHM は緑) で表示](images/foxglove-panel-live.png)
 
 Foxglove の現在時刻における、トピックの最新の文書を表示します。ライブでは最も新しい文書、bag の再生中はその時点の
 文書なので、transport がデータと一緒に動きます。1 ペア 1 行です:

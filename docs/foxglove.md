@@ -12,7 +12,7 @@ viewer; next to rqt there is the [rqt panel](rqt.md).
 
 ## What it shows
 
-![The Transport Viz panel in the Foxglove web app, live from transport_viz_web: three pairs, a DATA_SHARING pair and an SHM pair with an ok verdict, and a UDPv4 pair with the warning that the reader has no shared memory transport](images/foxglove-panel-live.png)
+![The Transport Viz panel in the Foxglove desktop app, live: three pairs with their transports as coloured pills (DATA_SHARING orange, UDPv4 blue, SHM green)](images/foxglove-panel-live.png)
 
 The latest document on the topic at the current time of Foxglove: live, the newest one; when a
 bag plays, the one of that moment, so the transports move with the data. One row per pair:

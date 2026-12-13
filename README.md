@@ -17,6 +17,13 @@ A topic that ends up on UDP when it could have used shared memory or data-sharin
 The [web viewer](docs/web-viewer.md): an arrow per pair of nodes and transport, and what is right or wrong with the
 selected one (above: the detailed view, with the details pane on the right).
 
+The same pairs in the tools you may already have open:
+
+| [rqt panel](docs/rqt.md) | [Foxglove panel](docs/foxglove.md) |
+|---|---|
+| ![The rqt panel: a table of topics and node pairs with their transports, and the Doctor tab listing the reason codes with the fix for the selected one](docs/images/rqt-panel.png) | ![The Transport Viz panel in the Foxglove desktop app, live: three pairs with their transports as coloured pills (DATA_SHARING orange, UDPv4 blue, SHM green)](docs/images/foxglove-panel-live.png) |
+| Next to the other rqt panels, with the Doctor tab. | Live (`foxglove_bridge` or `transport_viz_web`) or from a bag, next to the other Foxglove panels. |
+
 - *Is this topic really on shared memory?* The transport of every writer → reader pair.
 - *Why not?* [Reason codes](docs/glossary.md) for every verdict.
 - *What do I change?* The remedy of each code, and the configuration that applies it.
@@ -133,7 +140,6 @@ is the source of truth; the full list is in the [Roadmap](https://atinfinity.git
 
 - Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)).
 - Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).
-- Foxglove panel with the transport of each pair: built; what is left is a check by hand in the Foxglove app ([#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)).
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)).
 - DDS Security (SROS2) ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)).
 
