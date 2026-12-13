@@ -12,6 +12,10 @@ what to know when reading its output.
   The tool refuses to start on another RMW (exit 1, or 3 from `doctor`, `check` and
   `advise`, naming it); commands that only read saved documents run on any
   that is installed.
+  Nodes on an RMW that does not use DDS, such as `rmw_zenoh_cpp`, never appear: they are
+  not in DDS discovery, and the tool cannot detect or warn about them. A missing row
+  therefore does not mean a missing node; check `RMW_IMPLEMENTATION` in the shell that
+  started the node.
 - **Linux only.** macOS has no `/dev/shm`, and Docker Desktop cannot observe nodes on the
   host.
 - **Run it where the nodes run.** Same domain, same environment variables and XML profile,
