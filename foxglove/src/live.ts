@@ -78,10 +78,13 @@ export interface LiveOptions {
 
 const CLOSED = 2;
 
-/** The server of the stream at `url` (from eventsUrl): without `/events`, or `/hosts/<id>/events`. */
+/**
+ * The server of the stream at `url` (from eventsUrl): without `/events`, `/merged/events` or
+ * `/hosts/<id>/events`.
+ */
 export function serverOf(url: string): string {
   const at = url.indexOf("/hosts/");
-  return at >= 0 ? url.slice(0, at) : url.replace(/\/events$/, "");
+  return at >= 0 ? url.slice(0, at) : url.replace(/(\/merged)?\/events$/, "");
 }
 
 /**

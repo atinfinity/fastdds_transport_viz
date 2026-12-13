@@ -13,7 +13,8 @@ Forthcoming
   URL ``http://<merge>/hosts/<id>/`` reads that host's ``/events``, a merged document says which
   hosts it has and the URL of one host (not an empty table), a ``stale`` or ``unreachable`` status
   is a warning that keeps the last document (only ``ended`` ends the stream), and a 404 for a host
-  is retried until the merge server has polled it.
+  is retried until the merge server has polled it. Read from ``/merged/events``, the merged
+  document names ``http://<merge>/hosts/<id>/`` too.
 * Web viewer Problems tab and junction sample (#566): a document written before severities lists
   only its warnings until the ``reason`` kind is ticked, so normal reasons such as
   ``both-shm-locators`` are no longer shown as problems; ``web/sample/junction.json`` no longer says

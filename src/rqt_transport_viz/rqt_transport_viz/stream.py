@@ -141,7 +141,10 @@ class Stream(QObject):
     def _base(self):
         """Return the server of the URL, for the URL of a host to show."""
         url = self._url or ''
-        return url[:url.index('/hosts/')] if '/hosts/' in url else url.rpartition('/')[0]
+        if '/hosts/' in url:
+            return url[:url.index('/hosts/')]
+        url = url.rpartition('/')[0]
+        return url[:-len('/merged')] if url.endswith('/merged') else url
 
     def _known(self, ident):
         """Return whether a document is the one before it, by the number web/serve.py gives it."""
