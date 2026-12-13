@@ -18,17 +18,46 @@ class Stream:
         self.latest = None
         self.seq = 0
         self.ended = None          # message once the producer has stopped
+        self.doc_seq = 0           # seq of the document in ``latest``
+        self.status = None         # a host state to tell subscribers (dict), or None
+        self.status_seq = 0        # counts the status changes
+        self.listeners = 0         # subscribers inside serve_event_stream
         self.cond = threading.Condition()
 
     def push(self, doc):
         with self.cond:
             self.latest = doc
             self.seq += 1
+            self.doc_seq = self.seq
+            self.status = None
+            self.status_seq += 1
             self.cond.notify_all()
 
-    def end(self, message):
+    def set_status(self, status, keep_document):
+        """Tell the subscribers a host state; the document stays only if ``keep_document``."""
+        with self.cond:
+            if not keep_document:
+                self.latest = None
+            self.status = status
+            self.status_seq += 1
+            self.seq += 1
+            self.cond.notify_all()
+
+    def snapshot(self):
+        """Return (status, status_seq, latest, doc_seq) as one consistent set."""
+        with self.cond:
+            return self.status, self.status_seq, self.latest, self.doc_seq
+
+    def end(self, message, drain=0):
+        """Mark the stream ended; wait up to ``drain`` s until subscribers have been told."""
         with self.cond:
             self.ended = message
+            self.cond.notify_all()
+            self.cond.wait_for(lambda: self.listeners == 0, drain)
+
+    def listen(self, delta):
+        with self.cond:
+            self.listeners += delta
             self.cond.notify_all()
 
     def wait(self, seen_seq, timeout):
@@ -85,16 +114,28 @@ def serve_event_stream(handler, stream):
     handler.wfile.write(b'retry: 1000\n\n')
     handler.wfile.flush()
     seen = 0
+    seen_status = 0
+    seen_doc = 0
+    stream.listen(1)
     try:
         while True:
-            seq, latest, ended = stream.wait(seen, timeout=15)
-            if seq != seen and latest is not None:
-                seen = seq
-                # the id is the document's number in this server's stream: the
-                # viewer's history counts the documents a slow client skipped
-                # by its gaps, and a restarted server by its going down (#218)
-                send_sse(handler, 'document', latest, seq)
-            elif ended is None:
+            seq, _, ended = stream.wait(seen, timeout=15)
+            sent = False
+            if seq != seen:
+                seen = seq      # always advance, or wait() would return at once again
+                status, status_seq, latest, doc_seq = stream.snapshot()
+                if latest is not None and doc_seq != seen_doc:
+                    seen_doc = doc_seq
+                    # the id is the document's number in this server's stream: the
+                    # viewer's history counts the documents a slow client skipped
+                    # by its gaps, and a restarted server by its going down (#218)
+                    send_sse(handler, 'document', latest, doc_seq)
+                    sent = True
+                if status is not None and status_seq != seen_status:
+                    send_sse(handler, 'status', status)
+                    sent = True
+                seen_status = status_seq
+            if not sent and ended is None:
                 handler.wfile.write(b': keep-alive\n\n')   # comment line keeps proxies awake
                 handler.wfile.flush()
             if ended is not None:
@@ -102,3 +143,5 @@ def serve_event_stream(handler, stream):
                 return
     except (BrokenPipeError, ConnectionResetError):
         return   # client went away
+    finally:
+        stream.listen(-1)   # after the ended status is out: lets end() return

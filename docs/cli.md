@@ -1502,6 +1502,7 @@ estimate across polls; `--samples` is then the number of recent GETs the estimat
 | `/merged.json` | the merged document; 503 until the first merge exists |
 | `/merged/events` | Server-Sent Events: the merged document, sent again only when it changed apart from `observed_at_ns` |
 | `/hosts/<id>/latest.json` | the document of one agent, unchanged; 404 for an unknown `id`, 503 while that agent has no document |
+| `/hosts/<id>/events` | Server-Sent Events: the same document of one agent, sent on connect and again only when that agent's document changed; 404 for an unknown `id`. When the agent turns `stale` or `unreachable`, a `status` event `{"state", "message"}` is sent once and the stream stays open (a new subscriber gets it first); when the agent is back, a `document` event follows. `ended` means the server stopped. The route is 404 until the first successful poll of that agent after the server starts, so clients retry |
 | `/` | 302 to `/index.html?live=merged` when the web viewer is found (`web/` next to the source tree or the installed `share/<pkg>/web`); 404 with a text note otherwise |
 | the viewer's static files (`/index.html`, `/merged.js`, ...) | served read-only when the viewer is found; what the install excludes (`serve.py`, `README.md`, `test/`, `*.d.ts`) is 404 |
 | anything else, including `/latest.json`, `/events`, `/metrics` | 404 |

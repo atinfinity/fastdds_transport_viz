@@ -106,9 +106,9 @@ class Server:
 class Sse:
     """A reader of /merged/events that collects the raw text and the parsed events."""
 
-    def __init__(self, server):
+    def __init__(self, server, path='/merged/events'):
         self.conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=30)
-        self.conn.request('GET', '/merged/events')
+        self.conn.request('GET', path)
         self.response = self.conn.getresponse()
         self.raw = ''
         self.events = []
@@ -184,7 +184,8 @@ def serve():
         made.append(Server(*args, **kwargs))
         return made[-1]
 
-    make.sse = lambda server: streams.append(Sse(server)) or streams[-1]
+    make.sse = lambda server, path='/merged/events': streams.append(Sse(server, path)) or \
+        streams[-1]
     yield make
     for s in streams:
         s.close()
@@ -269,6 +270,56 @@ def test_host_route(agents, serve):
     assert server.get('/hosts/nobody/latest.json')[0] == 404
     server.wait_state('127.0.0.1:%d' % down.port, 'unreachable')
     assert server.get('/hosts/127.0.0.1:%d/latest.json' % down.port)[0] == 503
+
+
+def test_host_events_stream_per_host(agents, serve):
+    pc_doc = document('pc', 'a-pc.json')
+    jet_doc = document('jetson', 'a-jetson.json')
+    pc = agents(pc_doc, time_header=False)
+    jet = agents(jet_doc, time_header=False)
+    server = serve([pc.url, jet.url])
+    server.wait_state('pc', 'connected')
+    server.wait_state('jetson', 'connected')
+    pc_sse = serve.sse(server, '/hosts/pc/events')
+    jet_sse = serve.sse(server, '/hosts/jetson/events')
+    wait_for(lambda: pc_sse.documents() and jet_sse.documents(), 'the first events')
+    assert pc_sse.raw.startswith('retry: 1000\n')
+    assert pc_sse.documents()[0]['data'] == pc_doc    # the current document on connect
+    assert jet_sse.documents()[0]['data'] == jet_doc
+    newer = advanced(pc_doc, 1)
+    pc.set_document(newer)
+    wait_for(lambda: pc_sse.documents()[-1]['data'] == newer, 'the new pc document')
+    assert json.loads(server.get('/hosts/pc/latest.json')[2]) == newer
+    count = len(jet_sse.documents())
+    time.sleep(1.2)
+    assert len(jet_sse.documents()) == count          # only pc changed
+    assert [e['data'] for e in jet_sse.documents()] == [jet_doc]
+    assert len(pc_sse.documents()) == 2
+
+
+def test_host_events_unknown_id_and_no_document(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    down = agents(document('jetson', 'a-jetson.json'), status=503)
+    server = serve([pc.url, down.url])
+    server.wait_state('pc', 'connected')
+    status, response, body = server.get('/hosts/nobody/events')
+    assert status == 404
+    assert b'/hosts/<id>/events' in body
+    down_id = '127.0.0.1:%d' % down.port
+    server.wait_state(down_id, 'unreachable')
+    sse = serve.sse(server, '/hosts/%s/events' % down_id)
+    assert sse.response.status == 200
+    time.sleep(1.0)
+    assert sse.documents() == []            # no document yet: nothing to send
+
+
+def test_other_404_points_to_the_host_routes(agents, serve, tmp_path):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url], script=copy_tool(tmp_path, True))
+    assert b'/hosts/<id>/events' in server.get('/events')[2]
+    assert b'/hosts/<id>/latest.json' in server.get('/latest.json')[2]
+    server.wait_state('pc', 'connected')
+    assert b'/hosts/<id>/latest.json' in server.get('/hosts/x/latest.json')[2]
 
 
 def test_stale_keeps_the_pairs(agents, serve):
@@ -447,3 +498,78 @@ def test_port_in_use_exits_1(agents, serve):
                           timeout=30)
     assert done.returncode == 1
     assert 'cannot listen' in done.stderr
+
+
+def statuses(sse):
+    return [e['data'] for e in list(sse.events) if e.get('event') == 'status']
+
+
+def test_host_events_report_unreachable_and_recovery(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    old = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: old.documents(), 'the first document')
+    pc.stop()
+    server.wait_state('pc', 'unreachable')
+    wait_for(lambda: statuses(old), 'the unreachable status on the open stream')
+    assert statuses(old)[0]['state'] == 'unreachable'
+    assert 'pc' in statuses(old)[0]['message']
+    new = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(new), 'the status for a new subscriber')
+    assert statuses(new)[0]['state'] == 'unreachable'
+    time.sleep(1.0)
+    assert new.documents() == []
+    assert new.raw.count(': keep-alive') <= 2      # waiting, not spinning
+    assert len(statuses(old)) == 1 and len(statuses(new)) == 1   # once per change
+    pc.set_document(advanced(doc, 3))
+    pc.start()
+    wait_for(lambda: new.documents(), 'a document after recovery')
+    wait_for(lambda: len(old.documents()) >= 2, 'a document after recovery on the old stream')
+
+
+def test_host_events_end_on_shutdown(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    sse = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: sse.documents(), 'the first document')
+    server.proc.send_signal(signal.SIGINT)
+    wait_for(lambda: [s for s in statuses(sse) if s['state'] == 'ended'], 'the ended status')
+
+
+def test_host_events_stale_keeps_the_document_and_tells_it(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    for step in (1, 2):
+        newer = advanced(doc, step)
+        pc.set_document(newer)
+        wait_for(lambda: ((server.host('pc') or {}).get('document') or {})
+                 .get('observed_at_ns') == newer['observed_at_ns'], 'document %d' % step)
+    old = serve.sse(server, '/hosts/pc/events')
+    server.wait_state('pc', 'stale')
+    wait_for(lambda: statuses(old), 'the stale status')
+    assert statuses(old)[0]['state'] == 'stale'
+    assert old.documents()      # the document stays
+    new = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(new), 'the stale status for a new subscriber')
+    assert statuses(new)[0]['state'] == 'stale'
+    assert new.documents()
+    kinds = [e['event'] for e in list(new.events)]
+    assert kinds.index('document') < kinds.index('status')     # the document first
+
+
+def test_host_events_incompatible_sends_its_reason(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    doc['schema_version'] = 999
+    pc = agents(doc)
+    server = serve([pc.url])
+    server.wait_state('pc', 'incompatible')
+    sse = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(sse), 'the incompatible status')
+    status = statuses(sse)[0]
+    assert status['state'] == 'incompatible'
+    assert 'schema_version 999' in status['message']
+    assert 'no new document' not in status['message']
