@@ -9,11 +9,11 @@ import time
 from fastdds_transport_viz_cli.api import find_binary
 import need_qt as qt
 import pytest
-from rqt_transport_viz import model
-from rqt_transport_viz import runner as module
-from rqt_transport_viz.runner import arguments
-from rqt_transport_viz.runner import Doctor
-from rqt_transport_viz.runner import Runner
+from rqt_fastdds_transport_viz import model
+from rqt_fastdds_transport_viz import runner as module
+from rqt_fastdds_transport_viz.runner import arguments
+from rqt_fastdds_transport_viz.runner import Doctor
+from rqt_fastdds_transport_viz.runner import Runner
 
 assert qt.APP                   # QProcess needs an application
 

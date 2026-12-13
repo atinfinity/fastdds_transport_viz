@@ -34,7 +34,7 @@ December 2026; the `1.0.0` tag still builds and runs there.
 ## 1. Build it
 
 Three packages live in `src/`: `fastdds_transport_viz` (the C++ tool), `fastdds_transport_viz_cli`
-(the `ros2 transport` command) and `rqt_transport_viz` (the [rqt panel](rqt.md)). Build them in a colcon workspace like any other ROS 2
+(the `ros2 transport` command) and `rqt_fastdds_transport_viz` (the [rqt panel](rqt.md)). Build them in a colcon workspace like any other ROS 2
 package.
 
 ### Native (recommended)

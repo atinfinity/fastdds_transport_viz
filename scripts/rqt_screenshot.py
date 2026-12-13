@@ -23,7 +23,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from python_qt_binding.QtCore import QObject  # noqa: E402
 from python_qt_binding.QtCore import Signal  # noqa: E402
 from python_qt_binding.QtWidgets import QApplication  # noqa: E402
-from rqt_transport_viz.widget import TransportWidget  # noqa: E402
+from rqt_fastdds_transport_viz.widget import TransportWidget  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 

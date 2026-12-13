@@ -23,7 +23,7 @@ def test_the_class_exists():
     classes = [n for n in ast.parse(source.read_text()).body if isinstance(n, ast.ClassDef)]
     assert [c.name for c in classes] == [name]
     assert plugin.get('base_class_type') == 'rqt_gui_py::Plugin'
-    assert constant(ROOT / 'rqt_transport_viz' / 'main.py', 'PLUGIN') == plugin.get('type')
+    assert constant(ROOT / 'rqt_fastdds_transport_viz' / 'main.py', 'PLUGIN') == plugin.get('type')
 
 
 def test_the_package_exports_it():

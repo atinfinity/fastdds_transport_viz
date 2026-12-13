@@ -4,7 +4,7 @@
 from setuptools import find_packages
 from setuptools import setup
 
-package_name = 'rqt_transport_viz'
+package_name = 'rqt_fastdds_transport_viz'
 
 setup(
     name=package_name,
@@ -27,7 +27,7 @@ setup(
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
-            'rqt_transport_viz = rqt_transport_viz.main:main',
+            'rqt_fastdds_transport_viz = rqt_fastdds_transport_viz.main:main',
         ],
     },
 )

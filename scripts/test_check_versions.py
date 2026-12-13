@@ -54,8 +54,8 @@ class CheckVersions(unittest.TestCase):
         version = check_versions.versions(self.root)[0][1]
         for path, old in (
                 ('src/fastdds_transport_viz_cli/package.xml', f'<version>{version}</version>'),
-                ('src/rqt_transport_viz/setup.py', f"version='{version}'"),
-                ('src/rqt_transport_viz/CHANGELOG.rst', f'{version} ('),
+                ('src/rqt_fastdds_transport_viz/setup.py', f"version='{version}'"),
+                ('src/rqt_fastdds_transport_viz/CHANGELOG.rst', f'{version} ('),
                 ('.release-please-manifest.json', f'"{version}"'),
                 ('foxglove/package.json', f'"version": "{version}"')):
             with self.subTest(path=path):
@@ -73,7 +73,7 @@ class CheckVersions(unittest.TestCase):
         self.assertEqual(self.run_main(self.root)[0], 0)
 
     def test_a_changelog_one_release_behind_fails(self):
-        path = 'src/rqt_transport_viz/CHANGELOG.rst'
+        path = 'src/rqt_fastdds_transport_viz/CHANGELOG.rst'
         version = check_versions.versions(self.root)[0][1]
         full = os.path.join(self.root, path)
         with open(full, encoding='utf-8') as file:

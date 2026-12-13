@@ -5,12 +5,12 @@ import json
 import os
 
 import pytest
-from rqt_transport_viz import source as module
-from rqt_transport_viz.source import Events
-from rqt_transport_viz.source import events_url
-from rqt_transport_viz.source import frame
-from rqt_transport_viz.source import is_url
-from rqt_transport_viz.source import load
+from rqt_fastdds_transport_viz import source as module
+from rqt_fastdds_transport_viz.source import Events
+from rqt_fastdds_transport_viz.source import events_url
+from rqt_fastdds_transport_viz.source import frame
+from rqt_fastdds_transport_viz.source import is_url
+from rqt_fastdds_transport_viz.source import load
 import test_model as docs
 
 needs_samples = pytest.mark.skipif(not docs.SAMPLES.is_dir(), reason='no web/sample here')

@@ -1,6 +1,6 @@
 # rqt panel
 
-`rqt_transport_viz` is a plugin of [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html):
+`rqt_fastdds_transport_viz` is a plugin of [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html):
 the writer -> reader pairs, the transport of each and its problems, updated while the nodes run and
 next to the other panels of rqt. It starts `transport_viz --watch --json` and shows what that prints,
 so it tells the same as the [command line](cli.md); for a graph, a history and recordings there is the
@@ -15,7 +15,7 @@ The package is built with the others ([Getting started](getting-started.md#nativ
 installs rqt, which a desktop installation has. The published Docker image does not have it.
 
 ```bash
-ros2 run rqt_transport_viz rqt_transport_viz    # a window of its own
+ros2 run rqt_fastdds_transport_viz rqt_fastdds_transport_viz    # a window of its own
 rqt --force-discover                            # in rqt: Plugins > Introspection > Fast DDS Transports
 ```
 

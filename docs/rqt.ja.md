@@ -2,7 +2,7 @@
 
 > 英語版が正です。この文書は 2026-12-03 時点の英語版に対応しています。
 
-`rqt_transport_viz` は [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html) のプラグインです。
+`rqt_fastdds_transport_viz` は [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html) のプラグインです。
 writer -> reader のペア、それぞれの transport と問題を、ノードの実行中に更新しながら、rqt の他のパネルと並べて
 表示します。`transport_viz --watch --json` を起動してその出力を表示するので、内容は [コマンドライン](cli.ja.md) と
 同じです。グラフ、履歴、録画には [web viewer](web-viewer.ja.md) があります。保存した文書、録画、別のホストの
@@ -16,7 +16,7 @@ writer -> reader のペア、それぞれの transport と問題を、ノード�
 入れます (desktop のインストールには含まれています)。公開している Docker イメージには入っていません。
 
 ```bash
-ros2 run rqt_transport_viz rqt_transport_viz    # 単独のウィンドウ
+ros2 run rqt_fastdds_transport_viz rqt_fastdds_transport_viz    # 単独のウィンドウ
 rqt --force-discover                            # rqt の中: Plugins > Introspection > Fast DDS Transports
 ```
 

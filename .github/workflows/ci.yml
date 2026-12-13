@@ -109,7 +109,7 @@ jobs:
         # weekly rolling.yml run (#79). arm64 blocks pull requests like x86_64 does.
         # rmw_fastrtps_dynamic_cpp (#73): same suite on the released distros, x86_64 only;
         # it blocks pull requests like the default RMW does.
-        # gui: rqt_transport_viz with Qt, once per Qt: 5 on Humble (and Jazzy), 6 on Lyrical
+        # gui: rqt_fastdds_transport_viz with Qt, once per Qt: 5 on Humble (and Jazzy), 6 on Lyrical
         # (#258); these two rows of the base matrix get the key.
         include:
           - distro: humble

@@ -114,7 +114,7 @@ Done:
   [#284](https://github.com/atinfinity/fastdds_transport_viz/issues/284),
   [#285](https://github.com/atinfinity/fastdds_transport_viz/issues/285),
   [#286](https://github.com/atinfinity/fastdds_transport_viz/issues/286)
-- The rqt panel `rqt_transport_viz` —
+- The rqt panel `rqt_fastdds_transport_viz` —
   [#258](https://github.com/atinfinity/fastdds_transport_viz/issues/258)
 - Release 2.2.0: `doctor`, `check`, `advise`, `whatif`, the kernel counters and the
   discovery load, the simple view, filters, sort, grouping and `--matrix`, the rqt panel,

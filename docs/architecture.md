@@ -39,7 +39,7 @@ flowchart LR
     RT --> TTY["terminal / --watch"]
     RJ --> CLI["ros2 transport (execs the binary)"]
     RJ --> WEB["transport_viz_web → src/fastdds_transport_viz/web/index.html"]
-    RJ --> RQT["rqt_transport_viz (rqt panel)"]
+    RJ --> RQT["rqt_fastdds_transport_viz (rqt panel)"]
     RC --> CSV["--csv: spreadsheets, pandas"]
 ```
 
@@ -52,7 +52,7 @@ Three packages:
   terminal handling and exit codes are the binary's. `mcp` runs the binary per call, and `bag`
   (a recording into a rosbag2 bag) and `unbag` (the way back) do not run it. `TRANSPORT_VIZ_BINARY` overrides the
   lookup (used by its tests with a fake binary).
-- `rqt_transport_viz` (Python): an rqt panel ([rqt.md](rqt.md)) that runs
+- `rqt_fastdds_transport_viz` (Python): an rqt panel ([rqt.md](rqt.md)) that runs
   `transport_viz --watch --json` and shows its documents. `model.py` is the only file that reads
   them and has no Qt in it; `runner.py` is the child process, `widget.py` the panel. `source.py`
   (no Qt) reads a file of documents and the events of a stream, and `stream.py` is the connection
@@ -399,8 +399,8 @@ src/fastdds_transport_viz_cli/
   test/                            pytest with a fake binary (test_cli.py), flake8/pep257,
                                    live launch test (test_list_live.py)
   fastdds_transport_viz_cli/testing.py         assert_transport etc. for tests: runs check/doctor --json
-src/rqt_transport_viz/
-  rqt_transport_viz/               model.py (document -> rows, no Qt), runner.py (the child),
+src/rqt_fastdds_transport_viz/
+  rqt_fastdds_transport_viz/    model.py (document -> rows, no Qt), runner.py (the child),
                                    source.py (a file, the events of a stream, no Qt), stream.py
                                    (/events of a transport_viz_web), widget.py, plugin.py, main.py
   test/                            test_model.py and test_source.py without Qt, test_runner.py,
@@ -496,7 +496,7 @@ docs/, zensical.toml               this site (English source, *.ja.md translatio
 - **A new table column**: `render_table.cpp` builds header and rows as vectors of cells;
   add the cell in the topic row, the pair row and the ghost row, and mirror it in
   `web/app.js` (`COLUMNS`) if the web table should show it too.
-- **A new key of the document in the rqt panel**: read it in `rqt_transport_viz/model.py`, where
+- **A new key of the document in the rqt panel**: read it in `rqt_fastdds_transport_viz/model.py`, where
   it may be absent or of another type, and let `text()` cut every string of it.
 - **Another verification scenario**: a launch test in `test/launch/` (helpers in
   `_common.py`) for one-host cases, or a service in `compose.yaml` plus a

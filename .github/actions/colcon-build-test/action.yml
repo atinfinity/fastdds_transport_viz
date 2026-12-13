@@ -19,7 +19,7 @@ inputs:
   gui:
     description: >-
       'true' installs rqt (about 90 s and 500 MB or more; already on a GUI deps image) and runs
-      the tests of rqt_transport_viz that need Qt; otherwise they are left out (#258)
+      the tests of rqt_fastdds_transport_viz that need Qt; otherwise they are left out (#258)
     required: false
     default: 'false'
   test:

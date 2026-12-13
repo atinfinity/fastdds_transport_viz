@@ -23,20 +23,20 @@ from python_qt_binding.QtWidgets import QTreeWidgetItem
 from python_qt_binding.QtWidgets import QVBoxLayout
 from python_qt_binding.QtWidgets import QWidget
 
-from rqt_transport_viz.model import HOLD
-from rqt_transport_viz.model import MAX_LONG
-from rqt_transport_viz.model import Model
-from rqt_transport_viz.model import report
-from rqt_transport_viz.model import text
-from rqt_transport_viz.runner import arguments
-from rqt_transport_viz.runner import Doctor
-from rqt_transport_viz.runner import Runner
-from rqt_transport_viz.source import events_url
-from rqt_transport_viz.source import frame
-from rqt_transport_viz.source import is_url
-from rqt_transport_viz.source import load
-from rqt_transport_viz.source import shown
-from rqt_transport_viz.stream import Stream
+from rqt_fastdds_transport_viz.model import HOLD
+from rqt_fastdds_transport_viz.model import MAX_LONG
+from rqt_fastdds_transport_viz.model import Model
+from rqt_fastdds_transport_viz.model import report
+from rqt_fastdds_transport_viz.model import text
+from rqt_fastdds_transport_viz.runner import arguments
+from rqt_fastdds_transport_viz.runner import Doctor
+from rqt_fastdds_transport_viz.runner import Runner
+from rqt_fastdds_transport_viz.source import events_url
+from rqt_fastdds_transport_viz.source import frame
+from rqt_fastdds_transport_viz.source import is_url
+from rqt_fastdds_transport_viz.source import load
+from rqt_fastdds_transport_viz.source import shown
+from rqt_fastdds_transport_viz.stream import Stream
 
 COLUMNS = ('Name', 'Transport', 'Confidence', 'Measured', 'Latency', 'Hz', 'Codes', 'Change')
 WIDTHS = (340, 110, 100, 100, 80, 60, 260)

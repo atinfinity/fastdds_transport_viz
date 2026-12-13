@@ -64,7 +64,7 @@ flowchart LR
 
 1. **CHANGELOGs.** Go through `git log vX.Y.Z..main` (the last tag) and add a `Forthcoming`
    entry for every user-visible change that lacks one, in the `CHANGELOG.rst` of
-   `src/fastdds_transport_viz`, `src/fastdds_transport_viz_cli` and `src/rqt_transport_viz`.
+   `src/fastdds_transport_viz`, `src/fastdds_transport_viz_cli` and `src/rqt_fastdds_transport_viz`.
 2. **Version.** Check the version in the title of the release pull request against the
    `semver` rules of the
    [quality declaration](https://github.com/atinfinity/fastdds_transport_viz/blob/main/src/fastdds_transport_viz/QUALITY_DECLARATION.md#api-stability-policy-1iv)
@@ -122,7 +122,7 @@ flowchart LR
 - **Without release-please.** Make the release pull request by hand on a `release/X.Y.Z`
   branch:
   - set the version in the three `src/*/package.xml`, in `src/fastdds_transport_viz_cli/setup.py` and
-    `src/rqt_transport_viz/setup.py`, in `foxglove/package.json` and the two `version` of
+    `src/rqt_fastdds_transport_viz/setup.py`, in `foxglove/package.json` and the two `version` of
     `foxglove/package-lock.json`, and in `.release-please-manifest.json`, so that the next
     release is counted from this one;
   - date the CHANGELOGs with

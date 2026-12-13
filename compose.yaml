@@ -486,7 +486,7 @@ services:
     shm_size: 2gb
     command: bash /ws/docker/scale_load.sh
 
-  # rqt and the Qt tests of rqt_transport_viz, without a display (#258, docs/development.md)
+  # rqt and the Qt tests of rqt_fastdds_transport_viz, without a display (#258, docs/development.md)
   gui:
     <<: *base
     profiles: [gui]

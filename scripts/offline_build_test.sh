@@ -28,7 +28,7 @@
 set -euo pipefail
 distro="${1:?usage: $0 <distro>}"
 repo="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
-packages=(fastdds_transport_viz fastdds_transport_viz_cli rqt_transport_viz)   # dependency order
+packages=(fastdds_transport_viz fastdds_transport_viz_cli rqt_fastdds_transport_viz)   # dependency order
 base="ros:$distro"
 tag="ftv-offline-$distro-$$"
 image="$tag:deps"

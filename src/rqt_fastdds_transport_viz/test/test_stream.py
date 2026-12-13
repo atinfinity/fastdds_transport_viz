@@ -11,11 +11,11 @@ import time
 
 import need_qt as qt
 import pytest
-from rqt_transport_viz import source
-from rqt_transport_viz import stream as module
-from rqt_transport_viz.stream import AGAIN
-from rqt_transport_viz.stream import CONNECTING
-from rqt_transport_viz.stream import Stream
+from rqt_fastdds_transport_viz import source
+from rqt_fastdds_transport_viz import stream as module
+from rqt_fastdds_transport_viz.stream import AGAIN
+from rqt_fastdds_transport_viz.stream import CONNECTING
+from rqt_fastdds_transport_viz.stream import Stream
 from sse_server import event
 from sse_server import head
 from sse_server import Server
