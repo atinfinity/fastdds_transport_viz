@@ -2180,3 +2180,27 @@ def test_names_from_a_document_are_printable(tmp_path):
             assert r.returncode == status, (args, color, r)
             assert_printable(r, args)
             assert shown in r.stdout + r.stderr, (args, color, r)
+
+
+def test_topic_matching_nothing_says_so_on_stderr_only():
+    """A --topic that keeps no topic leaves a note on stderr; stdout and status stay (#600)."""
+    plain = run('--json', '--timeout', '0.5', '--quiet', '0')
+    r = run('--json', '--topic', '^/no_such_topic_600$', '--timeout', '0.5', '--quiet', '0')
+    assert r.returncode == plain.returncode == 0, r
+    assert ("note: no topic matches '^/no_such_topic_600$' "
+            '(services, actions and raw DDS topics need --all)') in r.stderr
+    assert json.loads(r.stdout)['topics'] == []
+    assert 'no topic matches' not in plain.stderr
+    # with --all the hint about services is left out
+    r = run('--json', '--all', '--topic', '^/no_such_topic_600$',
+            '--timeout', '0.5', '--quiet', '0')
+    assert "note: no topic matches '^/no_such_topic_600$'\n" in r.stderr
+    # with --node the note is not printed
+    r = run('--json', '--node', '^/no_such_node_600$', '--topic', '^/no_such_topic_600$',
+            '--timeout', '0.5', '--quiet', '0')
+    assert 'no topic matches' not in r.stderr, r
+
+
+def test_topic_note_is_not_printed_for_saved_documents():
+    r = run('diff', BEFORE, AFTER, '--topic', '^/no_such_topic_600$')
+    assert 'no topic matches' not in r.stderr, r

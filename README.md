@@ -29,7 +29,7 @@ The table names the cause and the fix; restarted without that variable, the pair
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
 $ FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list --topic '^/chatter$'
+$ ros2 transport list /chatter
 TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 /chatter  1     1     UDPv4 x1   warning
   ! /talker@local -> /listener@local: same host, but the reader has no shared
@@ -39,7 +39,7 @@ TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 …
 $ pkill listener
 $ ros2 run demo_nodes_cpp listener &> /dev/null &
-$ ros2 transport list --topic '^/chatter$'
+$ ros2 transport list /chatter
 TOPIC     PUBS  SUBS  TRANSPORT  VERDICT
 /chatter  1     1     SHM x1     ok: shared memory
 …
@@ -56,7 +56,7 @@ With Docker, in a container with two demo nodes of its own (one line at a time):
 ```
 docker run --rm -it ghcr.io/atinfinity/fastdds_transport_viz:jazzy bash
 ros2 run demo_nodes_cpp talker &> /dev/null & ros2 run demo_nodes_cpp listener &> /dev/null &
-ros2 transport list -v --explain --topic '^/chatter$'
+ros2 transport list -v --explain /chatter
 ```
 
 The pair is `SHM`, with the reason codes explained below the table. For your own nodes, on the

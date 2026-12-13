@@ -11,7 +11,7 @@
 **`list`**: ドメインを観測してペアを表示 ([オプション](#options))
 
 ```
-ros2 transport list [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
+ros2 transport list [TOPIC ...] [--domain N] [--timeout S] [--quiet S] [--topic REGEX] [--node REGEX]
                     [--problems] [--transport LIST] [--code LIST] [--sort KEY] [--top N]
                     [--all] [--no-fold] [-v] [--explain] [--locators] [--advise] [--stats]
                     [--json | --csv] [--color auto|always|never] [--view simple|detailed]
@@ -175,7 +175,7 @@ detailed 表示 (このページの以下の説明) は、すべてのトピッ�
 transport、latency、rate、loss を出し、理由コードは問題のあるときだけ出します。
 
 ```
-$ ros2 transport list -v --stats --topic '^/(chatter|bounded)$'
+$ ros2 transport list -v --stats /chatter /bounded
 2 topics, 3 pairs: UDPv4 1, SHM 1, DATA_SHARING 1 | 0 errors, 1 warning | 1 host, 5 nodes
 UDPv4 █████████████  SHM █████████████  DATA_SHARING █████████████
 
@@ -201,7 +201,7 @@ more: --wide (every reason code, host ids, pids, max latency, measured packets, 
 その意味を足します。
 
 ```
-$ ros2 transport list -v --stats --wide --topic '^/(chatter|bounded)$'
+$ ros2 transport list -v --stats --wide /chatter /bounded
 TOPIC     TYPE                 PUBS  SUBS  TRANSPORT         LATENCY  HZ  LOSS  REASON
     WRITER -> READER                                                  TRANSPORT     LATENCY               HZ    LOSS  MEASURED                     REASON
 /bounded  std_msgs/msg/Int32   1     1     DATA_SHARING x1   88.4 µs      0     same-host-guid,datasharing-qos-enabled-both,+2 codes
@@ -481,7 +481,7 @@ discovery が完了したと報告する実行がありました
 | `--stats` | 実測の transport、遅延、欠落も表示する (観測対象ノードに `FASTDDS_STATISTICS` が必要。[実測 transport](statistics.ja.md)) |
 | `--json` | 機械可読な出力 (`schema_version: 1`、[JSON スキーマ](json.ja.md#json-schema) 参照)。[web viewer](web-viewer.ja.md) で開ける |
 | `--csv` | writer → reader ペアごとに 1 行の CSV (RFC 4180 の引用、改行は LF、先頭に見出し行。JSON で null の値は空セル、リストは `;` で連結)。表計算ソフトや pandas 向け。`--json` とは排他で、`diff` と `whatif` では使えない。`--watch` では見出しを 1 回だけ出し、各フレームが行を追加する (フレームは `observed_at` で区別できる) |
-| `--topic REGEX` | 名前が一致するトピックだけ表示する |
+| `--topic REGEX` | 名前が一致するトピックだけ表示する (`list` では、トピック名を位置引数で渡す方法もある。[トピック名](#topic-names) 参照) |
 | `--node REGEX` | 完全修飾ノード名が一致するノードが関わるペアだけ表示する (そのノードの未接続エンドポイントも残る) |
 | `--problems` | エラーか警告のあるペアだけ表示する (`doctor` と simple ビューが数えるものと同じ)。大きなシステムで「何がおかしいか」への最短の答え |
 | `--transport LIST` | トランスポートがカンマ区切りのリストのどれかであるペアだけ表示する: `UDPv4`、`UDPv6`、`TCPv4`、`TCPv6`、`SHM`、`DATA_SHARING`、`NONE` (`TRANSPORT` 列と `check` のポリシーの名前。大文字小文字は問わない)。例: `--transport UDPv4,NONE` |
@@ -495,6 +495,20 @@ discovery が完了したと報告する実行がありました
 | `--color` | transport、エラー、警告の ANSI 色 (`auto` = 端末のときだけ) |
 | `--view simple\|detailed` | 表の表示 ([simple 表示と detailed 表示](#simple-and-detailed) を参照)。既定は `$TRANSPORT_VIZ_VIEW`、なければ `simple`。`simple` を `-v`、`--explain`、`--locators`、`--advise`、`--group` と同時に指定するとエラー。`--json` と `--csv` では無視される |
 | `--wide` | 端末でも detailed 表をパイプと同じ全文で表示する ([detailed 表示](#simple-and-detailed) と [`REASON` 列](#the-reason-column) を参照)。simple 表示では行を折り返さない。`--watch` では行は端末の右端で切れる |
+
+## トピック名 {#topic-names}
+
+`ros2 transport list` はトピック名を位置引数で受け取ります: `ros2 transport list /chatter /tf`。
+
+- 名前はトピック名全体に一致します。`/chatter` は `/chatter_raw` を表示しません。
+- 複数指定でき、どれか 1 つと等しいトピックを表示します。
+- 先頭に `/` がない名前には `/` を補います (`chatter` は `/chatter`)。`~` や名前空間の展開はしません。
+- 名前は続けて書きます。`list /a /b -v` は使えますが、`/a -v /b` は argparse が "unrecognized arguments" で拒否します。
+- 名前と `--topic REGEX` は同時に指定できません (終了コード 2)。
+- 名前が指すのはトピックです。サービスとアクションは `--all --topic REGEX` を使います。
+- 一致するものがないときは、stderr に 1 行の注記 (`note: no topic matches '...'`) を出します。出力と終了コードは変わりません。`--node` と `--watch` を使うときは、この注記は出ません。
+- `--watch` のヘッダには、名前が正規表現 `^/chatter$` の形で表示されます。
+- ほかのコマンドと、直接実行する `transport_viz` は `--topic REGEX` だけを受け付けます。
 
 ## ペアの絞り込み {#filtering-the-pairs}
 
