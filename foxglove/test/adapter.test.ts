@@ -114,6 +114,12 @@ test("a merged document names the hosts and the URL of one host, not an empty ta
   assert.match(result.error, /http:\/\/<merge>\/hosts\/<id>\//);
 });
 
+test("a merged document names the server it was read from", () => {
+  const result = adaptDocumentMessage({ data: mergedText("a.merged.json") }, "http://merge:8765");
+  assert.ok(!result.ok);
+  assert.match(result.error, /URL http:\/\/merge:8765\/hosts\/<id>\//);
+});
+
 test("a merged document that has topics is still merged", () => {
   const doc = { ...JSON.parse(mergedText("a.merged.json")), topics: [] };
   const result = adaptDocumentMessage({ data: JSON.stringify(doc) });

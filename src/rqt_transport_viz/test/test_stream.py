@@ -149,7 +149,7 @@ def test_the_end_that_the_stream_tells(serve, seen, monkeypatch, status, why):
     assert seen.states == ['connecting', 'connected'] and seen.why == [why]
 
 
-@pytest.mark.parametrize('state', ['stale', 'unreachable', 'something_new'])
+@pytest.mark.parametrize('state', ['stale', 'unreachable', 'something_new', None])
 def test_a_status_that_is_not_the_end_is_a_warning(serve, seen, state):
     def answer(handler, n):
         head(handler)
@@ -166,7 +166,7 @@ def test_a_status_that_is_not_the_end_is_a_warning(serve, seen, state):
     # the stream stays open, the document stays, and the next document clears the warning
     assert seen.got == [{'n': 1}, {'n': 2}] and not seen.why and seen.running
     assert seen.states == ['connecting', 'connected',
-                           f'host is down ({state}; not current)', 'connected']
+                           f'host is down ({state or "unknown"}; not current)', 'connected']
 
 
 def test_404_of_a_host_is_asked_again(serve, seen, monkeypatch):
@@ -457,7 +457,7 @@ def test_a_merged_document_ends_the_stream_with_the_hosts(serve, seen):
         server.wait()
 
     server = serve(answer)
-    seen.start(server.url + '/merged/')
+    seen.start(server.url + '/events')
     qt.wait_until(lambda: seen.why)
     assert seen.got == [] and not seen.running
     assert 'hosts: pc, jetson' in seen.why[0]

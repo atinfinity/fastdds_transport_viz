@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS } from "../src/live.ts";
+import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS, serverOf } from "../src/live.ts";
 
 type Listener = (event: { data?: unknown }) => void;
 
@@ -57,6 +57,13 @@ function harness(url = "http://localhost:8765/events") {
   };
   return { close, documents, states, timers, runTimers, sources: FakeEventSource.instances };
 }
+
+describe("serverOf", () => {
+  it("is the server of a stream, or of one host of a merge server", () => {
+    assert.equal(serverOf("http://merge:8765/events"), "http://merge:8765");
+    assert.equal(serverOf("http://merge:8765/hosts/pc/events"), "http://merge:8765");
+  });
+});
 
 describe("eventsUrl", () => {
   it("the /events of a server URL", () => {

@@ -182,12 +182,12 @@ class Stream(QObject):
             elif name == 'status' and isinstance(value, dict):
                 state = value.get('state')
                 message = str(value.get('message') or state or 'the stream ended')
-                if state is None or state == 'ended':
+                if state == 'ended':
                     # e.g. that its transport_viz exited: the end, as for web/app.js
                     said = message
                     break
-                # stale, unreachable, or unknown: the last document stays, not current
-                warned = f'{message} ({state}; not current)'
+                # stale, unreachable, or unknown or none: the last document stays, not current
+                warned = f'{message} ({state or "unknown"}; not current)'
         if documents or bad:
             self.documents.emit(documents, bad)
         if documents and self._warned and warned is None:

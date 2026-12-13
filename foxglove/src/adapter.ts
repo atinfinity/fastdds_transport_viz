@@ -86,9 +86,10 @@ function documentError(doc: unknown): string | undefined {
 
 /**
  * The pair rows of one message of the document topic, `{data: string}` as std_msgs/String
- * arrives in Foxglove; or why it is not a transport_viz document.
+ * arrives in Foxglove; or why it is not a transport_viz document. `base` is the server of a live
+ * source, for the URL a merged document names.
  */
-export function adaptDocumentMessage(message: unknown): AdaptResult {
+export function adaptDocumentMessage(message: unknown, base?: string): AdaptResult {
   if (!isObject(message) || typeof message.data !== "string") {
     return { ok: false, error: 'not a std_msgs/String message: no "data" string' };
   }
@@ -99,7 +100,7 @@ export function adaptDocumentMessage(message: unknown): AdaptResult {
     return { ok: false, error: `malformed JSON: ${err instanceof Error ? err.message : String(err)}` };
   }
   // judged before "topics": a merged document that has one is still merged
-  if (isObject(doc) && "merged_schema_version" in doc) return { ok: false, error: mergedMessage(doc) };
+  if (isObject(doc) && "merged_schema_version" in doc) return { ok: false, error: mergedMessage(doc, base) };
   const error = documentError(doc);
   if (error != undefined) return { ok: false, error: `not a transport_viz document: ${error}` };
 

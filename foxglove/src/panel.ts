@@ -15,7 +15,7 @@ import type {
 } from "@foxglove/extension";
 
 import { adaptDocumentMessage, DOCUMENT_TOPIC, type AdaptResult, type PairRow } from "./adapter";
-import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS } from "./live";
+import { DEFAULT_LIVE_URL, eventsUrl, type LiveState, openLiveSource, RETRY_MS, serverOf } from "./live";
 
 /** How long the panel waits after an edit of the server URL before it connects. */
 const URL_DEBOUNCE_MS = 500;
@@ -277,7 +277,7 @@ export function initTransportPanel(context: PanelExtensionContext): () => void {
       onDocument: data => {
         // the same document again (a reconnect sends the latest on connect) is not redrawn
         if (result != undefined && data === resultData) return;
-        setResult(adaptDocumentMessage({ data }), data);
+        setResult(adaptDocumentMessage({ data }, serverOf(target.url)), data);
         draw();
       },
       onState: next => {
