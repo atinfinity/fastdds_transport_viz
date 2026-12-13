@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Foxglove panel: the Transport column shows a pill in the colour of the web viewer (white text on
+  the ``--f-*`` fills, the same in both themes); a ``likely`` pair gets a dashed outline and a
+  ``?`` after the name.
 * Web viewer Merged view: a flag badge such as ``one-sided`` stays on one line instead of wrapping
   inside a narrow Flags column.
 * ``transport_viz_hosts`` serves ``/hosts/<id>/events`` (#587): Server-Sent Events of one agent's

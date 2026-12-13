@@ -21,7 +21,7 @@ bag plays, the one of that moment, so the transports move with the data. One row
 |---|---|
 | Topic | the topic of the pair |
 | Writer → reader | the two nodes; their hosts are the tooltip |
-| Transport | the predicted transport, as in the `TRANSPORT` column of [`list`](cli.md#what-it-prints) |
+| Transport | the predicted transport, as in the `TRANSPORT` column of [`list`](cli.md#what-it-prints), in a pill of the colour of the [web viewer](web-viewer.md)'s table; a `likely` pair has a dashed outline and a `?` |
 | Confidence | `certain` or `likely` ([reason codes](how-it-works.md#reason-codes)) |
 | Measured | the transports that carried packets, with [`--stats`](statistics.md) |
 | Verdict | the verdict of the pair, coloured by its level: ok, likely, warning or error |

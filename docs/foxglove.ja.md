@@ -21,7 +21,7 @@ Foxglove の現在時刻における、トピックの最新の文書を表示�
 |---|---|
 | Topic | ペアのトピック |
 | Writer → reader | 2 つのノード。ツールチップにそれぞれのホスト |
-| Transport | 予測した transport。[`list`](cli.ja.md#what-it-prints) の `TRANSPORT` 列と同じ |
+| Transport | 予測した transport。[`list`](cli.ja.md#what-it-prints) の `TRANSPORT` 列と同じ。[web viewer](web-viewer.ja.md) の表と同じ色の pill で表示し、`likely` のペアは点線の枠と `?` が付く |
 | Confidence | `certain` か `likely` ([理由コード](how-it-works.ja.md#reason-codes)) |
 | Measured | パケットを運んだ transport ([`--stats`](statistics.ja.md) のとき) |
 | Verdict | ペアの判定。レベル (ok、likely、warning、error) で色分け |
