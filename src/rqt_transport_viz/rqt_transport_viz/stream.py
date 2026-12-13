@@ -183,7 +183,7 @@ class Stream(QObject):
                 state = value.get('state')
                 if state == 'ended':
                     # e.g. that its transport_viz exited: the end, as for web/app.js
-                    said = str(value.get('message') or 'the stream ended')
+                    said = str(value.get('message') or state)
                     break
                 message = str(value.get('message') or state or 'the server sent a status')
                 # stale, unreachable, or unknown or none: the last document stays, not current
