@@ -411,7 +411,7 @@ header .menu > .menu-body { position: absolute; z-index: 6; top: 100%; right: 0;
 #merged-table tbody tr:hover td { background: var(--surface); }
 #merged-table tr.warn td { color: var(--lvl-warning); background: var(--server-bg); }
 #merged-table tr.selected td { background: var(--select); }
-#merged-table .badge.flag { background: var(--lvl-warning); color: var(--panel); }
+#merged-table .badge.flag { background: var(--lvl-warning); color: var(--panel); white-space: nowrap; }
 #merged-table .badge.flag.unknown { background: var(--warn); }
 #panel .mviews { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 #panel .mviews .vcard { flex: 1 1 140px; }

@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* Web viewer Merged view: a flag badge such as ``one-sided`` stays on one line instead of wrapping
+  inside a narrow Flags column.
 * ``transport_viz_hosts`` serves ``/hosts/<id>/events`` (#587): Server-Sent Events of one agent's
   document, as in ``/hosts/<id>/latest.json``, sent on connect and again only when that agent's
   document changed, with a ``status`` event when the agent turns stale, unreachable or
