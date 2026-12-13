@@ -21,7 +21,8 @@ const SCALE = 1.5;
 const root = path.join(__dirname, '..');
 const WATCH = 'ros2 transport list /chatter --watch';
 const INTRO_SECS = 1.0;
-// the last screen is up only until `q`; hold it this long before the GIF loops
+// the last screen is up only until `q` (well under a refresh); hold it this long before the GIF
+// loops, the one place the GIF is not real time
 const LAST_HOLD_SECS = 3.0;
 // the command lines of README.md, verbatim; a dim prompt line, as the output is the star
 const prompt = cmd => `\x1b[2m$ ${cmd}\x1b[0m\n`;
@@ -91,8 +92,8 @@ function readRestart(prefix) {
   if (!m) throw new Error(`${prefix}.events is not a single "restart <seconds>" line`);
   return +m[1];
 }
-const CAPTION_BEFORE = 'listener: FASTDDS_BUILTIN_TRANSPORTS=UDPv4 (another terminal)';
-const CAPTION_AFTER = 'listener restarted without it (another terminal)';
+const CAPTION_BEFORE = 'listener: started with FASTDDS_BUILTIN_TRANSPORTS=UDPv4';
+const CAPTION_AFTER = 'listener: restarted without FASTDDS_BUILTIN_TRANSPORTS (another terminal)';
 const CAPTION_H = 28; // px, the same for every frame
 
 // widest visible line of any frame: every frame is drawn this wide, so all PNGs are the same size
@@ -108,11 +109,14 @@ async function main() {
   if (!dry && !outDir) throw new Error('usage: readme_gif.js [--dry-run] [--rec <prefix>] <out-dir>');
   const rec = parseRecording(prefix);
   const restart = readRestart(prefix);
-  const all = [{ text: INTRO, secs: INTRO_SECS, caption: CAPTION_BEFORE },
+  // the first screen is the shell before --watch starts: a blank title line, not the command
+  const all = [{ text: INTRO, secs: INTRO_SECS, caption: CAPTION_BEFORE, title: ' ' },
     ...rec.map(f => ({ ...f, caption: f.at < restart ? CAPTION_BEFORE : CAPTION_AFTER }))];
   all[all.length - 1].secs = Math.max(all[all.length - 1].secs, LAST_HOLD_SECS);
   // all screens are drawn as tall as the longest one (only empty lines below are dropped)
   const rows = Math.max(...all.map(f => lineCount(f.text)));
+  // the terminal was 80 columns; the listener command of the first screen (the README line,
+  // verbatim) is 82, and is drawn unwrapped, so the frame is as wide as that line
   const cols = Math.max(80, ...all.map(f => visibleCols(f.text)));
   if (dry) {
     all.forEach((f, i) => console.log(`frame ${i + 1}: ${f.secs.toFixed(3)} s, ${lineCount(f.text)} lines, "${f.caption}"`));
@@ -128,12 +132,12 @@ async function main() {
   try {
     const page = await browser.open();
     let n = 0;
-    for (const { text, caption } of all) {
+    for (const { text, caption, title } of all) {
       n += 1;
       const ansi = path.join(tmp, `frame-${n}.ansi`), svg = path.join(tmp, `frame-${n}.svg`);
       fs.writeFileSync(ansi, text);
       const r = spawnSync('python3', [path.join(__dirname, 'ansi2svg.py'), ansi, svg,
-        '--title', WATCH, '--rows', String(rows), '--min-cols', String(cols)], { stdio: 'inherit' });
+        '--title', title || WATCH, '--rows', String(rows), '--min-cols', String(cols)], { stdio: 'inherit' });
       if (r.status !== 0) throw new Error('ansi2svg.py failed');
       const svgText = fs.readFileSync(svg, 'utf8');
       const [, w, h] = svgText.match(/<svg [^>]*width="(\d+)" height="(\d+)"/);
