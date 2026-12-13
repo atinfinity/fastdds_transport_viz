@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``transport_viz_hosts`` serves ``/hosts/<id>/events`` (#587): Server-Sent Events of one agent's
+  document, as in ``/hosts/<id>/latest.json``, sent on connect and again only when that agent's
+  document changed; the 404 of ``/latest.json`` and ``/events`` points to the ``/hosts/<id>/`` routes.
 * The Foxglove panel and ``rqt_transport_viz`` open one host of a merge server (#587): a Server
   URL ``http://<merge>/hosts/<id>/`` reads that host's ``/events``, a merged document says which
   hosts it has and the URL of one host (not an empty table), a ``stale`` or ``unreachable`` status
