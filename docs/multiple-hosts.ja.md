@@ -66,6 +66,20 @@ stderr に `warning:` の行が出ます。終了コードは、1 つ以上の�
 (状態とクロックのずれ)、ペアごとに 1 行の表 (Seen by、Flags)、選んだ行について各ホストの見え方を並べたパネルが
 出ます。ホストのチップを押すと、そのホストだけの文書を表示します。
 
+## 5. 他のツール {#other-tools}
+
+同じ統合サーバーと保存した文書は、他のツールでも開けます。
+
+| 場所 | 指定するもの | 表示 |
+|---|---|---|
+| [web viewer](web-viewer.ja.md#merged-view) | `http://<merge>/?live=merged` | 全ホスト: チップ、ペアごとの行、見え方の並置 |
+| [rqt パネル](rqt.ja.md#multiple-hosts)、[Foxglove パネル](foxglove.ja.md#multiple-hosts) | Source (rqt) または Server URL (Foxglove) に `http://<merge>/hosts/<id>/` | 1 つのホストを、そのホストの文書として表示。統合した文書はホストの id を示して拒否 |
+| [MCP サーバー](mcp.ja.md#merged-documents) | 保存した `merged.json` に `list_hosts` と、`host` を付けた `list_pairs` | 統合結果のホストと行、または 1 つのホスト |
+
+![2 つのホストの統合表示をライブで開いた web viewer](images/web-viewer-merged-live.jpg)
+
+![統合結果の 1 つのホストを表示した rqt パネル](images/rqt-panel-host.png)
+
 ## 制限 {#limits}
 
 - エージェントへは認証のない素の HTTP で届くので、トンネルを使います (手順 2)。配信モードでは、

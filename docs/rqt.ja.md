@@ -94,3 +94,19 @@ rqt --force-discover                            # rqt の中: Plugins > Introspe
 
 **Doctor** タブはどのソースでも使えます。表示中の文書 (録画では選んだフレームの文書) に対して、このホストの
 `transport_viz` が報告を作ります。
+
+## 複数のホスト {#multiple-hosts}
+
+ノードが複数のマシンにあるときは、[`transport_viz_hosts`](multiple-hosts.ja.md) が各ホストの文書を統合して配信します。
+パネルはそのうち 1 つのホストを表示します。`Source` に `http://<merge>/hosts/<id>/` (ホストの id は統合した文書にあります) を
+入力して `Start` を押すと、`/hosts/<id>/events` を読み、他の URL と同じようにそのホストの文書を表示します。
+
+![統合サーバーの 1 つのホストを表示した rqt パネル](images/rqt-panel-host.png)
+
+- **統合した文書は表示しません。** 統合サーバー自身のアドレスや、`transport_viz_hosts --json` のファイルは統合した文書で、
+  パネルは表示しません。見つけたホストの id と、代わりに指定する URL を表示します。
+- **status は警告になります。** サーバーがホストを `stale`、`unreachable`、`incompatible` と伝えると、最下行にそのメッセージを
+  警告として表示し、行は残ります。最後の文書を保持し、次の文書が来ると警告は消えます。
+- **最初のポーリングの前** は、サーバーがまだポーリングしていないホストに 404 を返します。パネルは終了せず、再接続します。
+
+全ホストの統合表示には [web viewer](web-viewer.ja.md#merged-view) を使ってください。

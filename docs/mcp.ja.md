@@ -34,6 +34,7 @@ RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([ど
 | ツール | 実行するもの | 返すもの |
 |---|---|---|
 | `list_pairs` | `transport_viz --json`、または保存した `document` の読み込み | 要約 (transport ごとのペア数、警告コード、ペアの無いトピック、discovery が完了したか) と、ペアの 1 ページ: ノード、transport、確度、理由コード、警告、実測 |
+| `list_hosts` | [`transport_viz_hosts`](multiple-hosts.ja.md) の統合した文書 (保存した `document`) の読み込み | ホストと、統合した行の 1 ページ ([統合した文書](#merged-documents)) |
 | `doctor` | `transport_viz doctor --json` (観測、または保存した `document`) | 最も重い重大度、件数、問題の 1 ページ (エラーが先): コード、説明、対処、トピック |
 | `explain_code` | `transport_viz --list-codes` | 理由コードの説明と対処 |
 | `diff` | 保存した 2 つの文書に対する `transport_viz diff --json --changes-only` | 件数と、追加、変化、削除されたペアの 1 ページ |
@@ -53,6 +54,27 @@ RMW、`FASTDDS_*` 環境変数、ネットワーク/IPC 名前空間です ([ど
 使用例: 「`/chatter` はなぜ共有メモリではないのか」 → `list_pairs {"topic_regex": "^/chatter$"}` が `UDPv4` と
 理由コード `reader-no-shm-locator` を示す → `explain_code` が対処を返す → ノードを起動し直した後の `list_pairs` と
 2 つの文書の `diff` が `UDPv4` → `SHM` を示す。
+
+## 統合した文書 {#merged-documents}
+
+統合した文書 (`transport_viz_hosts --json` をファイルに保存したもの) には、複数のホストの transport が入っています。
+これを読むツールは 2 つです。
+
+- `list_hosts` は、ホスト (id、名前、状態、クロックのずれ、そのホストの文書の有無、警告) と、`seen_by` と
+  `one-sided`、`views-disagree`、`ambiguous` の印を持つ統合した行の 1 ページを返します。`head_truncated: true` は、
+  先頭部分からホストか警告を省いたことを表します (`summary.hosts` と `warnings_total` が全件数です)。
+  `truncated: true` の行は、views、`seen_by`、文字列の一部を省いています。
+- `list_pairs` に `host` を付けると、その文書のうち 1 つのホストの文書を、上と同じページで読みます。id は
+  `list_hosts` のものです。統合した文書には `host` が必要です。`host` が無いか未知の
+  id ならエラーがホストの一覧を示し、id が重複しているときや、そのホストに文書が無いとき (状態も示す) もエラーです。
+
+```json
+{"name": "list_hosts", "arguments": {"document": "/home/me/merged.json", "limit": 20}}
+{"name": "list_pairs", "arguments": {"document": "/home/me/merged.json", "host": "jetson"}}
+```
+
+ファイルは `--allow-dir` で指定したディレクトリにある必要があります ([文書](#the-tools))。作り方は
+[複数のホスト](multiple-hosts.ja.md) にあります。
 
 ## できることとできないこと {#what-it-can-and-cannot-do}
 

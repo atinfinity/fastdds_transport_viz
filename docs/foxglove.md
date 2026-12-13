@@ -101,6 +101,23 @@ The state of the stream is in the bar:
 | `cannot read URL; retrying in 5 s` | the browser gave up, as it does when the server does not allow the origin; the panel opens the stream again every 5 s |
 | `the stream ended: …` | `transport_viz` exited and the server stopped; change the source or the URL to connect again |
 
+## Multiple hosts
+
+For nodes on several machines, [`transport_viz_hosts`](multiple-hosts.md) merges the documents of
+the hosts and serves them. Set **Source** to **Live (transport_viz_web)** and **Server URL** to
+`http://<merge>/hosts/<id>/`, with the host id from the merged document, and the panel shows that host:
+it reads `/hosts/<id>/events`, and the table is the document of the host. The
+[https and http](#live-from-transport_viz_web) rules and `--allow-origin` are those of any server.
+
+- **A merged document is refused.** The address of the merge server itself is a merged document, which
+  the panel does not show; it says so with the host ids and the URL to give instead.
+- **A status is a warning.** When the server says that the host is `stale`, `unreachable` or
+  `incompatible`, the bar shows the message with the status, and the table keeps the last document,
+  marked as not current until the next one.
+- **A 404** of a host URL, before the server has polled the host, is retried.
+
+For the merged view of all hosts, use the [web viewer](web-viewer.md#merged-view).
+
 ## Install
 
 Each [release](https://github.com/atinfinity/fastdds_transport_viz/releases), from the one after

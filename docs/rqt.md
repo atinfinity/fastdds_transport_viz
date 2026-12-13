@@ -101,3 +101,23 @@ saves it with the perspective, like the other controls.
 
 The **Doctor** tab works with every source: the `transport_viz` of this host makes the report on the
 document that is shown, for a recording the one of the chosen frame.
+
+## Multiple hosts
+
+For nodes on several machines, [`transport_viz_hosts`](multiple-hosts.md) merges the documents of the
+hosts and serves them. The panel shows one host of it at a time: set `Source` to
+`http://<merge>/hosts/<id>/`, with the host id from the merged document, and press `Start`. The
+panel reads `/hosts/<id>/events` and shows the document of that host as for any other URL.
+
+![the rqt panel with one host of a merge server](images/rqt-panel-host.png)
+
+- **A merged document is refused.** The address of the merge server itself, or a file of
+  `transport_viz_hosts --json`, is a merged document, which the panel does not show. It says so with
+  the host ids it found and the URL to give instead.
+- **A status is a warning.** When the server says that the host is `stale`, `unreachable` or
+  `incompatible`, the line at the bottom shows the message as a warning and the rows stay: the last
+  document is kept, and the next one replaces the warning.
+- **Before the first poll**, the server answers 404 for a host it has not polled yet; the panel
+  retries instead of ending.
+
+For the merged view of all hosts, use the [web viewer](web-viewer.md#merged-view).
