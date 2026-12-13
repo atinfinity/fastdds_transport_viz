@@ -498,3 +498,42 @@ def test_port_in_use_exits_1(agents, serve):
                           timeout=30)
     assert done.returncode == 1
     assert 'cannot listen' in done.stderr
+
+
+def statuses(sse):
+    return [e['data'] for e in list(sse.events) if e.get('event') == 'status']
+
+
+def test_host_events_report_unreachable_and_recovery(agents, serve):
+    doc = document('pc', 'a-pc.json')
+    pc = agents(doc)
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    old = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: old.documents(), 'the first document')
+    pc.stop()
+    server.wait_state('pc', 'unreachable')
+    wait_for(lambda: statuses(old), 'the unreachable status on the open stream')
+    assert statuses(old)[0]['state'] == 'unreachable'
+    assert 'pc' in statuses(old)[0]['message']
+    new = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: statuses(new), 'the status for a new subscriber')
+    assert statuses(new)[0]['state'] == 'unreachable'
+    time.sleep(1.0)
+    assert new.documents() == []
+    assert new.raw.count(': keep-alive') <= 2      # waiting, not spinning
+    assert len(statuses(old)) == 1 and len(statuses(new)) == 1   # once per change
+    pc.set_document(advanced(doc, 3))
+    pc.start()
+    wait_for(lambda: new.documents(), 'a document after recovery')
+    wait_for(lambda: len(old.documents()) >= 2, 'a document after recovery on the old stream')
+
+
+def test_host_events_end_on_shutdown(agents, serve):
+    pc = agents(document('pc', 'a-pc.json'))
+    server = serve([pc.url])
+    server.wait_state('pc', 'connected')
+    sse = serve.sse(server, '/hosts/pc/events')
+    wait_for(lambda: sse.documents(), 'the first document')
+    server.proc.send_signal(signal.SIGINT)
+    wait_for(lambda: [s for s in statuses(sse) if s['state'] == 'ended'], 'the ended status')

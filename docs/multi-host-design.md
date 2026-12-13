@@ -145,7 +145,7 @@ Decision: pull over HTTP, in a new Python executable (`transport_viz_hosts`, sta
   | `/merged.json` | The latest merged document (503 before the first merge). |
   | `/merged/events` | Server-Sent Events; a merged document is pushed only when it changed apart from `observed_at_ns`. |
   | `/hosts/<id>/latest.json` | The document of one agent, unchanged (404 for an unknown id, 503 before its first document). |
-  | `/hosts/<id>/events` | Server-Sent Events of that same document: sent on connect, then only when that agent's document changed (404 for an unknown id; no event while it has none). |
+  | `/hosts/<id>/events` | Server-Sent Events of that same document: sent on connect, then only when that agent's document changed (404 for an unknown id). When the agent turns `stale` or `unreachable`, a `status` event `{state, message}` is sent once and the stream stays open (a new subscriber gets it first); when it is back, a `document` event follows. `ended` means the server stopped. The route is 404 until the first successful poll of that agent after the server starts, so clients retry. |
 
   Everything else answers 404. There is no authentication; a non-loopback `--bind` prints a
   warning. SIGINT, SIGTERM and SIGHUP stop it with status 0.

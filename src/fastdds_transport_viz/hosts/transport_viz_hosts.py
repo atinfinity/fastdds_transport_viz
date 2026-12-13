@@ -185,6 +185,7 @@ class Hub:
         self.stream = tvh.Stream()
         self.host_streams = {url: tvh.Stream() for url in urls}   # one per agent, by URL
         self._host_last = {}    # URL -> the document last pushed to its stream
+        self._host_state = {}   # URL -> connected / stale / unreachable, as last told
         self.current = None     # the latest merge, refreshed every round
         self._last_pushed = None
 
@@ -238,15 +239,25 @@ class Hub:
             stream = self.host_streams.get(entry['key'])
             if stream is None:
                 continue
+            key, state = entry['key'], entry['state']
             document = entry.get('document')
-            if document is None:
-                # no document (unreachable): a new subscriber gets none until it is back
-                if self._host_last.pop(entry['key'], None) is not None:
-                    with stream.cond:
-                        stream.latest = None
-            elif document != self._host_last.get(entry['key']):
-                self._host_last[entry['key']] = document
-                stream.push(document)
+            if state == 'connected' and document is not None:
+                changed = document != self._host_last.get(key)
+                if self._host_state.get(key) != 'connected' or changed:
+                    self._host_state[key] = 'connected'
+                    self._host_last[key] = document
+                    stream.push(document)
+            elif self._host_state.get(key) != state:
+                # a state change: tell the subscribers once, keep the stream open
+                self._host_state[key] = state
+                if state == 'unreachable':
+                    message = 'the agent of host %s is unreachable: %s' % (
+                        entry['id'], entry.get('error') or 'no document yet')
+                else:
+                    message = 'the agent of host %s has sent no new document for a while' % \
+                        entry['id']
+                stream.set_status({'state': state, 'message': message},
+                                  keep_document=document is not None)
 
     def host_stream(self, host_id):
         """Return the stream of the agent whose id is ``host_id``, or None if unknown."""
@@ -398,9 +409,10 @@ def serve(args):
         pass
     finally:
         hub.stop.set()
-        hub.stream.end('transport_viz_hosts stopped')
+        # the handler threads are daemons: let them send ``ended`` before the process exits
+        hub.stream.end('transport_viz_hosts stopped', drain=2)
         for stream in hub.host_streams.values():
-            stream.end('transport_viz_hosts stopped')
+            stream.end('transport_viz_hosts stopped', drain=2)
         if server is not None:
             server.server_close()
     return 0
