@@ -149,6 +149,45 @@ def test_the_end_that_the_stream_tells(serve, seen, monkeypatch, status, why):
     assert seen.states == ['connecting', 'connected'] and seen.why == [why]
 
 
+@pytest.mark.parametrize('state', ['stale', 'unreachable', 'something_new', None])
+def test_a_status_that_is_not_the_end_is_a_warning(serve, seen, state):
+    def answer(handler, n):
+        head(handler)
+        write(handler, b'retry: 200\n\n')
+        event(handler, 'document', {'n': 1})
+        event(handler, 'status', {'state': state, 'message': 'host is down'})
+        time.sleep(0.3)
+        event(handler, 'document', {'n': 2})
+        server.wait()
+
+    server = serve(answer)
+    seen.start(server.url + '/hosts/a/events')
+    qt.wait_until(lambda: len(seen.got) == 2)
+    # the stream stays open, the document stays, and the next document clears the warning
+    assert seen.got == [{'n': 1}, {'n': 2}] and not seen.why and seen.running
+    assert seen.states == ['connecting', 'connected',
+                           f'host is down ({state or "unknown"}; not current)', 'connected']
+
+
+def test_404_of_a_host_is_asked_again(serve, seen, monkeypatch):
+    monkeypatch.setattr(module, 'RETRY_MS', 200)
+
+    def answer(handler, n):
+        if n < 2:
+            head(handler, 404, 'text/plain')
+            write(handler, b'not found')
+            return
+        head(handler)
+        event(handler, 'document', {'n': n})
+        server.wait()
+
+    server = serve(answer)
+    seen.start(server.url + '/hosts/a/events')
+    qt.wait_until(lambda: seen.got, timeout=30)
+    assert seen.got and not seen.why and seen.running
+    assert any('may not have polled this host yet' in s for s in seen.states)
+
+
 def test_the_latest_document_again(serve, seen):
     """web/serve.py sends its latest document to every new connection, with its number."""
     def answer(handler, n):
@@ -407,3 +446,31 @@ def test_transport_viz_web(tmp_path, seen):
         server.kill()
         server.wait()
         server.stdout.close()
+
+
+def test_a_merged_document_ends_the_stream_with_the_hosts(serve, seen):
+    merged = json.loads((pathlib.Path(__file__).parent / 'fixtures' / 'a.merged.json').read_text())
+
+    def answer(handler, n):
+        head(handler)
+        event(handler, 'document', merged, 1)
+        server.wait()
+
+    server = serve(answer)
+    seen.start(server.url + '/events')
+    qt.wait_until(lambda: seen.why)
+    assert seen.got == [] and not seen.running
+    assert 'hosts: pc, jetson' in seen.why[0]
+    assert f'{server.url}/hosts/<id>/' in seen.why[0]
+
+
+def test_a_host_of_a_merge_server_is_read(serve, seen):
+    def answer(handler, n):
+        head(handler)
+        event(handler, 'document', {'a': 1}, 1)
+        server.wait()
+
+    server = serve(answer)
+    seen.start(source.events_url(server.url + '/hosts/x'))
+    qt.wait_until(lambda: seen.got)
+    assert seen.got == [{'a': 1}] and set(server.requests) == {'/hosts/x/events'}

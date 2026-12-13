@@ -55,6 +55,22 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
+/**
+ * The text for a merged document of a merge server (`merged_schema_version`), which the panel
+ * does not show: the host ids, and the URL that opens one host. `base` is `http://<merge>` unless
+ * the caller knows the server.
+ */
+export function mergedMessage(doc: Record<string, unknown>, base = "http://<merge>"): string {
+  const ids = Array.isArray(doc.hosts)
+    ? doc.hosts.filter(isObject).filter(h => h.id != undefined).map(h => String(h.id))
+    : [];
+  return (
+    "this is a merged document of several hosts, which this panel does not show: " +
+    `hosts: ${ids.length > 0 ? ids.join(", ") : "(none)"}; ` +
+    `open one host with the URL ${base}/hosts/<id>/`
+  );
+}
+
 /** Why `doc` is not a document model.js can read, or undefined when it is one. */
 function documentError(doc: unknown): string | undefined {
   if (!isObject(doc)) return "the JSON is not an object";
@@ -70,9 +86,10 @@ function documentError(doc: unknown): string | undefined {
 
 /**
  * The pair rows of one message of the document topic, `{data: string}` as std_msgs/String
- * arrives in Foxglove; or why it is not a transport_viz document.
+ * arrives in Foxglove; or why it is not a transport_viz document. `base` is the server of a live
+ * source, for the URL a merged document names.
  */
-export function adaptDocumentMessage(message: unknown): AdaptResult {
+export function adaptDocumentMessage(message: unknown, base?: string): AdaptResult {
   if (!isObject(message) || typeof message.data !== "string") {
     return { ok: false, error: 'not a std_msgs/String message: no "data" string' };
   }
@@ -82,6 +99,8 @@ export function adaptDocumentMessage(message: unknown): AdaptResult {
   } catch (err) {
     return { ok: false, error: `malformed JSON: ${err instanceof Error ? err.message : String(err)}` };
   }
+  // judged before "topics": a merged document that has one is still merged
+  if (isObject(doc) && "merged_schema_version" in doc) return { ok: false, error: mergedMessage(doc, base) };
   const error = documentError(doc);
   if (error != undefined) return { ok: false, error: `not a transport_viz document: ${error}` };
 

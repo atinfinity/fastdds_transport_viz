@@ -12,6 +12,8 @@ from python_qt_binding.QtNetwork import QNetworkReply
 from python_qt_binding.QtNetwork import QNetworkRequest
 
 from rqt_transport_viz.source import Events
+from rqt_transport_viz.source import is_merged
+from rqt_transport_viz.source import merged_message
 from rqt_transport_viz.source import number
 
 RETRY_MS = 3000                 # before a new connection, when the stream asks for nothing else
@@ -44,6 +46,7 @@ class Stream(QObject):
         self._reply = None
         self._events = Events()
         self._connected = False
+        self._warned = False    # a status said the host is not current, until the next document
         self._last = None       # the id of the last document
         self._retry_ms = RETRY_MS
         self._again = QTimer(self)
@@ -104,6 +107,7 @@ class Stream(QObject):
             QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
         self._events = Events()
         self._connected = False
+        self._warned = False
         reply = self._manager.get(request)
         # bound what Qt buffers ahead of _read: unbounded, Qt keeps reading a stream that is not
         # consumed and the server never sees the client fall behind (#559)
@@ -125,10 +129,19 @@ class Stream(QObject):
                 self._connected = True
                 self.state.emit(CONNECTED)
             return self._reply is reply     # a receiver may stop this
+        if status == 404 and '/hosts/' in (self._url or ''):
+            # the merge server answers so until its first poll of that host: not final
+            self._lost('HTTP 404: the merge server may not have polled this host yet')
+            return False
         # as a browser does: a wrong address is not asked again, and its answer is not read
         self._end(f'no stream of events: HTTP {status}'
                   + (f', {kind}' if status == 200 else ''))
         return False
+
+    def _base(self):
+        """Return the server of the URL, for the URL of a host to show."""
+        url = self._url or ''
+        return url[:url.index('/hosts/')] if '/hosts/' in url else url.rpartition('/')[0]
 
     def _known(self, ident):
         """Return whether a document is the one before it, by the number web/serve.py gives it."""
@@ -151,7 +164,7 @@ class Stream(QObject):
         if self._events.retry is not None:
             low, high = RETRY_RANGE_MS
             self._retry_ms = min(max(self._events.retry, low), high)
-        documents, bad, said = [], 0, None
+        documents, bad, said, warned = [], 0, None, None
         for name, data, ident in events:
             if name == 'document' and self._known(ident):
                 continue
@@ -160,14 +173,29 @@ class Stream(QObject):
             except (ValueError, RecursionError):
                 bad += name == 'document'
                 continue
+            if name == 'document' and is_merged(value):
+                said = merged_message(value, self._base())
+                break
             if name == 'document':
                 documents.append(value)
+                warned = None
             elif name == 'status' and isinstance(value, dict):
-                # e.g. that its transport_viz exited: the end, as for web/app.js
-                said = str(value.get('message') or value.get('state') or 'the stream ended')
-                break
+                state = value.get('state')
+                if state == 'ended':
+                    # e.g. that its transport_viz exited: the end, as for web/app.js
+                    said = str(value.get('message') or state)
+                    break
+                message = str(value.get('message') or state or 'the server sent a status')
+                # stale, unreachable, or unknown or none: the last document stays, not current
+                warned = f'{message} ({state or "unknown"}; not current)'
         if documents or bad:
             self.documents.emit(documents, bad)
+        if documents and self._warned and warned is None:
+            self._warned = False
+            self.state.emit(CONNECTED)
+        if warned is not None and said is None:
+            self._warned = True
+            self.state.emit(warned)
         if said is not None and self._reply is reply:   # a receiver may stop this
             self._end(said)
 

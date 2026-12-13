@@ -6,7 +6,14 @@ Forthcoming
 -----------
 * ``transport_viz_hosts`` serves ``/hosts/<id>/events`` (#587): Server-Sent Events of one agent's
   document, as in ``/hosts/<id>/latest.json``, sent on connect and again only when that agent's
-  document changed; the 404 of ``/latest.json`` and ``/events`` points to the ``/hosts/<id>/`` routes.
+  document changed, with a ``status`` event when the agent turns stale, unreachable or
+  incompatible (the stream stays open) and ``ended`` on shutdown; the 404 of ``/latest.json`` and
+  ``/events`` points to the ``/hosts/<id>/`` routes.
+* The Foxglove panel and ``rqt_transport_viz`` open one host of a merge server (#587): a Server
+  URL ``http://<merge>/hosts/<id>/`` reads that host's ``/events``, a merged document says which
+  hosts it has and the URL of one host (not an empty table), a ``stale`` or ``unreachable`` status
+  is a warning that keeps the last document (only ``ended`` ends the stream), and a 404 for a host
+  is retried until the merge server has polled it.
 * Web viewer Problems tab and junction sample (#566): a document written before severities lists
   only its warnings until the ``reason`` kind is ticked, so normal reasons such as
   ``both-shm-locators`` are no longer shown as problems; ``web/sample/junction.json`` no longer says
