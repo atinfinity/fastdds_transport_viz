@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz_cli
 
 Forthcoming
 -----------
+* The MCP server adds ``list_hosts`` (the hosts and the merged rows of a ``transport_viz_hosts``
+  document with ``seen_by`` and the flags ``one-sided``, ``views-disagree`` and ``ambiguous``), and
+  ``list_pairs`` takes ``host`` to read the document of one host of such a document (#587).
 * ``transport_viz graph`` draws UDPv4 in the darker blue of the web viewer's light theme
   (``#2681c4``), which reaches WCAG AA contrast (#566).
 
