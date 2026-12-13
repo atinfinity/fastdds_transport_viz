@@ -2,7 +2,7 @@
 
 What is done and what is open; part of the [development guide](development.md).
 
-As of 2026-12-11. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
+As of 2026-12-13. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
 is the source of truth; update this list when closing an issue.
 
 Done:
@@ -120,7 +120,7 @@ Done:
   discovery load, the simple view, filters, sort, grouping and `--matrix`, the rqt panel,
   `ros2 transport mcp` / `graph` / `bag`, and `ROS_STATIC_PEERS` /
   `ROS_AUTOMATIC_DISCOVERY_RANGE` for the observer
-- Releases 2.3–2.11, by theme:
+- Releases 2.3–2.12, by theme:
   - Observation floor and defaults of a one-shot run: 3.5 s floor, `--timeout` 6 s (2.3–2.7)
   - The Foxglove panel with a live source and `--allow-origin` (2.4–2.5)
   - A new look and the verdict sentence of the web viewer (2.6–2.7)
@@ -128,6 +128,11 @@ Done:
   - Web viewer moved into the package directory; `ros2transport` renamed `fastdds_transport_viz_cli` (2.9)
   - The testing helpers `fastdds_transport_viz_cli.testing` ([#530](https://github.com/atinfinity/fastdds_transport_viz/issues/530)), the troubleshooting page, the matrix view of dense processes — [#499](https://github.com/atinfinity/fastdds_transport_viz/issues/499), [#516](https://github.com/atinfinity/fastdds_transport_viz/issues/516) (2.10)
   - One junction for a topic with several publishers or subscribers and channel routing — [#504](https://github.com/atinfinity/fastdds_transport_viz/issues/504), [#505](https://github.com/atinfinity/fastdds_transport_viz/issues/505); the zoom-out level of detail and the amber warning (2.11)
+  - Several hosts: `transport_viz_hosts` merges the documents of several agents and serves a Merged view; rqt, Foxglove and `ros2 transport mcp` read one host of it — [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539), [#587](https://github.com/atinfinity/fastdds_transport_viz/issues/587); the transport benchmark by message size — [#538](https://github.com/atinfinity/fastdds_transport_viz/issues/538) (2.12)
+- Release 3.0.0: the rqt panel renamed `rqt_fastdds_transport_viz` for the rosdistro review
+  (breaking) — [#606](https://github.com/atinfinity/fastdds_transport_viz/issues/606);
+  `ros2 transport list` takes topic names —
+  [#600](https://github.com/atinfinity/fastdds_transport_viz/issues/600)
 
 Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
@@ -135,7 +140,7 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
 `priority/2-medium`:
 
-- Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)
+- Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50); the index entry is in review ([ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)), then a release repository in ros2-gbp — [#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594) and the first bloom release — [#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)
 - Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
 - Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
 
@@ -147,5 +152,3 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 No priority label:
 
 - Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` — [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)
-- Transport benchmark — [#538](https://github.com/atinfinity/fastdds_transport_viz/issues/538)
-- Multi-host aggregate view (design first) — [#539](https://github.com/atinfinity/fastdds_transport_viz/issues/539)
