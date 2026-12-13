@@ -52,7 +52,7 @@ warning line to stderr at start and still starts: it has no authentication.
 ## Pages of another origin
 
 A browser lets a page read the answers of its own origin only. With `--allow-origin ORIGIN` a
-page of `ORIGIN` - the Foxglove app, for the [live source](foxglove.md#live-from-transport_viz_web) of the
+page of `ORIGIN` - the Foxglove web app, for the [live source](foxglove.md#live-from-transport_viz_web) of the
 [Foxglove extension](foxglove.md) - may read `/latest.json` and the `/events` stream as well
 (CORS, [#313](https://github.com/atinfinity/fastdds_transport_viz/issues/313)):
 
