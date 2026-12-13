@@ -17,7 +17,7 @@
 | [rqt パネル](rqt.ja.md) | [Foxglove パネル](foxglove.ja.md) |
 |---|---|
 | ![rqt パネル: トピックとノードの組を transport とともに並べた表と、理由コードと選んだコードの対処を表示する Doctor タブ](images/rqt-panel.png) | ![Foxglove デスクトップアプリの Transport Viz パネル (ライブ): 3 つのペアの transport を色つきのピル (DATA_SHARING は橙、UDPv4 は青、SHM は緑) で表示](images/foxglove-panel-live.png) |
-| rqt の他のパネルと並べて使う。Doctor タブがある。 | `transport_viz_web` からのライブ、または bag から、Foxglove の他のパネルと並べて使う。 |
+| rqt の他のパネルと並べて使う。Doctor タブがある。 | ライブ (`foxglove_bridge` か `transport_viz_web`)、または bag から、Foxglove の他のパネルと並べて使う。 |
 
 ## 目的から探す {#what-do-you-want-to-do}
 

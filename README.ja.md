@@ -23,7 +23,7 @@
 | [rqt パネル](docs/rqt.ja.md) | [Foxglove パネル](docs/foxglove.ja.md) |
 |---|---|
 | ![rqt パネル: トピックとノードの組を transport とともに並べた表と、理由コードと選んだコードの対処を表示する Doctor タブ](docs/images/rqt-panel.png) | ![Foxglove デスクトップアプリの Transport Viz パネル (ライブ): 3 つのペアの transport を色つきのピル (DATA_SHARING は橙、UDPv4 は青、SHM は緑) で表示](docs/images/foxglove-panel-live.png) |
-| rqt の他のパネルと並べて使う。Doctor タブがある。 | `transport_viz_web` からのライブ、または bag から、Foxglove の他のパネルと並べて使う。 |
+| rqt の他のパネルと並べて使う。Doctor タブがある。 | ライブ (`foxglove_bridge` か `transport_viz_web`)、または bag から、Foxglove の他のパネルと並べて使う。 |
 
 - *このトピックは本当に共有メモリか?* writer → reader のペアごとの transport を示します。
 - *なぜ違うのか?* すべての判定に [理由コード](docs/glossary.ja.md) が付きます。

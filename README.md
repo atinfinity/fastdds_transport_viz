@@ -22,7 +22,7 @@ The same pairs in the tools you may already have open:
 | [rqt panel](docs/rqt.md) | [Foxglove panel](docs/foxglove.md) |
 |---|---|
 | ![The rqt panel: a table of topics and node pairs with their transports, and the Doctor tab listing the reason codes with the fix for the selected one](docs/images/rqt-panel.png) | ![The Transport Viz panel in the Foxglove desktop app, live: three pairs with their transports as coloured pills (DATA_SHARING orange, UDPv4 blue, SHM green)](docs/images/foxglove-panel-live.png) |
-| Next to the other rqt panels, with the Doctor tab. | Live from `transport_viz_web` or from a bag, next to the other Foxglove panels. |
+| Next to the other rqt panels, with the Doctor tab. | Live (`foxglove_bridge` or `transport_viz_web`) or from a bag, next to the other Foxglove panels. |
 
 - *Is this topic really on shared memory?* The transport of every writer → reader pair.
 - *Why not?* [Reason codes](docs/glossary.md) for every verdict.
