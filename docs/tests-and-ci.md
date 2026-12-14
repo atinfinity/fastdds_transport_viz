@@ -414,9 +414,15 @@ repository builds the way the ROS build farm sees it
 ([#494](https://github.com/atinfinity/fastdds_transport_viz/issues/494)); it is
 `scripts/offline_build_test.sh <distro>` and runs the same way by hand on any Docker host
 (`scripts/offline_build_test.sh jazzy`). It works on a read-only `git archive HEAD` of the
-repository. First, on a clean `ros:<distro>` with the network on, `rosdep install --from-paths src
---ignore-src -y` must resolve every dependency (a key that does not resolve fails, there is no `-r`).
-Then, with `--network none`, `colcon list` from the repository root must give exactly the three
+repository. First, on a plain `ubuntu:<codename>` with the network on (no ROS package: the ROS 2
+apt repository and `python3-rosdep` are added), `rosdep install --from-paths src --ignore-src -y`
+must resolve every dependency (a key that does not resolve fails, there is no `-r`). It is not
+`ros:<distro>` ([#611](https://github.com/atinfinity/fastdds_transport_viz/issues/611)): that image
+is `ros-base` and sets `ROS_DISTRO`, so a missing `ros2run` or `ros_environment` went unnoticed
+until the build farm ran the tests
+([#609](https://github.com/atinfinity/fastdds_transport_viz/issues/609)). Here only what rosdep
+installs is there, and the container has no `ROS_DISTRO`: only the sourced `setup.bash` sets it,
+through `ros_environment`, as on the farm. Then, with `--network none`, `colcon list` from the repository root must give exactly the three
 packages, and `colcon build`, `colcon test` and `colcon test-result --verbose` must report no
 failure; `ament_xmllint` is the one test left out, because it fetches `package_format3.xsd` over
 http (the build farm has a network for its tests). Last, still offline, each package is built alone
