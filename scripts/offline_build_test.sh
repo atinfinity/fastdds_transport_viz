@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
-# Build and test the way the ROS build farm sees the repository (#494): on a clean ros:<distro>
-# image, with dependencies from rosdep only, and with no network once they are installed. Run
-# on the Docker host from a clone, by .github/workflows/ci.yml and by hand:
+# Build and test the way the ROS build farm sees the repository (#494): on a plain
+# ubuntu:<codename> image with no ROS package, with dependencies from rosdep only, and with no
+# network once they are installed. Run on the Docker host from a clone, by
+# .github/workflows/ci.yml and by hand:
 #
 #   scripts/offline_build_test.sh <distro>        e.g. jazzy or lyrical
 #
 # The tree used is `git archive HEAD` (uncommitted and untracked files do not leak in), mounted
 # read-only, so a test or build step that writes into the source tree fails.
-#   1. network on: clean ros:<distro>, apt-get update, rosdep update, `rosdep install
-#      --from-paths src --ignore-src -y` (no -r: a key that does not resolve fails), plus the
-#      build tools the farm brings itself (colcon, compiler); committed to a temporary image.
+#   1. network on: clean ubuntu:<codename>, the ROS 2 apt repository, python3-rosdep,
+#      `rosdep install --from-paths src --ignore-src -y` (no -r: a key that does not resolve
+#      fails), plus the build tools the farm brings itself (colcon, compiler); committed to a
+#      temporary image. Not ros:<distro> (#611): that is ros-base, so ros2cli, ros_core and the
+#      rest are there whether a package.xml declares them or not, and its ENV ROS_DISTRO hides
+#      a missing ros_environment. Here only what rosdep installs is there, and the container
+#      has no ROS_DISTRO: in stages 2 and 3 only the sourced setup.bash sets it, through the
+#      hook of ros_environment, as on the farm.
 #   2. `--network none` on that image:
 #        - `colcon list` from the repository root gives exactly the three packages
 #        - colcon build, colcon test, `colcon test-result --verbose` with 0 failures. The tests
@@ -29,7 +35,13 @@ set -euo pipefail
 distro="${1:?usage: $0 <distro>}"
 repo="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 packages=(fastdds_transport_viz fastdds_transport_viz_cli rqt_fastdds_transport_viz)   # dependency order
-base="ros:$distro"
+case "$distro" in   # the Ubuntu of each distro's Tier 1 platform (REP 2000)
+  humble) codename=jammy ;;
+  jazzy | kilted) codename=noble ;;
+  lyrical | rolling) codename=resolute ;;
+  *) echo "unknown distro: $distro" >&2; exit 2 ;;
+esac
+base="ubuntu:$codename"
 tag="ftv-offline-$distro-$$"
 image="$tag:deps"
 vol="$tag-ws"
@@ -56,10 +68,22 @@ done
 chmod -R a+rX "$work"
 
 stage "stage 1: rosdep install on clean $base (network on)"
-docker run --name "$cname" -v "$work/repo:/repo:ro" -w /repo "$base" bash -ec '
+docker run --name "$cname" -v "$work/repo:/repo:ro" -w /repo -e DISTRO="$distro" \
+  -e DEBIAN_FRONTEND=noninteractive "$base" bash -ec '
   apt-get update
-  rosdep update --rosdistro "$ROS_DISTRO"
-  rosdep install --from-paths src --ignore-src -y
+  apt-get install -y --no-install-recommends ca-certificates curl
+  # the ROS 2 apt repository, as in the ROS 2 installation guide
+  curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+    -o /usr/share/keyrings/ros-archive-keyring.gpg
+  echo "deb [signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") main" \
+    > /etc/apt/sources.list.d/ros2.list
+  apt-get update
+  apt-get install -y --no-install-recommends python3-rosdep
+  rosdep init
+  rosdep update --rosdistro "$DISTRO"
+  # --rosdistro: the container has no ROS_DISTRO, and the conditions of the package.xmls
+  # are evaluated against it
+  rosdep install --rosdistro "$DISTRO" --from-paths src --ignore-src -y
   # what the build farm provides itself, not declared by the packages
   apt-get install -y --no-install-recommends build-essential python3-colcon-common-extensions
   rm -rf /var/lib/apt/lists/*'
@@ -67,12 +91,13 @@ docker commit "$cname" "$image" >/dev/null
 docker rm "$cname" >/dev/null
 
 # --shm-size as in ci.yml: the tests share /dev/shm, 64 MB by default (#265)
-offline=(--rm --network none --shm-size=512m -v "$vol:/ws" -w /ws)
+# DISTRO only names the setup.bash to source; ROS_DISTRO comes from it, or not at all
+offline=(--rm --network none --shm-size=512m -v "$vol:/ws" -w /ws -e DISTRO="$distro")
 
 stage "stage 2: colcon list, build and test of the whole repository (--network none)"
 docker run "${offline[@]}" --name "$tag-s2" -v "$work/repo:/repo:ro" "$image" bash -ec '
   set -o pipefail
-  source "/opt/ros/$ROS_DISTRO/setup.bash"
+  source "/opt/ros/$DISTRO/setup.bash"
   n="$(cd /repo && colcon --log-base /ws/log list -n | tee /dev/stderr | wc -l)"
   [ "$n" -eq 3 ] || { echo "FAIL: colcon list from the repository root gives $n packages, not 3" >&2; exit 1; }
   # -DFTV_LARGE_DEV_SHM=ON as in .github/actions/colcon-build-test: the --shm-size above is
@@ -101,7 +126,7 @@ docker run "${offline[@]}" --name "$tag-s2" -v "$work/repo:/repo:ro" "$image" ba
 
 stage "stage 3: each package alone, BUILD_TESTING=OFF (--network none)"
 docker run "${offline[@]}" --name "$tag-s3" -v "$work/pkgs:/pkgs:ro" "$image" bash -ec '
-  source "/opt/ros/$ROS_DISTRO/setup.bash"
+  source "/opt/ros/$DISTRO/setup.bash"
   for p in '"${packages[*]}"'; do
     mkdir "/ws/$p"
     (cd "/ws/$p" && colcon build --base-paths "/pkgs/$p/src/$p" --cmake-args -DBUILD_TESTING=OFF)
