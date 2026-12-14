@@ -52,6 +52,12 @@
   <test_depend>python3-pytest</test_depend>
   <test_depend>python3-pytest-xdist</test_depend>
   <test_depend>rclpy</test_depend>
+  <!-- the ROS build farm installs only what is declared, not ros_core as ros:<distro> does
+       (#609): the launch tests run `ros2 run` and `ros2 topic`, and the tests read ROS_DISTRO,
+       which the environment hook of ros_environment sets -->
+  <test_depend>ros2run</test_depend>
+  <test_depend>ros2topic</test_depend>
+  <test_depend>ros_environment</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
