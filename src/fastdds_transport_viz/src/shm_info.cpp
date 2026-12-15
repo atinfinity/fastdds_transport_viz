@@ -221,7 +221,7 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
   // A lock whose name a Fast DDS release removed while another process held it still says
   // that process listens here (#461). With the name gone, the tool's participant may have
   // taken the same number, so it counts over `own_ports` too. Looked up once, and only for
-  // a node port not held here by name.
+  // a node port not held here by name or one that several participants announce.
   std::optional<std::set<uint32_t>> unlinked;
   for (uint32_t port : in.node_ports) {
     info.checked_ports.push_back(port);
@@ -240,6 +240,12 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
     }
     // the same probe, kept per port for the JSON `participants` (#125)
     PortLock lock = PortLock::Absent;
+    if (!not_held && !in.proc_dir.empty() && in.shared_ports.count(port) > 0) {
+      // a lock held by name and another one on the same number whose name was removed:
+      // two listeners of this namespace on one port, the trace of the race of #461 (#616)
+      if (!unlinked) {unlinked = unlinked_port_locks(path, in.proc_dir, in.self_pid);}
+      if (unlinked->count(port) > 0) {info.held_twice_ports.insert(port);}
+    }
     if (held_unlinked) {
       lock = PortLock::Held;
     } else if (in.own_ports.count(port)) {

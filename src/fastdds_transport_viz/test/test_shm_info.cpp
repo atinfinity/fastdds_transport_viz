@@ -291,6 +291,46 @@ TEST_F(FakeShmDir, LockWhoseNameWasRemovedStillHoldsThePort)
   EXPECT_TRUE(unlinked_port_locks(dir, dir + "/no-proc", 0).empty());
 }
 
+TEST_F(FakeShmDir, PortHeldByNameAndThroughARemovedNameIsHeldTwice)
+{
+  // #616: a Fast DDS release removed the lock file the talker holds on 7000, and the
+  // listener created and locked a new one: two listeners of this namespace on one number
+  file("fastdds_port7000", 10);
+  locked("fastdds_port7000");
+  ASSERT_EQ(::unlink((dir + "/fastdds_port7000_el").c_str()), 0);
+  files.erase(std::find(files.begin(), files.end(), "fastdds_port7000_el"));
+  locked("fastdds_port7000");
+  // held once, by name only
+  file("fastdds_port7001", 10);
+  locked("fastdds_port7001");
+
+  ShmScanInput in;
+  in.node_ports = {7000, 7001};
+  in.shared_ports = {7000, 7001};
+  // without procfs nothing is looked up
+  auto info = scan_shm(dir, in);
+  EXPECT_TRUE(info.held_twice_ports.empty());
+  EXPECT_TRUE(info.missing_ports.empty());
+
+  // this test process stands for both holders
+  in.proc_dir = "/proc";
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.held_twice_ports, std::set<uint32_t>{7000});
+  EXPECT_EQ(info.port_locks.at(7000), PortLock::Held);
+  EXPECT_TRUE(info.missing_ports.empty());
+
+  // a number only one participant announces is not looked up
+  in.shared_ports = {7001};
+  info = scan_shm(dir, in);
+  EXPECT_TRUE(info.held_twice_ports.empty());
+
+  // the tool's own removed lock is not a second holder
+  in.shared_ports = {7000};
+  in.self_pid = static_cast<int>(::getpid());
+  info = scan_shm(dir, in);
+  EXPECT_TRUE(info.held_twice_ports.empty());
+}
+
 TEST(ParticipantShmVisibility, FromTheScanResult)
 {
   ShmInfo info;

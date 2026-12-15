@@ -525,7 +525,7 @@ Applies to the whole snapshot, not to one pair.
 
 ### `shm-port-collision` {#shm-port-collision}
 
-The writer's and the reader's participants announce the same SHM port number. Only one participant per IPC namespace can listen on a port, so the two use different /dev/shm. Not counted when both participants' SHM ports are open in the tool's IPC namespace: a Fast DDS race can hand one number to two participants there.
+The writer's and the reader's participants announce the same SHM port number. Only one participant per IPC namespace can listen on a port, so the two use different /dev/shm. Not counted when both participants' SHM ports are open in the tool's IPC namespace and two processes hold the shared port there, one through a lock file a Fast DDS release removed: that race hands one number to two participants.
 
 **Fix:** none
 

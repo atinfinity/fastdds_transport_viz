@@ -568,13 +568,15 @@
    * What the split verdicts saw of an endpoint's participant in shared memory (#125): its
    * `participants` entry as one line, '' when the document has no such section or entry.
    * Ports read "7417 held", with "(2 participants)" where the number is announced by more
-   * than one and "(no proof)" where only its ros_discovery_info reader has it.
+   * than one, "(no proof)" where only its ros_discovery_info reader has it and "(held twice)"
+   * where two processes hold its lock in the tool's IPC namespace (#616).
    */
   function participantShmText(doc, prefix) {
     const p = ((doc && doc.participants) || []).find(x => x.guid_prefix === prefix);
     if (!p) return '';
     const ports = (p.shm_ports || []).map(sp => `${sp.port} ${sp.lock}` +
-      (sp.announced_by > 1 ? ` (${sp.announced_by} participants)` : '') + (sp.proof ? '' : ' (no proof)'));
+      (sp.announced_by > 1 ? ` (${sp.announced_by} participants)` : '') + (sp.proof ? '' : ' (no proof)') +
+      (sp.held_twice ? ' (held twice)' : ''));
     return `${p.shm_visibility}${p.own ? ' (the tool\'s own)' : ''}` + (ports.length ? ` · ports ${ports.join(', ')}` : ' · no SHM port');
   }
 

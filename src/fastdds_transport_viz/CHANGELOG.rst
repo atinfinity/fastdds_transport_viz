@@ -10,8 +10,9 @@ Forthcoming
 * Two nodes in the tool's IPC namespace that announce the same SHM port number are no longer
   reported ``NONE`` with ``shm-ipc-namespace-split`` (#616): a Fast DDS release removes the lock
   file another participant holds, and the next participant takes the same number. When the SHM
-  ports of both participants are open in the tool's namespace, ``shm-port-collision`` is not
-  counted.
+  ports of both participants are open in the tool's namespace and two processes hold the shared
+  number there, one through the removed lock file, ``shm-port-collision`` is not counted. The
+  JSON ``participants[].shm_ports[]`` entry of such a number carries ``"held_twice": true``.
 
 3.0.0 (2026-12-13)
 ------------------

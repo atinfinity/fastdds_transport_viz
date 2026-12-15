@@ -126,6 +126,7 @@ void set_udpv4(Endpoint & e, const Setting & s)
   remove_shm(e.unicast);
   remove_shm(e.multicast);
   e.participant_shm_ports.clear();
+  e.participant_shm_ports_held_twice.clear();
   e.participant_shm_visibility = ShmVisibility::Unprobed;
 }
 
@@ -215,6 +216,7 @@ void restore_decision_inputs(Snapshot & snap)
     if (it != by_prefix.end()) {
       for (const auto & port : it->second->shm_ports) {
         e.participant_shm_ports.insert(port.port);
+        if (port.held_twice) {e.participant_shm_ports_held_twice.insert(port.port);}
       }
       e.participant_shm_visibility = it->second->shm_visibility;
     }

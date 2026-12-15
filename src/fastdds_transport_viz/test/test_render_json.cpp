@@ -128,7 +128,7 @@ Snapshot snapshot()
   p1.host_name = "robot:1";
   p1.shm_visibility = ShmVisibility::Visible;
   p1.shm_ports.push_back(Participant::ShmPort{7411, PortLock::Held, 1, true});
-  p1.shm_ports.push_back(Participant::ShmPort{7001, PortLock::Held, 2, false});
+  p1.shm_ports.push_back(Participant::ShmPort{7001, PortLock::Held, 2, false, true});
   Participant p2;
   p2.guid_prefix = "P2";
   p2.host_id = {1, 2, 3, 4};
@@ -312,6 +312,8 @@ TEST(RenderJson, DocumentKeys)
   EXPECT_EQ(p1["shm_ports"][0], first_port);
   EXPECT_EQ(p1["shm_ports"][1]["announced_by"], 2);
   EXPECT_EQ(p1["shm_ports"][1]["proof"], false);
+  // #616: written only when two processes hold the number here
+  EXPECT_EQ(p1["shm_ports"][1]["held_twice"], true);
   const auto & p2 = doc["participants"][1];
   EXPECT_EQ(p2["host"], "local");
   EXPECT_EQ(p2["shm_visibility"], "not-visible");
@@ -659,6 +661,8 @@ TEST(ParseJson, RoundTripsEverythingTheRenderersShow)
   EXPECT_EQ(parsed.participants[0].shm_ports[1].lock, PortLock::Held);
   EXPECT_EQ(parsed.participants[0].shm_ports[1].announced_by, 2u);
   EXPECT_FALSE(parsed.participants[0].shm_ports[1].proof);
+  EXPECT_TRUE(parsed.participants[0].shm_ports[1].held_twice);   // #616
+  EXPECT_FALSE(parsed.participants[0].shm_ports[0].held_twice);
   EXPECT_EQ(parsed.participants[1].shm_visibility, ShmVisibility::NotVisible);
   EXPECT_EQ(parsed.participants[1].shm_ports[0].lock, PortLock::Absent);
   EXPECT_TRUE(parsed.participants[2].own);

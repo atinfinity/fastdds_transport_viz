@@ -343,6 +343,11 @@ TEST(WhatIf, RestoresTheInputsThatAreNotOnTheEndpoints) {
   EXPECT_EQ(s.endpoints[0].participant_shm_ports, std::set<uint32_t>{7411});
   EXPECT_EQ(s.endpoints[0].participant_shm_visibility, ShmVisibility::Visible);
   EXPECT_TRUE(s.endpoints[2].participant_shm_ports.empty());
+  EXPECT_TRUE(s.endpoints[0].participant_shm_ports_held_twice.empty());
+  // #616: a port two processes hold in the tool's namespace
+  s.participants[0].shm_ports[0].held_twice = true;
+  restore_decision_inputs(s);
+  EXPECT_EQ(s.endpoints[0].participant_shm_ports_held_twice, std::set<uint32_t>{7411});
   EXPECT_FALSE(s.endpoints[0].same_host_locators_filtered);
 
   s.topics[0].pairs[0].verdict.reasons.push_back("same-host-locators-hidden");

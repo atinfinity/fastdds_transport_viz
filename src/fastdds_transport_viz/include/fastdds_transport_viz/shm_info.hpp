@@ -56,6 +56,10 @@ struct ShmScanInput
   std::string proc_dir;
   /// the tool's own pid, left out of that search (its ports are `own_ports`); 0: none.
   int self_pid{0};
+  /// node ports that two or more discovered participants announce: one held here by name
+  /// is looked up under `proc_dir` too, for a second holder whose lock file a Fast DDS
+  /// release removed (#616, fills ShmInfo::held_twice_ports).
+  std::set<uint32_t> shared_ports;
 };
 
 /// Scan `path` (statvfs + directory listing + lock probes).

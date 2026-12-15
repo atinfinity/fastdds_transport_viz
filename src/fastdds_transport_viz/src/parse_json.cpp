@@ -625,6 +625,7 @@ Participant participant(const json & j, size_t index)
     port.lock = port_lock(sp.value("lock", "unprobed"));
     port.announced_by = sp.value("announced_by", 1ULL);
     port.proof = sp.value("proof", true);
+    port.held_twice = sp.value("held_twice", false);
     p.shm_ports.push_back(port);
   }
   return p;

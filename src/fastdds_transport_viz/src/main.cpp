@@ -1357,13 +1357,16 @@ Snapshot collect(
     }
     shm_in.proc_dir = "/proc";   // port locks whose name Fast DDS removed (#461)
     shm_in.self_pid = static_cast<int>(::getpid());
-    snap.shm = fastdds_transport_viz::scan_shm(fastdds_transport_viz::kDefaultShmDir, shm_in);
     std::map<uint32_t, size_t> participants_per_port;
     for (const auto & kv : shm_ports_by_participant) {
       for (uint32_t port : kv.second) {
         ++participants_per_port[port];
       }
     }
+    for (const auto & kv : participants_per_port) {
+      if (kv.second > 1) {shm_in.shared_ports.insert(kv.first);}   // #616
+    }
+    snap.shm = fastdds_transport_viz::scan_shm(fastdds_transport_viz::kDefaultShmDir, shm_in);
     for (auto & e : snap.endpoints) {
       auto it = snap.shm.datasharing_by_writer.find(e.guid);
       if (it != snap.shm.datasharing_by_writer.end()) {
@@ -1385,6 +1388,11 @@ Snapshot collect(
       auto ports = shm_ports_by_participant.find(e.participant_guid_prefix);
       if (ports != shm_ports_by_participant.end()) {
         e.participant_shm_ports = ports->second;
+        for (uint32_t port : ports->second) {
+          if (snap.shm.held_twice_ports.count(port) > 0) {
+            e.participant_shm_ports_held_twice.insert(port);
+          }
+        }
         e.participant_shm_visibility = fastdds_transport_viz::participant_shm_visibility(
           ports->second, shm_proof_ports_by_participant[e.participant_guid_prefix], snap.shm,
           participants_per_port);
@@ -1413,6 +1421,7 @@ Snapshot collect(
           fastdds_transport_viz::PortLock::Unprobed;
         sp.announced_by = announcing[port];
         sp.proof = !p.own && proof.count(port) > 0;
+        sp.held_twice = snap.shm.held_twice_ports.count(port) > 0;
         p.shm_ports.push_back(sp);
       }
       if (!p.own) {

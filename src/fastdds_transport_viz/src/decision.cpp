@@ -205,8 +205,9 @@ std::set<uint32_t> shm_ports(const Endpoint & e)
 /// announced by both proves it from any of the host's IPC namespaces; otherwise one side
 /// visible from the tool's namespace and the other not does. Fast DDS breaks the first rule
 /// when a release removes the lock file another participant holds (#461): the next one to
-/// try the number takes it too. Both sides visible from the tool's namespace prove that they
-/// share it, so the collision is no evidence then (#616).
+/// try the number takes it too. A shared number that two processes hold in the tool's
+/// namespace, one of them through such a removed lock file, while both sides are visible
+/// from there, is that race and no evidence (#616).
 std::vector<std::string> ipc_split_reasons(const Endpoint & writer, const Endpoint & reader)
 {
   std::vector<std::string> out;
@@ -217,9 +218,13 @@ std::vector<std::string> ipc_split_reasons(const Endpoint & writer, const Endpoi
   const auto rv = reader.participant_shm_visibility;
   const auto wp = shm_ports(writer);
   const auto rp = shm_ports(reader);
-  if (!(wv == ShmVisibility::Visible && rv == ShmVisibility::Visible) &&
-    std::any_of(wp.begin(), wp.end(), [&rp](uint32_t p) {return rp.count(p) > 0;}))
-  {
+  const bool both_visible = wv == ShmVisibility::Visible && rv == ShmVisibility::Visible;
+  const auto split_evidence = [&](uint32_t p) {
+      const bool raced = both_visible && writer.participant_shm_ports_held_twice.count(p) > 0 &&
+        reader.participant_shm_ports_held_twice.count(p) > 0;
+      return rp.count(p) > 0 && !raced;
+    };
+  if (std::any_of(wp.begin(), wp.end(), split_evidence)) {
     out.push_back("shm-port-collision");
   }
   if (wv == ShmVisibility::Visible && rv == ShmVisibility::NotVisible) {
@@ -2641,8 +2646,9 @@ const std::map<std::string, CodeInfo> & explanations()
     {"shm-port-collision", {
         "The writer's and the reader's participants announce the same SHM port number. Only one "
         "participant per IPC namespace can listen on a port, so the two use different /dev/shm. "
-        "Not counted when both participants' SHM ports are open in the tool's IPC namespace: "
-        "a Fast DDS race can hand one number to two participants there.",
+        "Not counted when both participants' SHM ports are open in the tool's IPC namespace "
+        "and two processes hold the shared port there, one through a lock file a Fast DDS "
+        "release removed: that race hands one number to two participants.",
         std::nullopt, Severity::Info}},
     {"shm-reader-port-not-visible", {
         "The writer's SHM ports are open in the tool's IPC namespace and a port of the reader's "
