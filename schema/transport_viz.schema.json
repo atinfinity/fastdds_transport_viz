@@ -2290,7 +2290,7 @@
         },
         "held_twice": {
           "type": "boolean",
-          "description": "present (true) only when two processes hold this number's lock in the tool's IPC namespace, one of them through a lock file a Fast DDS release removed: two participants of that namespace listen on it, so the number shared with the other does not tell a split (#616)"
+          "description": "present (true) only when this participant's process and another one hold this number's lock in the tool's IPC namespace, by name or through a lock file a Fast DDS release removed: two participants of that namespace listen on it, so the number shared with the other does not tell a split (#616)"
         }
       }
     }

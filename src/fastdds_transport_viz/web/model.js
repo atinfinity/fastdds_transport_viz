@@ -569,7 +569,7 @@
    * `participants` entry as one line, '' when the document has no such section or entry.
    * Ports read "7417 held", with "(2 participants)" where the number is announced by more
    * than one, "(no proof)" where only its ros_discovery_info reader has it and "(held twice)"
-   * where two processes hold its lock in the tool's IPC namespace (#616).
+   * where its process and another hold its lock in the tool's IPC namespace (#616).
    */
   function participantShmText(doc, prefix) {
     const p = ((doc && doc.participants) || []).find(x => x.guid_prefix === prefix);

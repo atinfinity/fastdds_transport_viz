@@ -799,8 +799,8 @@ probed from the tool's IPC namespace (`held`, `own`, `absent` - no lock file, `s
 free lock, `unknown` - unreadable, `unprobed` - no `/dev/shm` or another host),
 `announced_by` (how many participants announce that number), `proof` (whether a held
 lock on it counts as evidence, see [Split IPC namespaces](#split-ipc-namespaces)) and, only
-when it is true, `held_twice` (two processes hold its lock here, one through a lock file a
-Fast DDS release removed, [#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)). The
+when it is true, `held_twice` (the participant's process and another one hold its lock
+here, by name or through a lock file a Fast DDS release removed, [#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)). The
 array is present when at least one participant was discovered, on every platform; the web
 viewer shows the same in the endpoint panel's `shm` row.
 

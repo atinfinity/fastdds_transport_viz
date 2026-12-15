@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/file.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <gtest/gtest.h>
@@ -291,44 +293,112 @@ TEST_F(FakeShmDir, LockWhoseNameWasRemovedStillHoldsThePort)
   EXPECT_TRUE(unlinked_port_locks(dir, dir + "/no-proc", 0).empty());
 }
 
-TEST_F(FakeShmDir, PortHeldByNameAndThroughARemovedNameIsHeldTwice)
+namespace
 {
-  // #616: a Fast DDS release removed the lock file the talker holds on 7000, and the
-  // listener created and locked a new one: two listeners of this namespace on one number
+
+/// A child process that holds `path` flock()ed until it is killed: another listener.
+pid_t hold_in_child(const std::string & path)
+{
+  int ready[2];
+  if (::pipe(ready) != 0) {return -1;}
+  const pid_t pid = ::fork();
+  if (pid == 0) {
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd >= 0 && ::flock(fd, LOCK_EX) == 0) {
+      const char c = 'x';
+      (void)!::write(ready[1], &c, 1);
+    }
+    ::pause();
+    ::_exit(0);
+  }
+  char c = 0;
+  const bool ok = pid > 0 && ::read(ready[0], &c, 1) == 1;
+  ::close(ready[0]);
+  ::close(ready[1]);
+  if (!ok && pid > 0) {
+    ::kill(pid, SIGKILL);
+    ::waitpid(pid, nullptr, 0);
+    return -1;
+  }
+  return pid;
+}
+
+}  // namespace
+
+TEST_F(FakeShmDir, PortLockHoldersByNameAndThroughRemovedNames)
+{
+  // #616: a Fast DDS release removed the lock file the talker (a child process here) holds on
+  // 7000, and the listener (this process) created and locked a new one
   file("fastdds_port7000", 10);
-  locked("fastdds_port7000");
+  file("fastdds_port7000_el", 0);
+  const pid_t talker = hold_in_child(dir + "/fastdds_port7000_el");
+  ASSERT_GT(talker, 0);
+  struct Reap
+  {
+    pid_t pid;
+    ~Reap() {::kill(pid, SIGKILL); ::waitpid(pid, nullptr, 0);}
+  } reap{talker};
   ASSERT_EQ(::unlink((dir + "/fastdds_port7000_el").c_str()), 0);
   files.erase(std::find(files.begin(), files.end(), "fastdds_port7000_el"));
   locked("fastdds_port7000");
-  // held once, by name only
-  file("fastdds_port7001", 10);
-  locked("fastdds_port7001");
+  const int self = static_cast<int>(::getpid());
 
   ShmScanInput in;
-  in.node_ports = {7000, 7001};
-  in.shared_ports = {7000, 7001};
+  in.node_ports = {7000};
+  in.shared_ports = {7000};
   // without procfs nothing is looked up
   auto info = scan_shm(dir, in);
-  EXPECT_TRUE(info.held_twice_ports.empty());
-  EXPECT_TRUE(info.missing_ports.empty());
+  EXPECT_TRUE(info.port_holders.empty());
 
-  // this test process stands for both holders
   in.proc_dir = "/proc";
   info = scan_shm(dir, in);
-  EXPECT_EQ(info.held_twice_ports, std::set<uint32_t>{7000});
+  EXPECT_EQ(info.port_holders[7000], (std::set<int>{talker, self}));
   EXPECT_EQ(info.port_locks.at(7000), PortLock::Held);
   EXPECT_TRUE(info.missing_ports.empty());
 
-  // a number only one participant announces is not looked up
-  in.shared_ports = {7001};
+  // a second release removes the newer name too: both holders are still found
+  ASSERT_EQ(::unlink((dir + "/fastdds_port7000_el").c_str()), 0);
+  files.erase(std::find(files.begin(), files.end(), "fastdds_port7000_el"));
   info = scan_shm(dir, in);
-  EXPECT_TRUE(info.held_twice_ports.empty());
+  EXPECT_EQ(info.port_holders[7000], (std::set<int>{talker, self}));
+  EXPECT_TRUE(info.missing_ports.empty());
 
-  // the tool's own removed lock is not a second holder
-  in.shared_ports = {7000};
-  in.self_pid = static_cast<int>(::getpid());
+  // a number only one participant announces is not looked up
+  in.shared_ports.clear();
   info = scan_shm(dir, in);
-  EXPECT_TRUE(info.held_twice_ports.empty());
+  EXPECT_TRUE(info.port_holders.empty());
+
+  // the tool's own process is left out
+  in.shared_ports = {7000};
+  in.self_pid = self;
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.port_holders[7000], std::set<int>{talker});
+}
+
+TEST(ShmPortHeldTwice, BothHoldersAndThePidOfThePrefix)
+{
+  // bytes 4 and 5 of a Fast DDS prefix are the low 16 bits of the pid (238 = ee.00)
+  const std::string talker = "01.0f.40.ec.ee.00.64.83.00.00.00.00";
+  const std::string listener = "01.0f.40.ec.04.01.2b.ed.00.00.00.00";   // pid 260
+  ShmInfo info;
+  info.port_holders[7000] = {238, 260};
+  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
+  EXPECT_TRUE(shm_port_held_twice(info, listener, 7000));
+  EXPECT_FALSE(shm_port_held_twice(info, talker, 7001));   // not looked up
+  // the second holder is a process no discovered participant runs in: only that pid's
+  // participant is held twice, not one whose pid holds nothing here (review of #617)
+  info.port_holders[7000] = {238, 999};
+  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
+  EXPECT_FALSE(shm_port_held_twice(info, listener, 7000));
+  // one holder is no race
+  info.port_holders[7000] = {238};
+  EXPECT_FALSE(shm_port_held_twice(info, talker, 7000));
+  // the low 16 bits of a larger pid
+  info.port_holders[7000] = {65536 + 238, 260};
+  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
+  // another vendor's prefix has no pid there
+  EXPECT_FALSE(shm_port_held_twice(info, "01.03.40.ec.ee.00.64.83.00.00.00.00", 7000));
+  EXPECT_FALSE(shm_port_held_twice(info, "", 7000));
 }
 
 TEST(ParticipantShmVisibility, FromTheScanResult)

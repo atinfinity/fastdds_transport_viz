@@ -29,9 +29,9 @@ with the warning `shm-ipc-namespace-split`, when one of these holds:
   it gathers the SHM ports of the participants on its own host only. A Fast DDS race can
   give one number to two participants of one namespace: a release removes the lock file
   another participant holds, and the next participant creates and locks a new one. When the
-  tool sees the SHM ports of both participants open in its own IPC namespace and that number
-  locked twice there, once by name and once through the removed file, the collision is not
-  counted ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
+  tool sees the SHM ports of both participants open in its own IPC namespace and, in its
+  `/proc`, both participants' processes holding that number's lock (by name or through the
+  removed file; the pid is in the GUID prefix), the collision is not counted ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: from the tool's IPC
   namespace, every SHM port of one participant is held, and one of them is announced by
   nobody else and by one of its endpoints other than the `ros_discovery_info` reader,

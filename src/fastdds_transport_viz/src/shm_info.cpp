@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -221,8 +222,10 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
   // A lock whose name a Fast DDS release removed while another process held it still says
   // that process listens here (#461). With the name gone, the tool's participant may have
   // taken the same number, so it counts over `own_ports` too. Looked up once, and only for
-  // a node port not held here by name or one that several participants announce.
+  // a node port not held here by name; the holders of one that several participants
+  // announce likewise.
   std::optional<std::set<uint32_t>> unlinked;
+  std::optional<std::map<uint32_t, std::set<int>>> holders;
   for (uint32_t port : in.node_ports) {
     info.checked_ports.push_back(port);
     const bool not_held =
@@ -240,11 +243,14 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
     }
     // the same probe, kept per port for the JSON `participants` (#125)
     PortLock lock = PortLock::Absent;
-    if (!not_held && !in.proc_dir.empty() && in.shared_ports.count(port) > 0) {
-      // a lock held by name and another one on the same number whose name was removed:
-      // two listeners of this namespace on one port, the trace of the race of #461 (#616)
-      if (!unlinked) {unlinked = unlinked_port_locks(path, in.proc_dir, in.self_pid);}
-      if (unlinked->count(port) > 0) {info.held_twice_ports.insert(port);}
+    if (!in.proc_dir.empty() && in.shared_ports.count(port) > 0) {
+      // who holds the lock of a number several participants announce, by name or through a
+      // name a Fast DDS release removed: two of them listen in this namespace after the race
+      // of #461 (#616)
+      if (!holders) {holders = port_lock_holders(path, in.proc_dir, in.self_pid);}
+      if (auto it = holders->find(port); it != holders->end()) {
+        info.port_holders[port] = it->second;
+      }
     }
     if (held_unlinked) {
       lock = PortLock::Held;
@@ -329,17 +335,22 @@ std::optional<std::set<uint32_t>> held_port_locks(
   return ports;
 }
 
-std::set<uint32_t> unlinked_port_locks(
-  const std::string & shm_dir, const std::string & proc_dir, int self_pid)
+namespace
 {
-  std::set<uint32_t> ports;
+
+/// pids flock()ing each port's lock on the file system of `shm_dir`, from the fd links under
+/// `proc_dir`: only through removed names when `removed_only`, else through either.
+std::map<uint32_t, std::set<int>> walk_port_locks(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid, bool removed_only)
+{
+  std::map<uint32_t, std::set<int>> holders;
   struct stat shm {};
   if (::stat(shm_dir.c_str(), &shm) != 0) {
-    return ports;
+    return holders;
   }
   DIR * procs = ::opendir(proc_dir.c_str());
   if (procs == nullptr) {
-    return ports;
+    return holders;
   }
   const std::string deleted = " (deleted)";
   const std::string self = std::to_string(self_pid);
@@ -356,21 +367,59 @@ std::set<uint32_t> unlinked_port_locks(
       if (n <= 0) {continue;}
       target[n] = '\0';
       std::string name(target);
-      if (!ends_with(name, deleted.c_str())) {continue;}
-      name.resize(name.size() - deleted.size());
+      if (ends_with(name, deleted.c_str())) {
+        name.resize(name.size() - deleted.size());
+      } else if (removed_only) {
+        continue;
+      }
       const auto port = port_of_lock(name.substr(name.rfind('/') + 1));
       if (!port) {continue;}
       // on the file system of this /dev/shm, not a /dev/shm of another mount namespace
       struct stat st {};
       if (::stat(link.c_str(), &st) != 0 || st.st_dev != shm.st_dev) {continue;}
       if (fd_holds_flock(proc_dir + "/" + pid + "/fdinfo/" + fd->d_name, false)) {
-        ports.insert(*port);
+        holders[*port].insert(std::atoi(pid.c_str()));
       }
     }
     ::closedir(fds);
   }
   ::closedir(procs);
+  return holders;
+}
+
+}  // namespace
+
+std::set<uint32_t> unlinked_port_locks(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid)
+{
+  std::set<uint32_t> ports;
+  for (const auto & kv : walk_port_locks(shm_dir, proc_dir, self_pid, true)) {
+    ports.insert(kv.first);
+  }
   return ports;
+}
+
+std::map<uint32_t, std::set<int>> port_lock_holders(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid)
+{
+  return walk_port_locks(shm_dir, proc_dir, self_pid, false);
+}
+
+bool shm_port_held_twice(const ShmInfo & info, const std::string & guid_prefix, uint32_t port)
+{
+  const auto it = info.port_holders.find(port);
+  // "01.0f.40.ec.ee.00.64.83.00.00.00.00": vendor 01.0f (eProsima), byte 4 at offset 12
+  if (it == info.port_holders.end() || it->second.size() < 2 || guid_prefix.size() < 17 ||
+    guid_prefix.compare(0, 5, "01.0f") != 0)
+  {
+    return false;
+  }
+  const auto byte = [&guid_prefix](size_t i) {
+      return static_cast<int>(std::strtoul(guid_prefix.substr(i * 3, 2).c_str(), nullptr, 16));
+    };
+  const int pid16 = byte(4) | (byte(5) << 8);
+  return std::any_of(
+    it->second.begin(), it->second.end(), [pid16](int pid) {return (pid & 0xffff) == pid16;});
 }
 
 void add_capacity_warning(ShmInfo & info, uint64_t segment_bytes)

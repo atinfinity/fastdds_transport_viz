@@ -743,8 +743,9 @@ participant)、`discovery_protocol`、`name`、`vendor`、`metatraffic_locators`
 (`held`、`own`、`absent` = ロックファイルが無い、`stale` = 誰も持っていないロック、`unknown` =
 読めない、`unprobed` = `/dev/shm` が無いか別ホスト)、`announced_by` (その番号をアナウンスする
 participant の数)、`proof` (そのポートの held なロックが根拠になるか。
-[IPC 名前空間の分断](#split-ipc-namespaces) 参照)、真のときだけ `held_twice` (ここで 2 つの
-プロセスがロックを保持していて、片方は Fast DDS の解放処理が消したロックファイル経由。
+[IPC 名前空間の分断](#split-ipc-namespaces) 参照)、真のときだけ `held_twice` (その participant の
+プロセスと別のプロセスがここでロックを保持している。名前経由か、Fast DDS の解放処理が消した
+ロックファイル経由。
 [#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)) を持ちます。participant を 1 つでも発見すれば
 どのプラットフォームでも出ます。web viewer はエンドポイントパネルの `shm` 行に同じ内容を出します。
 

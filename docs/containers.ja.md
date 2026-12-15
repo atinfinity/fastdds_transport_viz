@@ -31,8 +31,9 @@ Fast DDS はホスト id が同じなら共有メモリで相手の participant 
   ネットワーク) で動かす必要があります。Fast DDS の競合で、1 つの名前空間の 2 つの participant が
   同じ番号を持つことがあります。解放処理が他の participant の保持しているロックファイルを消し、
   次の participant が新しいロックファイルを作って保持するためです。両方の participant の SHM ポートが
-  ツール自身の IPC 名前空間で開いていて、その番号のロックがそこで 2 重に (名前経由と、消された
-  ファイル経由で) 保持されているのが見えるときは、衝突を根拠に数えません
+  ツール自身の IPC 名前空間で開いていて、その番号のロックを両方の participant のプロセスが
+  (名前経由か、消されたファイル経由で) 保持しているのがツールの `/proc` から見えるとき
+  (pid は GUID プレフィックスにあります) は、衝突を根拠に数えません
   ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))。
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: ツールの IPC 名前空間から見て、
   片方の participant の SHM ポートはすべて保持されていて、そのうち 1 つは他の participant が広告
