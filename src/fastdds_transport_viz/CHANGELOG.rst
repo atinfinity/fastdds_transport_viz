@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.1 (2026-12-15)
+------------------
 * The tests declare ``ros2run``, ``ros2topic`` and ``ros_environment`` as test dependencies
   (#609): the ROS build farm installs only what a package declares, and there the launch tests
   found no ``ros2 run`` and the tests no ``ROS_DISTRO``.
