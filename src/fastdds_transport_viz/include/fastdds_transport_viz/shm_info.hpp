@@ -56,6 +56,10 @@ struct ShmScanInput
   std::string proc_dir;
   /// the tool's own pid, left out of that search (its ports are `own_ports`); 0: none.
   int self_pid{0};
+  /// node ports that two or more discovered participants announce: when there is one, the
+  /// processes holding the lock of every node port are looked up under `proc_dir` (#616,
+  /// fills ShmInfo::port_holders).
+  std::set<uint32_t> shared_ports;
 };
 
 /// Scan `path` (statvfs + directory listing + lock probes).
@@ -69,10 +73,13 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in);
 /// Unprobed (no scan, a lock that could not be read, no such port). A number shared by
 /// participants in several IPC namespaces does not say whose lock is held, and neither does
 /// the reader's 7000+ number, which any Fast DDS participant of the namespace may take,
-/// whatever its domain: such ports leave the decision to the others.
+/// whatever its domain: such ports leave the decision to the others. A shared proof port in
+/// `held_twice` (the participant's process holds its lock here, shm_port_held_twice) still
+/// proves this namespace: the race of #461 handed the number to two participants of it (#616).
 ShmVisibility participant_shm_visibility(
   const std::set<uint32_t> & ports, const std::set<uint32_t> & proof_ports,
-  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port);
+  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port,
+  const std::set<uint32_t> & held_twice = {});
 
 /// SHM ports whose `fastrtps_port<N>_el` / `fastdds_port<N>_el` lock file this process
 /// holds open and flock()ed, from the fd links in `fd_dir` and the `lock:` lines of
@@ -94,6 +101,23 @@ std::optional<std::set<uint32_t>> held_port_locks(
 /// file (#461). Processes whose fds cannot be read are not counted.
 std::set<uint32_t> unlinked_port_locks(
   const std::string & shm_dir, const std::string & proc_dir, int self_pid);
+
+/// pids of the living processes other than `self_pid` that hold a port's
+/// `fastrtps_port<N>_el` / `fastdds_port<N>_el` lock flock()ed on the file system of
+/// `shm_dir`, through its name or through one a Fast DDS release removed (#461), per port.
+/// After that race two participants of one IPC namespace listen on one number (#616).
+std::map<uint32_t, std::set<int>> port_lock_holders(
+  const std::string & shm_dir, const std::string & proc_dir, int self_pid);
+
+/// Whether the participant of a Fast DDS `guid_prefix` holds `port` here while another
+/// process does too: two pids in `info.port_holders`, one of them the participant's. Bytes
+/// 4 and 5 of the prefix are the low 16 bits of its pid (little-endian), so that holder must
+/// also hold another of its `participant_ports` here. False for another vendor's prefix, a
+/// participant with no other port, and a node whose pid the tool's /proc does not show (its
+/// own PID namespace, or fds the tool cannot read) (#616).
+bool shm_port_held_twice(
+  const ShmInfo & info, const std::string & guid_prefix, uint32_t port,
+  const std::set<uint32_t> & participant_ports);
 
 /// Adds `shm-nearly-full` from total/used/free (90 % used or less than 16 MiB free), or when
 /// less is free than `segment_bytes`, one SHM segment of the profile (0: not checked).

@@ -324,6 +324,53 @@ TEST(Decision, PortCollisionAndOneSideVisibleAreBothListed)
   EXPECT_EQ(v.warnings, (std::vector<std::string>{"shm-ipc-namespace-split"}));
 }
 
+TEST(Decision, PortCollisionHeldTwiceInTheToolsNamespaceIsNoSplit)
+{
+  // talker and listener in the tool's IPC namespace on one 7000 port: a Fast DDS release
+  // removed the talker's held lock file by name, so the listener took the number too, and
+  // the scan found 7000 held by name and through the removed file (#616)
+  auto w = make(true, HOST_A, {shm(7411)});
+  auto r = make(false, HOST_A, {shm(7413)});
+  w.participant_guid_prefix = "P1";
+  r.participant_guid_prefix = "P2";
+  w.participant_shm_ports = {7000, 7411};
+  r.participant_shm_ports = {7000, 7413};
+  w.participant_shm_ports_held_twice = {7000};
+  r.participant_shm_ports_held_twice = {7000};
+  w.participant_shm_visibility = ShmVisibility::Visible;
+  r.participant_shm_visibility = ShmVisibility::Visible;
+  auto v = decide(w, r);
+  EXPECT_EQ(v.transport, Transport::SHM);
+  EXPECT_FALSE(has(v.reasons, "shm-port-collision"));
+  EXPECT_TRUE(v.warnings.empty());
+
+  // one side not proven here: the collision still tells the split, as before
+  for (auto rv : {ShmVisibility::Unprobed, ShmVisibility::NotVisible}) {
+    r.participant_shm_visibility = rv;
+    v = decide(w, r);
+    EXPECT_EQ(v.transport, Transport::None);
+    EXPECT_TRUE(has(v.reasons, "shm-port-collision"));
+    EXPECT_TRUE(has(v.warnings, "shm-ipc-namespace-split"));
+  }
+
+  // both visible but the number held once: the listener's 7413 may be held here by a
+  // participant the tool does not discover, so the collision still says split (review of
+  // #617)
+  r.participant_shm_visibility = ShmVisibility::Visible;
+  w.participant_shm_ports_held_twice.clear();
+  r.participant_shm_ports_held_twice.clear();
+  v = decide(w, r);
+  EXPECT_EQ(v.transport, Transport::None);
+  EXPECT_TRUE(has(v.reasons, "shm-port-collision"));
+  EXPECT_TRUE(has(v.warnings, "shm-ipc-namespace-split"));
+
+  // another shared number held once still counts
+  w.participant_shm_ports = r.participant_shm_ports = {7000, 7001};
+  w.participant_shm_ports_held_twice = r.participant_shm_ports_held_twice = {7000};
+  v = decide(w, r);
+  EXPECT_TRUE(has(v.reasons, "shm-port-collision"));
+}
+
 TEST(Decision, IpcSplitRuleOrderAndScope)
 {
   auto split_pair = [](DataSharingKind ds) {

@@ -130,6 +130,7 @@ struct Participant
     PortLock lock{PortLock::Unprobed};
     size_t announced_by{1};       // discovered participants announcing this number
     bool proof{true};             // false: only its ros_discovery_info reader has it (#118)
+    bool held_twice{false};       // its process and another hold the lock here (#616)
   };
   std::vector<ShmPort> shm_ports;
   ShmVisibility shm_visibility{ShmVisibility::Unprobed};
@@ -209,6 +210,9 @@ struct Endpoint
   // in different IPC namespaces lose every sample they send each other over SHM
   std::set<uint32_t> participant_shm_ports;
   ShmVisibility participant_shm_visibility{ShmVisibility::Unprobed};
+  // its participant's SHM ports whose lock its process and another hold in the tool's IPC
+  // namespace (#616, shm_port_held_twice())
+  std::set<uint32_t> participant_shm_ports_held_twice;
   // this endpoint's data-sharing segment (a writer's history, a reader's notification) as
   // seen in the tool's /dev/shm: Visible / NotVisible only for the tool's host id, a
   // listed directory and a QoS that announces data-sharing (#163). In the JSON as
@@ -544,6 +548,9 @@ struct ShmInfo
   std::vector<uint32_t> missing_ports;   // ... not held here by a living node process
   std::vector<uint32_t> unknown_ports;   // ... of those, the lock is free or could not be probed
   std::map<uint32_t, PortLock> port_locks;   // every checked port, for the JSON `participants`
+  // pids holding the lock of each checked port, by name or through a name a Fast DDS release
+  // removed (#461, #616); empty without procfs or a number several participants announce
+  std::map<uint32_t, std::set<int>> port_holders;
   size_t other_host_participants{0};  // observed participants with another host id
   bool nodes_visible{true};          // missing_ports.empty() && other_host_participants == 0
   std::vector<std::string> warnings;  // shm-stale-files, shm-nearly-full, shm-not-visible

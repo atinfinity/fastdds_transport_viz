@@ -243,11 +243,14 @@ test('participantShmText: the endpoint panel line from the `participants` entry 
   const doc = { participants: [
     { guid_prefix: 'P1', own: false, shm_visibility: 'visible',
       shm_ports: [{ port: 7417, lock: 'held', announced_by: 1, proof: true }, { port: 7001, lock: 'held', announced_by: 2, proof: false }] },
+    { guid_prefix: 'P4', own: false, shm_visibility: 'visible',
+      shm_ports: [{ port: 7000, lock: 'held', announced_by: 2, proof: false, held_twice: true }] },
     { guid_prefix: 'P2', own: false, shm_visibility: 'not-visible', shm_ports: [{ port: 7419, lock: 'absent', announced_by: 1, proof: true }] },
     { guid_prefix: 'P9', own: true, shm_visibility: 'unprobed', shm_ports: [] },
   ] };
   assert.equal(M.participantShmText(doc, 'P1'), 'visible · ports 7417 held, 7001 held (2 participants) (no proof)');
   assert.equal(M.participantShmText(doc, 'P2'), 'not-visible · ports 7419 absent');
+  assert.equal(M.participantShmText(doc, 'P4'), 'visible · ports 7000 held (2 participants) (no proof) (held twice)', '#616');
   assert.equal(M.participantShmText(doc, 'P9'), "unprobed (the tool's own) · no SHM port");
   assert.equal(M.participantShmText(doc, 'P3'), '', 'a participant the document does not list');
   // the shipped split sample: the tool in a third IPC namespace, the nodes' ports absent

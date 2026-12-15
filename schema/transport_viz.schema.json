@@ -2287,6 +2287,10 @@
         "proof": {
           "type": "boolean",
           "description": "false when only the participant's ros_discovery_info reader announces it: its 7000+ unique-flow number is the first free one of the IPC namespace in any domain, so a held lock does not prove whose it is"
+        },
+        "held_twice": {
+          "type": "boolean",
+          "description": "present (true) only when this participant's process and another one hold this number's lock in the tool's IPC namespace, by name or through a lock file a Fast DDS release removed: two participants of that namespace listen on it, so the number shared with the other does not tell a split (#616)"
         }
       }
     }

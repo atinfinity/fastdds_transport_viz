@@ -28,7 +28,15 @@ Fast DDS はホスト id が同じなら共有メモリで相手の participant 
   名前空間ごとに同じ番号からポートを割り当てるためです (Jazzy 以降では `ros_discovery_info` の
   reader のポートで、最初のノードは 7000)。ツールの IPC 名前空間には依存しませんが、ツールは
   自分と同じホストの participant の SHM ポートだけを集めるので、ノードと同じホスト id (ホスト
-  ネットワーク) で動かす必要があります。
+  ネットワーク) で動かす必要があります。Fast DDS の競合で、1 つの名前空間の 2 つの participant が
+  同じ番号を持つことがあります。解放処理が他の participant の保持しているロックファイルを消し、
+  次の participant が新しいロックファイルを作って保持するためです。両方の participant の SHM ポートが
+  ツール自身の IPC 名前空間で開いていて、その番号のロックを両方の participant のプロセスが
+  (名前経由か、消されたファイル経由で) 保持しているのがツールの `/proc` から見えるとき
+  (pid は GUID プレフィックスにあり、そのプロセスが participant の別のポートも保持していることを
+  確かめます) は、衝突を根拠に数えません。ノードのプロセスがツールと同じ PID 名前空間にいて、
+  ツールから読めることが条件です ([制限事項](limitations.ja.md) 参照)
+  ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))。
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: ツールの IPC 名前空間から見て、
   片方の participant の SHM ポートはすべて保持されていて、そのうち 1 つは他の participant が広告
   しておらず、`ros_discovery_info` の reader 以外のエンドポイントが広告している。もう片方のポートは

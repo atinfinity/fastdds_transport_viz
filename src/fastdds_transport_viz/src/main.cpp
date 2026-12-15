@@ -1357,13 +1357,16 @@ Snapshot collect(
     }
     shm_in.proc_dir = "/proc";   // port locks whose name Fast DDS removed (#461)
     shm_in.self_pid = static_cast<int>(::getpid());
-    snap.shm = fastdds_transport_viz::scan_shm(fastdds_transport_viz::kDefaultShmDir, shm_in);
     std::map<uint32_t, size_t> participants_per_port;
     for (const auto & kv : shm_ports_by_participant) {
       for (uint32_t port : kv.second) {
         ++participants_per_port[port];
       }
     }
+    for (const auto & kv : participants_per_port) {
+      if (kv.second > 1) {shm_in.shared_ports.insert(kv.first);}   // #616
+    }
+    snap.shm = fastdds_transport_viz::scan_shm(fastdds_transport_viz::kDefaultShmDir, shm_in);
     for (auto & e : snap.endpoints) {
       auto it = snap.shm.datasharing_by_writer.find(e.guid);
       if (it != snap.shm.datasharing_by_writer.end()) {
@@ -1385,9 +1388,16 @@ Snapshot collect(
       auto ports = shm_ports_by_participant.find(e.participant_guid_prefix);
       if (ports != shm_ports_by_participant.end()) {
         e.participant_shm_ports = ports->second;
+        for (uint32_t port : ports->second) {
+          if (fastdds_transport_viz::shm_port_held_twice(
+              snap.shm, e.participant_guid_prefix, port, ports->second))
+          {
+            e.participant_shm_ports_held_twice.insert(port);
+          }
+        }
         e.participant_shm_visibility = fastdds_transport_viz::participant_shm_visibility(
           ports->second, shm_proof_ports_by_participant[e.participant_guid_prefix], snap.shm,
-          participants_per_port);
+          participants_per_port, e.participant_shm_ports_held_twice);
       }
     }
     // The same inputs per participant, for the report (#125). `announced_by` counts every
@@ -1413,11 +1423,17 @@ Snapshot collect(
           fastdds_transport_viz::PortLock::Unprobed;
         sp.announced_by = announcing[port];
         sp.proof = !p.own && proof.count(port) > 0;
+        sp.held_twice = fastdds_transport_viz::shm_port_held_twice(
+          snap.shm, p.guid_prefix, port, ports->second);
         p.shm_ports.push_back(sp);
       }
       if (!p.own) {
+        std::set<uint32_t> held_twice;
+        for (const auto & sp : p.shm_ports) {
+          if (sp.held_twice) {held_twice.insert(sp.port);}
+        }
         p.shm_visibility = fastdds_transport_viz::participant_shm_visibility(
-          ports->second, proof, snap.shm, participants_per_port);
+          ports->second, proof, snap.shm, participants_per_port, held_twice);
       }
     }
     // A participant without endpoints (a Discovery Server) has no PHYSICAL_DATA of its

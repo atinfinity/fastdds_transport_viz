@@ -58,6 +58,16 @@
   `shm-ipc-namespace-split` になります。それ以外では `SHM` または `DATA_SHARING` のままで、手がかりは
   共有メモリ行の `shm-not-visible` だけです
   ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101)、[#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110))。
+  逆に、Fast DDS の競合で、同じ IPC 名前空間の 2 つのノードが同じ SHM ポート番号を持つことがあります。
+  ツールがその名前空間にいて、ツールの `/proc` からノードのプロセスが見えれば、ペアは `SHM` の
+  ままです (ロックを持つプロセスを GUID プレフィックスの pid と照合します)。別の IPC 名前空間、
+  別の PID 名前空間 (`--ipc=host` だけで `--pid=host` なしに起動したノードや、ツールだけ別の
+  コンテナ)、ノードの fd を読めない場合 (root でない別ユーザー) は見分けられず、ペアは `NONE` と
+  `shm-port-collision` になります
+  ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))。GUID プレフィックスの pid はノードの PID 名前空間の中の番号です。ツールの
+  名前空間と同じ launch を、IPC と PID の名前空間を分けた別コンテナで動かしていて、ツール側の
+  双子のノードが発見されていない (別ドメイン、または発見が終わっていない) と、双子のロックが
+  相手ノードのものに見え、分かれたペアが `SHM` になることがあります。
 - **3.6.3 より前の Fast DDS 3.x での終了時のクラッシュ。** 出力がすべて終わった後に、ツールが SIGSEGV で終わることが
   あります。Fast DDS の type lookup service のスレッドが動いているうちに、そのエンドポイントが
   削除されるためです。負荷をかけた Lyrical (3.6.2) で 3600 回中 1 回起きました。Fast DDS 3.6.3 は先にスレッドを

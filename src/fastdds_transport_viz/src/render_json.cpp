@@ -373,6 +373,7 @@ std::string render_json(const Snapshot & snap, const RenderOptions & opt)
         port["lock"] = to_string(sp.lock);
         port["announced_by"] = sp.announced_by;
         port["proof"] = sp.proof;
+        if (sp.held_twice) {port["held_twice"] = true;}   // #616: only when it is
         ports.push_back(port);
       }
       json entry;
