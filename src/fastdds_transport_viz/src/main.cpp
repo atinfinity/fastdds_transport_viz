@@ -1397,7 +1397,7 @@ Snapshot collect(
         }
         e.participant_shm_visibility = fastdds_transport_viz::participant_shm_visibility(
           ports->second, shm_proof_ports_by_participant[e.participant_guid_prefix], snap.shm,
-          participants_per_port);
+          participants_per_port, e.participant_shm_ports_held_twice);
       }
     }
     // The same inputs per participant, for the report (#125). `announced_by` counts every
@@ -1428,8 +1428,12 @@ Snapshot collect(
         p.shm_ports.push_back(sp);
       }
       if (!p.own) {
+        std::set<uint32_t> held_twice;
+        for (const auto & sp : p.shm_ports) {
+          if (sp.held_twice) {held_twice.insert(sp.port);}
+        }
         p.shm_visibility = fastdds_transport_viz::participant_shm_visibility(
-          ports->second, proof, snap.shm, participants_per_port);
+          ports->second, proof, snap.shm, participants_per_port, held_twice);
       }
     }
     // A participant without endpoints (a Discovery Server) has no PHYSICAL_DATA of its

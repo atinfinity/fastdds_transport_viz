@@ -285,7 +285,8 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
 
 ShmVisibility participant_shm_visibility(
   const std::set<uint32_t> & ports, const std::set<uint32_t> & proof_ports,
-  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port)
+  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port,
+  const std::set<uint32_t> & held_twice)
 {
   auto contains = [](const std::vector<uint32_t> & v, uint32_t p) {
       return std::find(v.begin(), v.end(), p) != v.end();
@@ -305,9 +306,12 @@ ShmVisibility participant_shm_visibility(
     } else if (proof_ports.count(port) > 0) {
       // Held here and announced by this participant alone: it listens in this namespace.
       // A number that participants of other namespaces announce too does not say whose
-      // lock is held, but it does not contradict the other ports either (#118).
+      // lock is held, but it does not contradict the other ports either (#118) -- unless the
+      // participant's own process holds it here, with another process of this namespace that
+      // the race of #461 gave the same number (#616).
       auto it = participants_per_port.find(port);
-      proven = proven || it == participants_per_port.end() || it->second <= 1;
+      proven = proven || it == participants_per_port.end() || it->second <= 1 ||
+        held_twice.count(port) > 0;
     }
   }
   return all_held && proven ? ShmVisibility::Visible : ShmVisibility::Unprobed;

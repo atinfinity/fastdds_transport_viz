@@ -73,10 +73,13 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in);
 /// Unprobed (no scan, a lock that could not be read, no such port). A number shared by
 /// participants in several IPC namespaces does not say whose lock is held, and neither does
 /// the reader's 7000+ number, which any Fast DDS participant of the namespace may take,
-/// whatever its domain: such ports leave the decision to the others.
+/// whatever its domain: such ports leave the decision to the others. A shared proof port in
+/// `held_twice` (the participant's process holds its lock here, shm_port_held_twice) still
+/// proves this namespace: the race of #461 handed the number to two participants of it (#616).
 ShmVisibility participant_shm_visibility(
   const std::set<uint32_t> & ports, const std::set<uint32_t> & proof_ports,
-  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port);
+  const ShmInfo & info, const std::map<uint32_t, size_t> & participants_per_port,
+  const std::set<uint32_t> & held_twice = {});
 
 /// SHM ports whose `fastrtps_port<N>_el` / `fastdds_port<N>_el` lock file this process
 /// holds open and flock()ed, from the fd links in `fd_dir` and the `lock:` lines of

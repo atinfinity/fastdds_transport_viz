@@ -13,7 +13,9 @@ Forthcoming
   ports of both participants are open in the tool's namespace and both participants' processes
   (found by the pid in the GUID prefix and another of their ports) hold the shared number's
   lock there, by name or through a removed lock file, ``shm-port-collision`` is not counted;
-  this needs the nodes' processes in the tool's PID namespace and readable by it. The
+  this needs the nodes' processes in the tool's PID namespace and readable by it. Such a
+  number also proves the participant's namespace when it is an endpoint's port, not only the
+  ``ros_discovery_info`` reader's. The
   JSON ``participants[].shm_ports[]`` entry of such a number carries ``"held_twice": true``.
 
 3.0.0 (2026-12-13)

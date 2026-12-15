@@ -435,6 +435,15 @@ TEST(ParticipantShmVisibility, FromTheScanResult)
   // to the participant's other ports (#118)
   EXPECT_EQ(participant_shm_visibility({7000, 16161}, proof, info, shared), SV::Visible);
   EXPECT_EQ(participant_shm_visibility({7000, 16161}, proof, info, both_shared), SV::Unprobed);
+  // ... unless the participant's own process holds that shared number here: the race of
+  // #461 gave it to two participants of this namespace (#616)
+  EXPECT_EQ(
+    participant_shm_visibility({7000, 16161}, proof, info, both_shared, {16161}), SV::Visible);
+  // held twice proves only a held proof port, never a missing one or the reader's 7000+
+  EXPECT_EQ(
+    participant_shm_visibility({7000, 16163}, proof, info, both_shared, {16163}),
+    SV::NotVisible);
+  EXPECT_EQ(participant_shm_visibility({7000}, proof, info, shared, {7000}), SV::Unprobed);
   // the reader's 7000+ number proves nothing: any participant of the namespace may hold it
   EXPECT_EQ(participant_shm_visibility({7000}, proof, info, single), SV::Unprobed);
   EXPECT_EQ(participant_shm_visibility({7000}, {}, info, single), SV::Unprobed);
