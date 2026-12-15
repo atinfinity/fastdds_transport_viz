@@ -66,9 +66,12 @@ what to know when reading its output.
   `SHM` or `DATA_SHARING` and only `shm-not-visible` in the shared-memory line hints at it
   ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101), [#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110)).
   The other way round, a Fast DDS race can give two nodes of one IPC namespace the same SHM
-  port number. Seen from that namespace the tool keeps such a pair `SHM`; from another one
-  it cannot tell the two cases apart, and the pair is `NONE` with `shm-port-collision`
-  ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
+  port number. Seen from that namespace the tool keeps such a pair `SHM` when its `/proc`
+  shows the nodes' processes: it matches the lock holders to the pid in the GUID prefix.
+  From another IPC namespace, from another PID namespace (nodes started with `--ipc=host`
+  but not `--pid=host`, or the tool in a container of its own) or when it cannot read the
+  nodes' file descriptors (another user, without root), it cannot tell the two cases apart,
+  and the pair is `NONE` with `shm-port-collision` ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
 - **Crash at exit on Fast DDS 3.x before 3.6.3.** The tool can end with SIGSEGV after its output is
   complete: a thread of Fast DDS's type lookup service still runs while its endpoints are
   deleted. Seen once in 3600 runs under load on Lyrical (3.6.2). Fast DDS 3.6.3 stops the thread first,

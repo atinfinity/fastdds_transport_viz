@@ -33,7 +33,9 @@ Fast DDS はホスト id が同じなら共有メモリで相手の participant 
   次の participant が新しいロックファイルを作って保持するためです。両方の participant の SHM ポートが
   ツール自身の IPC 名前空間で開いていて、その番号のロックを両方の participant のプロセスが
   (名前経由か、消されたファイル経由で) 保持しているのがツールの `/proc` から見えるとき
-  (pid は GUID プレフィックスにあります) は、衝突を根拠に数えません
+  (pid は GUID プレフィックスにあり、そのプロセスが participant の別のポートも保持していることを
+  確かめます) は、衝突を根拠に数えません。ノードのプロセスがツールと同じ PID 名前空間にいて、
+  ツールから読めることが条件です ([制限事項](limitations.ja.md) 参照)
   ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))。
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: ツールの IPC 名前空間から見て、
   片方の participant の SHM ポートはすべて保持されていて、そのうち 1 つは他の participant が広告

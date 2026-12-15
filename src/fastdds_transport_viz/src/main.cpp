@@ -1390,7 +1390,7 @@ Snapshot collect(
         e.participant_shm_ports = ports->second;
         for (uint32_t port : ports->second) {
           if (fastdds_transport_viz::shm_port_held_twice(
-              snap.shm, e.participant_guid_prefix, port))
+              snap.shm, e.participant_guid_prefix, port, ports->second))
           {
             e.participant_shm_ports_held_twice.insert(port);
           }
@@ -1423,7 +1423,8 @@ Snapshot collect(
           fastdds_transport_viz::PortLock::Unprobed;
         sp.announced_by = announcing[port];
         sp.proof = !p.own && proof.count(port) > 0;
-        sp.held_twice = fastdds_transport_viz::shm_port_held_twice(snap.shm, p.guid_prefix, port);
+        sp.held_twice = fastdds_transport_viz::shm_port_held_twice(
+          snap.shm, p.guid_prefix, port, ports->second);
         p.shm_ports.push_back(sp);
       }
       if (!p.own) {

@@ -548,8 +548,8 @@ struct ShmInfo
   std::vector<uint32_t> missing_ports;   // ... not held here by a living node process
   std::vector<uint32_t> unknown_ports;   // ... of those, the lock is free or could not be probed
   std::map<uint32_t, PortLock> port_locks;   // every checked port, for the JSON `participants`
-  // pids holding the lock of a checked port that several participants announce, by name or
-  // through a name a Fast DDS release removed (#461, #616); without procfs: empty
+  // pids holding the lock of each checked port, by name or through a name a Fast DDS release
+  // removed (#461, #616); empty without procfs or a number several participants announce
   std::map<uint32_t, std::set<int>> port_holders;
   size_t other_host_participants{0};  // observed participants with another host id
   bool nodes_visible{true};          // missing_ports.empty() && other_host_participants == 0

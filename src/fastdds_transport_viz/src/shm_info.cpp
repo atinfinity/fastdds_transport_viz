@@ -222,10 +222,22 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
   // A lock whose name a Fast DDS release removed while another process held it still says
   // that process listens here (#461). With the name gone, the tool's participant may have
   // taken the same number, so it counts over `own_ports` too. Looked up once, and only for
-  // a node port not held here by name; the holders of one that several participants
-  // announce likewise.
+  // a node port not held here by name.
   std::optional<std::set<uint32_t>> unlinked;
-  std::optional<std::map<uint32_t, std::set<int>>> holders;
+  // The holders of every node port, once some number is announced by several participants:
+  // after the race of #461 two of them listen on it in this namespace, and their other ports
+  // say which processes they are (#616).
+  if (!in.proc_dir.empty() && std::any_of(
+      in.node_ports.begin(), in.node_ports.end(),
+      [&in](uint32_t p) {return in.shared_ports.count(p) > 0;}))
+  {
+    const auto holders = port_lock_holders(path, in.proc_dir, in.self_pid);
+    for (uint32_t port : in.node_ports) {
+      if (auto it = holders.find(port); it != holders.end()) {
+        info.port_holders[port] = it->second;
+      }
+    }
+  }
   for (uint32_t port : in.node_ports) {
     info.checked_ports.push_back(port);
     const bool not_held =
@@ -243,15 +255,6 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
     }
     // the same probe, kept per port for the JSON `participants` (#125)
     PortLock lock = PortLock::Absent;
-    if (!in.proc_dir.empty() && in.shared_ports.count(port) > 0) {
-      // who holds the lock of a number several participants announce, by name or through a
-      // name a Fast DDS release removed: two of them listen in this namespace after the race
-      // of #461 (#616)
-      if (!holders) {holders = port_lock_holders(path, in.proc_dir, in.self_pid);}
-      if (auto it = holders->find(port); it != holders->end()) {
-        info.port_holders[port] = it->second;
-      }
-    }
     if (held_unlinked) {
       lock = PortLock::Held;
     } else if (in.own_ports.count(port)) {
@@ -405,7 +408,9 @@ std::map<uint32_t, std::set<int>> port_lock_holders(
   return walk_port_locks(shm_dir, proc_dir, self_pid, false);
 }
 
-bool shm_port_held_twice(const ShmInfo & info, const std::string & guid_prefix, uint32_t port)
+bool shm_port_held_twice(
+  const ShmInfo & info, const std::string & guid_prefix, uint32_t port,
+  const std::set<uint32_t> & participant_ports)
 {
   const auto it = info.port_holders.find(port);
   // "01.0f.40.ec.ee.00.64.83.00.00.00.00": vendor 01.0f (eProsima), byte 4 at offset 12
@@ -418,8 +423,18 @@ bool shm_port_held_twice(const ShmInfo & info, const std::string & guid_prefix, 
       return static_cast<int>(std::strtoul(guid_prefix.substr(i * 3, 2).c_str(), nullptr, 16));
     };
   const int pid16 = byte(4) | (byte(5) << 8);
+  // the prefix keeps 16 bits of the pid: a holder is the participant's process only when it
+  // also holds another of the participant's ports here
+  const auto holds_another = [&](int pid) {
+      return std::any_of(
+        participant_ports.begin(), participant_ports.end(), [&](uint32_t other) {
+          const auto h = info.port_holders.find(other);
+          return other != port && h != info.port_holders.end() && h->second.count(pid) > 0;
+        });
+    };
   return std::any_of(
-    it->second.begin(), it->second.end(), [pid16](int pid) {return (pid & 0xffff) == pid16;});
+    it->second.begin(), it->second.end(),
+    [&](int pid) {return (pid & 0xffff) == pid16 && holds_another(pid);});
 }
 
 void add_capacity_warning(ShmInfo & info, uint64_t segment_bytes)

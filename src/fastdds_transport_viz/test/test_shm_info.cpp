@@ -341,10 +341,13 @@ TEST_F(FakeShmDir, PortLockHoldersByNameAndThroughRemovedNames)
   ASSERT_EQ(::unlink((dir + "/fastdds_port7000_el").c_str()), 0);
   files.erase(std::find(files.begin(), files.end(), "fastdds_port7000_el"));
   locked("fastdds_port7000");
+  // the listener's own port: recorded too, it tells which process the listener is
+  file("fastdds_port7413", 10);
+  locked("fastdds_port7413");
   const int self = static_cast<int>(::getpid());
 
   ShmScanInput in;
-  in.node_ports = {7000};
+  in.node_ports = {7000, 7413};
   in.shared_ports = {7000};
   // without procfs nothing is looked up
   auto info = scan_shm(dir, in);
@@ -353,6 +356,7 @@ TEST_F(FakeShmDir, PortLockHoldersByNameAndThroughRemovedNames)
   in.proc_dir = "/proc";
   info = scan_shm(dir, in);
   EXPECT_EQ(info.port_holders[7000], (std::set<int>{talker, self}));
+  EXPECT_EQ(info.port_holders[7413], std::set<int>{self});
   EXPECT_EQ(info.port_locks.at(7000), PortLock::Held);
   EXPECT_TRUE(info.missing_ports.empty());
 
@@ -380,25 +384,35 @@ TEST(ShmPortHeldTwice, BothHoldersAndThePidOfThePrefix)
   // bytes 4 and 5 of a Fast DDS prefix are the low 16 bits of the pid (238 = ee.00)
   const std::string talker = "01.0f.40.ec.ee.00.64.83.00.00.00.00";
   const std::string listener = "01.0f.40.ec.04.01.2b.ed.00.00.00.00";   // pid 260
+  const std::set<uint32_t> talker_ports{7000, 7411};
+  const std::set<uint32_t> listener_ports{7000, 7413};
   ShmInfo info;
   info.port_holders[7000] = {238, 260};
-  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
-  EXPECT_TRUE(shm_port_held_twice(info, listener, 7000));
-  EXPECT_FALSE(shm_port_held_twice(info, talker, 7001));   // not looked up
+  info.port_holders[7411] = {238};
+  info.port_holders[7413] = {260};
+  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000, talker_ports));
+  EXPECT_TRUE(shm_port_held_twice(info, listener, 7000, listener_ports));
+  EXPECT_FALSE(shm_port_held_twice(info, talker, 7001, talker_ports));   // not looked up
   // the second holder is a process no discovered participant runs in: only that pid's
   // participant is held twice, not one whose pid holds nothing here (review of #617)
   info.port_holders[7000] = {238, 999};
-  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
-  EXPECT_FALSE(shm_port_held_twice(info, listener, 7000));
+  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000, talker_ports));
+  EXPECT_FALSE(shm_port_held_twice(info, listener, 7000, listener_ports));
   // one holder is no race
   info.port_holders[7000] = {238};
-  EXPECT_FALSE(shm_port_held_twice(info, talker, 7000));
-  // the low 16 bits of a larger pid
-  info.port_holders[7000] = {65536 + 238, 260};
-  EXPECT_TRUE(shm_port_held_twice(info, talker, 7000));
+  EXPECT_FALSE(shm_port_held_twice(info, talker, 7000, talker_ports));
+  // the prefix keeps 16 bits: a pid that matches them is the participant's only when it
+  // holds another of its ports here too (review of #617)
+  info.port_holders[7000] = {65536 + 260, 238};
+  EXPECT_FALSE(shm_port_held_twice(info, listener, 7000, listener_ports));
+  info.port_holders[7413] = {65536 + 260};
+  EXPECT_TRUE(shm_port_held_twice(info, listener, 7000, listener_ports));
+  // nothing else to tell it by: a participant with no other port
+  EXPECT_FALSE(shm_port_held_twice(info, listener, 7000, {7000}));
   // another vendor's prefix has no pid there
-  EXPECT_FALSE(shm_port_held_twice(info, "01.03.40.ec.ee.00.64.83.00.00.00.00", 7000));
-  EXPECT_FALSE(shm_port_held_twice(info, "", 7000));
+  EXPECT_FALSE(
+    shm_port_held_twice(info, "01.03.40.ec.04.01.2b.ed.00.00.00.00", 7000, listener_ports));
+  EXPECT_FALSE(shm_port_held_twice(info, "", 7000, listener_ports));
 }
 
 TEST(ParticipantShmVisibility, FromTheScanResult)

@@ -31,7 +31,9 @@ with the warning `shm-ipc-namespace-split`, when one of these holds:
   another participant holds, and the next participant creates and locks a new one. When the
   tool sees the SHM ports of both participants open in its own IPC namespace and, in its
   `/proc`, both participants' processes holding that number's lock (by name or through the
-  removed file; the pid is in the GUID prefix), the collision is not counted ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
+  removed file; the pid is in the GUID prefix, and the holder must hold another of the
+  participant's ports too), the collision is not counted. This needs the nodes' processes in
+  the tool's PID namespace and readable by it (see [limitations](limitations.md)) ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: from the tool's IPC
   namespace, every SHM port of one participant is held, and one of them is announced by
   nobody else and by one of its endpoints other than the `ros_discovery_info` reader,
