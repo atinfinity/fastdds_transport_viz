@@ -49,7 +49,14 @@ class TestDiscoveryServer(Base):
             if chatter and len(chatter['pairs']) == 1:
                 break
         chatter, pair = pair_of(doc, '/chatter')
-        self.assertEqual(pair['transport'], 'SHM', pair)
+        if pair['transport'] != 'SHM':
+            # the SHM evidence, to tell a Fast DDS port race from a real split (#616)
+            try:
+                ports = sorted(n for n in os.listdir('/dev/shm') if '_port' in n)
+            except OSError as e:
+                ports = repr(e)
+            self.fail(f'{pair}\nshm={doc.get("shm")}\n'
+                      f'participants={doc.get("participants")}\nports={ports}')
         self.assertEqual({pair['writer_node'], pair['reader_node']}, {'/talker', '/listener'})
         # #86: the server is a participant without endpoints, the nodes its clients
         discovery = doc['discovery']

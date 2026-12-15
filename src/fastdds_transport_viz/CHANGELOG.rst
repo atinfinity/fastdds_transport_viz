@@ -7,6 +7,11 @@ Forthcoming
 * The tests declare ``ros2run``, ``ros2topic`` and ``ros_environment`` as test dependencies
   (#609): the ROS build farm installs only what a package declares, and there the launch tests
   found no ``ros2 run`` and the tests no ``ROS_DISTRO``.
+* Two nodes in the tool's IPC namespace that announce the same SHM port number are no longer
+  reported ``NONE`` with ``shm-ipc-namespace-split`` (#616): a Fast DDS release removes the lock
+  file another participant holds, and the next participant takes the same number. When the SHM
+  ports of both participants are open in the tool's namespace, ``shm-port-collision`` is not
+  counted.
 
 3.0.0 (2026-12-13)
 ------------------

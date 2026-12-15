@@ -26,7 +26,10 @@ with the warning `shm-ipc-namespace-split`, when one of these holds:
   each namespace numbers its ports from the same start (on Jazzy and newer the
   `ros_discovery_info` reader's port, 7000 for the first node). It does not depend on the
   tool's IPC namespace, but the tool needs the nodes' host id (the host network), because
-  it gathers the SHM ports of the participants on its own host only.
+  it gathers the SHM ports of the participants on its own host only. When the tool sees the
+  SHM ports of both participants open in its own IPC namespace, a collision is not counted:
+  a Fast DDS race can give one number to two participants of one namespace (a release
+  removes the lock file another participant holds, [#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)).
 - `shm-reader-port-not-visible` / `shm-writer-port-not-visible`: from the tool's IPC
   namespace, every SHM port of one participant is held, and one of them is announced by
   nobody else and by one of its endpoints other than the `ros_discovery_info` reader,

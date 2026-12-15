@@ -58,6 +58,10 @@
   `shm-ipc-namespace-split` になります。それ以外では `SHM` または `DATA_SHARING` のままで、手がかりは
   共有メモリ行の `shm-not-visible` だけです
   ([#101](https://github.com/atinfinity/fastdds_transport_viz/issues/101)、[#110](https://github.com/atinfinity/fastdds_transport_viz/issues/110))。
+  逆に、Fast DDS の競合で、同じ IPC 名前空間の 2 つのノードが同じ SHM ポート番号を持つことがあります。
+  ツールがその名前空間にいればペアは `SHM` のままですが、別の名前空間からは見分けられず、ペアは
+  `NONE` と `shm-port-collision` になります
+  ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))。
 - **3.6.3 より前の Fast DDS 3.x での終了時のクラッシュ。** 出力がすべて終わった後に、ツールが SIGSEGV で終わることが
   あります。Fast DDS の type lookup service のスレッドが動いているうちに、そのエンドポイントが
   削除されるためです。負荷をかけた Lyrical (3.6.2) で 3600 回中 1 回起きました。Fast DDS 3.6.3 は先にスレッドを

@@ -324,6 +324,33 @@ TEST(Decision, PortCollisionAndOneSideVisibleAreBothListed)
   EXPECT_EQ(v.warnings, (std::vector<std::string>{"shm-ipc-namespace-split"}));
 }
 
+TEST(Decision, PortCollisionInTheToolsNamespaceIsNoSplit)
+{
+  // talker and listener in the tool's IPC namespace on one 7000 port: a Fast DDS release
+  // removed the talker's held lock file by name, so the listener took the number too (#616)
+  auto w = make(true, HOST_A, {shm(7411)});
+  auto r = make(false, HOST_A, {shm(7413)});
+  w.participant_guid_prefix = "P1";
+  r.participant_guid_prefix = "P2";
+  w.participant_shm_ports = {7000, 7411};
+  r.participant_shm_ports = {7000, 7413};
+  w.participant_shm_visibility = ShmVisibility::Visible;
+  r.participant_shm_visibility = ShmVisibility::Visible;
+  auto v = decide(w, r);
+  EXPECT_EQ(v.transport, Transport::SHM);
+  EXPECT_FALSE(has(v.reasons, "shm-port-collision"));
+  EXPECT_TRUE(v.warnings.empty());
+
+  // one side not proven here: the collision still tells the split, as before
+  for (auto rv : {ShmVisibility::Unprobed, ShmVisibility::NotVisible}) {
+    r.participant_shm_visibility = rv;
+    v = decide(w, r);
+    EXPECT_EQ(v.transport, Transport::None);
+    EXPECT_TRUE(has(v.reasons, "shm-port-collision"));
+    EXPECT_TRUE(has(v.warnings, "shm-ipc-namespace-split"));
+  }
+}
+
 TEST(Decision, IpcSplitRuleOrderAndScope)
 {
   auto split_pair = [](DataSharingKind ds) {
