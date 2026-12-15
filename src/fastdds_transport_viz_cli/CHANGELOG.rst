@@ -2,6 +2,10 @@
 Changelog for package fastdds_transport_viz_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.0.1 (2026-12-15)
+------------------
+* No changes.
+
 3.0.0 (2026-12-13)
 ------------------
 * ``ros2 transport list`` takes topic names as arguments (``ros2 transport list /chatter /tf``)

@@ -2,6 +2,10 @@
 Changelog for package rqt_fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.0.1 (2026-12-15)
+------------------
+* No changes.
+
 3.0.0 (2026-12-13)
 ------------------
 * The package ``rqt_transport_viz`` is renamed to ``rqt_fastdds_transport_viz`` (#606), as the
