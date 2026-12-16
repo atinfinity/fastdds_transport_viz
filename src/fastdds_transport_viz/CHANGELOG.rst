@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``docs/statistics.md`` and ``.ja.md``: the stalled-counters pitfall says that the built-in
+  pull-mode statistics writer QoS paces delivery at the 3 s heartbeat on 2.14 as well, that a
+  larger history depth does not help, and links the upstream discussion
+  eProsima/Fast-DDS#6703 (#157).
 * ``docs/how-it-works.md`` and ``.ja.md``: the Easy Mode bullet gives the right cause for a
   topic that a host without a node on it cannot see (servers relay another host's endpoints
   only to clients with an endpoint of the same topic; it is not type resolution) and links

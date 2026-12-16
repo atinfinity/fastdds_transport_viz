@@ -295,8 +295,13 @@ Fast DDS 3.6 (Lyrical、Rolling) では、カウンタの statistics DataWriter 
 lost は 1 つも報告されず、`RTPS_SENT` のインスタンスが多いと 30 秒たっても大半が届きません。
 その結果、20 プロセス・500 トピックの規模で、すべてのペアが `measured=none(delivered)` と
 `delivered-without-measured-traffic` になります
-([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152)。Jazzy の 2.14 では
-起きません)。reader から heartbeat を要求することはできないので、ツール側では直せません。
+([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152)。同梱の push mode の
+プロファイルと既定の heartbeat では、Jazzy の 2.14 では起きません)。reader から heartbeat を要求する
+ことはできないので、ツール側では直せません。組み込みの statistics writer の QoS (pull mode、3 s の
+heartbeat) では 2.14 でも配送が heartbeat の周期になり、Fast DDS のトラブルシューティングにある対処
+(history depth を増やす) では直りません。これは
+[eProsima/Fast-DDS#6703](https://github.com/eProsima/Fast-DDS/discussions/6703) として上流に提起しています
+([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157))。
 
 同梱のプロファイルは、カウンタの writer (`HISTORY_LATENCY_TOPIC` 以外のすべてのプロファイル) の
 `heartbeat_period` を、パッケージを Fast DDS 3.x でビルドしたときに 500 ms にして、連続した配送に

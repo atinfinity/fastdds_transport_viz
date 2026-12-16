@@ -315,8 +315,13 @@ only on their periodic heartbeat, which defaults to 3 s: the samples reach a rea
 with stalls of many seconds, none is reported lost, and with many `RTPS_SENT` instances most
 of them have not arrived after 30 s. Every pair then reads `measured=none(delivered)` with
 `delivered-without-measured-traffic`, already at 20 processes and 500 topics
-([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152); Jazzy's 2.14 is not
-affected). A reader cannot ask for heartbeats, so the tool cannot fix this on its side.
+([#152](https://github.com/atinfinity/fastdds_transport_viz/issues/152); with the shipped
+push-mode profile and its default heartbeat, Jazzy's 2.14 is not affected). A reader cannot ask for
+heartbeats, so the tool cannot fix this on its side. The built-in statistics writer QoS (pull
+mode, 3 s heartbeat) paces delivery on 2.14 as well, and a larger history depth, the fix of the
+Fast DDS troubleshooting page, does not help; this is raised upstream as
+[eProsima/Fast-DDS#6703](https://github.com/eProsima/Fast-DDS/discussions/6703)
+([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)).
 
 The shipped profiles set `heartbeat_period` to 500 ms on the counter writers (every profile
 but `HISTORY_LATENCY_TOPIC`) when the package is built with Fast DDS 3.x, which restores
