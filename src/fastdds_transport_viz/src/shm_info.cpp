@@ -192,7 +192,16 @@ ShmInfo scan_shm(const std::string & path, const ShmScanInput & in)
       if (st == LockState::Free) {++info.stale_ports;}
       if (st == LockState::Held) {ports_held.insert(port);}
       if (st == LockState::Free || st == LockState::Unknown) {ports_undecided.insert(port);}
-      port_states[port] = st;
+      // A number can have a file under each prefix: a participant of the other Fast DDS
+      // major version that left its file behind in a shared /dev/shm (2.x names
+      // fastrtps_port<N>, 3.x fastdds_port<N>). The lock that says the most wins, whichever
+      // file readdir returns last (#618).
+      const auto rank = [](LockState s) {
+          return s == LockState::Held ? 3 : s == LockState::Unknown ? 2 :
+                 s == LockState::Free ? 1 : 0;
+        };
+      auto [it, fresh] = port_states.emplace(port, st);
+      if (!fresh && rank(st) > rank(it->second)) {it->second = st;}
     } else if (segment_prefix != nullptr) {
       if (!is_hex(name.substr(std::string(segment_prefix).size()))) {continue;}
       ++info.segments;

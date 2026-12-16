@@ -147,6 +147,37 @@ TEST_F(FakeShmDir, CountsSizesAndStaleFilesByLock)
   EXPECT_FALSE(has(info.warnings, "shm-not-visible"));
 }
 
+TEST_F(FakeShmDir, PortLockOfANumberUnderBothPrefixes)
+{
+  // a 3.x participant holds 7000 while a 2.x one left fastrtps_port7000 behind in the same
+  // /dev/shm, without a lock file; 7413 the other way round, with a free lock: the held
+  // lock is the number's, whichever file readdir returns last (#618)
+  file("fastdds_port7000", 10);
+  locked("fastdds_port7000");
+  file("fastrtps_port7000", 10);
+  file("fastrtps_port7413", 10);
+  locked("fastrtps_port7413");
+  file("fastdds_port7413", 10);
+  file("fastdds_port7413_el", 0);
+  ShmScanInput in;
+  in.node_ports = {7000, 7413};
+  auto info = scan_shm(dir, in);
+  EXPECT_EQ(info.port_locks.at(7000), PortLock::Held);
+  EXPECT_EQ(info.port_locks.at(7413), PortLock::Held);
+  EXPECT_TRUE(info.missing_ports.empty());
+  // the files are counted as files: four, one of them stale
+  EXPECT_EQ(info.ports, 4u);
+  EXPECT_EQ(info.stale_ports, 1u);
+
+  // without a held one, a free lock says more than none
+  file("fastrtps_port7415", 10);
+  file("fastdds_port7415", 10);
+  file("fastdds_port7415_el", 0);
+  in.node_ports = {7415};
+  info = scan_shm(dir, in);
+  EXPECT_EQ(info.port_locks.at(7415), PortLock::Stale);
+}
+
 TEST_F(FakeShmDir, CleanDirectoryHasNoWarnings)
 {
   file("fastrtps_aaaa", 10);

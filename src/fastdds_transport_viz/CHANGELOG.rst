@@ -2,6 +2,14 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The JSON ``participants[].shm_ports[].lock`` of a number held in the tool's IPC namespace
+  reads ``held`` when the same ``/dev/shm`` also holds a file of that number under the other
+  Fast DDS major version's prefix (``fastrtps_port<N>`` next to ``fastdds_port<N>``), such as
+  one a participant of that version left behind; it read ``absent`` or ``stale`` when that file
+  came last in the directory listing (#618). Verdicts were not affected.
+
 3.0.1 (2026-12-15)
 ------------------
 * The tests declare ``ros2run``, ``ros2topic`` and ``ros_environment`` as test dependencies
