@@ -550,10 +550,14 @@ see [verification-log.md](verification-log.md#verification-results)):
   (`common-tcpv4-locator`) between hosts, `--stats` measures the TCP traffic. Start the
   tool with the same `ROS2_EASY_MODE` value as the nodes (a note on stderr confirms it); a
   participant without it cannot see them. Run it on a host where the nodes run, the master
-  host is a good choice: Fast DDS 3 hands an endpoint to the tool only once its type is
-  resolved, and a host without a node of that type never gets it resolved through the
-  server mesh, so from such a host the tool, like `ros2 topic list`, sees the nodes but
-  none of their topics. The auto-started server (`DiscoveryServerAuto`) is a participant
+  host is a good choice: a server passes an endpoint learned from another host's server
+  only to those of its own clients that have an endpoint of the same topic, so from a
+  host without a node on a topic the tool, like `ros2 topic list`, sees the nodes but not
+  that topic (data still flows; seen on Fast DDS 3.2 and 3.6). Upstream this is
+  [eProsima/Fast-DDS#6346](https://github.com/eProsima/Fast-DDS/issues/6346), answered as
+  a Fast DDS Pro feature, and the Easy Mode side is reported as
+  [ros2/rmw_fastrtps#1003](https://github.com/ros2/rmw_fastrtps/issues/1003)
+  ([#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)). The auto-started server (`DiscoveryServerAuto`) is a participant
   without endpoints, so it has no row in the table, `--all` included, but it is in the
   `participants` section, in the `-v` footer and in the web viewer, with every node of
   its host attributed to it ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86));
