@@ -510,9 +510,14 @@ transport ごとの注意点 (いずれも launch テストかマルチコンテ
   `TCPv4` (`common-tcpv4-locator`)、`--stats` は TCP のトラフィックを測定します。ツールもノードと
   同じ値の `ROS2_EASY_MODE` で起動してください (stderr にその旨を出します)。設定していない
   participant からはノードが見えません。実行するのはノードが動いているホスト、特にマスターの
-  ホストが適しています。Fast DDS 3 はエンドポイントの型を解決してからでないとツールに渡さず、
-  その型を使うノードのないホストではサーバー同士の中継を通じても解決されないため、そのような
-  ホストからはツールも `ros2 topic list` もノードは見えてもトピックが 1 つも見えません。自動起動した
+  ホストが適しています。サーバーは別ホストのサーバーから知ったエンドポイントを、同じトピックの
+  エンドポイントを持つ自分のクライアントにしか渡さないため、そのトピックのノードがないホストからは
+  ツールも `ros2 topic list` もノードは見えてもそのトピックが見えません (データは届きます。
+  Fast DDS 3.2 と 3.6 で確認)。上流では
+  [eProsima/Fast-DDS#6346](https://github.com/eProsima/Fast-DDS/issues/6346) で Fast DDS Pro の
+  機能と回答されており、Easy Mode 側の問題として
+  [ros2/rmw_fastrtps#1003](https://github.com/ros2/rmw_fastrtps/issues/1003) に報告しています
+  ([#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100))。自動起動した
   サーバー (`DiscoveryServerAuto`) はエンドポイントを持たない participant なので、`--all` を
   付けても表には行がありませんが、`participants`、`-v` のフッタ、web viewer には現れ、その
   ホストの全ノードがそれに紐づきます ([#86](https://github.com/atinfinity/fastdds_transport_viz/issues/86))。
