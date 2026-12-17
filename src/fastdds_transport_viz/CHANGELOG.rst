@@ -2,6 +2,16 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* The package builds without warnings on GCC 13 (``-Wdangling-reference``,
+  ``-Wmissing-field-initializers``), and the test ``FakeShmDir.CleanDirectoryHasNoWarnings`` no
+  longer depends on the free space of the host's ``/tmp``: on a build agent with a nearly full
+  ``/tmp`` it failed on ``shm-nearly-full`` (#630). The tool's output is unchanged.
+* The READMEs and ``docs/index.md`` (and ``.ja.md``) say that ``rmw_fastrtps_cpp`` is the default
+  RMW of Humble, Jazzy, Lyrical and Rolling, so the tool applies unless ``RMW_IMPLEMENTATION``
+  selects another RMW (#624).
+
 3.0.2 (2026-12-17)
 ------------------
 * ``docs/statistics.md`` and ``.ja.md``: the stalled-counters pitfall says that the built-in
