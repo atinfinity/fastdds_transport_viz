@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -121,11 +122,13 @@ std::array<uint8_t, 16> guid_bytes(const std::string & guid)
   return n == 16 ? out : std::array<uint8_t, 16>{};
 }
 
-/// The document's value of a required key, with the key in the error message.
-const json & at(const json & j, const char * key, const std::string & where)
+/// The document's value of a required key, with the key in the error message. `where` is a
+/// view, not a `const std::string &`: a literal would make a temporary string, and GCC 13's
+/// -Wdangling-reference then takes the returned reference for one into it.
+const json & at(const json & j, const char * key, std::string_view where)
 {
   auto it = j.find(key);
-  if (it == j.end()) {throw ParseError(where + ": missing '" + key + "'");}
+  if (it == j.end()) {throw ParseError(std::string(where) + ": missing '" + key + "'");}
   return *it;
 }
 

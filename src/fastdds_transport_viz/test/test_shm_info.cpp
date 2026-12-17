@@ -185,7 +185,10 @@ TEST_F(FakeShmDir, CleanDirectoryHasNoWarnings)
   auto info = scan_shm(dir, ShmScanInput{});
   EXPECT_EQ(info.segments, 1u);
   EXPECT_EQ(info.stale_segments, 0u);
-  EXPECT_TRUE(info.warnings.empty()) << info.warnings.size();
+  // not warnings.empty(): shm-nearly-full reads the host's /tmp, which a build farm agent may
+  // have nearly full (#630); the capacity rule has its own tests with fixed sizes
+  EXPECT_FALSE(has(info.warnings, "shm-not-visible"));
+  EXPECT_FALSE(has(info.warnings, "shm-stale-files"));
 }
 
 TEST_F(FakeShmDir, NodesInAnotherIpcNamespace)

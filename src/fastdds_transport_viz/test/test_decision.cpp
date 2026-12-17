@@ -12,6 +12,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -3133,12 +3134,14 @@ Endpoint entity(
   return e;
 }
 
-const TopicSummary & topic_named(const std::vector<TopicSummary> & topics, const std::string & n)
+// The names are views: a literal bound to `const std::string &` makes GCC 13 warn that the
+// returned reference dangles (-Wdangling-reference).
+const TopicSummary & topic_named(const std::vector<TopicSummary> & topics, std::string_view n)
 {
   for (const auto & t : topics) {
     if (t.display_topic == n) {return t;}
   }
-  throw std::runtime_error("no topic " + n);
+  throw std::runtime_error("no topic " + std::string(n));
 }
 
 /// The codes of a topic's pairs and those of the topic itself.
@@ -4507,14 +4510,14 @@ std::vector<Endpoint> action_endpoints(const std::string & action = "fibonacci")
 }
 
 const TopicSummary & topic_by_dds(
-  const std::vector<TopicSummary> & topics, const std::string & dds)
+  const std::vector<TopicSummary> & topics, std::string_view dds)
 {
   for (const auto & t : topics) {
     if (t.dds_topic == dds) {
       return t;
     }
   }
-  throw std::runtime_error("no topic " + dds);
+  throw std::runtime_error("no topic " + std::string(dds));
 }
 
 }  // namespace
