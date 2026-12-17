@@ -102,7 +102,9 @@ listed under Forthcoming in the [CHANGELOG](src/fastdds_transport_viz/CHANGELOG.
 ## Is it for me?
 
 Yes, to see which transport your topics use and why, to change it, and to check it in CI. No, for
-another RMW, another operating system or a load test. What other tools are for:
+another RMW, another operating system or a load test. `rmw_fastrtps_cpp` is the default RMW of
+Humble, Jazzy, Lyrical and Rolling, so the tool applies unless `RMW_IMPLEMENTATION` selects another
+([`get_default_rmw_implementation`](https://github.com/ros2/rmw/blob/rolling/rmw_implementation_cmake/cmake/get_default_rmw_implementation.cmake), checked on 2026-12-17). What other tools are for:
 [which to use when](docs/comparison.md#which-to-use-when).
 
 ### Limitations

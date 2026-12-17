@@ -36,7 +36,10 @@ The same pairs in the tools you may already have open:
 - **Look at one topic.** `ros2 transport list /chatter` (exact names; [more](cli.md#topic-names)).
 - **Know how it decides.** [How it works](how-it-works.md): the decision rules and the reason
   codes; [measuring](statistics.md) instead of predicting.
-- **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux. No, for another RMW,
+- **Find out whether it is for me.** Yes, for nodes on Fast DDS on Linux: `rmw_fastrtps_cpp` is
+  the default RMW of Humble, Jazzy, Lyrical and Rolling, so this holds unless `RMW_IMPLEMENTATION`
+  selects another ([`get_default_rmw_implementation`](https://github.com/ros2/rmw/blob/rolling/rmw_implementation_cmake/cmake/get_default_rmw_implementation.cmake),
+  checked on 2026-12-17). No, for another RMW,
   another operating system ([limitations](limitations.md)) or a load test. What other
   tools are for: [which to use when](comparison.md#which-to-use-when).
 - **Nodes on several machines.** [Multiple hosts](multiple-hosts.md): one agent per host, the

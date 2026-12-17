@@ -38,7 +38,9 @@
 - **1 つのトピックを見る。** `ros2 transport list /chatter` (名前は完全一致。[詳細](cli.ja.md#topic-names))。
 - **判定の仕方を知る。** [仕組み](how-it-works.ja.md): 判定ルールと理由コード。予測ではなく
   [実測](statistics.ja.md) するには。
-- **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。別の RMW や OS
+- **自分に向いているか確かめる。** Linux 上の Fast DDS のノードには向いています。`rmw_fastrtps_cpp` は
+  Humble、Jazzy、Lyrical、Rolling の既定の RMW なので、`RMW_IMPLEMENTATION` で別の RMW を選んで
+  いなければ当てはまります ([`get_default_rmw_implementation`](https://github.com/ros2/rmw/blob/rolling/rmw_implementation_cmake/cmake/get_default_rmw_implementation.cmake)、2026-12-17 に確認)。別の RMW や OS
   ([制限事項](limitations.ja.md))、負荷試験には向きません。他のツールの用途:
   [使い分け](comparison.ja.md#which-to-use-when)。
 - **複数のマシンにあるノード。** [複数のホスト](multiple-hosts.ja.md): ホストごとにエージェント、

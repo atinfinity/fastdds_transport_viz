@@ -103,7 +103,9 @@ docker run --rm --net host --ipc host ghcr.io/atinfinity/fastdds_transport_viz:j
 ## 自分に向いているか
 
 トピックがどの transport をなぜ使うかを見る、それを変える、CI で確かめるためのツールです。別の RMW や OS、
-負荷試験には向きません。他のツールの用途: [使い分け](docs/comparison.ja.md#使い分け)。
+負荷試験には向きません。`rmw_fastrtps_cpp` は Humble、Jazzy、Lyrical、Rolling の既定の RMW なので、
+`RMW_IMPLEMENTATION` で別の RMW を選んでいなければ使えます
+([`get_default_rmw_implementation`](https://github.com/ros2/rmw/blob/rolling/rmw_implementation_cmake/cmake/get_default_rmw_implementation.cmake)、2026-12-17 に確認)。他のツールの用途: [使い分け](docs/comparison.ja.md#使い分け)。
 
 ### 制限事項
 
