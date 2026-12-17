@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.3 (2026-12-17)
+------------------
 * The package builds without warnings on GCC 13 (``-Wdangling-reference``,
   ``-Wmissing-field-initializers``), and the test ``FakeShmDir.CleanDirectoryHasNoWarnings`` no
   longer depends on the free space of the host's ``/tmp``: on a build agent with a nearly full
