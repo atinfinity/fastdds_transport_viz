@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.0.2 (2026-12-17)
+------------------
 * ``docs/statistics.md`` and ``.ja.md``: the stalled-counters pitfall says that the built-in
   pull-mode statistics writer QoS paces delivery at the 3 s heartbeat on 2.14 as well, that a
   larger history depth does not help, and links the upstream discussion
