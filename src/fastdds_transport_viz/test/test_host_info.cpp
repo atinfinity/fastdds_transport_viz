@@ -115,7 +115,7 @@ HostSample sample(
     {"Udp.SndbufErrors", 0}, {"Ip.ReasmReqds", 0}, {"Ip.ReasmFails", 0}, {"Ip.FragCreates", 0},
     {"Udp6InErrors", 0}, {"Udp6RcvbufErrors", 0}};
   s.after = s.before;
-  s.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, drops}};
+  s.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}, {7411, 2, drops, ""}};
   s.udp6 = std::vector<UdpSocket>{};
   s.own_inodes = std::set<uint64_t>{};
   return s;
@@ -447,8 +447,8 @@ TEST(HostOverflow, AnIPv6SocketSubtractsBothFamilies)
   p.unicast = {{LocatorKind::UDPv6, "::1", 7411}};
   auto base = sample(0, 0, 0, 0);
   auto end = sample(5, 0, 0, 5);
-  base.udp6 = std::vector<UdpSocket>{{7411, 9, 0}};
-  end.udp6 = std::vector<UdpSocket>{{7411, 9, 100}};
+  base.udp6 = std::vector<UdpSocket>{{7411, 9, 0, ""}};
+  end.udp6 = std::vector<UdpSocket>{{7411, 9, 100, ""}};
   end.after["Udp6InErrors"] = 100;
   end.after["Udp6RcvbufErrors"] = 90;
   const auto h = attribute(base, end, {p});
@@ -456,7 +456,7 @@ TEST(HostOverflow, AnIPv6SocketSubtractsBothFamilies)
   EXPECT_EQ(h.overflows[0].kind, LocatorKind::UDPv6);
   EXPECT_EQ(h.overflows[0].drops, 85u);
   // a number no subtraction would use up: the missing counter alone decides
-  end.udp6 = std::vector<UdpSocket>{{7411, 9, UINT64_MAX}};
+  end.udp6 = std::vector<UdpSocket>{{7411, 9, UINT64_MAX, ""}};
   end.after.erase("Udp6InErrors");
   expect_unchecked(attribute(base, end, {p}));
 }
@@ -487,16 +487,18 @@ TEST(HostOverflow, WhatIsNotProvenIsNotChecked)
   EXPECT_EQ(h.participants_unchecked, 2u);
 
   auto changed = end;
-  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}};   // no such socket here
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}};   // no such socket here
   expect_unchecked(attribute(base, changed));
-  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, 100}, {7411, 3, 0}};   // shared
+  // shared
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}, {7411, 2, 100, ""}, {7411, 3, 0, ""}};
   expect_unchecked(attribute(base, changed));
-  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 3, 0}, {7411, 2, 100}};
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}, {7411, 3, 0, ""}, {7411, 2, 100, ""}};
   expect_unchecked(attribute(base, changed));
-  changed.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 3, 100}};   // another socket by now
+  // another socket by now
+  changed.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}, {7411, 3, 100, ""}};
   expect_unchecked(attribute(base, changed));
   auto reset = base;
-  reset.udp = std::vector<UdpSocket>{{7410, 1, 0}, {7411, 2, 101}};   // backwards
+  reset.udp = std::vector<UdpSocket>{{7410, 1, 0, ""}, {7411, 2, 101, ""}};   // backwards
   expect_unchecked(attribute(reset, end));
   changed = end;
   changed.own_inodes = std::set<uint64_t>{2};   // the tool's own socket has that number here
@@ -727,7 +729,7 @@ TEST(OwnUdpPorts, ThoseOfTheToolsSockets)   // #253
 {
   HostSample s;
   EXPECT_FALSE(own_udp_ports(s));
-  s.udp = std::vector<UdpSocket>{{7414, 1, 0}, {7410, 2, 0}};
+  s.udp = std::vector<UdpSocket>{{7414, 1, 0, ""}, {7410, 2, 0, ""}};
   EXPECT_FALSE(own_udp_ports(s));   // whose they are is not known
   s.own_inodes = std::set<uint64_t>{1, 3};
   ASSERT_TRUE(own_udp_ports(s));
@@ -735,7 +737,7 @@ TEST(OwnUdpPorts, ThoseOfTheToolsSockets)   // #253
   Ports expected;
   expected.emplace(LocatorKind::UDPv4, 7414);
   EXPECT_EQ(*own_udp_ports(s), expected);
-  s.udp6 = std::vector<UdpSocket>{{7416, 3, 0}, {7418, 4, 0}};
+  s.udp6 = std::vector<UdpSocket>{{7416, 3, 0, ""}, {7418, 4, 0, ""}};
   expected.emplace(LocatorKind::UDPv6, 7416);
   EXPECT_EQ(*own_udp_ports(s), expected);
 }
