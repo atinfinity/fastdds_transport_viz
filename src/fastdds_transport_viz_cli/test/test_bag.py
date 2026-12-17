@@ -49,6 +49,11 @@ def run(*argv):
     return BagVerb().main(args=arguments(*map(str, argv)))
 
 
+def read_next(reader):
+    """Read the next message: Rolling removed read_next, which warns on Lyrical."""
+    return (getattr(reader, 'read_next_ext', None) or reader.read_next)()
+
+
 def read(directory):
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(directory)),
@@ -56,7 +61,7 @@ def read(directory):
     topics = {t.name: t.type for t in reader.get_all_topics_and_types()}
     messages = []
     while reader.has_next():
-        topic, data, stamp = reader.read_next()
+        topic, data, stamp = read_next(reader)[:3]
         messages.append((topic, deserialize_message(data, String).data, stamp))
     return topics, messages
 
@@ -553,7 +558,7 @@ def read_numbers(directory, namespace='/transport_viz'):
     topics = {t.name: t.type for t in reader.get_all_topics_and_types()}
     values, stamps = {}, {}
     while reader.has_next():
-        topic, data, stamp = reader.read_next()
+        topic, data, stamp = read_next(reader)[:3]
         name = topic[len(namespace) + 1:]
         assert topic == f'{namespace}/{name}'
         values.setdefault(name, []).append(deserialize_message(data, TYPES[topics[topic]]).data)
