@@ -12,7 +12,7 @@ Pro 版は調べていません) と ros2_tracing (Jazzy の tracetools 8.2.6、
 
 | ツール | 分かること | 分からないこと |
 |---|---|---|
-| [Fast DDS Monitor](https://dds-monitor.docs.eprosima.com/en/latest/) | Fast DDS の統計 (遅延、スループットなど) の時系列グラフ。ホスト、ユーザー、プロセス、participant、エンドポイント、トピックと、participant が告知する locator (Info パネル) とエンドポイントが告知する locator (データベースのダンプ)。locator ごとのネットワーク遅延。QoS の不一致、デッドライン超過、サンプルの欠落。アラート。locator ごとのパケット数とバイト数 (`RTPS_SENT`) も統計にはありますが、今回の実行では空のままで、グラフのダイアログにも項目がありません | writer → reader のペアの transport の名前や、それが選ばれた理由。locator は告知されたもので、使われたものではありません。既定の transport では participant と `rt/chatter` の writer / reader はどれも SHM と UDPv4 の両方を並べるため、ペアの transport を読み取れるのは 1 種類だけのとき (たとえば UDPv4 のみ) です。統計なしでの予測 |
+| [Fast DDS Monitor](https://dds-monitor.docs.eprosima.com/en/latest/) | Fast DDS の統計 (遅延、スループットなど) の時系列グラフ。ホスト、ユーザー、プロセス、participant、エンドポイント、トピックと、participant が告知する locator (Info パネル) とエンドポイントが告知する locator (データベースのダンプ)。locator ごとのネットワーク遅延。QoS の不一致、デッドライン超過、サンプルの欠落。アラート。locator ごとのパケット数とバイト数 (`RTPS_SENT`) も統計にはありますが、統計バックエンド 2.5.0 がそのサンプルをすべて捨て ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638))、リリースビルドではグラフのダイアログにも項目がありません | writer → reader のペアの transport の名前や、それが選ばれた理由。locator は告知されたもので、使われたものではありません。既定の transport では participant と `rt/chatter` の writer / reader はどれも SHM と UDPv4 の両方を並べるため、ペアの transport を読み取れるのは 1 種類だけのとき (たとえば UDPv4 のみ) です。統計なしでの予測 |
 | `ros2 doctor` | プラットフォーム、パッケージ、ネットワークインターフェース、RMW。publisher / subscriber の全ペアの QoS 互換性 | locator、transport、共有メモリ、既存のペアの通信量 (`ros2 doctor hello` は、自身のメッセージでホスト間の疎通を確認します) |
 | `rqt_graph` | どのノードがどのトピックでつながっているか。エッジのツールチップに QoS。QoS や型が合わないトピックは赤で表示 | 接続が何で運ばれているか、そのレート、遅延、欠落 |
 | `ros2 topic hz` / `bw` | コマンド自身が作る subscription が受け取るレートと帯域 | 既存のペアのこと。既存のペアは変わらず (Jazzy で実測)、新しいペアは別の transport を使うことがあります |
@@ -41,6 +41,12 @@ participant の Info パネルには、それが告知する locator が並び�
 のパケット数やバイト数はありません。
 
 ![Fast DDS Monitor の「Display new statistics data」ダイアログ。データの種類は FASTDDS_LATENCY、PUBLICATION_THROUGHPUT、SUBSCRIPTION_THROUGHPUT、RESENT_DATA、HEARTBEAT_COUNT、ACKNACK_COUNT、NACKFRAG_COUNT、GAP_COUNT、DATA_COUNT、PDP_PACKETS、EDP_PACKETS](images/comparison-monitor-data-kinds.png)
+
+Monitor のソース (4.2.0 の `get_data_kinds()`) は、RTPS のパケット数とバイト数の項目を「開発中」として
+Debug ビルドでだけ表示します。表示されたとしても空です。統計バックエンド 2.5.0 は `RTPS_SENT` の
+サンプルを DataWriter として探し、participant と同じ GUID を持つ metatraffic の writer を見つけ、
+これらの数は participant のものなのでサンプルを捨てます。バックエンドだけを動かしてこれを確かめ、
+participant として探すように変えると数が入りました ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638))。
 
 ### ros2_tracing {#ros2_tracing}
 

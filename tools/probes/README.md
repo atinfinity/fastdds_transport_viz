@@ -1,11 +1,11 @@
-# Type-rule probes (#193, #206, #210, #213)
+# Probes (#193, #206, #210, #213, #638)
 
-Throwaway programs and scripts kept as the evidence behind the #193, #206, #210 and #213
+Throwaway programs and scripts kept as the evidence behind the #193, #206, #210, #213 and #638
 verification rows in `docs/verification-log.md`. They are not part of the packages: colcon
 never builds them (this directory has a `COLCON_IGNORE`, so a `colcon build` from the
 repository root does not pick up the `p213_msgs` packages below) and CI never runs them.
 
-Everything but p193 runs in the Lyrical dev container, with the repository mounted at `/ws`:
+Everything but p193 and p638 runs in the Lyrical dev container, with the repository mounted at `/ws`:
 
 ```bash
 ROS_DISTRO=lyrical docker compose run --rm dev bash
@@ -144,3 +144,22 @@ tools/probes/p213_ros/summarize.py [label ...]
 `run_case.sh <label> <pub_ws> <sub_ws> [cpp|py] [cpp|py]` runs one case (`PUB_RMW`,
 `SUB_RMW` pick the rmw of each side). Logs: `build/probes/p213_ros/out/<label>.*`;
 colcon logs: `build/probes/p213_ros/ws_*/build.log`.
+
+## p638: why Fast DDS Monitor stores no `RTPS_SENT` counts (#638)
+
+A program against the Fast DDS Statistics Backend alone (`probe.cpp`, no Monitor GUI), with
+the backend's warnings shown, next to a `demo_nodes_cpp` talker and listener that publish
+`RTPS_SENT`. It runs in `eprosima/vulcanexus:jazzy-desktop` (Fast DDS 3.6.2, backend 2.5.0), on
+the host, not in the dev container. It showed that backend 2.5.0 drops every `RTPS_SENT`
+sample: it looks the sample up as a DataWriter, finds the participant's metatraffic writer, and
+the insert accepts only a participant. With `participant-lookup.patch` (four lookups changed
+to `EntityKind::PARTICIPANT`) the counts fill.
+
+```bash
+tools/probes/p638/run.sh shm stock       # every RTPS_SENT sample warns, rtps_packets_sent empty
+tools/probes/p638/build_patched.sh       # backend v2.5.0 + the patch -> build/probes/p638/build
+tools/probes/p638/run.sh udp patched     # no warning, rtps_packets_sent filled
+```
+
+Logs and dumps: `build/probes/p638/out/<shm|udp>_<stock|patched>.{log,json}`. The containers
+write them as root.

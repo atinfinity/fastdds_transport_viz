@@ -4,6 +4,10 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``docs/comparison.md`` and ``.ja.md``: why the Fast DDS Monitor shows no RTPS packets or bytes.
+  Its release build leaves them out of the chart dialog, and its statistics backend 2.5.0 drops
+  every ``RTPS_SENT`` sample (looked up as the participant's metatraffic DataWriter), as a run of the
+  backend alone showed (``tools/probes/p638``); recorded in the verification log (#638).
 * The READMEs and ``docs/index.md`` (and ``.ja.md``) quote only benchmark cells the verification log
   does not mark as disturbed (†), word the UDPv4-versus-SHM gap as the log does (about 1.3x at
   1 MiB), and say that data-sharing needs a bounded message type (#625).

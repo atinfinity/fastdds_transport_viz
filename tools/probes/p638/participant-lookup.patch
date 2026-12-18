@@ -1,0 +1,40 @@
+diff --git a/src/cpp/database/database_queue.cpp b/src/cpp/database/database_queue.cpp
+index 7a8e56f..762c5be 100644
+--- a/src/cpp/database/database_queue.cpp
++++ b/src/cpp/database/database_queue.cpp
+@@ -1173,7 +1173,7 @@ void DatabaseDataQueue<eprosima::fastdds::statistics::Data>::process_sample()
+ 
+             try
+             {
+-                process_sample_type(domain, entity, EntityKind::DATAWRITER,
++                process_sample_type(domain, entity, EntityKind::PARTICIPANT,
+                         static_cast<EntityToLocatorCountSample&>(packet_sample),
+                         item.second->entity2locator_traffic());
+                 database_->insert(domain, entity, packet_sample);
+@@ -1186,7 +1186,7 @@ void DatabaseDataQueue<eprosima::fastdds::statistics::Data>::process_sample()
+             }
+             try
+             {
+-                process_sample_type(domain, entity, EntityKind::DATAWRITER,
++                process_sample_type(domain, entity, EntityKind::PARTICIPANT,
+                         static_cast<ByteToLocatorCountSample&>(byte_sample),
+                         item.second->entity2locator_traffic());
+                 database_->insert(domain, entity, byte_sample);
+@@ -1215,7 +1215,7 @@ void DatabaseDataQueue<eprosima::fastdds::statistics::Data>::process_sample()
+             byte_sample.src_ts = item.first;
+             try
+             {
+-                process_sample_type(domain, entity, EntityKind::DATAWRITER,
++                process_sample_type(domain, entity, EntityKind::PARTICIPANT,
+                         static_cast<EntityToLocatorCountSample&>(packet_sample),
+                         item.second->entity2locator_traffic());
+                 database_->insert(domain, entity, packet_sample);
+@@ -1228,7 +1228,7 @@ void DatabaseDataQueue<eprosima::fastdds::statistics::Data>::process_sample()
+             }
+             try
+             {
+-                process_sample_type(domain, entity, EntityKind::DATAWRITER,
++                process_sample_type(domain, entity, EntityKind::PARTICIPANT,
+                         static_cast<ByteToLocatorCountSample&>(byte_sample),
+                         item.second->entity2locator_traffic());
+                 database_->insert(domain, entity, byte_sample);
