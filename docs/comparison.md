@@ -18,6 +18,51 @@ Their "Does not" cells come from these runs; the rest of their rows is from the 
 | [ros2_tracing](https://github.com/ros2/ros2_tracing) | callback durations, time between callbacks, message age and size, from LTTng tracepoints in rclcpp / rcl / rmw, including rclcpp intra-process communication | anything below the rmw layer: locators, or which transport carried a message (the `rmw_publisher_init`, `rmw_subscription_init`, `rmw_publish` and `rmw_take` events carry handles, GIDs, message pointers and timestamps, the same on SHM and UDPv4, and there is no Fast DDS tracepoint provider); its documentation says a trace session must be started before the nodes to record their init events (not tried) |
 | `ros2 transport` (this tool) | the transport of each pair with reason codes and remedies; measured values with `--stats` | see [below](#limits-of-this-tool) |
 
+## What the other tools showed
+
+The runs of 2026-12-19 behind the Fast DDS Monitor and ros2_tracing rows, with the `demo_nodes_cpp`
+talker and listener ([verification log](verification-log.md#verification-results)).
+
+### Fast DDS Monitor 4.2.0
+
+The Domain View shows the talker's writer and the listener's reader of `rt/chatter`. The Info panel
+of the writer has its QoS, but no locator and no transport.
+
+![Fast DDS Monitor Domain View: the rt/chatter writer (green) and reader (yellow) under one host, user and two processes; the writer's Info panel lists alias, guid and QoS with data_sharing OFF, and no locator](images/comparison-monitor-domain-view.png)
+
+The Info panel of a participant lists the locators it announces. With the default transports there
+are both SHM and UDPv4 locators, so they do not say which one carries `/chatter`.
+
+![Fast DDS Monitor Info panel of a participant: locators SHM:[_]:26663, SHM:[_]:7001 and three UDPv4:[127.0.0.1] locators](images/comparison-monitor-locators.png)
+
+The dialog for a new real-time chart offers these data kinds, none of them RTPS packets or bytes
+per locator.
+
+![Fast DDS Monitor "Display new statistics data" dialog with the data kinds FASTDDS_LATENCY, PUBLICATION_THROUGHPUT, SUBSCRIPTION_THROUGHPUT, RESENT_DATA, HEARTBEAT_COUNT, ACKNACK_COUNT, NACKFRAG_COUNT, GAP_COUNT, DATA_COUNT, PDP_PACKETS and EDP_PACKETS](images/comparison-monitor-data-kinds.png)
+
+### ros2_tracing
+
+The only tracepoint provider besides LTTng's own is `ros2`. The `rmw_*` events are the same kinds on
+SHM and UDPv4 and carry handles, GIDs, message pointers and timestamps, no locator or transport
+(the context fields and most GID bytes are cut below).
+
+```text
+$ lttng list -u            # while the talker and the listener run
+lttng_ust_lib: lttng_ust_statedump: lttng_ust_tracef: lttng_ust_tracelog: ros2:
+
+$ babeltrace2 <trace> | ...   # rmw events, 8 s each
+                          default (SHM)   FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+ros2:rmw_publisher_init         7               7
+ros2:rmw_subscription_init      5               5
+ros2:rmw_publish               57              96
+ros2:rmw_take                  45              82
+
+ros2:rmw_publisher_init: { rmw_publisher_handle = 0x62CEDE718570, gid = [ [0] = 1, [1] = 15, ... ] }
+ros2:rmw_subscription_init: { rmw_subscription_handle = 0x62CEDE7460E0, gid = [ [0] = 1, [1] = 15, ... ] }
+ros2:rmw_publish: { rmw_publisher_handle = 0x62CEDE718570, message = 0x7FFDF1567650, timestamp = 1797607030620988645 }
+ros2:rmw_take: { rmw_subscription_handle = 0x62CEDE7460E0, message = 0x766F7AE37C80, source_timestamp = 0, taken = 0 }
+```
+
 ## Which to use when
 
 - Which nodes talk to each other: `rqt_graph`.
