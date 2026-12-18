@@ -5,7 +5,7 @@
 **ROS 2 の各トピックが Fast DDS のどの transport で通信しているか** — UDPv4、UDPv6、TCP、
 共有メモリ (SHM)、zero-copy の data-sharing — を、**その理由とともに**表示します。
 
-共有メモリや data-sharing を使えるのに UDP になっているトピックも動きはしますが、大きなメッセージではコストが高くなります。1 台のホストで測ると (Jazzy、Fast DDS 2.14.7)、UDPv4 は SHM に対して 1 MiB で約 1.3 倍 (中央値レイテンシ 1.33 ms に対して 1.03 ms、1 メッセージあたりの CPU 2099 µs に対して 1671 µs)、1 KiB では差は小さく 289 µs に対して 272 µs でした。差が大きいのは data-sharing との間ですが、data-sharing には有界 (固定サイズ) のメッセージ型が必要なので、`sensor_msgs/PointCloud2` や `Image` は対象外です。4 MiB では 5.04 ms に対して 1.95 ms、7123 µs に対して 2112 µs でした。想定読者は、Linux 上の Fast DDS で ROS 2 ノードを動かしていて、トピックが期待どおりの transport を使っていることを確認したい人、または CI で検証したい人です ([ベンチマーク結果](verification-log.md#transport-benchmark-results))。
+共有メモリや data-sharing を使えるのに UDP になっているトピックも動きはしますが、大きなメッセージではコストが高くなります。1 台のホストで測ると (Jazzy、Fast DDS 2.14.7)、UDPv4 は SHM に対して 1 MiB で約 1.3 倍 (中央値レイテンシ 1.33 ms に対して 1.03 ms、1 メッセージあたりの CPU 2099 µs に対して 1671 µs)、1 KiB では差は小さく 289 µs に対して 272 µs でした。差が大きいのは data-sharing との間ですが、data-sharing には bounded (サイズ上限のある) メッセージ型が必要なので、`sensor_msgs/PointCloud2` や `Image` は対象外です。4 MiB では UDPv4 の 5.04 ms に対して data-sharing は 1.95 ms、CPU は 7123 µs に対して 2112 µs でした。想定読者は、Linux 上の Fast DDS で ROS 2 ノードを動かしていて、トピックが期待どおりの transport を使っていることを確認したい人、または CI で検証したい人です ([ベンチマーク結果](verification-log.md#transport-benchmark-results))。
 
 ![web viewer のグラフ: 1 台のホスト上の 5 つのノード、transport (data-sharing、SHM、UDPv4) で色分けした矢印、/talker から /listener が SHM である理由](images/web-viewer-graph.jpg)
 
