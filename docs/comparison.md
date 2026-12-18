@@ -47,7 +47,8 @@ Debug builds, as "under development". They would be empty anyway. Fast DDS repor
 participant, with the participant's GUID. The statistics backend 2.5.0 looks that GUID up as a
 DataWriter and finds the placeholder writer it creates for the participant's discovery traffic,
 which has the same GUID; it stores these counts only for participants, so it drops the sample. A
-run of the backend alone showed this, and the counts filled once the lookup asked for a participant
+run of the backend alone showed this, and the counts filled once the lookup asked for a participant.
+This is reported upstream as [eProsima/Fast-DDS-statistics-backend#328](https://github.com/eProsima/Fast-DDS-statistics-backend/issues/328)
 ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638)).
 
 ### ros2_tracing

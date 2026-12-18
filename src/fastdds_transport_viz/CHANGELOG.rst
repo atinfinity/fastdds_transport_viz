@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``docs/comparison.md`` and ``.ja.md``: the paragraph on the Fast DDS Monitor's empty ``RTPS_SENT``
+  counts links the upstream report eProsima/Fast-DDS-statistics-backend#328 (#638).
 * ``docs/comparison.md`` and ``.ja.md``: why the Fast DDS Monitor shows no RTPS packets or bytes.
   Its release build leaves them out of the chart dialog, and its statistics backend 2.5.0 drops
   every ``RTPS_SENT`` sample (looked up as the participant's metatraffic DataWriter), as a run of the

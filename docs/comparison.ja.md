@@ -48,7 +48,8 @@ Debug ビルドでだけ表示します。表示されたとしても空です�
 participant の GUID を付けて報告します。統計バックエンド 2.5.0 はその GUID を DataWriter として探し、
 participant の discovery の通信のために自分で作る同じ GUID の仮の writer を見つけます。これらの数は
 participant にしか保存しないため、サンプルを捨てます。バックエンドだけを動かしてこれを確かめ、
-participant として探すように変えると数が入りました ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638))。
+participant として探すように変えると数が入りました。
+[eProsima/Fast-DDS-statistics-backend#328](https://github.com/eProsima/Fast-DDS-statistics-backend/issues/328) として上流に報告しています ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638))。
 
 ### ros2_tracing {#ros2_tracing}
 
