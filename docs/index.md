@@ -3,7 +3,7 @@
 Shows **which Fast DDS transport each ROS 2 topic is communicated over** — UDPv4,
 UDPv6, TCP, shared memory (SHM) or zero-copy data-sharing — **and why**.
 
-A topic that ends up on UDP when it could have used shared memory or data-sharing still works, but it costs more. Measured on one host (Jazzy, Fast DDS 2.14.7), a 4 MiB message has a median latency of 5.04 ms over UDPv4 against 3.92 ms over SHM and 1.95 ms over data-sharing, and takes 7123 µs of CPU per message against 5682 µs and 2112 µs; at 1 KiB the gap is small (289 µs over UDPv4 against 272 µs over SHM). The tool is for people who run ROS 2 nodes on Fast DDS on Linux and want to see, or assert in CI, that their topics use the transport they expect ([benchmark results](verification-log.md#transport-benchmark-results)).
+A topic that ends up on UDP when it could have used shared memory or data-sharing still works, but large messages cost more. Measured on one host (Jazzy, Fast DDS 2.14.7), UDPv4 against SHM is about 1.3x at 1 MiB (median latency 1.33 ms against 1.03 ms, CPU per message 2099 µs against 1671 µs) and small at 1 KiB (289 µs against 272 µs). The larger gap is to data-sharing, which needs a bounded (fixed-size) message type, so not `sensor_msgs/PointCloud2` or `Image`: at 4 MiB, 5.04 ms against 1.95 ms and 7123 µs against 2112 µs. The tool is for people who run ROS 2 nodes on Fast DDS on Linux and want to see, or assert in CI, that their topics use the transport they expect ([benchmark results](verification-log.md#transport-benchmark-results)).
 
 ![The graph of the web viewer: five nodes on one host, arrows coloured by transport (data-sharing, SHM, UDPv4), and why /talker to /listener is on SHM](images/web-viewer-graph.jpg)
 
