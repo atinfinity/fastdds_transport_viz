@@ -19,6 +19,52 @@ Pro 版は調べていません) と ros2_tracing (Jazzy の tracetools 8.2.6、
 | [ros2_tracing](https://github.com/ros2/ros2_tracing) | rclcpp / rcl / rmw の LTTng トレースポイントから、コールバックの実行時間、コールバック間の時間、メッセージの経過時間とサイズ。rclcpp のプロセス内通信も含む | rmw より下の層のこと (locator、メッセージがどの transport で運ばれたか)。`rmw_publisher_init`、`rmw_subscription_init`、`rmw_publish`、`rmw_take` のイベントにあるのはハンドル、GID、メッセージのポインタ、タイムスタンプで、SHM と UDPv4 で同じです。Fast DDS のトレースポイントのプロバイダはありません。ドキュメントによれば、init のイベントを記録するにはノードの起動前にトレースセッションを開始しておく必要があります (未確認) |
 | `ros2 transport` (このツール) | ペアごとの transport と、その reason code と対処。`--stats` で実測値 | [後述](#limits-of-this-tool) |
 
+## 他のツールで見えたもの {#what-the-other-tools-showed}
+
+Fast DDS Monitor と ros2_tracing の行のもとになった 2026-12-19 の実行で、`demo_nodes_cpp` の talker と
+listener を対象にしています ([検証ログ](verification-log.md#verification-results)、英語)。
+イベントの数はそれぞれの実行の長さによって変わります。
+
+### Fast DDS Monitor 4.2.0 {#fast-dds-monitor-420}
+
+Domain View には talker の writer と listener の reader (`rt/chatter`) が表示されます。writer の Info
+パネルには QoS はありますが、locator も transport もありません。
+
+![Fast DDS Monitor の Domain View。1 つのホスト、ユーザー、2 つのプロセスの下に rt/chatter の writer (緑) と reader (黄)。writer の Info パネルには alias、guid と QoS (data_sharing は OFF) があり、locator はない](images/comparison-monitor-domain-view.png)
+
+participant の Info パネルには、それが告知する locator が並びます。既定の transport では SHM と UDPv4
+の両方があるため、`/chatter` をどちらが運んでいるかは分かりません。
+
+![Fast DDS Monitor の participant の Info パネル。locator は SHM:[_]:26663、SHM:[_]:7001 と 3 つの UDPv4:[127.0.0.1]](images/comparison-monitor-locators.png)
+
+リアルタイムのグラフを追加するダイアログの「Data kind」の一覧は次のとおりで、locator ごとの RTPS
+のパケット数やバイト数はありません。
+
+![Fast DDS Monitor の「Display new statistics data」ダイアログ。データの種類は FASTDDS_LATENCY、PUBLICATION_THROUGHPUT、SUBSCRIPTION_THROUGHPUT、RESENT_DATA、HEARTBEAT_COUNT、ACKNACK_COUNT、NACKFRAG_COUNT、GAP_COUNT、DATA_COUNT、PDP_PACKETS、EDP_PACKETS](images/comparison-monitor-data-kinds.png)
+
+### ros2_tracing {#ros2_tracing}
+
+LTTng 自身のもの以外のトレースポイントのプロバイダは `ros2` だけです。`rmw_*` のイベントは SHM と UDPv4
+で種類が同じで、ハンドル、GID、メッセージのポインタ、タイムスタンプを持ち、locator や transport は
+ありません (下ではコンテキストのフィールドと GID の大半を省いています)。
+
+```text
+$ lttng list -u            # while the talker and the listener run; providers of the listed events:
+lttng_ust_lib  lttng_ust_statedump  lttng_ust_tracef  lttng_ust_tracelog  ros2
+
+$ babeltrace2 <trace> | ...   # rmw events, 8 s each
+                          default         FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+ros2:rmw_publisher_init         7               7
+ros2:rmw_subscription_init      5               5
+ros2:rmw_publish               57              96
+ros2:rmw_take                  45              82
+
+ros2:rmw_publisher_init: { rmw_publisher_handle = 0x62CEDE718570, gid = [ [0] = 1, [1] = 15, ... ] }
+ros2:rmw_subscription_init: { rmw_subscription_handle = 0x62CEDE7460E0, gid = [ [0] = 1, [1] = 15, ... ] }
+ros2:rmw_publish: { rmw_publisher_handle = 0x62CEDE718570, message = 0x7FFDF1567650, timestamp = 1797607030620988645 }
+ros2:rmw_take: { rmw_subscription_handle = 0x62CEDE7460E0, message = 0x766F7AE37C80, source_timestamp = 0, taken = 0 }
+```
+
 ## 使い分け {#which-to-use-when}
 
 - どのノードが通信しているか: `rqt_graph`

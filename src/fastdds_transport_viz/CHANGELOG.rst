@@ -4,6 +4,8 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``docs/comparison.md`` and ``.ja.md``: a new section, "What the other tools showed", has three
+  Fast DDS Monitor screenshots and the ros2_tracing output of the runs of #626.
 * ``docs/comparison.md`` and ``.ja.md``: the Fast DDS Monitor and ros2_tracing rows come from runs
   against the ``demo_nodes_cpp`` talker and listener on SHM and UDPv4 (Monitor 4.2.0, tracetools
   8.2.6), recorded in the verification log, instead of from their documentation (#626).
