@@ -56,7 +56,10 @@ FAKE_FOREVER = textwrap.dedent("""\
     signal.signal(signal.SIGTERM, bye)
     doc['observed_at'] = 'frame-0'
     print(json.dumps(doc), flush=True)
-    open(pid_file, 'w').write(str(os.getpid()))
+    # written aside and renamed: the test polls for the file and must never read it empty
+    with open(pid_file + '.tmp', 'w') as f:
+        f.write(str(os.getpid()))
+    os.replace(pid_file + '.tmp', pid_file)
     while True:
         time.sleep(0.05)
 """)
