@@ -270,7 +270,8 @@ sample of the observation.
   N it never had as lost: measured `RTPS_LOST` / `RTPS_SENT` of 0.91-1.03 on one interface,
   1.63-2.00 on two and 2.29-2.98 on three over twelve readings each on Fast DDS 2.14.6 and
   3.6.2, against 0.00 in every reading when sender and receiver share a network namespace
-  and every copy arrives. Nothing is lost on the wire.
+  and every copy arrives. Nothing is lost on the wire. This is reported upstream as
+  [eProsima/Fast-DDS#6710](https://github.com/eProsima/Fast-DDS/issues/6710) ([#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)).
 - A packet that arrives late lowers the count again; a window that ends below its first
   sample shows 0.
 - Only UDP and TCP packets carry the numbers: SHM and data-sharing never report a loss.
