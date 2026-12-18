@@ -2,6 +2,12 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* ``docs/statistics.md`` and ``.ja.md``: the ``RTPS_LOST`` bullet on multicast destinations links
+  the upstream report eProsima/Fast-DDS#6710 of the per-socket sequence stamping measured in
+  #130 (#198).
+
 3.0.3 (2026-12-17)
 ------------------
 * The package builds without warnings on GCC 13 (``-Wdangling-reference``,
