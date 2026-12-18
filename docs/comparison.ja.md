@@ -8,7 +8,8 @@
 Pro 版は調べていません) と ros2_tracing (Jazzy の tracetools 8.2.6、Fast DDS 2.14.7) は、2026-12-19 に
 `demo_nodes_cpp` の talker と listener に対して、既定の transport (SHM) と
 `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` で実行しました ([検証ログ](verification-log.md#verification-results)、英語)。
-この 2 つの「分からないこと」はこの実行によるもので、行のそれ以外はドキュメントによります。
+この 2 つの「分からないこと」はこの実行によるもので、行のそれ以外はドキュメントによります。ただし
+Monitor の `RTPS_SENT` の数が空になる理由は、ソースとその後の実行によります (後述)。
 
 | ツール | 分かること | 分からないこと |
 |---|---|---|
@@ -43,9 +44,10 @@ participant の Info パネルには、それが告知する locator が並び�
 ![Fast DDS Monitor の「Display new statistics data」ダイアログ。データの種類は FASTDDS_LATENCY、PUBLICATION_THROUGHPUT、SUBSCRIPTION_THROUGHPUT、RESENT_DATA、HEARTBEAT_COUNT、ACKNACK_COUNT、NACKFRAG_COUNT、GAP_COUNT、DATA_COUNT、PDP_PACKETS、EDP_PACKETS](images/comparison-monitor-data-kinds.png)
 
 Monitor のソース (4.2.0 の `get_data_kinds()`) は、RTPS のパケット数とバイト数の項目を「開発中」として
-Debug ビルドでだけ表示します。表示されたとしても空です。統計バックエンド 2.5.0 は `RTPS_SENT` の
-サンプルを DataWriter として探し、participant と同じ GUID を持つ metatraffic の writer を見つけ、
-これらの数は participant のものなのでサンプルを捨てます。バックエンドだけを動かしてこれを確かめ、
+Debug ビルドでだけ表示します。表示されたとしても空です。Fast DDS はこれらの数を participant ごとに、
+participant の GUID を付けて報告します。統計バックエンド 2.5.0 はその GUID を DataWriter として探し、
+participant の discovery の通信のために自分で作る同じ GUID の仮の writer を見つけます。これらの数は
+participant にしか保存しないため、サンプルを捨てます。バックエンドだけを動かしてこれを確かめ、
 participant として探すように変えると数が入りました ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638))。
 
 ### ros2_tracing {#ros2_tracing}

@@ -8,6 +8,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 W="$ROOT/build/probes/p638"; mkdir -p "$W/out"
 MODE=${1:-shm}; LIB=${2:-stock}
+if [ "$LIB" = patched ] && [ ! -f "$W/build/src/cpp/libfastdds_statistics_backend.so.2" ]; then
+  echo "run build_patched.sh first" >&2; exit 1
+fi
 docker run --rm --init --shm-size=1g -e MODE="$MODE" -e LIB="$LIB" \
   -v "$HERE:/probe:ro" -v "$W:/work" eprosima/vulcanexus:jazzy-desktop bash -c '
   source /opt/vulcanexus/jazzy/setup.bash

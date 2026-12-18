@@ -7,7 +7,8 @@ against ros2cli 0.32 (Jazzy) and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and
 at) and ros2_tracing (tracetools 8.2.6 in Jazzy, Fast DDS 2.14.7) were run on 2026-12-19
 against the `demo_nodes_cpp` talker and listener, with the default transports (SHM) and with
 `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` ([verification log](verification-log.md#verification-results)).
-Their "Does not" cells come from these runs; the rest of their rows is from the documentation.
+Their "Does not" cells come from these runs; the rest of their rows is from the documentation, except
+why the Monitor's `RTPS_SENT` counts are empty, which comes from its source and a later run (below).
 
 | Tool | Answers | Does not |
 |---|---|---|
@@ -42,9 +43,10 @@ packets or bytes per locator.
 ![Fast DDS Monitor "Display new statistics data" dialog with the data kinds FASTDDS_LATENCY, PUBLICATION_THROUGHPUT, SUBSCRIPTION_THROUGHPUT, RESENT_DATA, HEARTBEAT_COUNT, ACKNACK_COUNT, NACKFRAG_COUNT, GAP_COUNT, DATA_COUNT, PDP_PACKETS and EDP_PACKETS](images/comparison-monitor-data-kinds.png)
 
 The Monitor's source (`get_data_kinds()` in 4.2.0) shows the RTPS packets and bytes kinds only in
-Debug builds, as "under development". They would be empty anyway: the statistics backend 2.5.0
-looks up each `RTPS_SENT` sample as a DataWriter, finds the participant's metatraffic writer, which
-has the participant's GUID, and drops the sample because these counts belong to a participant. A
+Debug builds, as "under development". They would be empty anyway. Fast DDS reports these counts per
+participant, with the participant's GUID. The statistics backend 2.5.0 looks that GUID up as a
+DataWriter and finds the placeholder writer it creates for the participant's discovery traffic,
+which has the same GUID; it stores these counts only for participants, so it drops the sample. A
 run of the backend alone showed this, and the counts filled once the lookup asked for a participant
 ([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638)).
 

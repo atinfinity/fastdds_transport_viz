@@ -162,4 +162,6 @@ tools/probes/p638/run.sh udp patched     # no warning, rtps_packets_sent filled
 ```
 
 Logs and dumps: `build/probes/p638/out/<shm|udp>_<stock|patched>.{log,json}`. The containers
-write them as root.
+write them as root. Domain 77 is fixed in `run.sh` and `probe.cpp`: run one case at a time, with
+nothing else on domain 77 on the default bridge. Each dropped sample logs two warnings (packets
+and bytes).
