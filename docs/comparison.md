@@ -20,8 +20,9 @@ Their "Does not" cells come from these runs; the rest of their rows is from the 
 
 ## What the other tools showed
 
-The runs of 2026-12-19 behind the Fast DDS Monitor and ros2_tracing rows, with the `demo_nodes_cpp`
-talker and listener ([verification log](verification-log.md#verification-results)).
+These are from the runs of 2026-12-19 behind the Fast DDS Monitor and ros2_tracing rows, with the
+`demo_nodes_cpp` talker and listener ([verification log](verification-log.md#verification-results)).
+The event counts depend on how long each run went on.
 
 ### Fast DDS Monitor 4.2.0
 
@@ -35,8 +36,8 @@ are both SHM and UDPv4 locators, so they do not say which one carries `/chatter`
 
 ![Fast DDS Monitor Info panel of a participant: locators SHM:[_]:26663, SHM:[_]:7001 and three UDPv4:[127.0.0.1] locators](images/comparison-monitor-locators.png)
 
-The dialog for a new real-time chart offers these data kinds, none of them RTPS packets or bytes
-per locator.
+The "Data kind" list of the dialog for a new real-time chart has these kinds, none of them RTPS
+packets or bytes per locator.
 
 ![Fast DDS Monitor "Display new statistics data" dialog with the data kinds FASTDDS_LATENCY, PUBLICATION_THROUGHPUT, SUBSCRIPTION_THROUGHPUT, RESENT_DATA, HEARTBEAT_COUNT, ACKNACK_COUNT, NACKFRAG_COUNT, GAP_COUNT, DATA_COUNT, PDP_PACKETS and EDP_PACKETS](images/comparison-monitor-data-kinds.png)
 
@@ -47,11 +48,11 @@ SHM and UDPv4 and carry handles, GIDs, message pointers and timestamps, no locat
 (the context fields and most GID bytes are cut below).
 
 ```text
-$ lttng list -u            # while the talker and the listener run
-lttng_ust_lib: lttng_ust_statedump: lttng_ust_tracef: lttng_ust_tracelog: ros2:
+$ lttng list -u            # while the talker and the listener run; providers of the listed events:
+lttng_ust_lib  lttng_ust_statedump  lttng_ust_tracef  lttng_ust_tracelog  ros2
 
 $ babeltrace2 <trace> | ...   # rmw events, 8 s each
-                          default (SHM)   FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+                          default         FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ros2:rmw_publisher_init         7               7
 ros2:rmw_subscription_init      5               5
 ros2:rmw_publish               57              96

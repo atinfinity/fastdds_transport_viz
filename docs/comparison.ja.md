@@ -23,6 +23,7 @@ Pro 版は調べていません) と ros2_tracing (Jazzy の tracetools 8.2.6、
 
 Fast DDS Monitor と ros2_tracing の行のもとになった 2026-12-19 の実行で、`demo_nodes_cpp` の talker と
 listener を対象にしています ([検証ログ](verification-log.md#verification-results)、英語)。
+イベントの数はそれぞれの実行の長さによって変わります。
 
 ### Fast DDS Monitor 4.2.0 {#fast-dds-monitor-420}
 
@@ -36,7 +37,7 @@ participant の Info パネルには、それが告知する locator が並び�
 
 ![Fast DDS Monitor の participant の Info パネル。locator は SHM:[_]:26663、SHM:[_]:7001 と 3 つの UDPv4:[127.0.0.1]](images/comparison-monitor-locators.png)
 
-リアルタイムのグラフを追加するダイアログで選べるデータの種類は次のとおりで、locator ごとの RTPS
+リアルタイムのグラフを追加するダイアログの「Data kind」の一覧は次のとおりで、locator ごとの RTPS
 のパケット数やバイト数はありません。
 
 ![Fast DDS Monitor の「Display new statistics data」ダイアログ。データの種類は FASTDDS_LATENCY、PUBLICATION_THROUGHPUT、SUBSCRIPTION_THROUGHPUT、RESENT_DATA、HEARTBEAT_COUNT、ACKNACK_COUNT、NACKFRAG_COUNT、GAP_COUNT、DATA_COUNT、PDP_PACKETS、EDP_PACKETS](images/comparison-monitor-data-kinds.png)
@@ -48,11 +49,11 @@ LTTng 自身のもの以外のトレースポイントのプロバイダは `ros
 ありません (下ではコンテキストのフィールドと GID の大半を省いています)。
 
 ```text
-$ lttng list -u            # while the talker and the listener run
-lttng_ust_lib: lttng_ust_statedump: lttng_ust_tracef: lttng_ust_tracelog: ros2:
+$ lttng list -u            # while the talker and the listener run; providers of the listed events:
+lttng_ust_lib  lttng_ust_statedump  lttng_ust_tracef  lttng_ust_tracelog  ros2
 
 $ babeltrace2 <trace> | ...   # rmw events, 8 s each
-                          default (SHM)   FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+                          default         FASTDDS_BUILTIN_TRANSPORTS=UDPv4
 ros2:rmw_publisher_init         7               7
 ros2:rmw_subscription_init      5               5
 ros2:rmw_publish               57              96
