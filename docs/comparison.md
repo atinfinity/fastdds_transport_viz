@@ -48,7 +48,8 @@ participant, with the participant's GUID. The statistics backend 2.5.0 looks tha
 DataWriter and finds the placeholder writer it creates for the participant's discovery traffic,
 which has the same GUID; it stores these counts only for participants, so it drops the sample. A
 run of the backend alone showed this, and the counts filled once the lookup asked for a participant
-([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638)).
+([#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638); reported upstream as
+[eProsima/Fast-DDS-statistics-backend#328](https://github.com/eProsima/Fast-DDS-statistics-backend/issues/328)).
 
 ### ros2_tracing
 
