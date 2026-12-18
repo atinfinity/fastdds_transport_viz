@@ -1,19 +1,20 @@
 # Compared with other tools
 
 These tools answer different questions and work well side by side. Checked on 2026-11-30
-against Fast DDS Monitor 4.2.0 (the open-source Community edition, its documentation and
-source; not run, and the Pro edition was not looked at), ros2cli 0.32 (Jazzy)
-and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and 1.8.5 (Lyrical). ros2_tracing was
-checked on 2026-12-11 against its README and design document and tracetools 8.2.6 in Jazzy
-(not run).
+against ros2cli 0.32 (Jazzy) and 0.40 (Lyrical), and rqt_graph 1.5.6 (Jazzy) and 1.8.5
+(Lyrical). Fast DDS Monitor 4.2.0 (the open-source Community edition, in the
+`eprosima/vulcanexus:jazzy-desktop` image with Fast DDS 3.6.2; the Pro edition was not looked
+at) and ros2_tracing (tracetools 8.2.6 in Jazzy, Fast DDS 2.14.7) were run on 2026-12-19
+against the `demo_nodes_cpp` talker and listener, with the default transports (SHM) and with
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4` ([verification log](verification-log.md#verification-results)).
 
 | Tool | Answers | Does not |
 |---|---|---|
-| [Fast DDS Monitor](https://dds-monitor.docs.eprosima.com/en/latest/) | charts of Fast DDS statistics (latency, throughput and others) over time; hosts, processes, endpoints and their locators; packets and bytes per locator; incompatible QoS, missed deadlines, lost samples; alerts | name the transport of a writer → reader pair or say why it was chosen (it can be worked out from the locators); predict it without statistics |
+| [Fast DDS Monitor](https://dds-monitor.docs.eprosima.com/en/latest/) | charts of Fast DDS statistics (latency, throughput and others) over time; hosts, users, processes, participants, endpoints and topics, with the locators each participant announces (Info panel) and each endpoint announces (database dump); network latency per locator; incompatible QoS, missed deadlines, lost samples; alerts. Packets and bytes per locator (`RTPS_SENT`) are among its statistics, but stayed empty in our run and are not offered in its chart dialog | name the transport of a writer → reader pair or say why it was chosen. The locators are the ones announced, not the ones used: with the default transports every participant and endpoint lists both SHM and UDPv4, so the transport of a pair can be read from them only when one kind is listed (for example UDPv4 only); predict it without statistics |
 | `ros2 doctor` | platform, packages, network interfaces, RMW; QoS compatibility of every publisher / subscriber pair | locators, transports, shared memory, the traffic of existing pairs (`ros2 doctor hello` checks connectivity between hosts with messages of its own) |
 | `rqt_graph` | which nodes are connected by which topics; QoS in the tooltip of an edge; topics with incompatible QoS or types, in red | how a connection is carried, its rate, latency or loss |
 | `ros2 topic hz` / `bw` | rate and bandwidth received by a subscription the command creates | anything about the existing pairs: they are left as they are (measured on Jazzy), and the new pair may use another transport |
-| [ros2_tracing](https://github.com/ros2/ros2_tracing) | callback durations, time between callbacks, message age and size, from LTTng tracepoints in rclcpp / rcl / rmw, including rclcpp intra-process communication | anything inside Fast DDS: locators, which transport carried a message; needs a trace session started before the nodes |
+| [ros2_tracing](https://github.com/ros2/ros2_tracing) | callback durations, time between callbacks, message age and size, from LTTng tracepoints in rclcpp / rcl / rmw, including rclcpp intra-process communication | anything below the rmw layer: locators, or which transport carried a message (the `rmw_publisher_init`, `rmw_subscription_init`, `rmw_publish` and `rmw_take` events carry handles, GIDs, message pointers and timestamps, the same on SHM and UDPv4, and there is no Fast DDS tracepoint provider); needs a trace session started before the nodes to record their init events |
 | `ros2 transport` (this tool) | the transport of each pair with reason codes and remedies; measured values with `--stats` | see [below](#limits-of-this-tool) |
 
 ## Which to use when

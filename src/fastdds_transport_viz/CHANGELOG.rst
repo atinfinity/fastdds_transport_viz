@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``docs/comparison.md`` and ``.ja.md``: the Fast DDS Monitor and ros2_tracing rows come from runs
+  against the ``demo_nodes_cpp`` talker and listener on SHM and UDPv4 (Monitor 4.2.0, tracetools
+  8.2.6), recorded in the verification log, instead of from their documentation (#626).
 * ``docs/statistics.md`` and ``.ja.md``: the ``RTPS_LOST`` bullet on multicast destinations links
   the upstream report eProsima/Fast-DDS#6710 of the per-socket sequence stamping measured in
   #130 (#198).
