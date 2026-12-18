@@ -4,6 +4,9 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The READMEs and ``docs/index.md`` (and ``.ja.md``) quote only benchmark cells the verification log
+  does not mark as disturbed (†), word the UDPv4-versus-SHM gap as the log does (about 1.3x at
+  1 MiB), and say that data-sharing needs a bounded message type (#625).
 * ``docs/comparison.md`` and ``.ja.md``: a new section, "What the other tools showed", has three
   Fast DDS Monitor screenshots and the ros2_tracing output of the runs of #626.
 * ``docs/comparison.md`` and ``.ja.md``: the Fast DDS Monitor and ros2_tracing rows come from runs
