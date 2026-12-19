@@ -356,7 +356,8 @@ publisher plus subscriber CPU per message.
 2026-12-18 (UTC, the date the script records), x86_64, Intel Core i7-9800X (16 CPUs), kernel
 7.0.0-44-generic, governor `schedutil`, Jazzy, Fast DDS 2.14.7,
 `docker run --rm --init --shm-size=1g` (1024 MB free in `/dev/shm`), the publisher and the
-subscriber pinned to CPUs 2 and 3, `ROS_DOMAIN_ID` 62, image `sha256:b1211a44bccbc268b7c98bb4b37bc71ad11f449b17c24b434d7ad7fd19282336`.
+subscriber pinned to CPUs 2 and 3, `ROS_DOMAIN_ID` 62, image
+`sha256:b1211a44bccbc268b7c98bb4b37bc71ad11f449b17c24b434d7ad7fd19282336`.
 The load average before the run was 3.57 / 6.25 / 7.80 and falling: another container had gone
 quiet shortly before. During the run the other cores used 0.19 to 0.23 in all 80 repeats, so no
 cell is marked †. This run replaces the one of 2026-12-11 (kernel 7.0.0-28-generic), in which six
@@ -410,17 +411,19 @@ is small at 1 KiB and 64 KiB (p50 1.06x and 1.13x) and grows with the size (1.31
 at 4 MiB).
 
 At 1 KiB to 1 MiB the p99 is within about 25 % of the p50 in every column (the largest gap is the
-loan column at 1 KiB and 64 KiB, 241 against 195 µs), and the p99 of the five repeats agree with each other.
-At 4 MiB repeat 2 differs. The p99 per repeat: UDPv4 5.24 / 12.67 / 5.09 / 5.42 / 5.11 ms, SHM
-4.43 / 13.97 / 4.04 / 4.02 / 4.03 ms, data-sharing + loan 0.24 / 0.95 / 0.23 / 0.26 / 0.23 ms,
-data-sharing 2.43 / 2.05 / 2.01 / 2.02 / 2.01 ms. That one repeat sets the pooled p99 of SHM
-(13.28 ms) and of the loan column (730 µs); the pooled p99 of UDPv4 stays at 5.36 ms. The four
-cells of repeat 2 at 4 MiB ran one after another with the other cores at 0.21 to 0.22, so these
-tails do not come with load on the other cores in this run; one repeat does not show their cause.
-Single samples of 11 to 15 ms also occur in most repeats of UDPv4 at 1 MiB and 4 MiB and of SHM at
-4 MiB, fewer than 1 % of a repeat, so they reach the p99 only in repeat 2. The UDPv4 ÷ SHM ratio of
-p99 is 1.06x, 1.14x and 1.29x at 1 KiB to 1 MiB, in line with the p50; the 0.40x at 4 MiB comes from
-repeat 2 alone (in the other four repeats UDPv4 is 5.09 to 5.42 ms and SHM 4.02 to 4.43 ms).
+loan column at 1 KiB and 64 KiB, 241 against 195 µs), and the p99 of the five repeats agree with
+each other. At 4 MiB repeat 2 differs for UDPv4, SHM and the loan column. The p99 per repeat:
+UDPv4 5.21 / 12.67 / 5.09 / 5.40 / 5.11 ms, SHM 4.43 / 13.97 / 4.03 / 4.02 / 4.02 ms,
+data-sharing + loan 0.24 / 0.94 / 0.23 / 0.25 / 0.23 ms, and data-sharing, without such a repeat,
+2.41 / 2.04 / 2.01 / 2.02 / 2.01 ms. That one repeat sets the pooled p99 of SHM (13.28 ms) and of
+the loan column (730 µs); the pooled p99 of UDPv4 stays at 5.36 ms. The four cells of repeat 2 at
+4 MiB ran one after another with the other cores at 0.21 to 0.22, so these tails do not come with
+load on the other cores in this run; one repeat does not show their cause. Samples of 11 to 15.3 ms
+also occur in most other repeats of UDPv4 at 1 MiB (one each) and at 4 MiB and of SHM at 4 MiB (up
+to four), at most 0.44 % of a repeat; in repeat 2 they are 1.2 % (UDPv4) and 7.2 % (SHM), which is
+why they reach the p99 there. The UDPv4 ÷ SHM ratio of p99 is 1.06x, 1.14x and 1.29x at 1 KiB to
+1 MiB, in line with the p50; the 0.40x at 4 MiB comes from repeat 2 alone (in the other four
+repeats UDPv4 is 5.09 to 5.40 ms and SHM 4.02 to 4.43 ms).
 
 What "SHM intended but UDP happened" costs, from these numbers: at 30 Hz and one pair, a pair that
 falls back to UDPv4 instead of SHM needs 1.06x (1 KiB) to 1.31x (1 MiB) the p50 latency and 1.06x
