@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The transport benchmark results in ``docs/verification-log.md`` and
+  ``docs/data/benchmark/jazzy.json.gz`` are from a re-run on a quiet host (2026-12-18, the other
+  cores at most 0.23 in every repeat), so no cell is marked †. The p99 tails at 64 KiB and 1 MiB
+  are gone; one repeat at 4 MiB still has one. The numbers that the READMEs and ``docs/index.md``
+  (and ``.ja.md``) quote move by a few percent (#625).
 * ``docs/comparison.md`` and ``.ja.md``: the paragraph on the Fast DDS Monitor's empty ``RTPS_SENT``
   counts links the upstream report eProsima/Fast-DDS-statistics-backend#328 (#638).
 * ``docs/comparison.md`` and ``.ja.md``: why the Fast DDS Monitor shows no RTPS packets or bytes.
