@@ -1,6 +1,6 @@
 # Web viewer
 
-> 英語版が正です。この文書は 2026-12-13 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-30 時点の英語版に対応しています。
 
 `web/index.html` は `transport_viz --json` の文書をグラフとして描画します。ホストが列、ROS ノードが
 箱 (文書が証明する範囲で、プロセスと IPC namespace の中に入れ子)、writer → reader の各ペアが transport ごとに色分けされた矢印です。静的ページ (素の HTML/JS と
@@ -8,7 +8,11 @@
 モデルと書式、`verdicts.js` が simple 表示の文言、`scene.js` がレイアウトと矢印の形状、`replay.js` が録画の読み込みとそのタイムライン、
 `app.js` が描画を受け持ちます。)
 
-![graph view](images/web-viewer-graph.jpg)
+![グラフ表示: 1 台のホスト上の 5 つのノードを結ぶ、transport ごとに色分けした矢印と、/talker から /listener のペアの詳細ペイン](images/web-viewer-graph.jpg)
+
+**着目点:** 左のグラフでは、同じ `/chatter` でも `/talker` から `/listener` へは SHM (緑)、`/listener_udp` へは
+UDPv4 (青) です。transport はトピックではなくペアごとに決まります。右には、選択したペア (`/talker` → `/listener`) の
+判定、実測値 (MEASURED)、SHM が選ばれた理由 (WHY SHM) が表示されています。
 
 ## 開き方 {#open-it}
 

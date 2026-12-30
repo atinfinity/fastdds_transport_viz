@@ -7,7 +7,11 @@ so it tells the same as the [command line](cli.md); for a graph, a history and r
 [web viewer](web-viewer.md). It also shows a saved document, a recording, or what a `transport_viz_web`
 on another host observes ([Other sources](#other-sources)).
 
-![the rqt panel with the Doctor tab](images/rqt-panel.png)
+![The rqt panel: the table of topics and node pairs, and the Doctor tab with the reason codes and the fix of the selected one](images/rqt-panel.png)
+
+**What to look at:** in the table, the highlighted row `/talker -> /listener_udp` is a pair on one host that uses
+UDPv4, with the reason code `reader-no-shm-locator`. In the Doctor tab below, that code is selected, and the
+right side shows its cause and what to change (from `fix:` on).
 
 ## Build and start
 

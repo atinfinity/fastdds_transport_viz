@@ -1,6 +1,6 @@
 # rqt パネル {#rqt-panel}
 
-> 英語版が正です。この文書は 2026-12-03 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-30 時点の英語版に対応しています。
 
 `rqt_fastdds_transport_viz` は [rqt](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-RQt.html) のプラグインです。
 writer -> reader のペア、それぞれの transport と問題を、ノードの実行中に更新しながら、rqt の他のパネルと並べて
@@ -8,7 +8,11 @@ writer -> reader のペア、それぞれの transport と問題を、ノード�
 同じです。グラフ、履歴、録画には [web viewer](web-viewer.ja.md) があります。保存した文書、録画、別のホストの
 `transport_viz_web` が観測している内容も表示できます ([他のソース](#other-sources))。
 
-![Doctor タブを開いた rqt パネル](images/rqt-panel.png)
+![rqt パネル: トピックとノードの組の表と、理由コードと選んだコードの対処を表示する Doctor タブ](images/rqt-panel.png)
+
+**着目点:** 上の表で色の付いた `/talker -> /listener_udp` の行は、同じホストなのに UDPv4 を使うペアで、理由コード
+`reader-no-shm-locator` が付いています。下の Doctor タブではこのコードが選択されていて、右側に原因と対処
+(`fix:` 以降) が表示されています。
 
 ## ビルドと起動 {#build-and-start}
 
