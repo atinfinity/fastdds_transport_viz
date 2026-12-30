@@ -8,11 +8,11 @@
 モデルと書式、`verdicts.js` が simple 表示の文言、`scene.js` がレイアウトと矢印の形状、`replay.js` が録画の読み込みとそのタイムライン、
 `app.js` が描画を受け持ちます。)
 
-![グラフ表示: 1 台のホスト上の 5 つのノードを結ぶ、transport ごとに色分けした矢印と、/talker から /listener のペアの詳細ペイン](images/web-viewer-graph.jpg)
+![グラフ表示: 1 台のホスト上の 5 つのノードを結ぶ、transport ごとに色分けした矢印と、/talker から /listener のペアの詳細ペイン](images/web-viewer-graph-notes.ja.jpg)
 
-**着目点:** 左のグラフでは、同じ `/chatter` でも `/talker` から `/listener` へは SHM (緑)、`/listener_udp` へは
-UDPv4 (青) です。transport はトピックではなくペアごとに決まります。右には、選択したペア (`/talker` → `/listener`) の
-判定、実測値 (MEASURED)、SHM が選ばれた理由 (WHY SHM) が表示されています。
+**着目点:** 左のグラフでは、同じ `/chatter` でも `/talker` から `/listener` へは SHM (緑、①)、`/listener_udp` へは
+UDPv4 (青、②) です。transport はトピックではなくペアごとに決まります。右には、選択したペア (`/talker` → `/listener`) の
+判定 (③)、計測値 (④)、SHM が選ばれた理由 (⑤) が表示されています。
 
 ## 開き方 {#open-it}
 

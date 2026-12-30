@@ -35,7 +35,7 @@ of the writer has its QoS, but no locator and no transport.
 The Info panel of a participant lists the locators it announces. With the default transports there
 are both SHM and UDPv4 locators, so they do not say which one carries `/chatter`.
 
-![Fast DDS Monitor Info panel of a participant: locators SHM:[_]:26663, SHM:[_]:7001 and three UDPv4:[127.0.0.1] locators](images/comparison-monitor-locators.png)
+![Fast DDS Monitor Info panel of a participant: locators SHM:[_]:26663, SHM:[_]:7001 and three UDPv4:[127.0.0.1] locators](images/comparison-monitor-locators-notes.en.png)
 
 The "Data kind" list of the dialog for a new real-time chart has these kinds, none of them RTPS
 packets or bytes per locator.

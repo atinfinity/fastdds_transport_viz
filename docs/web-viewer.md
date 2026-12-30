@@ -8,12 +8,12 @@ server, and it works offline from `file://`. (`model.js` holds the document mode
 formatting, `verdicts.js` the sentences of the simple view, `scene.js` the layout and edge geometry, `replay.js` the reading of recordings
 and their timeline, `app.js` the rendering.)
 
-![The graph view: arrows colored by transport between five nodes on one host, and the detail pane of the /talker to /listener pair](images/web-viewer-graph.jpg)
+![The graph view: arrows colored by transport between five nodes on one host, and the detail pane of the /talker to /listener pair](images/web-viewer-graph-notes.en.jpg)
 
-**What to look at:** on the left, `/talker` reaches `/listener` over SHM (green) but `/listener_udp` over UDPv4
-(blue), although both read `/chatter`: the transport belongs to the pair, not to the topic. On the right, the
-selected pair (`/talker` → `/listener`) has its verdict, the measured values (MEASURED) and the reasons SHM was
-chosen (WHY SHM).
+**What to look at:** on the left, `/talker` reaches `/listener` over SHM (green, ①) but `/listener_udp` over
+UDPv4 (blue, ②), although both read `/chatter`: the transport belongs to the pair, not to the topic. On the right, the
+selected pair (`/talker` → `/listener`) has its verdict (③), the measured values (④) and the
+reasons SHM was chosen (⑤).
 
 ## Open it
 

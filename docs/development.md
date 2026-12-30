@@ -337,13 +337,13 @@ browser) turns it into the GIF with `scripts/readme_gif.js`, headless Chrome and
 caption under the terminal saying what the other terminal did, and a check of length and size (1 MB at most). It is
 not part of CI.
 
-`docs/images/rqt-panel.png` (used by `rqt.md`) is the panel itself with `web/sample/sample.json`
+`docs/images/rqt-panel.png` (used by `index.md`) is the panel itself with `web/sample/sample.json`
 and the report of the built `transport_viz doctor`, rendered without a display
 (`QT_QPA_PLATFORM=offscreen`) by `scripts/rqt_screenshot.py`. Render it again after changing the
 columns or the tabs of the panel, on Jazzy, in the `gui` container with the workspace built and
 sourced: `python3 scripts/rqt_screenshot.py`; it is not part of CI.
 
-`docs/images/web-viewer-graph.jpg` and `web-viewer-table.jpg` (used by `web-viewer.md`, `index.md` and
+`docs/images/web-viewer-graph.jpg` and `web-viewer-table.jpg` (used by `index.md` and
 `cli.md`) are the viewer with `web/sample/sample.json` (`view=detailed`; the graph with the
 `/talker` to `/listener` pair selected), shot by `scripts/web_screenshots.js` through the CDP driver of the
 browser tests, which needs headless Chrome on the PATH and nothing else: `node scripts/web_screenshots.js docs`.
@@ -356,6 +356,12 @@ same composition). `web-viewer-live.jpg` is shot by hand from a running `transpo
 shoot it at 1280 x 860 after a few updates and click the `/talker` to `/listener` edge first, as `clickEdge`
 does for the graph image), with the demo
 nodes of `scripts/render_examples.sh` running in the dev container.
+
+The `*-notes.en.*` and `*-notes.ja.*` images (used by `web-viewer.md`, `rqt.md`, `comparison.md` and their
+Japanese pages) are `web-viewer-graph.jpg`, `rqt-panel.png` and `comparison-monitor-locators.png` with frames
+and numbered labels, drawn by `python3 scripts/annotate_screenshots.py` (Pillow, and a font with Japanese
+glyphs: macOS has one, elsewhere name it with `--font`). Run it again after taking one of the three again, and
+check the positions in the script by eye; it is not part of CI.
 
 The sample of both READMEs is also real output, from one Jazzy container with a build of `main`
 and a `ROS_DOMAIN_ID` without other nodes: the commands shown, then `doctor` once more. Repeat

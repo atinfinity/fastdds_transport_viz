@@ -8,11 +8,11 @@ writer -> reader のペア、それぞれの transport と問題を、ノード�
 同じです。グラフ、履歴、録画には [web viewer](web-viewer.ja.md) があります。保存した文書、録画、別のホストの
 `transport_viz_web` が観測している内容も表示できます ([他のソース](#other-sources))。
 
-![rqt パネル: トピックとノードの組の表と、理由コードと選んだコードの対処を表示する Doctor タブ](images/rqt-panel.png)
+![rqt パネル: トピックとノードの組の表と、理由コードと選んだコードの対処を表示する Doctor タブ](images/rqt-panel-notes.ja.png)
 
-**着目点:** 上の表で色の付いた `/talker -> /listener_udp` の行は、同じホストなのに UDPv4 を使うペアで、理由コード
-`reader-no-shm-locator` が付いています。下の Doctor タブではこのコードが選択されていて、右側に原因と対処
-(`fix:` 以降) が表示されています。
+**着目点:** 上の表で色の付いた `/talker -> /listener_udp` の行は、同じホストなのに UDPv4 を使うペアで (①)、理由コード
+`reader-no-shm-locator` が付いています。下の Doctor タブではこのコードが選択されていて (②)、右側に原因 (③) と
+対処法 (④) が表示されています。
 
 ## ビルドと起動 {#build-and-start}
 
