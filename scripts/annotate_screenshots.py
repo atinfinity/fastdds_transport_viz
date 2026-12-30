@@ -14,12 +14,13 @@ import argparse
 import pathlib
 import unicodedata
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageSequence
 
 IMAGES = pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'images'
 COLOR = (208, 0, 80)
 
 # file: (size, font size, [(frame, label position, its side at that position, English, Japanese)])
+# A note of a GIF ends with the range of its frames that show it.
 NOTES = {
     'web-viewer-graph.jpg': ((1920, 1290), 26, [
         ((350, 632, 506, 768), (530, 700), 'left',
@@ -46,6 +47,14 @@ NOTES = {
          '② Connected, but over which one?',
          '② つながりは分かるが、どちらで運ばれたかは不明'),
     ]),
+    'readme-before-after.gif': ((1076, 597), 19, [
+        ((328, 221, 446, 248), (590, 234), 'left',
+         '① Same host, but UDPv4', '① 同一ホストなのに UDPv4', range(1, 4)),
+        ((78, 250, 1036, 305), (1031, 290), 'right', '② Cause', '② 原因', range(1, 4)),
+        ((102, 307, 1036, 420), (1031, 405), 'right', '③ Fix', '③ 対処法', range(1, 4)),
+        ((328, 221, 695, 248), (710, 234), 'left',
+         '④ Now SHM, and the verdict is ok', '④ SHM に切り替わり、判定も ok', range(4, 10)),
+    ]),
 }
 
 
@@ -57,23 +66,40 @@ def default_font():
     return None
 
 
-def annotate(source, size, font, notes, language):
-    image = Image.open(source).convert('RGB')
-    if image.size != size:
-        raise SystemExit(f'{source.name} is {image.size}, the notes are for {size}')
+def draw_notes(image, font, notes, language):
     draw = ImageDraw.Draw(image)
     for frame, *_ in notes:
         draw.rounded_rectangle(frame, radius=6, outline=COLOR, width=3)
     pad = font.size * 0.35
     half = font.size * 0.675
-    for _, (x, y), side, english, japanese in notes:
+    for _, (x, y), side, english, japanese, *_ in notes:
         text = {'en': english, 'ja': japanese}[language]
         width = draw.textlength(text, font=font) + 2 * pad
         left = x if side == 'left' else x - width
         draw.rounded_rectangle((left, y - half, left + width, y + half), radius=5, fill=COLOR)
         draw.text((left + pad, y), text, font=font, fill='white', anchor='lm')
+
+
+def annotate(source, size, font, notes, language):
+    image = Image.open(source)
+    if image.size != size:
+        raise SystemExit(f'{source.name} is {image.size}, the notes are for {size}')
     output = source.with_name(f'{source.stem}-notes.{language}{source.suffix}')
-    image.save(output, **({'quality': 90} if source.suffix == '.jpg' else {'optimize': True}))
+    if source.suffix == '.gif':
+        frames, durations = [], []
+        for index, frame in enumerate(ImageSequence.Iterator(image)):
+            durations.append(frame.info['duration'])
+            frame = frame.convert('RGB')
+            draw_notes(frame, font, [note for note in notes if index in note[5]], language)
+            frames.append(frame.quantize(256, dither=Image.Dither.NONE))
+        if len(frames) != max(note[5].stop for note in notes):
+            raise SystemExit(f'{source.name} has {len(frames)} frames, the notes are for others')
+        frames[0].save(output, save_all=True, append_images=frames[1:], duration=durations, loop=0)
+    else:
+        image = image.convert('RGB')
+        draw_notes(image, font, notes, language)
+        options = {'quality': 90} if source.suffix == '.jpg' else {'optimize': True}
+        image.save(output, **options)
     print(output)
 
 

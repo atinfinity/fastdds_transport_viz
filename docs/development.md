@@ -327,7 +327,7 @@ verification nodes in the dev container, captures `transport_viz --color always`
 fitted, the `--watch` frames without a terminal), and `scripts/ansi2svg.py` renders the ANSI colors as SVG. Re-run
 the script (Docker host) after changing the table layout or the palette and commit the
 `.ansi` and `.svg` files; it is not part of CI.
-`docs/images/readme-before-after.gif` (the README, #517) is a terminal recording of
+`docs/images/readme-before-after.gif` (the README shows its annotated copies, see below; #517) is a terminal recording of
 `ros2 transport list /chatter --watch` while the listener is restarted. `scripts/render_readme_gif.sh capture`
 (Docker host, Linux) runs the published image (`ghcr.io/atinfinity/fastdds_transport_viz:jazzy`, or `FTV_IMAGE`,
 for example a local `docker build --target release --build-arg ROS_DISTRO=jazzy -t <tag> -f docker/Dockerfile .`)
@@ -357,11 +357,11 @@ shoot it at 1280 x 860 after a few updates and click the `/talker` to `/listener
 does for the graph image), with the demo
 nodes of `scripts/render_examples.sh` running in the dev container.
 
-The `*-notes.en.*` and `*-notes.ja.*` images (used by `web-viewer.md`, `rqt.md`, `comparison.md` and their
-Japanese pages) are `web-viewer-graph.jpg`, `rqt-panel.png` and `comparison-monitor-locators.png` with frames
-and numbered labels, drawn by `python3 scripts/annotate_screenshots.py` (Pillow, and a font with Japanese
-glyphs: macOS has one, elsewhere name it with `--font`). Run it again after taking one of the three again, and
-check the positions in the script by eye; it is not part of CI.
+The `*-notes.en.*` and `*-notes.ja.*` images (used by the README, `web-viewer.md`, `rqt.md`, `comparison.md` and
+their Japanese pages) are `readme-before-after.gif`, `web-viewer-graph.jpg`, `rqt-panel.png` and
+`comparison-monitor-locators.png` with frames and numbered labels, drawn by `python3 scripts/annotate_screenshots.py` (Pillow, and a font with Japanese
+glyphs: macOS has one, elsewhere name it with `--font`). Run it again after making one of the four again, and
+check the positions (for the GIF also the frame numbers) in the script by eye; it is not part of CI.
 
 The sample of both READMEs is also real output, from one Jazzy container with a build of `main`
 and a `ROS_DOMAIN_ID` without other nodes: the commands shown, then `doctor` once more. Repeat

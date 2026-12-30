@@ -2,7 +2,7 @@
 
 [English](README.md) | 日本語
 
-> 英語版が正です。この文書は 2026-12-19 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-30 時点の英語版に対応しています。
 
 [![CI](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/atinfinity/fastdds_transport_viz/actions/workflows/ci.yml)
 [![Coverage](https://coveralls.io/repos/github/atinfinity/fastdds_transport_viz/badge.svg?branch=main)](https://coveralls.io/github/atinfinity/fastdds_transport_viz?branch=main)
@@ -29,11 +29,11 @@
 - *なぜ違うのか?* すべての判定に [理由コード](docs/glossary.ja.md) が付きます。
 - *何を変えればよいか?* 各コードの対処と、それを適用する設定を示します。
 
-同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです。
-`ros2 transport list /chatter --watch` が原因と対処を示し、別の端末でこの環境変数なしに listener を起動し直すと、
-表が自動で更新されてペアは SHM になります:
+同じマシンの talker と listener で、listener は `FASTDDS_BUILTIN_TRANSPORTS` により UDP のままです (①)。
+`ros2 transport list /chatter --watch` が原因 (②) と対処法 (③) を示し、別の端末でこの環境変数なしに listener を起動し直すと、
+表が自動で更新されてペアは SHM になります (④):
 
-![ros2 transport list /chatter --watch を動かした端末: UDPv4 の listener は原因と対処つきの warning、listener を起動し直すと同じ表が SHM と ok に変わる](docs/images/readme-before-after.gif)
+![ros2 transport list /chatter --watch を動かした端末: UDPv4 の listener は原因と対処つきの warning、listener を起動し直すと同じ表が SHM と ok に変わる](docs/images/readme-before-after-notes.ja.gif)
 
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
