@@ -1,6 +1,6 @@
 # 他のツールとの違い {#compared-with-other-tools}
 
-> 英語版が正です。この文書は 2026-12-19 時点の英語版に対応しています。
+> 英語版が正です。この文書は 2026-12-30 時点の英語版に対応しています。
 
 これらのツールはそれぞれ別の問いに答えるもので、併用できます。2026-11-30 に、ros2cli 0.32 (Jazzy) と
 0.40 (Lyrical)、rqt_graph 1.5.6 (Jazzy) と 1.8.5 (Lyrical) について確認しました。Fast DDS Monitor
@@ -36,7 +36,7 @@ Domain View には talker の writer と listener の reader (`rt/chatter`) が�
 participant の Info パネルには、それが告知する locator が並びます。既定の transport では SHM と UDPv4
 の両方があるため、`/chatter` をどちらが運んでいるかは分かりません。
 
-![Fast DDS Monitor の participant の Info パネル。locator は SHM:[_]:26663、SHM:[_]:7001 と 3 つの UDPv4:[127.0.0.1]](images/comparison-monitor-locators.png)
+![Fast DDS Monitor の participant の Info パネル。locator は SHM:[_]:26663、SHM:[_]:7001 と 3 つの UDPv4:[127.0.0.1]](images/comparison-monitor-locators-notes.ja.png)
 
 リアルタイムのグラフを追加するダイアログの「Data kind」の一覧は次のとおりで、locator ごとの RTPS
 のパケット数やバイト数はありません。

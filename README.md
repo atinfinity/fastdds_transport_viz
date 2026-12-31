@@ -28,11 +28,11 @@ The same pairs in the tools you may already have open:
 - *Why not?* [Reason codes](docs/glossary.md) for every verdict.
 - *What do I change?* The remedy of each code, and the configuration that applies it.
 
-A talker and a listener on one machine, the listener left on UDP by `FASTDDS_BUILTIN_TRANSPORTS`.
-`ros2 transport list /chatter --watch` names the cause and the fix; when the listener is restarted without
-that variable (in another terminal), the table updates by itself and the pair is on SHM:
+A talker and a listener on one machine, the listener left on UDP by `FASTDDS_BUILTIN_TRANSPORTS` (①).
+`ros2 transport list /chatter --watch` names the cause (②) and the fix (③); when the listener is restarted without
+that variable (in another terminal), the table updates by itself and the pair is on SHM (④):
 
-![A terminal running ros2 transport list /chatter --watch: the listener on UDPv4 gets a warning with its cause and fix, then after the listener is restarted the same table shows SHM and ok](docs/images/readme-before-after.gif)
+![A terminal running ros2 transport list /chatter --watch: the listener on UDPv4 gets a warning with its cause and fix, then after the listener is restarted the same table shows SHM and ok](docs/images/readme-before-after-notes.en.gif)
 
 ```
 $ ros2 run demo_nodes_cpp talker &> /dev/null &
