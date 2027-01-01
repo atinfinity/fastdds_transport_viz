@@ -92,5 +92,6 @@ Docker と Kubernetes の構成ごとの結果は[コンテナと Kubernetes](co
 | transport 上の通信が実測された | `measured-udpv4-traffic`, `measured-udpv6-traffic`, `measured-tcpv4-traffic`, `measured-tcpv6-traffic`, `measured-shm-traffic`, `measured-unknown-traffic` | [仕組み](how-it-works.ja.md) |
 | rmw のバッファ付随 topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [仕組み](how-it-works.ja.md#native-buffer-companion-topics) |
 | Humble では片側の SHM locator しか見えない | `same-host-locators-hidden`, `local-locators-hidden` | [Fast DDS 2.6](how-it-works.ja.md#fast-dds-26-ros-2-humble) |
+| ホストの違いをアドレスだけで判断した (DDS Security) | `host-inferred-from-addresses` | [仕組み](how-it-works.ja.md#hosts-under-dds-security) |
 | 型名は違うが型は同じ | `type-names-differ-same-type` | [仕組み](how-it-works.ja.md#decision-rules) |
 | what-if の実行 | `whatif-setting` | [コマンドライン](cli.ja.md#whatif-predict-a-setting) |

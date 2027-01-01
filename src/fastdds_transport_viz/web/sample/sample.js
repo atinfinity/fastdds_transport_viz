@@ -330,7 +330,8 @@ window.TRANSPORT_VIZ_SAMPLE = {
     "id": "host",
     "notes": [
      "host-id-match-but-ip-differs",
-     "shm-locators-ignored-across-hosts"
+     "shm-locators-ignored-across-hosts",
+     "host-inferred-from-addresses"
     ],
     "outcomes": [
      {

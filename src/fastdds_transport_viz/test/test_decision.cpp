@@ -5040,6 +5040,17 @@ TEST(DiscoveryLoad, CountsWithoutTheToolsOwnParticipants)
     load.protocols,
     (std::map<std::string, size_t>{{"", 1}, {"CLIENT", 1}, {"SERVER", 1}, {"SIMPLE", 1}}));
 
+  // #648: DDS Security hides the process but not the host, unless only the addresses told it
+  s = load_snapshot();
+  auto secured = load_participant("f7.1c.47.9d.11.22.33.44.55.66.77.88", 7420, s.local_host_id);
+  secured.vendor = "eProsima";
+  s.participants.push_back(secured);
+  load = discovery_load(s);
+  EXPECT_EQ(load.hosts, 1u);
+  EXPECT_FALSE(load.processes);
+  s.participants.back().host_id = {0xff, 1, 2, 3};
+  EXPECT_FALSE(discovery_load(s).hosts);
+
   load = discovery_load(Snapshot{});
   EXPECT_EQ(load.participants, 0u);
   EXPECT_EQ(load.participant_pairs, 0u);

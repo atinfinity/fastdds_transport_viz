@@ -37,6 +37,7 @@ add_library(${PROJECT_NAME}_core
   src/advice.cpp
   src/model.cpp
   src/decision.cpp
+  src/host_identity.cpp
   src/host_info.cpp
   src/pair_filter.cpp
   src/ros_names.cpp
@@ -205,6 +206,8 @@ if(BUILD_TESTING)
   target_link_libraries(test_row_sort ${PROJECT_NAME}_core)
   ament_add_gtest(test_shm_info test/test_shm_info.cpp)
   target_link_libraries(test_shm_info ${PROJECT_NAME}_core)
+  ament_add_gtest(test_host_identity test/test_host_identity.cpp)
+  target_link_libraries(test_host_identity ${PROJECT_NAME}_core)
   ament_add_gtest(test_host_info test/test_host_info.cpp)
   target_link_libraries(test_host_info ${PROJECT_NAME}_lib)
   ament_add_gtest(test_rmw_check test/test_rmw_check.cpp)

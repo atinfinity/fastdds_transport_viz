@@ -1634,7 +1634,7 @@
             "null"
           ],
           "minimum": 0,
-          "description": "distinct host ids; null when a GUID prefix does not carry host and process (a custom prefix, another vendor)"
+          "description": "distinct host ids; null when the host of a participant is not known: its GUID prefix does not carry it (a custom prefix, another vendor, DDS Security without a SHM locator on another host)"
         },
         "processes": {
           "type": [
@@ -1642,7 +1642,7 @@
             "null"
           ],
           "minimum": 0,
-          "description": "distinct processes by GUID prefix; null as for hosts"
+          "description": "distinct processes by GUID prefix; null when a prefix does not carry the process (as for hosts, and any participant with DDS Security)"
         },
         "per_host": {
           "type": "array",

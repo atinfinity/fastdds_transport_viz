@@ -56,6 +56,7 @@
 #include "fastdds_transport_viz/fastdds_util.hpp"
 #include "fastdds_transport_viz/discovery_observer.hpp"
 #include "fastdds_transport_viz/expect.hpp"
+#include "fastdds_transport_viz/host_identity.hpp"
 #include "fastdds_transport_viz/host_info.hpp"
 #include "fastdds_transport_viz/matrix.hpp"
 #include "fastdds_transport_viz/model.hpp"
@@ -1203,7 +1204,9 @@ Snapshot collect(
     re = std::regex(o.topic_regex);
   }
   fastdds_transport_viz::ShmScanInput shm_in;   // SHM ports of every endpoint, filtered or not
-  const auto local_host = observer.local_host_id();
+  auto participant_data = observer.participant_data();
+  const auto local_host = fastdds_transport_viz::resolve_hosts(
+    endpoints, participant_data, own_prefixes, local_ip_addresses(), observer.local_host_id());
   std::set<std::string> other_host_prefixes;
   // the participants whose sockets the kernel counted drops on, filtered or not (#252)
   std::map<std::string, fastdds_transport_viz::HostParticipant> host_participants;
@@ -1226,7 +1229,7 @@ Snapshot collect(
   }
   // Every live participant first, so the ones without endpoints (Discovery Servers) are in
   // the report too (#86); the endpoints below add what only they carry.
-  for (const auto & kv : observer.participant_data()) {
+  for (const auto & kv : participant_data) {
     auto & participant = participants[kv.first];
     participant.guid_prefix = kv.first;
     participant.host_id = kv.second.host_id;
@@ -1329,7 +1332,7 @@ Snapshot collect(
   snap.observed_at = iso8601(now_ns);
   snap.observed_at_ns = now_ns;
   snap.observation_seconds = observation_seconds;
-  snap.local_host_id = observer.local_host_id();
+  snap.local_host_id = local_host;
   snap.discovery = std::move(discovery);
   snap.endpoints = std::move(kept);
   for (auto & e : snap.endpoints) {

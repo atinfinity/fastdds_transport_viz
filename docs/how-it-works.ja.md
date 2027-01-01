@@ -116,6 +116,8 @@ flowchart TD
    publisher / subscription の incompatible QoS イベントとして報告される状況です。
 2. **同じホストか?** Fast DDS は、2 つの participant の GUID プレフィックス先頭 4 バイトが等しい
    とき同じホスト上にあるとみなします。この文書ではこの 4 バイトを *host id* と呼びます。
+   DDS Security を使うとこの 4 バイトはホストを表しません
+   ([DDS Security でのホスト](#hosts-under-dds-security) を参照)。
 3. 同じホストで、両エンドポイントが data-sharing (zero-copy) を広告し、domain id に共通部分がある
    か少なくとも片方が domain id を広告していない → `DATA_SHARING` (確信度 `likely`。
    [data-sharing.ja.md](data-sharing.ja.md) を参照)。広告された domain id が交わらない場合は次へ。
@@ -556,6 +558,32 @@ Humble の Fast DDS 2.6 では 3 点が異なります。
   `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+、2.10.3+、2.11.3+、2.12.2+、2.13+) があるのは新しい Humble の
   バイナリだけです。XML プロファイルならどのバイナリでも transport を設定できます
   (`test/launch/udpv4_only.xml` が UDPv4 のみの participant の例)。
+
+## DDS Security でのホスト {#hosts-under-dds-security}
+
+DDS Security (SROS 2) を有効にすると、Fast DDS は GUID プレフィックスの先頭 6 バイトを participant の
+証明書の subject name から作ります。そのため、同じホストにある 2 つの enclave は先頭 4 バイトが異なり、
+1 つの enclave を 2 台のホストで使うと先頭 4 バイトが同じになります。Fast DDS 自身は SHM locator に入って
+いる host id で共有メモリを選び、こちらはセキュリティの影響を受けません。このような participant (Fast DDS
+のもので、プレフィックスの先頭バイトが `80` 以上) について、ツールは次のうち最初に当てはまるものから
+host id を決めます ([#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648)):
+
+1. エンドポイントの SHM locator に入っている host id
+2. ループバックアドレスを広告している (Fast DDS はツールと同じホストの participant のアドレスを
+   書き換えます) か、このホストのアドレスだけを広告していれば、ツールのホスト
+3. 同じアドレスの組を広告している、手順 1 の participant のホスト
+4. アドレスの組から作った id (`ffxxxxxx`)。同じ組の participant は同じホスト、違う組なら別のホストと
+   みなします
+
+Fast DDS 2.10 以降は別ホストの SHM locator をツールに見せないので、別ホストの participant はふつう
+手順 3 か 4 で決まります。手順 4 で別ホストと判断したペアが、`docker0` のアドレスのように一部の
+アドレスだけを共有しているときは、確信度が `likely` になり、理由 `host-inferred-from-addresses` が
+付きます。セキュリティを有効にした participant のプロセスは分からないので、`discovery_load.processes` は
+`null` です。セキュリティを使わない participant には影響しません。
+
+ツールはまだ、セキュリティを有効にしたグラフのセキュリティ設定を読み込みません
+([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49))。そのため、今のところ participant は
+見えますが、エンドポイントは見えません。
 
 ## ホストとアドレス {#hosts-and-addresses}
 

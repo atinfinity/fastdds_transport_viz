@@ -170,7 +170,10 @@ struct Endpoint
   bool is_writer{false};
   std::string guid;               // 16 bytes as "xx.xx....|xx.xx.xx.xx"
   std::array<uint8_t, 16> guid_bytes{};
+  // the first 4 bytes of the GUID prefix; with DDS Security see resolve_hosts() (#648)
   HostId host_id{};
+  // the host id out of the SHM locator, unset when it announces none
+  std::optional<HostId> shm_host_id;
   std::string participant_guid_prefix;   // 12 bytes hex, dotted
   std::string dds_topic;
   std::string dds_type;

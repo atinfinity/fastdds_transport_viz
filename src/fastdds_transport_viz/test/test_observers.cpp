@@ -537,6 +537,40 @@ TEST(RosDiscoveryInfoObserver, ReaderAnnouncesNoShmLocator)
   EXPECT_EQ(qos.history().kind, fdds::KEEP_ALL_HISTORY_QOS);
 }
 
+TEST(DiscoveryObserver, TheShmLocatorCarriesTheHostIdOfThePrefix)   // #648
+{
+  // What resolve_hosts() relies on for a participant under DDS Security, whose prefix is a hash:
+  // checked where the prefix still has the host id.
+  DiscoveryObserver obs(97);
+  auto * factory = fdds::DomainParticipantFactory::get_instance();
+  auto * node = factory->create_participant(97, fdds::PARTICIPANT_QOS_DEFAULT);
+  ASSERT_NE(node, nullptr);
+  auto type = RosDiscoveryInfoObserver::make_type_support();
+  type.register_type(node);
+  auto * topic = node->create_topic(
+    "ftv_test_shm_host_id", RosDiscoveryInfoObserver::kTypeName, fdds::TOPIC_QOS_DEFAULT);
+  ASSERT_NE(topic, nullptr);
+  auto * writer = node->create_publisher(fdds::PUBLISHER_QOS_DEFAULT)->create_datawriter(
+    topic, fdds::DATAWRITER_QOS_DEFAULT);
+  ASSERT_NE(writer, nullptr);
+
+  const std::string guid = guid_to_string(writer->guid());
+  std::vector<Endpoint> found;
+  for (int i = 0; i < 300 && found.empty(); ++i) {   // up to 30 s, as ReadsWhatAnRmwWrites
+    usleep(100 * 1000);
+    for (const auto & e : obs.snapshot()) {
+      if (e.guid == guid) {found.push_back(e);}
+    }
+  }
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0].host_id, obs.local_host_id());
+  ASSERT_TRUE(found[0].shm_host_id);
+  EXPECT_EQ(*found[0].shm_host_id, found[0].host_id);
+
+  ASSERT_TRUE(retcode_ok(node->delete_contained_entities()));
+  ASSERT_TRUE(retcode_ok(factory->delete_participant(node)));
+}
+
 TEST(FastDdsUtil, SamplePublisherPrefix)
 {
   fdds::SampleInfo info;

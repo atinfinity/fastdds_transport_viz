@@ -62,7 +62,7 @@ Inside the C++ package the sources are split into two libraries:
 
 | Library | Sources | Depends on |
 |---|---|---|
-| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp`, `verdict.cpp` | nothing but the C++ standard library and POSIX |
+| `fastdds_transport_viz_core` | `model.cpp`, `decision.cpp`, `ros_names.cpp`, `rmw_check.cpp`, `shm_info.cpp`, `host_info.cpp`, `host_identity.cpp`, `verdict.cpp` | nothing but the C++ standard library and POSIX |
 | `fastdds_transport_viz_lib` | `discovery_observer.cpp`, `ros_discovery_info_observer.cpp`, `ros_graph_resolver.cpp`, `stats_observer.cpp`, `render_table.cpp`, `render_json.cpp`, `render_csv.cpp`, `parse_json.cpp`, `watch_view.cpp` | core, rclcpp, Fast DDS, nlohmann_json, the vendored statistics types, the `rosidl_typesupport_fastrtps_cpp` type support of `rmw_dds_common` |
 
 The split is the point: the decision logic never sees a Fast DDS type, so `test_decision`
@@ -286,7 +286,8 @@ classDiagram
 
 - `Endpoint` is what discovery announces, plus what the resolver and `PHYSICAL_DATA`
   add. `host_id` is the first 4 bytes of the GUID prefix, which is what Fast DDS itself
-  compares to decide "same host".
+  compares to decide "same host". With DDS Security those bytes are a hash, and
+  `resolve_hosts()` (`host_identity.cpp`) replaces it before anything reads it (#648).
 - `TopicSummary::pairs` hold pointers into `Snapshot::endpoints`, so a copied snapshot
   must rebuild its topics (the watch loop does this for ghost rows).
 - `TopicSummary::kind` / `group` / `direction` say which service or action a DDS topic

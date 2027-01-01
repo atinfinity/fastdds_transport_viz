@@ -48,6 +48,7 @@
     'discovery-traffic-dominant': 'Discovery dominates the traffic',
     'host-counters-unreadable': 'Some network counters are unreadable',
     'host-id-match-but-ip-differs': 'Same host id, no shared IP address',
+    'host-inferred-from-addresses': 'Host told by the addresses only',
     'interface-whitelist-unknown': 'Unknown interface in the whitelist',
     'intra-process': 'Same process',
     'ip-reassembly-failed': 'IP fragments were not reassembled',
