@@ -693,9 +693,14 @@ bool parse(int argc, char ** argv, Options & o)
     } else if (a == "-h" || a == "--help") {
       usage(); std::exit(0);
     } else if (a == "--ros-args") {
-      for (int j = i + 1; j + 1 < argc; ++j) {   // for a message, as rcl reads it (#651)
+      bool ros = true;   // "--" ends the ROS arguments until the next --ros-args
+      for (int j = i + 1; j < argc; ++j) {   // for a message, as rcl reads it (#651)
         const std::string flag = argv[j];
-        if (flag == "--enclave" || flag == "-e") {o.enclave = argv[++j];}
+        if (flag == "--" || flag == "--ros-args") {
+          ros = flag != "--";
+        } else if (ros && j + 1 < argc && (flag == "--enclave" || flag == "-e")) {
+          o.enclave = argv[++j];
+        }
       }
       break;   // leave ROS args to rclcpp
     } else {
@@ -2729,6 +2734,10 @@ int main(int argc, char ** argv)
                 << ") must be in the keystore, and its permissions must allow the domain, to "
         "publish ros_discovery_info and to subscribe to ros_discovery_info and "
         "rt/parameter_events\n";
+      if (o.publish) {
+        std::cerr << "note: --publish also needs permission to publish "
+          "rt/transport_viz/document\n";
+      }
       if (o.stats) {
         std::cerr << "note: --stats also needs permission to subscribe to _fastdds_statistics_*, "
           "which `ros2 security create_enclave` does not give\n";

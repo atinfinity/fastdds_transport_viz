@@ -600,10 +600,11 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
 動作は次のとおりです。
 
 - 証明書が無いときは、セキュリティを有効にした participant だけが見えます。標準エラー出力の警告が、その数と
-  上の環境変数を示します。
-- 証明書があるときは、同じ CA で認証できる participant だけが見えます。セキュリティを使わないノードや別の
-  keystore のノードは見えません。ただし、governance ファイルで `allow_unauthenticated_participants` を
-  `true` にしたとき (`create_keystore` の既定は `false`) は見えます。1 回だけの観測でほかの participant が 1 つも
+  上の環境変数を示します。governance ファイルで保護をすべて外し、`allow_unauthenticated_participants` を
+  `true` にしたときは、エンドポイントも見え、警告は出ません。
+- 証明書があるときは、同じ CA で認証できる participant だけが見えます。別の keystore のノードと、
+  セキュリティを使わないノードは見えません。ただし、セキュリティを使わないノードは、governance ファイルで
+  `allow_unauthenticated_participants` を `true` にしたとき (`create_keystore` の既定は `false`) は見えます。1 回だけの観測でほかの participant が 1 つも
   見えなかったときは、その旨の注記が出ます。
 - `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの
   終了ステータスで終わります。
@@ -611,7 +612,8 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
   続行します。警告に続く注記が enclave の名前を示します。
 - `create_enclave` が書く permissions は、`--stats` を使わない限り、ツールに必要なものを許可しています。
   最小限必要なのは、`ros_discovery_info` の publish と、`ros_discovery_info` と `rt/parameter_events` の
-  subscribe です (ツール自身の ROS ノードが使います)。どれかが無いと、上と同じように終わります。
+  subscribe です (ツール自身の ROS ノードが使います)。`--publish` には
+  `rt/transport_viz/document` の publish も必要です。どれかが無いと、上と同じように終わります。
   例外は 2 つで、Humble では subscribe を拒否されるとクラッシュし (SIGSEGV)、Lyrical は
   `rt/parameter_events` が無くても動作します。
 - `--stats` には、ツールとノードの permissions に statistics topic が必要ですが、`create_enclave` は許可

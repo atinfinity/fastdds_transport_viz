@@ -639,18 +639,20 @@ enclave too; the variable goes before it. The participants the tool creates itse
 What to expect:
 
 - Without credentials, the tool lists the secured participants only, and a warning on stderr gives
-  their number and these variables.
-- With credentials, it sees only the participants that authenticate with the same CA. Nodes without
-  security, or of another keystore, are not seen, unless the governance file sets
-  `allow_unauthenticated_participants` to `true`, which `create_keystore` does not; when a one-shot run saw nobody at all, a note
-  says so.
+  their number and these variables. With a governance file that protects nothing and sets
+  `allow_unauthenticated_participants` to `true`, it sees their endpoints too, without a warning.
+- With credentials, it sees only the participants that authenticate with the same CA. Nodes of
+  another keystore are not seen, nor are nodes without security, unless, for the latter, the
+  governance file sets `allow_unauthenticated_participants` to `true`, which `create_keystore` does
+  not. When a one-shot run saw nobody at all, a note says so.
 - With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a
   message and the exit status of a runtime failure.
 - With any other strategy, a run whose enclave is not in the keystore goes on without security, as
   `rcl` does for every node; a note next to the warning names the enclave.
 - The permissions `create_enclave` writes allow what the tool needs without `--stats`. The least it
   works with is to publish `ros_discovery_info` and to subscribe to `ros_discovery_info` and
-  `rt/parameter_events`; the tool's own ROS node uses them. Without one of them the run ends
+  `rt/parameter_events`; the tool's own ROS node uses them. `--publish` also needs to publish
+  `rt/transport_viz/document`. Without one of them the run ends
   as above, with two exceptions: on Humble a denied subscription crashes it (SIGSEGV), and Lyrical
   works without `rt/parameter_events`.
 - `--stats` needs the statistics topics in the permissions of the tool and of the nodes, which

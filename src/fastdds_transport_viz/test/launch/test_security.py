@@ -91,7 +91,11 @@ class TestSecurity(Base):
         self.assertIn('DDS Security is on and no other participant was seen', stderr)
 
     def test_a_missing_enclave_is_an_error_message(self):
-        for override, args in (('/nothere', []), ('', ['--ros-args', '--enclave', '/nothere'])):
+        for override, args in (
+                ('/nothere', []),
+                ('', ['--ros-args', '--enclave', '/nothere']),
+                ('', ['--watch', '--json', '--publish', '--ros-args', '--enclave', '/nothere',
+                      '--', '--enclave', '/after'])):
             with self.subTest(args=args):
                 p = subprocess.run(
                     [*TOOL, *args], capture_output=True, text=True, timeout=40,
@@ -101,3 +105,4 @@ class TestSecurity(Base):
                 self.assertIn('transport_viz: failed to initialize rcl', p.stderr)
                 self.assertIn(
                     'the enclave of the tool (/nothere) must be in the keystore', p.stderr)
+                self.assertEqual('--publish' in args, 'rt/transport_viz/document' in p.stderr)
