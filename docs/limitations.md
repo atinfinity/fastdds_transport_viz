@@ -52,8 +52,10 @@ what to know when reading its output.
   ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137)).
   What observing itself costs is measured in
   [What observing costs](statistics.md#what-observing-costs).
-- **DDS Security (SROS2) is not supported** and untested: the tool's participants carry no
-  security configuration, so participants inside a secure enclave are not discovered.
+- **DDS Security (SROS2) needs credentials for the tool**: an enclave of its own in the keystore of
+  the nodes. It then sees only the participants that authenticate with the same CA, so secured and
+  plain nodes are not seen in one run. How to run it, and what else differs:
+  [Hosts under DDS Security](how-it-works.md#hosts-under-dds-security).
 - **Footprint.** The tool adds two participants of its own to the domain, three on Humble
   (`fastdds_transport_viz_names`, a participant without SHM that reads the node names); all
   are filtered from the output.

@@ -1892,6 +1892,17 @@ std::set<ParticipantPrefix> endpoint_hold_exempt(
   return out;
 }
 
+std::set<ParticipantPrefix> unsecured_participants(
+  const std::map<std::string, ParticipantData> & participants)
+{
+  std::set<ParticipantPrefix> out;
+  for (const auto & [key, data] : participants) {
+    if (is_secured_prefix(key, data.vendor)) {continue;}
+    if (const auto prefix = parse_dotted_prefix(key)) {out.insert(*prefix);}
+  }
+  return out;
+}
+
 size_t participants_without_endpoints(
   const std::set<ParticipantPrefix> & live_participants,
   const std::vector<Endpoint> & discovered,
@@ -1928,22 +1939,36 @@ std::string incomplete_discovery_warning(
   const DiscoveryStatus & status, double quiet, double timeout, bool stats)
 {
   if (!status.complete.has_value() || *status.complete) {return {};}
+  // #649: no longer run shows the endpoints of these, so they get a line of their own
+  const size_t locked = std::min(
+    status.participants_need_security, status.participants_without_endpoints);
+  const size_t bare = status.participants_without_endpoints - locked;
+  std::string security;
+  if (locked > 0) {
+    security = "warning: " + std::to_string(locked) +
+      (locked == 1 ? " participant uses" : " participants use") +
+      " DDS Security and the tool does not, so " + (locked == 1 ? "its" : "their") +
+      " endpoints are not shown; run the tool with ROS_SECURITY_ENABLE, ROS_SECURITY_STRATEGY "
+      "and ROS_SECURITY_KEYSTORE as the nodes have them, and with an enclave of its own in "
+      "ROS_SECURITY_ENCLAVE_OVERRIDE";
+    if (status.announced_not_discovered == 0 && bare == 0) {return security;}
+    security += "\n";
+  }
   auto longer = [](double current, int64_t least) {
       return std::to_string(std::max(least, static_cast<int64_t>(std::ceil(current * 2.0))));
     };
   std::ostringstream out;
-  out << "warning: discovery was still in progress (";
+  out << security << "warning: discovery was still in progress (";
   if (status.announced_not_discovered > 0) {
     out << status.announced_not_discovered << " of " << status.announced_by_incomplete
         << " endpoints announced by " << status.participants_incomplete
         << (status.participants_incomplete == 1 ? " participant" : " participants")
         << " were not seen";
-    if (status.participants_without_endpoints > 0) {out << "; ";}
+    if (bare > 0) {out << "; ";}
   }
   // #405: a participant was discovered, but none of its endpoints
-  if (status.participants_without_endpoints > 0) {
-    out << status.participants_without_endpoints
-        << (status.participants_without_endpoints == 1 ? " participant" : " participants")
+  if (bare > 0) {
+    out << bare << (bare == 1 ? " participant" : " participants")
         << " had no endpoint discovered";
   }
   out << "); ";
@@ -1959,7 +1984,7 @@ std::string incomplete_discovery_warning(
   out << " for a complete view";
   // #405: an unreachable participant, or one that creates no endpoint, stays without endpoints
   // however long the run waits, so the advice above cannot be promised for it
-  if (status.participants_without_endpoints > 0) {
+  if (bare > 0) {
     out << ", unless a participant without endpoints is unreachable or creates none";
   }
   return out.str();

@@ -9,6 +9,9 @@
 #   multi_container        talker and listener in two bridged containers (separate
 #                          network and IPC namespaces => different Fast DDS host ids).
 #                          Expect /chatter = UDPv4, reason "different-host".
+#   secured_multi_container  same under DDS Security, with an enclave for each node and for
+#                          the tool (#649). Expect /chatter = UDPv4, two hosts, and without
+#                          credentials no endpoint but a warning that says so.
 #   stats_multi_container  same, nodes started with FASTDDS_STATISTICS and transport_viz
 #                          run with --stats. Expect measured UDPv4 and two different
 #                          PHYSICAL_DATA host names.
@@ -92,7 +95,7 @@ scenarios=(
   intra_process hostnet_shm hostnet_noipc_shm hostnet_split_shm
   hostnet_split_shm_visible hostnet_split_shm_shared_port hostnet_split_stats
   hostnet_split_datasharing hostnet_split_datasharing_udp large_data_tcp
-  udpv6_multi_container easy_mode_shm easy_mode_tcp record_flip
+  udpv6_multi_container secured_multi_container easy_mode_shm easy_mode_tcp record_flip
 )
 
 # select_scenarios <scenario|all|<k>of<n>>: print the names it stands for, one per line
@@ -211,6 +214,13 @@ if scenario == 'multi_container':
     assert shm['other_host_participants'] >= 2 and shm['checked_ports'] == [], shm
     assert 'shm-not-visible' in shm['warnings'], shm
     print('PASS: /chatter across bridged containers uses UDPv4 (different-host); shm-not-visible reported')
+elif scenario == 'secured_multi_container':
+    assert p['transport'] == 'UDPv4', p
+    assert p['confidence'] == 'certain', p
+    assert 'different-host' in p['reasons'], p
+    assert p['writer_host'] != p['reader_host'], p
+    assert (p['writer_node'], p['reader_node']) == ('/talker', '/listener'), p
+    print('PASS: secured /chatter across bridged containers uses UDPv4 (different-host)')
 elif scenario == 'stats_multi_container':
     assert doc['stats']['enabled'] and doc['stats']['samples'] > 0, doc['stats']
     assert p['transport'] == 'UDPv4', p
@@ -486,6 +496,38 @@ scenario_multi_container() {
   sleep 3
   run_viz dev "$out"
   assert multi_container "$out"
+}
+
+scenario_secured_multi_container() {
+  local out="$out_dir/transport_viz_secured_multi_container.json" node
+  # in the mounted tree, which every container has; the keys are for this run only
+  local ks="/ws/build/${ROS_DISTRO:-jazzy}/security_keystore"
+  security_env() {  # security_env <enclave>: the -e flags in VIZ_ENV
+    VIZ_ENV=(-e ROS_SECURITY_KEYSTORE="$ks" -e ROS_SECURITY_ENABLE=true
+      -e ROS_SECURITY_STRATEGY=Enforce -e ROS_SECURITY_ENCLAVE_OVERRIDE="$1")
+  }
+  echo "== creating a keystore, starting secured talker / listener containers"
+  docker compose run --rm -T dev bash -c "rm -rf $ks && ros2 security create_keystore $ks &&
+    for e in /talker /listener /viz; do ros2 security create_enclave $ks \$e || exit 1; done" \
+    >/dev/null
+  for node in talker listener; do
+    security_env "/$node"
+    docker compose run -d --name "tv_secured_$node" "${VIZ_ENV[@]}" "$node" >/dev/null
+    run_containers+=("tv_secured_$node")
+  done
+  sleep 3
+  security_env /viz
+  run_viz dev "$out"
+  VIZ_ENV=()
+  assert secured_multi_container "$out"
+  echo "== the same without credentials"
+  run_viz dev "$out_dir/transport_viz_secured_no_credentials.json" \
+    2> "$out_dir/transport_viz_secured_no_credentials.err"
+  cat "$out_dir/transport_viz_secured_no_credentials.err"
+  jq -e '[.topics[] | select(.topic == "/chatter")] == []' \
+    "$out_dir/transport_viz_secured_no_credentials.json" >/dev/null
+  grep -q 'participants use DDS Security and the tool does not' \
+    "$out_dir/transport_viz_secured_no_credentials.err"
 }
 
 scenario_stats_multi_container() {

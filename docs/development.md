@@ -112,6 +112,7 @@ flowchart TB
 | Scenario | Containers | Expected |
 |---|---|---|
 | `multi_container` (default) | `talker`, `listener`: separate network and IPC namespaces ⇒ different host ids | `UDPv4`, `different-host`, `shm-not-visible` |
+| `secured_multi_container` | `talker`, `listener` with `ROS_SECURITY_*` and an enclave each, from a keystore the scenario creates in `build/<distro>/security_keystore`; the tool with an enclave of its own, then without one | `UDPv4`, `different-host`; without credentials no `/chatter` and the warning about DDS Security |
 | `stats_multi_container` | `talker_stats`, `listener_stats`: as above with `FASTDDS_STATISTICS` | measured `UDPv4`, two different `PHYSICAL_DATA` host names, `participants_with_stats` exactly the two nodes |
 | `stats_loss_multi_container` | `talker_stats_loss` (`ros2 topic pub` at 20 Hz), `listener_stats_loss`: `stats_multi_container` with `NET_ADMIN`, `tc netem` dropping 30 % of one node's packets to the other at a time (the tool's traffic is left alone) (skipped on Humble) | listener dropping: `/chatter` `lost_packets` 0, no `rtps-packets-lost`; talker dropping: `lost_packets` > 0, `rtps-packets-lost` |
 | `hostnet_shm` | two `hostnet` containers: `network_mode: host` + `ipc: host` ⇒ same host id, shared `/dev/shm` | `SHM`, `same-host-guid`, the nodes' segments visible in `shm` |

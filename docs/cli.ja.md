@@ -693,7 +693,7 @@ ros2 bag record -o run1 -a
 
 | コマンド | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ) | 使い方の誤り | |
+| `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ)、または `list` が起動できない (DDS Security の enclave が keystore に無いなど) | 使い方の誤り | |
 | `diff` | 変化なし | 変化あり | エラー | |
 | `whatif` | 動くペアなし | 動くペアあり | エラー | |
 | `doctor` | 何も無いか info だけ | 最悪が警告 | 最悪がエラー | 使い方の誤りや実行時の失敗 |

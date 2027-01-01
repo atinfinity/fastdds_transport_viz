@@ -622,9 +622,34 @@ but not all, such as that of a `docker0`, the verdict is `likely` with the reaso
 `host-inferred-from-addresses`. The process of a secured participant is not known, so
 `discovery_load.processes` is `null`. Participants without security are not affected.
 
-The tool does not take the security settings of a secured graph yet
-([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)), so for now it sees the
-participants of one but not their endpoints.
+To see the endpoints of secured nodes, the tool needs credentials as they do. Give it an enclave
+of its own in their keystore, created with the `ROS_DOMAIN_ID` the nodes run in, and the
+`ROS_SECURITY_*` variables of the nodes
+([#649](https://github.com/atinfinity/fastdds_transport_viz/issues/649)):
+
+```
+ros2 security create_enclave ~/keystore /transport_viz
+export ROS_SECURITY_KEYSTORE=~/keystore ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce
+ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
+```
+
+The participants the tool creates itself copy the security properties that rmw gave its ROS node.
+What to expect:
+
+- Without credentials, the tool lists the secured participants only, and a warning on stderr gives
+  their number and these variables.
+- With credentials, it sees only the participants that authenticate with the same CA. Nodes without
+  security, or of another keystore, are not seen; when it saw nobody at all, a note says so.
+- An enclave that is not in the keystore ends the run with a message and the exit status of a
+  runtime failure. So does one whose permissions deny a topic of the tool's own ROS node, such as
+  `rt/parameter_events`, on Jazzy. On Humble that run crashed (SIGSEGV), and on Lyrical it worked.
+  The permissions `create_enclave` writes allow what the tool needs without `--stats`.
+- `--stats` needs the statistics topics in the permissions, which `create_enclave` does not allow
+  ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)).
+- On the tool's host, two secured nodes that took the same SHM port in a race while starting
+  ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)) are reported as
+  `shm-ipc-namespace-split`: the check that tells this apart needs the process id, which the GUID
+  prefix of a secured participant does not carry.
 
 ## Hosts and addresses
 

@@ -735,7 +735,7 @@ afterwards, at the time of each `observed_at_ns`.
 
 | Command | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only) | usage error | |
+| `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only), or `list` could not start, such as a DDS Security enclave that is not in the keystore | usage error | |
 | `diff` | without changes | with changes | error | |
 | `whatif` | no pair moves | a pair moves | error | |
 | `doctor` | nothing or info only | the worst is a warning | the worst is an error | usage or runtime failure |

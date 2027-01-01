@@ -326,6 +326,10 @@ size_t participants_without_endpoints(
   const std::vector<Endpoint> & discovered,
   const std::set<ParticipantPrefix> & exempt);
 
+/// The prefixes of the participants that do not have DDS Security on (is_secured_prefix()).
+std::set<ParticipantPrefix> unsecured_participants(
+  const std::map<std::string, ParticipantData> & participants);
+
 /// May a one-shot run stop on --quiet (#74, #296)? Only once a participant other than the
 /// tool's own (`own`, every participant of this process) is live: the tool discovers its own
 /// rclcpp participant within milliseconds, and counting those events let a run stop on quiet

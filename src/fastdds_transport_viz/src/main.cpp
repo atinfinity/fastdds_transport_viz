@@ -1176,11 +1176,15 @@ Snapshot collect(
   discovery.events = observer.event_count();
   // #405: a participant whose endpoints never arrived leaves its pairs out of the view, so
   // the observation is incomplete whatever the announcements say
+  auto exempt = fastdds_transport_viz::endpoint_hold_exempt(
+    observer.participant_data(), own_participants(domain));
   discovery.participants_without_endpoints =
-    fastdds_transport_viz::participants_without_endpoints(
-    live, endpoints,
-    fastdds_transport_viz::endpoint_hold_exempt(
-      observer.participant_data(), own_participants(domain)));
+    fastdds_transport_viz::participants_without_endpoints(live, endpoints, exempt);
+  if (discovery.participants_without_endpoints > 0 && !observer.secured()) {
+    exempt.merge(fastdds_transport_viz::unsecured_participants(observer.participant_data()));
+    discovery.participants_need_security =
+      fastdds_transport_viz::participants_without_endpoints(live, endpoints, exempt);
+  }
   if (discovery.participants_without_endpoints > 0) {discovery.complete = false;}
   // how our own participants take part in discovery, from the environment Fast DDS reads
   // (rmw_fastrtps sets neither option itself) (#86)
@@ -1527,6 +1531,19 @@ Snapshot collect(
     "collect", collect_start, {{"endpoints", snap.endpoints.size()},
       {"topics", snap.topics.size()}, {"pairs", count_pairs(snap.topics)}});
   return snap;
+}
+
+/// With DDS Security, a participant that fails the authentication is not reported at all (#649).
+void note_if_nobody_authenticated(
+  fastdds_transport_viz::DiscoveryObserver & observer,
+  const std::set<fastdds_transport_viz::ParticipantPrefix> & tool_participants)
+{
+  if (observer.secured() &&
+    !fastdds_transport_viz::others_discovered(observer.live_participants(), tool_participants))
+  {
+    std::cerr << "note: DDS Security is on and no other participant was seen; the tool sees "
+      "only those that authenticate with the same CA, not those without DDS Security\n";
+  }
 }
 
 /// #133: the wait ends on a window without discovery events, which a busy system produces
@@ -2293,6 +2310,7 @@ int observe(int argc, char ** argv, Options & o)
       if (verdict_command(o) && !written(o)) {rc = 3;}
       warn_if_incomplete(snap, o);   // after the table: the last line stays in sight
       warn_if_statistics_lost(snap);
+      note_if_nobody_authenticated(observer, tool_participants);
     } else {
       Terminal term(!o.json && !o.csv);
       fastdds_transport_viz::WatchState ws;
@@ -2632,24 +2650,35 @@ int main(int argc, char ** argv)
   if (o.command == "whatif") {
     return run_whatif(o);
   }
-  if (!verdict_command(o)) {
-    return observe(argc, argv, o);
-  }
   // the exit status of doctor and check is their verdict, so a failure has to say itself apart;
   // advise follows them
+  const bool verdict = verdict_command(o);
+  const std::string name = verdict ? "transport_viz " + o.command : "transport_viz";
+  const int failure = verdict ? 3 : 1;
   try {
-    return o.command == "check" ? run_check(argc, argv, o) :
+    return !verdict ? observe(argc, argv, o) : o.command == "check" ? run_check(argc, argv, o) :
            o.command == "advise" ? run_advise(argc, argv, o) : run_doctor(argc, argv, o);
   } catch (const std::exception & e) {
     if (g_rclcpp_initialized && !rclcpp::ok()) {
       // SIGINT/SIGTERM shut the context down while the node was being created: that is the
       // interrupted run, not a failure of rclcpp::init or of the node
-      std::cerr << "transport_viz " << o.command << ": interrupted before the observation ended ("
+      std::cerr << name << ": interrupted before the observation ended ("
                 << fastdds_transport_viz::printable(e.what()) << ")\n";
-      return 3;
+      return failure;
     }
-    std::cerr << "transport_viz " << o.command << ": " << fastdds_transport_viz::printable(e.what())
-              << "\n";
-    return 3;
+    std::cerr << name << ": " << fastdds_transport_viz::printable(e.what()) << "\n";
+    if (const char * on = std::getenv("ROS_SECURITY_ENABLE");
+      on != nullptr && std::string(on) == "true")
+    {
+      // #649: what rcl says of a topic the permissions deny does not mention security
+      const char * enclave = std::getenv("ROS_SECURITY_ENCLAVE_OVERRIDE");
+      const std::string shown = enclave != nullptr && *enclave != '\0' ?
+        fastdds_transport_viz::printable(enclave) :
+        "/, as ROS_SECURITY_ENCLAVE_OVERRIDE is not set";
+      std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << shown
+                << ") must be in the keystore, and its permissions must allow the topics "
+        "`ros2 security create_enclave` allows\n";
+    }
+    return failure;
   }
 }

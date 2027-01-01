@@ -1,0 +1,92 @@
+# Copyright 2026 atinfinity
+# SPDX-License-Identifier: Apache-2.0
+"""
+Secured nodes on one host (#649): with the same settings the tool sees them as SHM.
+
+Without credentials it says why their endpoints are missing, and with an enclave that is not in
+the keystore it ends with a message instead of aborting.
+"""
+import atexit
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _common import Base, description, node_action, run_tool, topic  # noqa: E402
+
+KEYSTORE = tempfile.mkdtemp(prefix='ftv_keystore_')
+atexit.register(shutil.rmtree, KEYSTORE, ignore_errors=True)
+TOOL = ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json']
+
+
+def security_env(enclave, keystore=KEYSTORE):
+    return {
+        'ROS_SECURITY_KEYSTORE': keystore,
+        'ROS_SECURITY_ENABLE': 'true',
+        'ROS_SECURITY_STRATEGY': 'Enforce',
+        'ROS_SECURITY_ENCLAVE_OVERRIDE': enclave,
+    }
+
+
+def create_keystore(path, *enclaves):
+    run_tool(['ros2', 'security', 'create_keystore', path], timeout=30)
+    for enclave in enclaves:   # the permissions are for the domain in ROS_DOMAIN_ID
+        run_tool(['ros2', 'security', 'create_enclave', path, enclave], timeout=30)
+
+
+def generate_test_description():
+    create_keystore(KEYSTORE, '/talker', '/listener', '/viz')
+    return description([
+        node_action('demo_nodes_cpp', 'talker', 'talker', security_env('/talker')),
+        node_action('demo_nodes_cpp', 'listener', 'listener', security_env('/listener')),
+    ]), {}
+
+
+class TestSecurity(Base):
+
+    def run_json(self, env):
+        p = run_tool([*TOOL, '--timeout', '10'], timeout=40, env={**os.environ, **env})
+        return json.loads(p.stdout), p.stderr
+
+    def test_the_tool_with_an_enclave_sees_shm(self):
+        for _ in range(3):   # discovery under load
+            doc, stderr = self.run_json(security_env('/viz'))
+            if any(t['topic'] == '/chatter' and t['pairs'] for t in doc['topics']):
+                break
+        chatter = topic(doc, '/chatter')
+        self.assertEqual(len(chatter['pairs']), 1, (chatter, stderr))
+        pair = chatter['pairs'][0]
+        self.assertEqual(pair['transport'], 'SHM', pair)
+        self.assertEqual(pair['confidence'], 'certain', pair)
+        self.assertIn('same-host-guid', pair['reasons'])
+        self.assertEqual((pair['writer_node'], pair['reader_node']), ('/talker', '/listener'))
+        self.assertNotIn('DDS Security', stderr)
+
+    def test_the_tool_without_credentials_says_so(self):
+        for _ in range(3):
+            doc, stderr = self.run_json({})
+            if doc['discovery']['participants_without_endpoints'] == 2:
+                break
+        self.assertNotIn('/chatter', [t['topic'] for t in doc['topics']])
+        self.assertIn('2 participants use DDS Security and the tool does not', stderr)
+        self.assertNotIn('discovery was still in progress', stderr)
+        self.assertIs(doc['discovery']['complete'], False)
+
+    def test_another_ca_sees_nobody_and_says_so(self):
+        with tempfile.TemporaryDirectory(prefix='ftv_keystore_') as other:
+            create_keystore(other, '/viz')
+            doc, stderr = self.run_json(security_env('/viz', other))
+        self.assertEqual(doc['topics'], [])
+        self.assertIn('DDS Security is on and no other participant was seen', stderr)
+
+    def test_a_missing_enclave_is_an_error_message(self):
+        p = subprocess.run(
+            TOOL, capture_output=True, text=True, timeout=40,
+            env={**os.environ, **security_env('/nothere')})
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertNotIn('{', p.stdout)   # ros2 run adds a line of its own
+        self.assertIn('transport_viz: failed to initialize rcl', p.stderr)
+        self.assertIn('the enclave of the tool (/nothere) must be in the keystore', p.stderr)

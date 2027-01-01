@@ -58,11 +58,18 @@ void apply_discovery_options(
 
 #endif
 
+/// Give `to` the DDS Security configuration of `from` (#649): its `dds.sec.*` properties, in
+/// place of those `to` has (from an XML profile). False, and `to` unchanged, when `from` has none.
+bool copy_security_properties(
+  const eprosima::fastdds::dds::DomainParticipantQos & from,
+  eprosima::fastdds::dds::DomainParticipantQos & to);
+
 class DiscoveryObserver : public eprosima::fastdds::dds::DomainParticipantListener
 {
 public:
   /// A participant with the default participant QoS of the factory, which is the default
-  /// participant profile of the profiles file.
+  /// participant profile of the profiles file. Under DDS Security it takes the credentials of
+  /// a participant this process already has in the domain (copy_security_properties()).
   explicit DiscoveryObserver(int domain_id);
 #if FTV_HAS_DISCOVERY_OPTIONS
   /// The same with apply_discovery_options(): what rmw_fastrtps gives a node whose context
@@ -90,6 +97,10 @@ public:
 
   /// Host id (first 4 bytes of our GUID prefix) - "local" for display purposes.
   HostId local_host_id() const;
+
+  /// Whether the participant has DDS Security on. Without it a secured participant is
+  /// discovered, but none of its endpoints.
+  bool secured() const {return secured_;}
 
   /// The UDP port the observer's participant receives SPDP multicast on: the port parameters
   /// of its QoS (portBase + domainIDGain x domain + offsetd0), custom ones included (#387).
@@ -138,6 +149,7 @@ private:
 
   eprosima::fastdds::dds::DomainParticipant * participant_{nullptr};
   HostId local_host_id_{};
+  bool secured_{false};
   mutable std::mutex mutex_;
   std::map<std::string, Endpoint> endpoints_;
   std::map<ParticipantPrefix, ParticipantData> participants_;

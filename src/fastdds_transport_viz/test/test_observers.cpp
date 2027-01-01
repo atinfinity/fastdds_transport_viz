@@ -428,6 +428,37 @@ TEST(DiscoveryObserver, TakesTheDiscoveryOptions)
 }
 #endif
 
+TEST(DiscoveryObserver, TakesTheSecurityPropertiesOfTheNode)   // #649
+{
+  using Qos = eprosima::fastdds::dds::DomainParticipantQos;
+  const auto names = [](const Qos & qos) {
+      std::vector<std::string> out;
+      for (const auto & p : qos.properties().properties()) {
+        // Fast DDS 2.14 and newer start with fastdds.physical_data.* of their own
+        if (p.name().find("physical_data") == std::string::npos) {
+          out.push_back(p.name() + "=" + p.value());
+        }
+      }
+      return out;
+    };
+  Qos node;
+  Qos observer;
+  observer.properties().properties().emplace_back("dds.sec.auth.plugin", "of the profile");
+  observer.properties().properties().emplace_back("fastdds.other", "kept");
+  const auto before = names(observer);
+  node.properties().properties().emplace_back("fastdds.node", "its own");
+  EXPECT_FALSE(copy_security_properties(node, observer));
+  EXPECT_EQ(names(observer), before);
+
+  node.properties().properties().emplace_back("dds.sec.auth.plugin", "builtin.PKI-DH");
+  node.properties().properties().emplace_back("dds.sec.crypto.plugin", "builtin.AES-GCM-GMAC");
+  EXPECT_TRUE(copy_security_properties(node, observer));
+  EXPECT_EQ(
+    names(observer), (std::vector<std::string>{
+    "fastdds.other=kept", "dds.sec.auth.plugin=builtin.PKI-DH",
+    "dds.sec.crypto.plugin=builtin.AES-GCM-GMAC"}));
+}
+
 TEST(StatsObserver, ReusesAnExistingTopicAndRejectsANonTopicDescription)
 {
   DiscoveryObserver obs(97);

@@ -823,6 +823,9 @@ struct DiscoveryStatus
   // live participants with no endpoint discovered, those that may have none aside (#405);
   // above 0 makes `complete` false
   size_t participants_without_endpoints{0};
+  // ... of those, the ones with DDS Security on while the tool has it off (#649): their
+  // endpoints never come, however long the run (for the message; not in the JSON)
+  size_t participants_need_security{0};
   // the floor applied to the quiet stop (the run waits max(--quiet, this)): 3.5 when the observer
   // participant had initial peers (static peers, or LOCALHOST), 0 otherwise (#405)
   double min_observation_seconds{0.0};
