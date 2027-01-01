@@ -122,7 +122,8 @@ flowchart TD
    same situation as an incompatible QoS event on the publisher / subscription.
 2. **Same host?** Fast DDS considers two participants to be on the same host when the
    first 4 bytes of their GUID prefixes are equal; this document calls those 4 bytes the
-   *host id*.
+   *host id*. With DDS Security they do not carry the host; see
+   [Hosts under DDS Security](#hosts-under-dds-security).
 3. Same host and both endpoints announce data-sharing (zero-copy), and their domain ids
    intersect or at least one side announces none → `DATA_SHARING` (confidence `likely`,
    see [data-sharing.md](data-sharing.md)). Announced but disjoint domain ids fall through.
@@ -597,6 +598,33 @@ Three things differ on Humble's Fast DDS 2.6:
 - `ROS_AUTOMATIC_DISCOVERY_RANGE` / `ROS_STATIC_PEERS` (ROS 2 Iron+) do not exist there, and
   `FASTDDS_BUILTIN_TRANSPORTS` (Fast DDS 2.6.7+, 2.10.3+, 2.11.3+, 2.12.2+ or 2.13+) only in later
   Humble binaries; an XML profile configures the transports in all of them (`test/launch/udpv4_only.xml` is an example of a UDPv4-only participant).
+
+## Hosts under DDS Security
+
+With DDS Security (SROS 2) on, Fast DDS makes the first 6 bytes of the GUID prefix from the
+subject name of the participant's certificate. Two enclaves on one host then have different first
+4 bytes, and one enclave used on two hosts has the same ones. Fast DDS itself picks shared memory by
+the host id in the SHM locator, which security does not change. For such a participant (a Fast DDS
+one whose prefix starts with a byte of `80` or above) the tool sets the host id from the first of
+these that applies ([#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648)):
+
+1. the host id in the SHM locator of one of its endpoints,
+2. the tool's own host, when it shows nothing but loopback addresses (Fast DDS rewrites the
+   addresses of a participant on the tool's host) and addresses of this host,
+3. the host of a participant of step 1, or of one without security, that announces the same set of
+   addresses,
+4. an id made from the set of addresses, written `ffxxxxxx`: participants with the same set are on
+   one host, others are not.
+
+A participant on another host usually ends at step 3 or 4, because Fast DDS 2.10 and newer does not
+show the tool its SHM locator. When both hosts of a pair come from step 4 and share some addresses
+but not all, such as that of a `docker0`, the verdict is `likely` with the reason
+`host-inferred-from-addresses`. The process of a secured participant is not known, so
+`discovery_load.processes` is `null`. Participants without security are not affected.
+
+The tool does not take the security settings of a secured graph yet
+([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)), so for now it sees the
+participants of one but not their endpoints.
 
 ## Hosts and addresses
 

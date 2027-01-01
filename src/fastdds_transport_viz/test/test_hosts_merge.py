@@ -168,6 +168,22 @@ def test_unclaimed_participant():
     assert result['warnings'] == []
 
 
+def test_the_host_id_is_the_one_of_the_owner():
+    """With DDS Security, an agent on another host may have made up the id (#648)."""
+    prefix = 'f7.1c.47.9d.3a.20.11.11.11.11.11.11'
+
+    def agent(key, local, seen):
+        document = load('a-pc')
+        document.update(local_host_id=local, topics=[],
+                        participants=[{'guid_prefix': prefix, 'host_id': seen}])
+        return dict(host('a-pc', document), key=key, name=key)
+    a = agent('a', '010faaaa', 'ff123456')
+    b = agent('b', '010fbbbb', '010fbbbb')
+    for hosts in ([a, b], [b, a]):
+        (row,) = merge_lib.merge(hosts, NOW_NS)['participants']
+        assert (row['host_id'], row['owner']) == ('010fbbbb', 'b')
+
+
 def test_owner_is_not_taken_from_the_pairs():
     """writer_host and reader_host are relative to one document and do not decide."""
     documents = {s: load(s) for s in CASES['a']}

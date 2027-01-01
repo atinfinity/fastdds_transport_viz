@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* With DDS Security on, the host of a participant comes from its SHM locator or its addresses, not
+  from the GUID prefix, which then is a hash of the certificate's subject name: two enclaves on one
+  host were shown as two hosts, and one enclave on two hosts as one. A pair told apart by part of
+  its addresses only is ``likely`` with the new reason ``host-inferred-from-addresses``. The tool
+  does not take the security settings yet, so for now this is seen in the participants only (#648).
 * The transport benchmark results in ``docs/verification-log.md`` and
   ``docs/data/benchmark/jazzy.json.gz`` are from a re-run on a quiet host (2026-12-18, the other
   cores at most 0.23 in every repeat), so no cell is marked †. The p99 tails at 64 KiB and 1 MiB

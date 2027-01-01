@@ -395,6 +395,12 @@ Some of the kernel's network counters (/proc/net/snmp, /proc/net/udp) could not 
 
 Applies to the whole snapshot, not to one pair.
 
+### `host-inferred-from-addresses` {#host-inferred-from-addresses}
+
+With DDS Security, the GUID prefix does not carry the host, and neither endpoint of this pair shows an SHM locator that would tell it. The tool tells the hosts apart by their IP addresses, and these two share some of them but not all. Usually that is an address every host has, such as that of docker0; if both run on one host, the verdict is wrong.
+
+**Fix:** Run the tool on the host of one of the two endpoints; there it knows that host.
+
 ### `intra-process` {#intra-process}
 
 Writer and reader live in one process (the first 8 bytes of their GUID prefixes are equal), so Fast DDS hands every sample over inside the process and sends no packet at all. That path beats data-sharing too: the writer still fills its shared-memory history, but it never notifies the reader through the segment. The statistics follow: HISTORY\_LATENCY and PUBLICATION\_THROUGHPUT are published, RTPS\_SENT and DATA\_COUNT are not, which is why such a pair shows a delivery proof and no measured packet. The transport column keeps what the locators would carry if the two ended up in different processes.

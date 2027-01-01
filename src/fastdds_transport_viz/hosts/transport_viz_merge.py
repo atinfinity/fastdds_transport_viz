@@ -253,6 +253,9 @@ def _merge_participants(docs, ids):
                 row['host_id'] = participant_host_id
             row['seen_by'].append(host_id)
             if local and participant_host_id == local:
+                if not row['claimed_by']:
+                    # its own agent knows; with DDS Security the others may have guessed (#648)
+                    row['host_id'] = participant_host_id
                 row['claimed_by'].append(host_id)
     participants = []
     collisions = collections.defaultdict(list)

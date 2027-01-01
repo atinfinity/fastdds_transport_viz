@@ -348,6 +348,12 @@ void fill_locators(const rtps::RemoteLocatorList & list, Endpoint & e)
 {
   for (const auto & l : list.unicast) {
     e.unicast.push_back(convert_locator(l));
+    if (l.kind == LOCATOR_KIND_SHM) {
+      // SHMLocator::create_locator(): 'U' or 'M', then the 16-bit host id, low byte first.
+      // It is what the GUID prefix carries after the vendor id, and DDS Security does not
+      // change it there (#648)
+      e.shm_host_id = HostId{0x01, 0x0f, l.address[1], l.address[2]};
+    }
   }
   for (const auto & l : list.multicast) {
     e.multicast.push_back(convert_locator(l));

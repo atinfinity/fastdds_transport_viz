@@ -177,6 +177,11 @@ run starts the longest first
 - `test_shm_info`: gtest over the `/dev/shm` scan on a temporary directory (sizes, stale
   detection through `flock`, data-sharing file names, IPC-namespace visibility, the
   capacity warning).
+- `test_host_identity`: gtest over `resolve_hosts()`
+  ([#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648)): the host of participants
+  whose GUID prefix DDS Security made (two enclaves on one host, one enclave on two, Humble's
+  SHM-only locators, addresses in common), and that other participants keep theirs.
+  `test_observers` holds the host id in the SHM locator to the one of the prefix, without security.
 - `test_host_info`: gtest over the kernel counters of a fake `/proc` (deltas, unreadable or
   backwards counters, what is laid to which participant and what is not, the window, the
   renderers, a profile's socket buffers against the kernel's maximum, the entries of an interface

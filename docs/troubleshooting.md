@@ -91,5 +91,6 @@ For the Docker and Kubernetes configurations and what each gives, see [Container
 | Traffic was measured on a transport | `measured-udpv4-traffic`, `measured-udpv6-traffic`, `measured-tcpv4-traffic`, `measured-tcpv6-traffic`, `measured-shm-traffic`, `measured-unknown-traffic` | [How it works](how-it-works.md) |
 | An rmw buffer companion topic | `buffer-companion`, `buffer-companion-folded`, `buffer-companion-unmatched` | [How it works](how-it-works.md#native-buffer-companion-topics) |
 | Humble shows only the SHM locator of one side | `same-host-locators-hidden`, `local-locators-hidden` | [Fast DDS 2.6](how-it-works.md#fast-dds-26-ros-2-humble) |
+| The hosts are told apart by their addresses only (DDS Security) | `host-inferred-from-addresses` | [How it works](how-it-works.md#hosts-under-dds-security) |
 | The type names differ, the types are the same | `type-names-differ-same-type` | [How it works](how-it-works.md#decision-rules) |
 | A what-if run | `whatif-setting` | [CLI reference](cli.md#whatif-predict-a-setting) |

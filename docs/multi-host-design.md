@@ -176,7 +176,9 @@ A participant belongs to the agent whose document says `host_id == local_host_id
 
 The claim is made per participant (GUID prefix), document by document. `claimed_by` lists
 the agents that claim it and `seen_by` the agents whose document contains it, both in
-`--agent` order.
+`--agent` order. The `host_id` of a claimed participant is the one its agent gives: with
+DDS Security, an agent on another host may have made its own from the addresses
+([Hosts under DDS Security](how-it-works.md#hosts-under-dds-security)).
 
 | Claims for a participant | Result |
 |--------------------------|--------|
