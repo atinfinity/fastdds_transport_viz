@@ -609,14 +609,15 @@ one whose prefix starts with a byte of `80` or above) the tool sets the host id 
 these that applies ([#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648)):
 
 1. the host id in the SHM locator of one of its endpoints,
-2. the tool's own host, when it announces a loopback address (Fast DDS rewrites the addresses of a
-   participant on the tool's host) or nothing but addresses of this host,
-3. the host of a participant of step 1 that announces the same set of addresses,
+2. the tool's own host, when it shows nothing but loopback addresses (Fast DDS rewrites the
+   addresses of a participant on the tool's host) and addresses of this host,
+3. the host of a participant of step 1, or of one without security, that announces the same set of
+   addresses,
 4. an id made from the set of addresses, written `ffxxxxxx`: participants with the same set are on
    one host, others are not.
 
 A participant on another host usually ends at step 3 or 4, because Fast DDS 2.10 and newer does not
-show the tool its SHM locator. When a pair is told apart by step 4 and the two share some addresses
+show the tool its SHM locator. When both hosts of a pair come from step 4 and share some addresses
 but not all, such as that of a `docker0`, the verdict is `likely` with the reason
 `host-inferred-from-addresses`. The process of a secured participant is not known, so
 `discovery_load.processes` is `null`. Participants without security are not affected.

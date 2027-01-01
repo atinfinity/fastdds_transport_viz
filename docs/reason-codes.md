@@ -397,7 +397,7 @@ Applies to the whole snapshot, not to one pair.
 
 ### `host-inferred-from-addresses` {#host-inferred-from-addresses}
 
-With DDS Security, the GUID prefix does not carry the host, and an endpoint of this pair announces no SHM locator that would tell it. The tool tells the hosts apart by their IP addresses, and these two share some of them but not all. Usually that is an address every host has, such as that of docker0; if both run on one host, the verdict is wrong.
+With DDS Security, the GUID prefix does not carry the host, and neither endpoint of this pair shows an SHM locator that would tell it. The tool tells the hosts apart by their IP addresses, and these two share some of them but not all. Usually that is an address every host has, such as that of docker0; if both run on one host, the verdict is wrong.
 
 **Fix:** Run the tool on the host of one of the two endpoints; there it knows that host.
 

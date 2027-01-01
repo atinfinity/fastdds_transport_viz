@@ -384,7 +384,8 @@ Verdict decide_same_type(const Endpoint & writer, const Endpoint & reader)
     }
     // DDS Security (#648): told apart by their addresses only, and not by all of them. One
     // host can announce other addresses to another participant, and two can share a docker0.
-    if (host_from_addresses(writer) || host_from_addresses(reader)) {
+    // When the host of one is known, the other has an address that host does not have.
+    if (host_from_addresses(writer) && host_from_addresses(reader)) {
       const auto wip = ip_addresses(writer);
       const auto rip = ip_addresses(reader);
       if (std::any_of(
@@ -2659,8 +2660,8 @@ const std::map<std::string, CodeInfo> & explanations()
         "locators are discarded.",
         std::nullopt, Severity::Info}},
     {"host-inferred-from-addresses", {
-        "With DDS Security, the GUID prefix does not carry the host, and an endpoint of this pair "
-        "announces no SHM locator that would tell it. The tool tells the hosts apart by their IP "
+        "With DDS Security, the GUID prefix does not carry the host, and neither endpoint of this "
+        "pair shows an SHM locator that would tell it. The tool tells the hosts apart by their IP "
         "addresses, and these two share some of them but not all. Usually that is an address "
         "every host has, such as that of docker0; if both run on one host, the verdict is wrong.",
         "Run the tool on the host of one of the two endpoints; there it knows that host.",

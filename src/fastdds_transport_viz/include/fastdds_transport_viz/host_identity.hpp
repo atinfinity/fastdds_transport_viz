@@ -31,9 +31,9 @@ bool host_from_addresses(const Endpoint & e);
 /// Set the host id of every secured participant and of its endpoints, and return the tool's own
 /// host id: `local_host` unless the tool itself is secured. The others are left as they are.
 ///  1. the host id in the SHM locator of an endpoint,
-///  2. the tool's host for its own participants, for one that shows a loopback address (Fast DDS
-///     rewrites those of its own host) and for one with only `local_addresses`,
-///  3. the host of a participant of step 1 with the same set of addresses,
+///  2. the tool's host for its own participants and for one that shows nothing but loopback (Fast
+///     DDS rewrites the addresses of its own host) and `local_addresses`,
+///  3. the host of a participant of step 1, or of one without security, with the same addresses,
 ///  4. an id made from that set, so that the same set is the same host.
 HostId resolve_hosts(
   std::vector<Endpoint> & endpoints, std::map<std::string, ParticipantData> & participants,

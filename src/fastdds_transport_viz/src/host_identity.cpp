@@ -39,7 +39,7 @@ HostId id_from(const std::set<std::string> & parts)
 
 struct Evidence
 {
-  std::optional<HostId> shm_host;
+  std::optional<HostId> host;   // what the SHM locator, or a prefix without security, says
   std::set<std::string> addresses;
 };
 
@@ -77,9 +77,13 @@ HostId resolve_hosts(
   const HostId & local_host)
 {
   std::map<std::string, Evidence> secured;
+  std::map<std::string, Evidence> plain;   // no security: the prefix carries the host
   for (const auto & kv : participants) {
     if (is_secured_prefix(kv.first, kv.second.vendor)) {
       add_addresses(kv.second.metatraffic_locators, secured[kv.first].addresses);
+    } else if (kv.second.host_id[0] == 0x01 && kv.second.host_id[1] == 0x0f) {
+      plain[kv.first].host = kv.second.host_id;
+      add_addresses(kv.second.metatraffic_locators, plain[kv.first].addresses);
     }
   }
   // the observer does not discover itself, so its participant is known by its endpoints only
@@ -89,35 +93,40 @@ HostId resolve_hosts(
   }
   if (secured.empty()) {return local_host;}   // the usual graph: nothing to resolve
   for (const auto & e : endpoints) {
+    const auto p = plain.find(e.participant_guid_prefix);
+    if (p != plain.end()) {add_addresses(e.unicast, p->second.addresses);}
     const auto it = secured.find(e.participant_guid_prefix);
     if (it == secured.end()) {continue;}
-    if (e.shm_host_id) {it->second.shm_host = e.shm_host_id;}
+    if (e.shm_host_id) {it->second.host = e.shm_host_id;}
     add_addresses(e.unicast, it->second.addresses);
   }
 
   HostId here = local_host;
   for (const auto & kv : secured) {
-    if (kv.second.shm_host && own_prefixes.count(kv.first)) {here = *kv.second.shm_host;}
+    if (kv.second.host && own_prefixes.count(kv.first)) {here = *kv.second.host;}
   }
   // the hosts that are known, by the addresses their participants announce
   std::map<std::set<std::string>, HostId> known;
-  for (const auto & kv : secured) {
-    if (kv.second.shm_host) {known.emplace(kv.second.addresses, *kv.second.shm_host);}
+  for (const auto * all : {&secured, &plain}) {
+    for (const auto & kv : *all) {
+      if (kv.second.host) {known.emplace(kv.second.addresses, *kv.second.host);}
+    }
   }
-  // by loopback, or by addresses that are all this host's
+  // All of them: Fast DDS 2.6 rewrites any address this host has too to loopback, so a
+  // participant of another host with a docker0 shows one beside its own address.
   const auto is_here = [&local_addresses](const std::set<std::string> & addresses) {
-      return std::any_of(addresses.begin(), addresses.end(), is_loopback) ||
-             (!addresses.empty() && std::all_of(
-               addresses.begin(), addresses.end(),
-               [&](const std::string & a) {return local_addresses.count(a) > 0;}));
+      return !addresses.empty() && std::all_of(
+        addresses.begin(), addresses.end(), [&](const std::string & a) {
+          return is_loopback(a) || local_addresses.count(a) > 0;
+        });
     };
   std::map<std::string, HostId> hosts;
   for (const auto & kv : secured) {
     const auto & addresses = kv.second.addresses;
     if (own_prefixes.count(kv.first)) {
       hosts[kv.first] = here;
-    } else if (kv.second.shm_host) {
-      hosts[kv.first] = *kv.second.shm_host;
+    } else if (kv.second.host) {
+      hosts[kv.first] = *kv.second.host;
     } else if (is_here(addresses)) {
       hosts[kv.first] = here;
     } else if (addresses.empty()) {

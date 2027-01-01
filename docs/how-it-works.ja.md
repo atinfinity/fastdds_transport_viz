@@ -569,14 +569,15 @@ DDS Security (SROS 2) を有効にすると、Fast DDS は GUID プレフィッ�
 host id を決めます ([#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648)):
 
 1. エンドポイントの SHM locator に入っている host id
-2. ループバックアドレスを広告している (Fast DDS はツールと同じホストの participant のアドレスを
-   書き換えます) か、このホストのアドレスだけを広告していれば、ツールのホスト
-3. 同じアドレスの組を広告している、手順 1 の participant のホスト
+2. ループバックアドレス (Fast DDS はツールと同じホストの participant のアドレスを書き換えます) と
+   このホストのアドレスしか見えなければ、ツールのホスト
+3. 同じアドレスの組を広告している、手順 1 の participant またはセキュリティを使わない participant の
+   ホスト
 4. アドレスの組から作った id (`ffxxxxxx`)。同じ組の participant は同じホスト、違う組なら別のホストと
    みなします
 
 Fast DDS 2.10 以降は別ホストの SHM locator をツールに見せないので、別ホストの participant はふつう
-手順 3 か 4 で決まります。手順 4 で別ホストと判断したペアが、`docker0` のアドレスのように一部の
+手順 3 か 4 で決まります。ペアの両方のホストが手順 4 で決まり、`docker0` のアドレスのように一部の
 アドレスだけを共有しているときは、確信度が `likely` になり、理由 `host-inferred-from-addresses` が
 付きます。セキュリティを有効にした participant のプロセスは分からないので、`discovery_load.processes` は
 `null` です。セキュリティを使わない participant には影響しません。

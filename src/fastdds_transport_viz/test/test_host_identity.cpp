@@ -155,6 +155,22 @@ TEST(HostIdentity, TheAddressesTellTheHost)
   EXPECT_EQ(here.endpoints[0].host_id, TOOL_HOST);
   EXPECT_EQ(here.endpoints[1].host_id, TOOL_HOST);
 
+  // Fast DDS 2.6 rewrites the docker0 address of another host as well, when this host has it
+  Graph humble;
+  humble.add(A, {"10.0.0.2", "127.0.0.1"});
+  humble.add(B, {"10.0.0.3", "127.0.0.1"});
+  humble.resolve();
+  EXPECT_NE(humble.endpoints[0].host_id, TOOL_HOST);
+  EXPECT_NE(humble.endpoints[1].host_id, TOOL_HOST);
+  EXPECT_TRUE(has(humble.verdict().reasons, "different-host"));
+
+  // a participant without security tells the host of the other
+  Graph mixed;
+  mixed.add(PLAIN, {"10.0.0.2"});
+  mixed.add(A, {"10.0.0.2"});
+  mixed.resolve();
+  EXPECT_EQ(mixed.endpoints[1].host_id, OTHER_HOST);
+
   // the SHM locator of the one tells the host of the other
   Graph shm;
   shm.add(A, {"10.0.0.2"}, OTHER_HOST);
@@ -180,6 +196,16 @@ TEST(HostIdentity, SomeAddressesInCommonIsOnlyLikely)
   EXPECT_TRUE(has(v.reasons, "host-inferred-from-addresses"));
   EXPECT_EQ(v.transport, Transport::UDPv4);
   EXPECT_EQ(v.confidence, Confidence::Likely);
+
+  // seen from the host of the writer there is no doubt: the reader has an address it has not
+  Graph here;
+  here.add(A, {"10.0.0.1", "172.17.0.1"}, TOOL_HOST);
+  here.add(B, {"10.0.0.3", "172.17.0.1"});
+  here.resolve();
+  const auto w = here.verdict();
+  EXPECT_TRUE(has(w.reasons, "different-host"));
+  EXPECT_FALSE(has(w.reasons, "host-inferred-from-addresses"));
+  EXPECT_EQ(w.confidence, Confidence::Certain);
 }
 
 TEST(HostIdentity, WithoutAnyAddressEachIsOnItsOwn)
