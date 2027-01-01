@@ -5571,6 +5571,16 @@ TEST(DiscoveryLoad, ALocatorOfSeveralParticipants)
   s.participants.back().metatraffic_locators.clear();
   EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), server), "other");
 
+  // DDS Security: the host is the one resolve_hosts() found, whatever address is announced
+  // (Fast DDS 2.6 shows the address that all hosts have as loopback, #650)
+  const char secured[] = "f7.1c.47.9d.01.00.11.11.00.00.00.00";
+  s = load_snapshot();
+  s.participants.push_back(load_participant(secured, 7420, LOAD_REMOTE));
+  s.participants.back().vendor = "eProsima";
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), secured), "other");
+  s.participants.back().host_id = s.local_host_id;
+  EXPECT_EQ(part_of(s, udp4("127.0.0.1", 7412), secured), "unicast");
+
   // a metatraffic port of one container is a user port of another with the same host id
   s = load_snapshot();
   s.discovery_inputs.user_locators[LOAD_B].push_back(udp4("127.0.0.1", 7410));

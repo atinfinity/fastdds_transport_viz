@@ -4,6 +4,11 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* ``--stats`` under DDS Security: ``docs/statistics.md`` and ``.ja.md`` say which topics the
+  permissions of the nodes and the tool must allow and how to sign them again, and that nodes with
+  ``FASTDDS_STATISTICS`` crash on Jazzy and Lyrical without them. When the tool cannot start with
+  security on, its note names the topics it needs. The metatraffic a secured participant of another
+  host sent to its own loopback is no longer matched with the participants of the tool's host (#650).
 * The tool observes a graph under DDS Security (SROS 2): with the ``ROS_SECURITY_*`` variables and an
   enclave of its own in the nodes' keystore it shows their endpoints and transports. Without
   credentials a warning says why the endpoints are missing, and with credentials a note says so when

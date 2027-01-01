@@ -123,6 +123,38 @@ SHM の locator を広告しないので、別の IPC 名前空間にいる同�
 participant が SHM transport しか持たない writer はこれらの reader と共通の transport が無く、同じ警告に
 なります。
 
+### DDS Security を使う場合 {#under-dds-security}
+
+`ros2 security create_enclave` が書く permissions は statistics topic を許可しません。セキュリティを
+有効にしたグラフで statistics を使う前に、観測対象の各ノードとツールの enclave で
+`_fastdds_statistics_*` を許可し、署名し直してからノードを再起動してください
+([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650))。enclave が `/talker`、`/listener`、`/transport_viz` の場合:
+
+```
+cd ~/keystore
+for e in talker listener transport_viz; do
+  sed -i 's|<topic>ros_discovery_info</topic>|&<topic>_fastdds_statistics_*</topic>|' enclaves/$e/permissions.xml
+  openssl smime -sign -text -in enclaves/$e/permissions.xml -out enclaves/$e/permissions.p7s \
+    -signer public/permissions_ca.cert.pem -inkey private/permissions_ca.key.pem
+done
+```
+
+`sed` の行は、`create_enclave` が `ros_discovery_info` を許可している箇所、つまり publish と subscribe の
+両方に topic を追加します。ノードに必要なのは publish、ツールに必要なのは subscribe だけです。
+同じ enclave に `create_enclave` を再び実行すると、既定の permissions に戻ります。
+
+この許可が無いと次のようになります。
+
+- **Jazzy と Lyrical では、`FASTDDS_STATISTICS` を設定したノードが起動時にクラッシュします**
+  (`demo_nodes_cpp` の talker で segmentation fault、Fast DDS 2.14.7 と 3.6.2)。先に permissions を
+  変更し、その後で環境変数を設定してください。Humble の Fast DDS には statistics モジュールが無いので、
+  ノードは動作します。
+- `--stats` を付けたツールは、`failed to create statistics reader for
+  _fastdds_statistics_rtps_sent` と、必要な topic を示す注記を出して終了ステータス 1 で終わります。
+
+`--stats` を使わないときにツールに必要な permissions は
+[DDS Security でのホスト](how-it-works.ja.md#hosts-under-dds-security) にあります。
+
 ## カウンタが表すもの {#what-the-counters-cover}
 
 `RTPS_SENT` のカウンタは writer の participant の起動からの累積です。ツールは観測中ずっと statistics の

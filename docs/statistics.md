@@ -127,6 +127,37 @@ writer in another IPC namespace still gets its statistics through. A writer whos
 participant has the SHM transport only shares no transport with them and shows the same
 warning.
 
+### Under DDS Security
+
+The permissions that `ros2 security create_enclave` writes do not allow the statistics topics. Before
+you turn statistics on in a secured graph, allow `_fastdds_statistics_*` in the enclave of every
+observed node and of the tool, sign the files again and restart the nodes
+([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)). For the enclaves `/talker`, `/listener` and `/transport_viz`:
+
+```
+cd ~/keystore
+for e in talker listener transport_viz; do
+  sed -i 's|<topic>ros_discovery_info</topic>|&<topic>_fastdds_statistics_*</topic>|' enclaves/$e/permissions.xml
+  openssl smime -sign -text -in enclaves/$e/permissions.xml -out enclaves/$e/permissions.p7s \
+    -signer public/permissions_ca.cert.pem -inkey private/permissions_ca.key.pem
+done
+```
+
+The `sed` line adds the topic wherever `create_enclave` allows `ros_discovery_info`, so to publishing
+and subscribing. The nodes need to publish, the tool only to subscribe. Running
+`create_enclave` again for an enclave writes the default permissions back.
+
+Without these permissions:
+
+- **A node with `FASTDDS_STATISTICS` crashes at start on Jazzy and Lyrical** (segmentation fault in the
+  `demo_nodes_cpp` talker, Fast DDS 2.14.7 and 3.6.2). Extend the permissions first and set the
+  variable second. On Humble, whose Fast DDS has no statistics module, the node runs.
+- The tool with `--stats` ends with exit status 1, `failed to create statistics reader for
+  _fastdds_statistics_rtps_sent` and a note that names the topics.
+
+What the tool needs without `--stats` is in
+[Hosts under DDS Security](how-it-works.md#hosts-under-dds-security).
+
 ## What the counters cover
 
 `RTPS_SENT` counters are cumulative since the writer's participant started. The tool

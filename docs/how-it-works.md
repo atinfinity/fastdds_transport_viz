@@ -641,14 +641,20 @@ What to expect:
 - With credentials, it sees only the participants that authenticate with the same CA. Nodes without
   security, or of another keystore, are not seen; when a one-shot run saw nobody at all, a note
   says so.
-- With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a message and the exit status of a
-  runtime failure. So does one whose permissions deny a topic of the tool's own ROS node, such as
-  `rt/parameter_events`, on Jazzy. On Humble that run crashed (SIGSEGV), and on Lyrical it worked.
-  The permissions `create_enclave` writes allow what the tool needs without `--stats`.
-- `--stats` needs the statistics topics in the permissions, which `create_enclave` does not allow
+- With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a
+  message and the exit status of a runtime failure.
+- With any other strategy, a run whose enclave is not in the keystore goes on without security, as
+  `rcl` does for every node; a note next to the warning names the enclave.
+- The permissions `create_enclave` writes allow what the tool needs without `--stats`. The least it
+  works with is to publish `ros_discovery_info` and to subscribe to `ros_discovery_info` and
+  `rt/parameter_events`; the tool's own ROS node uses them. Without one of them the run ends
+  as above, with two exceptions: on Humble a denied subscription crashes it (SIGSEGV), and Lyrical
+  works without `rt/parameter_events`.
+- `--stats` needs the statistics topics in the permissions of the tool and of the nodes, which
+  `create_enclave` does not allow, and nodes with `FASTDDS_STATISTICS` crash without them
+  on Jazzy and Lyrical: see
+  [Under DDS Security](statistics.md#under-dds-security)
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)).
-- With any other strategy such a run goes on without security, as `rcl` does for every node; a note
-  next to the warning names the enclave.
 - On Humble with `rmw_fastrtps_dynamic_cpp`, a process that has matched a secured peer crashes at
   exit, the `demo_nodes_cpp` listener too. The tool then ends with the status of the run
   ([Exit statuses](cli.md#exit-statuses)).

@@ -145,6 +145,39 @@ STATS_ENV = {
 }
 
 
+def security_env(keystore, enclave):
+    return {
+        'ROS_SECURITY_KEYSTORE': keystore,
+        'ROS_SECURITY_ENABLE': 'true',
+        'ROS_SECURITY_STRATEGY': 'Enforce',
+        'ROS_SECURITY_ENCLAVE_OVERRIDE': enclave,
+    }
+
+
+def create_keystore(path, *enclaves):
+    run_tool(['ros2', 'security', 'create_keystore', path], timeout=30)
+    for enclave in enclaves:   # the permissions are for the domain in ROS_DOMAIN_ID
+        run_tool(['ros2', 'security', 'create_enclave', path, enclave], timeout=30)
+
+
+def allow_statistics(path, *enclaves):
+    """Add the statistics topics to the permissions of the enclaves, as docs/statistics.md says."""
+    for enclave in enclaves:
+        permissions = os.path.join(path, 'enclaves', enclave.lstrip('/'), 'permissions')
+        with open(permissions + '.xml') as f:
+            xml = f.read()
+        rule = '<topic>ros_discovery_info</topic>'
+        assert xml.count(rule) == 2, xml   # publish and subscribe
+        with open(permissions + '.xml', 'w') as f:
+            f.write(xml.replace(rule, rule + '<topic>_fastdds_statistics_*</topic>'))
+        subprocess.run(
+            ['openssl', 'smime', '-sign', '-text', '-in', permissions + '.xml',
+             '-out', permissions + '.p7s',
+             '-signer', os.path.join(path, 'public', 'permissions_ca.cert.pem'),
+             '-inkey', os.path.join(path, 'private', 'permissions_ca.key.pem')],
+            check=True, capture_output=True, timeout=30)
+
+
 def pair_of(doc, name, reader_node=None):
     """Return the single pair of topic `name` (or the one whose reader is `reader_node`)."""
     t = topic(doc, name)
