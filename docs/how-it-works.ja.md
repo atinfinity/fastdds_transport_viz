@@ -601,14 +601,19 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
 - 証明書があるときは、同じ CA で認証できる participant だけが見えます。セキュリティを使わないノードや別の
   keystore のノードは見えません。1 回だけの観測でほかの participant が 1 つも
   見えなかったときは、その旨の注記が出ます。
-- `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの終了ステータスで終わります。permissions が
-  `rt/parameter_events` など、ツール自身の ROS ノードの topic を拒否しているときも、Jazzy では同じです。
-  Humble ではクラッシュし (SIGSEGV)、Lyrical では動作しました。`create_enclave` が書く permissions は、
-  `--stats` を使わない限り、ツールに必要なものを許可しています。
-- `--stats` には permissions に statistics topic が必要ですが、`create_enclave` は許可しません
+- `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの
+  終了ステータスで終わります。
+- それ以外の strategy では、enclave が keystore に無いと、`rcl` がどのノードにもするように、セキュリティ無しで
+  続行します。警告に続く注記が enclave の名前を示します。
+- `create_enclave` が書く permissions は、`--stats` を使わない限り、ツールに必要なものを許可しています。
+  最小限必要なのは、`ros_discovery_info` の publish と、`ros_discovery_info` と `rt/parameter_events` の
+  subscribe です (ツール自身の ROS ノードが使います)。どれかが無いと、上と同じように終わります。
+  例外は 2 つで、Humble では subscribe を拒否されるとクラッシュし (SIGSEGV)、Lyrical は
+  `rt/parameter_events` が無くても動作します。
+- `--stats` には、ツールとノードの permissions に statistics topic が必要ですが、`create_enclave` は許可
+  しません。許可が無いと、`FASTDDS_STATISTICS` を設定したノードは Jazzy と Lyrical でクラッシュします。
+  [DDS Security を使う場合](statistics.ja.md#under-dds-security) を参照してください
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650))。
-- それ以外の strategy では、`rcl` がどのノードにもするように、セキュリティ無しで続行します。警告に続く注記が
-  enclave の名前を示します。
 - Humble の `rmw_fastrtps_dynamic_cpp` では、セキュリティを有効にした相手とマッチしたプロセスが終了時に
   クラッシュします (`demo_nodes_cpp` の listener も同じ)。ツールはこのとき、その回の終了コードで終わります
   ([終了コード](cli.ja.md#exit-statuses))。

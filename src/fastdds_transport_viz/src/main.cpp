@@ -2720,8 +2720,13 @@ int main(int argc, char ** argv)
     if (security_requested()) {
       // #649: what rcl says of a topic the permissions deny does not mention security
       std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << tool_enclave()
-                << ") must be in the keystore, and its permissions must allow the domain and the "
-        "topics `ros2 security create_enclave` allows\n";
+                << ") must be in the keystore, and its permissions must allow the domain, to "
+        "publish ros_discovery_info and to subscribe to ros_discovery_info and "
+        "rt/parameter_events\n";
+      if (o.stats) {
+        std::cerr << "note: --stats also needs permission to subscribe to _fastdds_statistics_*, "
+          "which `ros2 security create_enclave` does not give\n";
+      }
     }
     return failure;
   }

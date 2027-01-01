@@ -15,7 +15,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
-from _common import Base, description, node_action, run_tool, topic  # noqa: E402
+from _common import (  # noqa: E402
+    Base, create_keystore, description, node_action, run_tool, security_env, topic)
 
 from ament_index_python.packages import get_package_prefix  # noqa: E402
 
@@ -24,26 +25,11 @@ atexit.register(shutil.rmtree, KEYSTORE, ignore_errors=True)
 TOOL = ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json']
 
 
-def security_env(enclave, keystore=KEYSTORE):
-    return {
-        'ROS_SECURITY_KEYSTORE': keystore,
-        'ROS_SECURITY_ENABLE': 'true',
-        'ROS_SECURITY_STRATEGY': 'Enforce',
-        'ROS_SECURITY_ENCLAVE_OVERRIDE': enclave,
-    }
-
-
-def create_keystore(path, *enclaves):
-    run_tool(['ros2', 'security', 'create_keystore', path], timeout=30)
-    for enclave in enclaves:   # the permissions are for the domain in ROS_DOMAIN_ID
-        run_tool(['ros2', 'security', 'create_enclave', path, enclave], timeout=30)
-
-
 def generate_test_description():
     create_keystore(KEYSTORE, '/talker', '/listener', '/viz')
     return description([
-        node_action('demo_nodes_cpp', 'talker', 'talker', security_env('/talker')),
-        node_action('demo_nodes_cpp', 'listener', 'listener', security_env('/listener')),
+        node_action('demo_nodes_cpp', 'talker', 'talker', security_env(KEYSTORE, '/talker')),
+        node_action('demo_nodes_cpp', 'listener', 'listener', security_env(KEYSTORE, '/listener')),
     ]), {}
 
 
@@ -55,7 +41,7 @@ class TestSecurity(Base):
 
     def test_the_tool_with_an_enclave_sees_shm(self):
         for _ in range(3):   # discovery under load
-            doc, stderr = self.run_json(security_env('/viz'))
+            doc, stderr = self.run_json(security_env(KEYSTORE, '/viz'))
             if any(t['topic'] == '/chatter' and t['pairs'] for t in doc['topics']):
                 break
         chatter = topic(doc, '/chatter')
@@ -90,7 +76,7 @@ class TestSecurity(Base):
         self.assertIn('2 participants use DDS Security, the tool needs ROS_SECURITY_*', p.stdout)
 
     def test_permissive_without_an_enclave_names_it(self):
-        env = {**security_env('/nothere'), 'ROS_SECURITY_STRATEGY': 'Permissive'}
+        env = {**security_env(KEYSTORE, '/nothere'), 'ROS_SECURITY_STRATEGY': 'Permissive'}
         for _ in range(3):
             stderr = self.run_json(env)[1]
             if 'DDS Security and the tool does not' in stderr:
@@ -100,14 +86,14 @@ class TestSecurity(Base):
     def test_another_ca_sees_nobody_and_says_so(self):
         with tempfile.TemporaryDirectory(prefix='ftv_keystore_') as other:
             create_keystore(other, '/viz')
-            doc, stderr = self.run_json(security_env('/viz', other))
+            doc, stderr = self.run_json(security_env(other, '/viz'))
         self.assertEqual(doc['topics'], [])
         self.assertIn('DDS Security is on and no other participant was seen', stderr)
 
     def test_a_missing_enclave_is_an_error_message(self):
         p = subprocess.run(
             TOOL, capture_output=True, text=True, timeout=40,
-            env={**os.environ, **security_env('/nothere')})
+            env={**os.environ, **security_env(KEYSTORE, '/nothere')})
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertNotIn('{', p.stdout)   # ros2 run adds a line of its own
         self.assertIn('transport_viz: failed to initialize rcl', p.stderr)

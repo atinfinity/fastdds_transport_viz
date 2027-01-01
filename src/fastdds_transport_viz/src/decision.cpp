@@ -2067,12 +2067,15 @@ bool is_eprosima_prefix(const std::string & prefix)
   return prefix.size() == 35 && prefix.rfind("01.0f.", 0) == 0;
 }
 
-/// The host of a participant for what stays on a host. A prefix that does not carry it (a
+/// The host of a participant for what stays on a host. resolve_hosts() found that of one with
+/// DDS Security on (#648). A prefix that does not carry it (a
 /// Discovery Server started with -i) belongs to the tool's host when it announces loopback, or
 /// nothing but addresses of this host: one of several may be a docker0 that every host has.
 HostId sender_host(const Participant & p, const Snapshot & snap)
 {
-  if (is_eprosima_prefix(p.guid_prefix)) {return p.host_id;}
+  if (is_eprosima_prefix(p.guid_prefix) || is_secured_prefix(p.guid_prefix, p.vendor)) {
+    return p.host_id;
+  }
   size_t addresses = 0;
   size_t local = 0;
   for (const auto & l : p.metatraffic_locators) {
