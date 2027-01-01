@@ -326,6 +326,10 @@ size_t participants_without_endpoints(
   const std::vector<Endpoint> & discovered,
   const std::set<ParticipantPrefix> & exempt);
 
+/// The prefixes of the participants that do not have DDS Security on (is_secured_prefix()).
+std::set<ParticipantPrefix> unsecured_participants(
+  const std::map<std::string, ParticipantData> & participants);
+
 /// May a one-shot run stop on --quiet (#74, #296)? Only once a participant other than the
 /// tool's own (`own`, every participant of this process) is live: the tool discovers its own
 /// rclcpp participant within milliseconds, and counting those events let a run stop on quiet
@@ -378,6 +382,10 @@ std::vector<Locator> parse_discovery_server_env(const std::string & value);
 /// Anything else leaves `discovery_server` unset. Servers, simple participants and the
 /// tool's own never get one. Pure function.
 void attribute_discovery_servers(std::vector<Participant> & participants, bool easy_mode);
+
+/// The stderr line about secured participants whose endpoints the tool cannot see, as it runs
+/// without DDS Security (#649); "" when there is none. Pure function.
+std::string need_security_warning(const DiscoveryStatus & status);
 
 /// The one stderr line an incomplete observation earns (#133), or "" when the view was
 /// complete or could not be judged. `quiet`, `timeout` and `stats` are the settings this run

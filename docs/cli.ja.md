@@ -693,7 +693,7 @@ ros2 bag record -o run1 -a
 
 | コマンド | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ) | 使い方の誤り | |
+| `list`、`codes` | 成功 | RMW が `rmw_fastrtps_cpp` でも `rmw_fastrtps_dynamic_cpp` でもない (メッセージに RMW 名が出る。`list` のみ)、または `list` が起動できない (`ROS_SECURITY_STRATEGY=Enforce` で DDS Security の enclave が keystore に無いなど) | 使い方の誤り | |
 | `diff` | 変化なし | 変化あり | エラー | |
 | `whatif` | 動くペアなし | 動くペアあり | エラー | |
 | `doctor` | 何も無いか info だけ | 最悪が警告 | 最悪がエラー | 使い方の誤りや実行時の失敗 |
@@ -712,7 +712,8 @@ Fast DDS 3.x の 3.6.3 より前 (3.2.x では 3.2.6 より前) では、出力�
 TypeLookup のスレッドで落ちる (SIGSEGV) ことがあります。そのときツールは表どおりのその回の終了コードで終了し、
 stderr に `warning: SIGSEGV at exit after complete output ignored` を出します。参加者はリース期限
 (既定で 20 秒) まで他のノードのグラフに残り、`/dev/shm` に共有メモリのファイルがいくつか残ることがあります。
-`fastdds shm clean` で消せます。
+`fastdds shm clean` で消せます。DDS Security を使うグラフで、Humble の `rmw_fastrtps_dynamic_cpp` を使った
+ときも同じです ([#649](https://github.com/atinfinity/fastdds_transport_viz/issues/649))。
 
 ## `diff`: 2 つの文書の比較 {#diff-compare-two-documents}
 

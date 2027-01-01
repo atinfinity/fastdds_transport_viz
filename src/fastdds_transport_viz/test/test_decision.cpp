@@ -3845,6 +3845,33 @@ TEST(IncompleteDiscoveryWarning, TheAdviceIsAlwaysLongerThanWhatTheRunUsed)
   EXPECT_NE(with_stats.find("pass --quiet 3 or --timeout 60"), std::string::npos) << with_stats;
 }
 
+TEST(IncompleteDiscoveryWarning, SecuredParticipantsNeedCredentialsNotTime)   // #649
+{
+  DiscoveryStatus d;
+  d.complete = false;
+  d.participants_without_endpoints = 2;
+  d.participants_need_security = 2;
+  const auto line = incomplete_discovery_warning(d, 1.0, 10.0, false);
+  EXPECT_EQ(line.rfind("warning: 2 participants use DDS Security and the tool does not", 0), 0u);
+  EXPECT_NE(line.find("ROS_SECURITY_ENCLAVE_OVERRIDE"), std::string::npos) << line;
+  EXPECT_EQ(line.find("--timeout"), std::string::npos) << line;
+  // one of three is only late: both lines, each with its own number
+  d.participants_without_endpoints = 3;
+  const auto both = incomplete_discovery_warning(d, 1.0, 10.0, false);
+  EXPECT_EQ(both.rfind(line + "\n", 0), 0u) << both;
+  EXPECT_NE(both.find("(1 participant had no endpoint discovered)"), std::string::npos) << both;
+}
+
+TEST(UnsecuredParticipants, LeavesOutThoseWithDdsSecurity)   // #649
+{
+  std::map<std::string, ParticipantData> participants;
+  participants["01.0f.40.ec.ee.00.64.83.00.00.00.00"].vendor = "eProsima";
+  participants["c1.0f.40.ec.ee.00.64.83.00.00.00.00"].vendor = "eProsima";
+  const auto plain = unsecured_participants(participants);
+  ASSERT_EQ(plain.size(), 1u);
+  EXPECT_EQ((*plain.begin())[0], 0x01);
+}
+
 TEST(IncompleteDiscoveryWarning, NamesAParticipantWithoutEndpoints)
 {
   // #405: nothing announced is missing, a participant had no endpoint at all

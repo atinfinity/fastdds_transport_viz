@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -560,6 +561,22 @@ DiscoveryObserver::DiscoveryObserver(int domain_id, const rmw_discovery_options_
 }
 #endif
 
+bool copy_security_properties(
+  const dds::DomainParticipantQos & from, dds::DomainParticipantQos & to)
+{
+  const auto is_security = [](const rtps::Property & p) {
+      return p.name().rfind("dds.sec.", 0) == 0;
+    };
+  const auto & source = from.properties().properties();
+  if (std::none_of(source.begin(), source.end(), is_security)) {
+    return false;
+  }
+  auto & target = to.properties().properties();
+  target.erase(std::remove_if(target.begin(), target.end(), is_security), target.end());
+  std::copy_if(source.begin(), source.end(), std::back_inserter(target), is_security);
+  return true;
+}
+
 // The factory default honours the default participant profile of the profiles file
 // (FASTRTPS_DEFAULT_PROFILES_FILE on Fast DDS 2.x; FASTDDS_DEFAULT_PROFILES_FILE on 3.x, and
 // the FASTRTPS_ one, which disable_intraprocess_delivery() loads first as rmw_fastrtps does
@@ -580,6 +597,15 @@ DiscoveryObserver::DiscoveryObserver(int domain_id, dds::DomainParticipantQos qo
 {
   auto * factory = dds::DomainParticipantFactory::get_instance();
   qos.name("fastdds_transport_viz");
+  // Under DDS Security (#649): rmw turned ROS_SECURITY_* into properties of the participant of
+  // the node, which exists by now. Without them the nodes do not authenticate this one, and it
+  // sees their participants but no endpoint.
+  for (const auto * other :
+    factory->lookup_participants(static_cast<dds::DomainId_t>(domain_id)))
+  {
+    secured_ = copy_security_properties(other->get_qos(), qos);
+    if (secured_) {break;}
+  }
   participant_ = factory->create_participant(
     static_cast<dds::DomainId_t>(domain_id), qos, this, dds::StatusMask::none());
   if (participant_ == nullptr) {

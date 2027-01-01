@@ -24,7 +24,8 @@ Non-goals:
 - No new runtime dependency. The aggregator uses the Python standard library only, like
   `transport_viz_web` ([architecture.md](architecture.md#web-viewer-and-live-mode)).
 - No clock synchronisation. The design does not assume PTP or NTP.
-- No DDS Security (SROS2). It is [not supported today](limitations.md) and stays out of
+- No DDS Security (SROS2) between the hosts' agents. An agent observes a secured graph as the
+  tool does ([Limitations](limitations.md)); the rest stays out of
   scope ([#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49)).
 - No TLS. Use an SSH tunnel or a VPN.
 

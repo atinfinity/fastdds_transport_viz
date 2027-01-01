@@ -58,6 +58,8 @@
   <test_depend>ros2run</test_depend>
   <test_depend>ros2topic</test_depend>
   <test_depend>ros_environment</test_depend>
+  <!-- test_security.py: the keystore (#649) -->
+  <test_depend>sros2</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

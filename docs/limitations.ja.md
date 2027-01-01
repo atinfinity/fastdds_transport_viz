@@ -45,8 +45,10 @@
   レートは出しません。`PUBLICATION_THROUGHPUT` はレートに見えてレートではないためです
   ([#137](https://github.com/atinfinity/fastdds_transport_viz/issues/137))。
   観測そのもののコストは [観測のコスト](statistics.ja.md#what-observing-costs) にあります。
-- **DDS Security (SROS2) は未対応** で未検証です。ツールの participant にはセキュリティ設定が無いので、
-  secure enclave 内の participant は発見できません。
+- **DDS Security (SROS2) ではツールにも証明書が必要です。** ノードの keystore にツール専用の enclave を
+  作ります。このとき見えるのは同じ CA で認証できる participant だけなので、セキュリティを使うノードと
+  使わないノードを 1 回の実行では見られません。実行方法とその他の違いは
+  [DDS Security でのホスト](how-it-works.ja.md#hosts-under-dds-security) にあります。
 - **ツール自身の痕跡。** ツールはドメインに自身の participant を 2 つ、Humble では 3 つ
   (ノード名を読む SHM 無しの participant `fastdds_transport_viz_names`) 追加します。いずれも
   出力からは除外されます。

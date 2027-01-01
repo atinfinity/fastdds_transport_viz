@@ -1968,6 +1968,12 @@ TEST(RenderSimple, NothingDiscovered)
     render_table(s, simple_options()),
     "(no endpoints discovered in domain 7)\n"
     "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes\n");
+  s.discovery.participants_need_security = 2;   // #649
+  const std::string secured =
+    "check: 2 participants use DDS Security, the tool needs ROS_SECURITY_* too\n";
+  EXPECT_EQ(
+    render_table(s, simple_options()), "(no endpoints discovered in domain 7)\n" + secured);
+  EXPECT_NE(render_table(s, RenderOptions{}).find(secured), std::string::npos);
   auto document = simple_options();
   document.live = false;
   EXPECT_EQ(render_table(s, document), "(no endpoints discovered in domain 7)\n");

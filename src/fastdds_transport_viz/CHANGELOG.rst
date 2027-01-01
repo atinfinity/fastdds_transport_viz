@@ -4,11 +4,17 @@ Changelog for package fastdds_transport_viz
 
 Forthcoming
 -----------
+* The tool observes a graph under DDS Security (SROS 2): with the ``ROS_SECURITY_*`` variables and an
+  enclave of its own in the nodes' keystore it shows their endpoints and transports. Without
+  credentials a warning says why the endpoints are missing, and with credentials a note says so when
+  no other participant was seen. ``list`` ends with a message and exit status 1 instead of aborting
+  when it cannot start, as with an enclave that is not in the keystore and
+  ``ROS_SECURITY_STRATEGY=Enforce``. On Humble with ``rmw_fastrtps_dynamic_cpp``, where a process
+  that matched a secured peer crashes at exit, it ends with the status of the run (#649).
 * With DDS Security on, the host of a participant comes from its SHM locator or its addresses, not
   from the GUID prefix, which then is a hash of the certificate's subject name: two enclaves on one
   host were shown as two hosts, and one enclave on two hosts as one. A pair told apart by part of
-  its addresses only is ``likely`` with the new reason ``host-inferred-from-addresses``. The tool
-  does not take the security settings yet, so for now this is seen in the participants only (#648).
+  its addresses only is ``likely`` with the new reason ``host-inferred-from-addresses`` (#648).
 * The transport benchmark results in ``docs/verification-log.md`` and
   ``docs/data/benchmark/jazzy.json.gz`` are from a re-run on a quiet host (2026-12-18, the other
   cores at most 0.23 in every repeat), so no cell is marked †. The p99 tails at 64 KiB and 1 MiB

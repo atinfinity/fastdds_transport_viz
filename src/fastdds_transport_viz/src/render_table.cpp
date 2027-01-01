@@ -1332,6 +1332,18 @@ std::string render_table(const Snapshot & snap, const RenderOptions & opt)
 namespace
 {
 
+/// The line under "(no endpoints discovered ...)" of a live view.
+std::string empty_hint(const Snapshot & snap)
+{
+  const size_t secured = snap.discovery.participants_need_security;
+  if (secured > 0) {   // #649
+    return "check: " + std::to_string(secured) +
+           (secured == 1 ? " participant uses" : " participants use") +
+           " DDS Security, the tool needs ROS_SECURITY_* too";
+  }
+  return "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes";
+}
+
 // ---- the simple view (#299) ----------------------------------------------------
 
 /// `text` broken at spaces into lines of at most `width` columns (0 = one line); the lines
@@ -1721,7 +1733,7 @@ TableParts render_simple_parts(const Snapshot & snap, const RenderOptions & opt)
     if (opt.live && snap.endpoints.empty()) {
       foot.push_back(
         truncate_visible(
-          "check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes",
+          empty_hint(snap),
           opt.max_width));
     }
   }
@@ -1841,7 +1853,7 @@ TableParts render_matrix_parts(const Snapshot & snap, const RenderOptions & opt)
   } else if (snap.topics.empty()) {
     add("(no endpoints discovered in domain " + std::to_string(snap.domain) + ")");
     if (opt.live && snap.endpoints.empty()) {
-      add("check: ROS_DOMAIN_ID, and RMW_IMPLEMENTATION=rmw_fastrtps_cpp on the nodes");
+      add(empty_hint(snap));
     }
   } else if (m.pairs == 0) {
     add("(no writer -> reader pairs)");
@@ -2708,6 +2720,9 @@ TableParts render_table_parts(const Snapshot & snap, const RenderOptions & opt)
     os << (os.tellp() > 0 ? "" : "\n") << opt.filter_note << "\n";
   } else if (snap.topics.empty()) {
     os << "(no endpoints discovered in domain " << snap.domain << ")\n";
+    if (opt.live && snap.discovery.participants_need_security > 0) {
+      os << empty_hint(snap) << "\n";
+    }
   }
   render_stats_foot(os, snap, color, reduced);
   render_servers_foot(os, snap, opt, color, reduced);

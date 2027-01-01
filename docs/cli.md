@@ -735,7 +735,7 @@ afterwards, at the time of each `observed_at_ns`.
 
 | Command | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only) | usage error | |
+| `list`, `codes` | success | the RMW is neither `rmw_fastrtps_cpp` nor `rmw_fastrtps_dynamic_cpp` (the message names it; `list` only), or `list` could not start, such as a DDS Security enclave that is not in the keystore with `ROS_SECURITY_STRATEGY=Enforce` | usage error | |
 | `diff` | without changes | with changes | error | |
 | `whatif` | no pair moves | a pair moves | error | |
 | `doctor` | nothing or info only | the worst is a warning | the worst is an error | usage or runtime failure |
@@ -757,7 +757,8 @@ in a TypeLookup thread (SIGSEGV) after the output is complete. The tool then exi
 status of the run, as in the table, and prints `warning: SIGSEGV at exit after complete output
 ignored` on stderr. The participant stays in the graph of the other nodes until its lease
 expires (20 s by default), and a few shared memory files may stay in `/dev/shm`:
-`fastdds shm clean` removes them.
+`fastdds shm clean` removes them. The same happens on Humble with `rmw_fastrtps_dynamic_cpp` in a
+graph under DDS Security ([#649](https://github.com/atinfinity/fastdds_transport_viz/issues/649)).
 
 ## `diff`: compare two documents
 
