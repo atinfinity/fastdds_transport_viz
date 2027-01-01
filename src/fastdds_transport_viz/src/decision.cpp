@@ -1935,6 +1935,19 @@ double min_observation_seconds(bool watch)
   return watch ? 0.0 : kMinObservationSeconds;
 }
 
+std::string need_security_warning(const DiscoveryStatus & status)
+{
+  const size_t locked = std::min(
+    status.participants_need_security, status.participants_without_endpoints);
+  if (locked == 0) {return {};}
+  return "warning: " + std::to_string(locked) +
+         (locked == 1 ? " participant uses" : " participants use") +
+         " DDS Security and the tool does not, so " + (locked == 1 ? "its" : "their") +
+         " endpoints are not shown; run the tool with ROS_SECURITY_ENABLE, ROS_SECURITY_STRATEGY "
+         "and ROS_SECURITY_KEYSTORE as the nodes have them, and with an enclave of its own in "
+         "ROS_SECURITY_ENCLAVE_OVERRIDE";
+}
+
 std::string incomplete_discovery_warning(
   const DiscoveryStatus & status, double quiet, double timeout, bool stats)
 {
@@ -1943,14 +1956,8 @@ std::string incomplete_discovery_warning(
   const size_t locked = std::min(
     status.participants_need_security, status.participants_without_endpoints);
   const size_t bare = status.participants_without_endpoints - locked;
-  std::string security;
+  std::string security = need_security_warning(status);
   if (locked > 0) {
-    security = "warning: " + std::to_string(locked) +
-      (locked == 1 ? " participant uses" : " participants use") +
-      " DDS Security and the tool does not, so " + (locked == 1 ? "its" : "their") +
-      " endpoints are not shown; run the tool with ROS_SECURITY_ENABLE, ROS_SECURITY_STRATEGY "
-      "and ROS_SECURITY_KEYSTORE as the nodes have them, and with an enclave of its own in "
-      "ROS_SECURITY_ENCLAVE_OVERRIDE";
     if (status.announced_not_discovered == 0 && bare == 0) {return security;}
     security += "\n";
   }

@@ -222,8 +222,8 @@ run starts the longest first
   observer participant has the peers, #397),
   `test_discovery_server.py` (`fastdds discovery` server, SUPER_CLIENT vs plain client, the
   server in `participants` with the nodes attributed to it, #86), `test_security.py` (secured
-  nodes on one host: `SHM` with an enclave for the tool, the messages without credentials, with
-  another CA and with a missing enclave; it creates its keystores itself, #649), `test_easy_mode.py`
+  nodes on one host: `SHM` with an enclave for the tool, the messages without credentials (`--watch` too), with
+  another CA and with a missing enclave (Enforce, Permissive); it creates its keystores itself, #649), `test_easy_mode.py`
   (`DiscoveryServerAuto` reported and attributed by host, #86),
   `test_large_data_same_host.py` (`LARGE_DATA`: TCPv4 announced, SHM chosen),
   `test_large_shm.py` (2 MB samples measured on SHM), `test_datasharing_stats.py`

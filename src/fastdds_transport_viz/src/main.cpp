@@ -76,29 +76,39 @@
 namespace
 {
 
-#if FTV_TYPELOOKUP_TEARDOWN_RACE
+#if FTV_TYPELOOKUP_TEARDOWN_RACE || FTV_SECURED_TEARDOWN_SEGV
 // Exit status of a run whose output is complete, for the SIGSEGV handler of the teardown (#559).
 volatile std::sig_atomic_t g_teardown_rc = 0;
 
 // Fast DDS 3.x before 3.6.3 can SIGSEGV in a TypeLookup thread while a participant is deleted
-// (fixed upstream by 3b4966787c). The output is written by then, so end with its status.
+// (fixed upstream by 3b4966787c), and Fast DDS 2.6 as FTV_SECURED_TEARDOWN_SEGV says. The output
+// is written by then, so end with its status.
 extern "C" void on_teardown_segv(int signal_number)
 {
   (void)signal_number;
   static const char msg[] =
+#if FTV_TYPELOOKUP_TEARDOWN_RACE
     "warning: SIGSEGV at exit after complete output ignored; likely the Fast DDS TypeLookup "
     "teardown race (fixed in Fast DDS 3.6.3, #559)\n";
+#else
+    "\nwarning: SIGSEGV at exit after complete output ignored; rmw_fastrtps_dynamic_cpp of ROS 2 "
+    "Humble crashes at exit with DDS Security on (#649)\n";
+#endif
   ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
   (void)ignored;
   _exit(g_teardown_rc);
 }
 #endif
 
-// From here on a SIGSEGV ends the process with `rc` and a warning, where the Fast DDS teardown
-// race exists and not under ASan, whose report of the fault must not be lost (#559).
-void end_on_teardown_segv([[maybe_unused]] int rc)
+// From here on a SIGSEGV ends the process with `rc` and a warning, where a teardown of Fast DDS
+// is known to crash and not under ASan, whose report of the fault must not be lost (#559).
+void end_on_teardown_segv([[maybe_unused]] int rc, [[maybe_unused]] bool secured)
 {
-#if FTV_TYPELOOKUP_TEARDOWN_RACE
+#if FTV_TYPELOOKUP_TEARDOWN_RACE || FTV_SECURED_TEARDOWN_SEGV
+#if !FTV_TYPELOOKUP_TEARDOWN_RACE
+  const char * rmw = rmw_get_implementation_identifier();
+  if (!secured || rmw == nullptr || std::string(rmw) != "rmw_fastrtps_dynamic_cpp") {return;}
+#endif
   std::cout.flush();
   std::cerr.flush();
   std::fflush(nullptr);
@@ -112,6 +122,21 @@ void end_on_teardown_segv([[maybe_unused]] int rc)
   sigaction(SIGSEGV, &sa, nullptr);
 #endif
 #endif
+}
+
+// ROS_SECURITY_ENABLE as rcl reads it.
+bool security_requested()
+{
+  const char * on = std::getenv("ROS_SECURITY_ENABLE");
+  return on != nullptr && std::string(on) == "true";
+}
+
+// The enclave of the tool, for a message.
+std::string tool_enclave()
+{
+  const char * enclave = std::getenv("ROS_SECURITY_ENCLAVE_OVERRIDE");
+  return enclave != nullptr && *enclave != '\0' ? fastdds_transport_viz::printable(enclave) :
+         "/, as ROS_SECURITY_ENCLAVE_OVERRIDE is not set";
 }
 
 // Sends fd 1 to fd 2 for the lifetime of the object (or until restore()).
@@ -1546,6 +1571,17 @@ void note_if_nobody_authenticated(
   }
 }
 
+/// Unless ROS_SECURITY_STRATEGY is Enforce, rcl goes on without security when the enclave is not
+/// in the keystore: the settings the warning asks for are there then (#649).
+void note_if_enclave_missing(const Snapshot & snap)
+{
+  if (snap.discovery.participants_need_security > 0 && security_requested()) {
+    std::cerr << "note: ROS_SECURITY_ENABLE=true, but the tool runs without security: its enclave ("
+              << tool_enclave() << ") was not found in the keystore, and ROS_SECURITY_STRATEGY is "
+      "not Enforce\n";
+  }
+}
+
 /// #133: the wait ends on a window without discovery events, which a busy system produces
 /// while its nodes are still announcing their endpoints. The table then looks normal but is
 /// short of pairs, so say so in one line on stderr. Nothing is printed when the observation's
@@ -1555,6 +1591,23 @@ void warn_if_incomplete(const Snapshot & snap, const Options & o)
   const std::string line = fastdds_transport_viz::incomplete_discovery_warning(
     snap.discovery, o.quiet, o.timeout, o.stats);
   if (!line.empty()) {std::cerr << line << "\n";}
+  note_if_enclave_missing(snap);
+}
+
+/// The same for a frame of --watch without a terminal. The first frame gets the line: later ones
+/// fill the view in by themselves. That of secured participants comes once, on the first frame
+/// that has them (#649).
+void warn_of_frame(const Snapshot & snap, const Options & o, bool & first, bool & security_said)
+{
+  const std::string security = fastdds_transport_viz::need_security_warning(snap.discovery);
+  if (first) {
+    warn_if_incomplete(snap, o);
+  } else if (!security_said && !security.empty()) {
+    std::cerr << security << "\n";
+    note_if_enclave_missing(snap);
+  }
+  first = false;
+  security_said = security_said || !security.empty();
 }
 
 /// #134: statistics samples the tool never received are measurements that never come back, so
@@ -2315,6 +2368,7 @@ int observe(int argc, char ** argv, Options & o)
       Terminal term(!o.json && !o.csv);
       fastdds_transport_viz::WatchState ws;
       bool first_frame = true;
+      bool security_said = false;
       bool paused = false;
       bool quit = false;
       bool force = true;
@@ -2440,13 +2494,9 @@ int observe(int argc, char ** argv, Options & o)
             }
           }
           prof.emit("frame", frame_start, {{"pairs", count_pairs(snap.topics)}});
-          if (first_frame) {
-            first_frame = false;
-            // Only the first frame: later ones fill the view in by themselves, and the line
-            // would scroll the terminal away. On an alternate screen the next repaint would
-            // overwrite it anyway, so it is left to the JSON `discovery` object there.
-            if (!term.enabled()) {warn_if_incomplete(snap, o);}
-          }
+          // Not on a terminal: the line would scroll the view away, and on an alternate screen
+          // the next repaint would overwrite it, so it is left to the JSON `discovery` there.
+          if (!term.enabled()) {warn_of_frame(snap, o, first_frame, security_said);}
           ws.keep(std::move(snap));
         }
         if (term.enabled()) {
@@ -2557,7 +2607,7 @@ int observe(int argc, char ** argv, Options & o)
     }
     // The output is complete and the terminal is restored: a SIGSEGV of the participants'
     // teardown below ends the process with this status instead (#559).
-    end_on_teardown_segv(rc);
+    end_on_teardown_segv(rc, observer.secured());
   }
   rclcpp::shutdown();
   return rc;
@@ -2667,17 +2717,11 @@ int main(int argc, char ** argv)
       return failure;
     }
     std::cerr << name << ": " << fastdds_transport_viz::printable(e.what()) << "\n";
-    if (const char * on = std::getenv("ROS_SECURITY_ENABLE");
-      on != nullptr && std::string(on) == "true")
-    {
+    if (security_requested()) {
       // #649: what rcl says of a topic the permissions deny does not mention security
-      const char * enclave = std::getenv("ROS_SECURITY_ENCLAVE_OVERRIDE");
-      const std::string shown = enclave != nullptr && *enclave != '\0' ?
-        fastdds_transport_viz::printable(enclave) :
-        "/, as ROS_SECURITY_ENCLAVE_OVERRIDE is not set";
-      std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << shown
-                << ") must be in the keystore, and its permissions must allow the topics "
-        "`ros2 security create_enclave` allows\n";
+      std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << tool_enclave()
+                << ") must be in the keystore, and its permissions must allow the domain and the "
+        "topics `ros2 security create_enclave` allows\n";
     }
     return failure;
   }

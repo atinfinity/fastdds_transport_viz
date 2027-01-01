@@ -383,6 +383,10 @@ std::vector<Locator> parse_discovery_server_env(const std::string & value);
 /// tool's own never get one. Pure function.
 void attribute_discovery_servers(std::vector<Participant> & participants, bool easy_mode);
 
+/// The stderr line about secured participants whose endpoints the tool cannot see, as it runs
+/// without DDS Security (#649); "" when there is none. Pure function.
+std::string need_security_warning(const DiscoveryStatus & status);
+
 /// The one stderr line an incomplete observation earns (#133), or "" when the view was
 /// complete or could not be judged. `quiet`, `timeout` and `stats` are the settings this run
 /// used: the advice is always longer than they are, and never below what a large system

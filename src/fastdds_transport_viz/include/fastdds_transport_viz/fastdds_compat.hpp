@@ -115,6 +115,15 @@
 #define FTV_TYPELOOKUP_TEARDOWN_RACE 0
 #endif
 
+/// Fast DDS 2.6 (Humble) with rmw_fastrtps_dynamic_cpp and DDS Security: a process that had
+/// matched a secured peer prints "Failed to delete participant" and SIGSEGVs in its teardown,
+/// a demo_nodes_cpp listener too. Handled as the race above (#649).
+#if !FTV_FASTDDS_3 && FASTRTPS_VERSION_MAJOR == 2 && FASTRTPS_VERSION_MINOR < 10
+#define FTV_SECURED_TEARDOWN_SEGV 1
+#else
+#define FTV_SECURED_TEARDOWN_SEGV 0
+#endif
+
 namespace fastdds_transport_viz
 {
 

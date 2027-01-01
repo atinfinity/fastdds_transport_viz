@@ -17,6 +17,8 @@ import tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from _common import Base, description, node_action, run_tool, topic  # noqa: E402
 
+from ament_index_python.packages import get_package_prefix  # noqa: E402
+
 KEYSTORE = tempfile.mkdtemp(prefix='ftv_keystore_')
 atexit.register(shutil.rmtree, KEYSTORE, ignore_errors=True)
 TOOL = ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json']
@@ -63,7 +65,8 @@ class TestSecurity(Base):
         self.assertEqual(pair['confidence'], 'certain', pair)
         self.assertIn('same-host-guid', pair['reasons'])
         self.assertEqual((pair['writer_node'], pair['reader_node']), ('/talker', '/listener'))
-        self.assertNotIn('DDS Security', stderr)
+        self.assertNotIn('the tool does not', stderr)
+        self.assertNotIn('DDS Security is on', stderr)
 
     def test_the_tool_without_credentials_says_so(self):
         for _ in range(3):
@@ -74,6 +77,25 @@ class TestSecurity(Base):
         self.assertIn('2 participants use DDS Security and the tool does not', stderr)
         self.assertNotIn('discovery was still in progress', stderr)
         self.assertIs(doc['discovery']['complete'], False)
+
+    def test_watch_without_credentials_says_so_once(self):
+        # the first frame can come before the nodes are discovered
+        tool = os.path.join(
+            get_package_prefix('fastdds_transport_viz'), 'lib', 'fastdds_transport_viz',
+            'transport_viz')
+        p = subprocess.run(
+            ['timeout', '-s', 'INT', '8', tool, '--watch'],
+            capture_output=True, text=True, timeout=40)
+        self.assertEqual(p.stderr.count('DDS Security and the tool does not'), 1, p.stderr)
+        self.assertIn('2 participants use DDS Security, the tool needs ROS_SECURITY_*', p.stdout)
+
+    def test_permissive_without_an_enclave_names_it(self):
+        env = {**security_env('/nothere'), 'ROS_SECURITY_STRATEGY': 'Permissive'}
+        for _ in range(3):
+            stderr = self.run_json(env)[1]
+            if 'DDS Security and the tool does not' in stderr:
+                break
+        self.assertIn('runs without security: its enclave (/nothere) was not found', stderr)
 
     def test_another_ca_sees_nobody_and_says_so(self):
         with tempfile.TemporaryDirectory(prefix='ftv_keystore_') as other:

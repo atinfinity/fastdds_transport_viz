@@ -599,13 +599,19 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
 - 証明書が無いときは、セキュリティを有効にした participant だけが見えます。標準エラー出力の警告が、その数と
   上の環境変数を示します。
 - 証明書があるときは、同じ CA で認証できる participant だけが見えます。セキュリティを使わないノードや別の
-  keystore のノードは見えません。ほかの participant が 1 つも見えなかったときは、その旨の注記が出ます。
-- enclave が keystore に無いと、メッセージを出して実行時エラーの終了ステータスで終わります。permissions が
+  keystore のノードは見えません。1 回だけの観測でほかの participant が 1 つも
+  見えなかったときは、その旨の注記が出ます。
+- `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの終了ステータスで終わります。permissions が
   `rt/parameter_events` など、ツール自身の ROS ノードの topic を拒否しているときも、Jazzy では同じです。
   Humble ではクラッシュし (SIGSEGV)、Lyrical では動作しました。`create_enclave` が書く permissions は、
   `--stats` を使わない限り、ツールに必要なものを許可しています。
 - `--stats` には permissions に statistics topic が必要ですが、`create_enclave` は許可しません
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650))。
+- それ以外の strategy では、`rcl` がどのノードにもするように、セキュリティ無しで続行します。警告に続く注記が
+  enclave の名前を示します。
+- Humble の `rmw_fastrtps_dynamic_cpp` では、セキュリティを有効にした相手とマッチしたプロセスが終了時に
+  クラッシュします (`demo_nodes_cpp` の listener も同じ)。ツールはこのとき、その回の終了コードで終わります
+  ([終了コード](cli.ja.md#exit-statuses))。
 - ツールと同じホストで、セキュリティを有効にした 2 つのノードが起動時の競合で同じ SHM ポートを取ると
   ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616))、`shm-ipc-namespace-split` と
   表示されます。これを見分ける判定にはプロセス id が必要ですが、セキュリティを有効にした participant の

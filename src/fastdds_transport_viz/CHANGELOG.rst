@@ -8,7 +8,9 @@ Forthcoming
   enclave of its own in the nodes' keystore it shows their endpoints and transports. Without
   credentials a warning says why the endpoints are missing, and with credentials a note says so when
   no other participant was seen. ``list`` ends with a message and exit status 1 instead of aborting
-  when it cannot start, as with an enclave that is not in the keystore (#649).
+  when it cannot start, as with an enclave that is not in the keystore and
+  ``ROS_SECURITY_STRATEGY=Enforce``. On Humble with ``rmw_fastrtps_dynamic_cpp``, where a process
+  that matched a secured peer crashes at exit, it ends with the status of the run (#649).
 * With DDS Security on, the host of a participant comes from its SHM locator or its addresses, not
   from the GUID prefix, which then is a hash of the certificate's subject name: two enclaves on one
   host were shown as two hosts, and one enclave on two hosts as one. A pair told apart by part of

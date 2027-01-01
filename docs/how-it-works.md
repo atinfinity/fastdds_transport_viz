@@ -639,13 +639,19 @@ What to expect:
 - Without credentials, the tool lists the secured participants only, and a warning on stderr gives
   their number and these variables.
 - With credentials, it sees only the participants that authenticate with the same CA. Nodes without
-  security, or of another keystore, are not seen; when it saw nobody at all, a note says so.
-- An enclave that is not in the keystore ends the run with a message and the exit status of a
+  security, or of another keystore, are not seen; when a one-shot run saw nobody at all, a note
+  says so.
+- With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a message and the exit status of a
   runtime failure. So does one whose permissions deny a topic of the tool's own ROS node, such as
   `rt/parameter_events`, on Jazzy. On Humble that run crashed (SIGSEGV), and on Lyrical it worked.
   The permissions `create_enclave` writes allow what the tool needs without `--stats`.
 - `--stats` needs the statistics topics in the permissions, which `create_enclave` does not allow
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)).
+- With any other strategy such a run goes on without security, as `rcl` does for every node; a note
+  next to the warning names the enclave.
+- On Humble with `rmw_fastrtps_dynamic_cpp`, a process that has matched a secured peer crashes at
+  exit, the `demo_nodes_cpp` listener too. The tool then ends with the status of the run
+  ([Exit statuses](cli.md#exit-statuses)).
 - On the tool's host, two secured nodes that took the same SHM port in a race while starting
   ([#616](https://github.com/atinfinity/fastdds_transport_viz/issues/616)) are reported as
   `shm-ipc-namespace-split`: the check that tells this apart needs the process id, which the GUID
