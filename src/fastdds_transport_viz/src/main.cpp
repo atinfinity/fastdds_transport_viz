@@ -131,14 +131,6 @@ bool security_requested()
   return on != nullptr && std::string(on) == "true";
 }
 
-// The enclave of the tool, for a message.
-std::string tool_enclave()
-{
-  const char * enclave = std::getenv("ROS_SECURITY_ENCLAVE_OVERRIDE");
-  return enclave != nullptr && *enclave != '\0' ? fastdds_transport_viz::printable(enclave) :
-         "/, as ROS_SECURITY_ENCLAVE_OVERRIDE is not set";
-}
-
 // Sends fd 1 to fd 2 for the lifetime of the object (or until restore()).
 class StdoutToStderr
 {
@@ -260,11 +252,21 @@ struct Options
   size_t top{10};                   // doctor: error and warning entries shown; the rows
                                     // of the table are order.top
   std::string expect_file;          // check: the policy
+  std::string enclave;              // --ros-args --enclave, which rcl reads itself
   fastdds_transport_viz::ExpectPolicy policy;   // ... read from it before anything is observed
   std::optional<fastdds_transport_viz::AdviceKind> kind;       // advise: only this kind, raw
   std::optional<fastdds_transport_viz::AdviceTarget> target;   // advise: the distro of the nodes
   std::vector<fastdds_transport_viz::Setting> settings;        // whatif
 };
+
+// The enclave of the tool, for a message.
+std::string tool_enclave(const Options & o)
+{
+  const char * enclave = std::getenv("ROS_SECURITY_ENCLAVE_OVERRIDE");
+  if (enclave != nullptr && *enclave != '\0') {return fastdds_transport_viz::printable(enclave);}
+  return !o.enclave.empty() ? fastdds_transport_viz::printable(o.enclave) :
+         "/, as ROS_SECURITY_ENCLAVE_OVERRIDE is not set";
+}
 
 /// diff and whatif: saved documents only, shown as a table with the changes marked.
 bool changes_command(const Options & o)
@@ -691,6 +693,10 @@ bool parse(int argc, char ** argv, Options & o)
     } else if (a == "-h" || a == "--help") {
       usage(); std::exit(0);
     } else if (a == "--ros-args") {
+      for (int j = i + 1; j + 1 < argc; ++j) {   // for a message, as rcl reads it (#651)
+        const std::string flag = argv[j];
+        if (flag == "--enclave" || flag == "-e") {o.enclave = argv[++j];}
+      }
       break;   // leave ROS args to rclcpp
     } else {
       std::cerr << "unknown option: " << a << "\n";
@@ -1573,11 +1579,11 @@ void note_if_nobody_authenticated(
 
 /// Unless ROS_SECURITY_STRATEGY is Enforce, rcl goes on without security when the enclave is not
 /// in the keystore: the settings the warning asks for are there then (#649).
-void note_if_enclave_missing(const Snapshot & snap)
+void note_if_enclave_missing(const Snapshot & snap, const Options & o)
 {
   if (snap.discovery.participants_need_security > 0 && security_requested()) {
     std::cerr << "note: ROS_SECURITY_ENABLE=true, but the tool runs without security: its enclave ("
-              << tool_enclave() << ") was not found in the keystore, and ROS_SECURITY_STRATEGY is "
+              << tool_enclave(o) << ") was not found in the keystore, and ROS_SECURITY_STRATEGY is "
       "not Enforce\n";
   }
 }
@@ -1591,7 +1597,7 @@ void warn_if_incomplete(const Snapshot & snap, const Options & o)
   const std::string line = fastdds_transport_viz::incomplete_discovery_warning(
     snap.discovery, o.quiet, o.timeout, o.stats);
   if (!line.empty()) {std::cerr << line << "\n";}
-  note_if_enclave_missing(snap);
+  note_if_enclave_missing(snap, o);
 }
 
 /// The same for a frame of --watch without a terminal. The first frame gets the line: later ones
@@ -1604,7 +1610,7 @@ void warn_of_frame(const Snapshot & snap, const Options & o, bool & first, bool 
     warn_if_incomplete(snap, o);
   } else if (!security_said && !security.empty()) {
     std::cerr << security << "\n";
-    note_if_enclave_missing(snap);
+    note_if_enclave_missing(snap, o);
   }
   first = false;
   security_said = security_said || !security.empty();
@@ -2719,7 +2725,7 @@ int main(int argc, char ** argv)
     std::cerr << name << ": " << fastdds_transport_viz::printable(e.what()) << "\n";
     if (security_requested()) {
       // #649: what rcl says of a topic the permissions deny does not mention security
-      std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << tool_enclave()
+      std::cerr << "note: ROS_SECURITY_ENABLE=true: the enclave of the tool (" << tool_enclave(o)
                 << ") must be in the keystore, and its permissions must allow the domain, to "
         "publish ros_discovery_info and to subscribe to ros_discovery_info and "
         "rt/parameter_events\n";

@@ -617,9 +617,10 @@ these that applies ([#648](https://github.com/atinfinity/fastdds_transport_viz/i
    one host, others are not.
 
 A participant on another host usually ends at step 3 or 4, because Fast DDS 2.10 and newer does not
-show the tool its SHM locator. When both hosts of a pair come from step 4 and share some addresses
-but not all, such as that of a `docker0`, the verdict is `likely` with the reason
-`host-inferred-from-addresses`. The process of a secured participant is not known, so
+show the tool its SHM locator. When a host of a pair comes from step 4 and the two endpoints share
+some addresses but not all, such as that of a `docker0`, the verdict is `likely` with the reason
+`host-inferred-from-addresses`, unless one of the two is on the tool's host, whose addresses are all
+known ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)). The process of a secured participant is not known, so
 `discovery_load.processes` is `null`. Participants without security are not affected.
 
 To see the endpoints of secured nodes, the tool needs credentials as they do. Give it an enclave
@@ -633,13 +634,15 @@ export ROS_SECURITY_KEYSTORE=~/keystore ROS_SECURITY_ENABLE=true ROS_SECURITY_ST
 ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
 ```
 
-The participants the tool creates itself copy the security properties that rmw gave its ROS node.
+`--ros-args --enclave /transport_viz` at the end of the `transport_viz` command line names the
+enclave too; the variable goes before it. The participants the tool creates itself copy the security properties that rmw gave its ROS node.
 What to expect:
 
 - Without credentials, the tool lists the secured participants only, and a warning on stderr gives
   their number and these variables.
 - With credentials, it sees only the participants that authenticate with the same CA. Nodes without
-  security, or of another keystore, are not seen; when a one-shot run saw nobody at all, a note
+  security, or of another keystore, are not seen, unless the governance file sets
+  `allow_unauthenticated_participants` to `true`, which `create_keystore` does not; when a one-shot run saw nobody at all, a note
   says so.
 - With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a
   message and the exit status of a runtime failure.

@@ -75,7 +75,8 @@ struct Graph
   HostId resolve()
   {
     const auto here = resolve_hosts(endpoints, participants, own, local, local_host);
-    for (const auto & e : endpoints) {
+    for (auto & e : endpoints) {
+      e.on_tool_host = e.host_id == here;
       const auto p = participants.find(e.participant_guid_prefix);
       if (p != participants.end()) {EXPECT_EQ(e.host_id, p->second.host_id);}
     }
@@ -206,6 +207,29 @@ TEST(HostIdentity, SomeAddressesInCommonIsOnlyLikely)
   EXPECT_TRUE(has(w.reasons, "different-host"));
   EXPECT_FALSE(has(w.reasons, "host-inferred-from-addresses"));
   EXPECT_EQ(w.confidence, Confidence::Certain);
+}
+
+TEST(HostIdentity, AKnownHostElsewhereIsOnlyLikelyToo)
+{
+  // the unsecured participant names the host of A, but B may run there too, started after that
+  // host got another address (#651)
+  Graph g;
+  g.add(A, {"10.0.0.2"});
+  g.add(B, {"10.0.0.2", "10.9.0.2"});
+  g.add(PLAIN, {"10.0.0.2"});
+  g.resolve();
+  EXPECT_EQ(g.endpoints[0].host_id, OTHER_HOST);
+  const auto v = g.verdict();
+  EXPECT_TRUE(has(v.reasons, "host-inferred-from-addresses"));
+  EXPECT_EQ(v.confidence, Confidence::Likely);
+
+  // no address in common
+  Graph apart;
+  apart.add(A, {"10.0.0.2"});
+  apart.add(B, {"10.9.0.2"});
+  apart.add(PLAIN, {"10.0.0.2"});
+  apart.resolve();
+  EXPECT_EQ(apart.verdict().confidence, Confidence::Certain);
 }
 
 TEST(HostIdentity, WithoutAnyAddressEachIsOnItsOwn)
