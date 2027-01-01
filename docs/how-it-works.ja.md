@@ -577,9 +577,11 @@ host id を決めます ([#648](https://github.com/atinfinity/fastdds_transport_
    みなします
 
 Fast DDS 2.10 以降は別ホストの SHM locator をツールに見せないので、別ホストの participant はふつう
-手順 3 か 4 で決まります。ペアの両方のホストが手順 4 で決まり、`docker0` のアドレスのように一部の
-アドレスだけを共有しているときは、確信度が `likely` になり、理由 `host-inferred-from-addresses` が
-付きます。セキュリティを有効にした participant のプロセスは分からないので、`discovery_load.processes` は
+手順 3 か 4 で決まります。ペアの少なくとも一方のホストが手順 4 で決まり、`docker0` のアドレスの
+ように 2 つのエンドポイントが一部のアドレスだけを共有しているときは、確信度が `likely` になり、理由
+`host-inferred-from-addresses` が付きます。ただし、一方がツールのホストにあるときは、そのホストのアドレスが
+すべて分かっているので付きません
+([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651))。セキュリティを有効にした participant のプロセスは分からないので、`discovery_load.processes` は
 `null` です。セキュリティを使わない participant には影響しません。
 
 セキュリティを有効にしたノードのエンドポイントを見るには、ツールにもノードと同じように証明書が必要です。
@@ -593,13 +595,16 @@ export ROS_SECURITY_KEYSTORE=~/keystore ROS_SECURITY_ENABLE=true ROS_SECURITY_ST
 ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
 ```
 
-ツールが自分で作る participant には、rmw がツールの ROS ノードに付けたセキュリティのプロパティを写します。
+`transport_viz` のコマンドラインの最後に `--ros-args --enclave /transport_viz` を付けても enclave を指定
+できます。環境変数のほうが優先されます。ツールが自分で作る participant には、rmw がツールの ROS ノードに付けたセキュリティのプロパティを写します。
 動作は次のとおりです。
 
 - 証明書が無いときは、セキュリティを有効にした participant だけが見えます。標準エラー出力の警告が、その数と
-  上の環境変数を示します。
-- 証明書があるときは、同じ CA で認証できる participant だけが見えます。セキュリティを使わないノードや別の
-  keystore のノードは見えません。1 回だけの観測でほかの participant が 1 つも
+  上の環境変数を示します。governance ファイルで保護をすべて外し、`allow_unauthenticated_participants` を
+  `true` にしたときは、エンドポイントも見え、警告は出ません。
+- 証明書があるときは、同じ CA で認証できる participant だけが見えます。別の keystore のノードと、
+  セキュリティを使わないノードは見えません。ただし、セキュリティを使わないノードは、governance ファイルで
+  `allow_unauthenticated_participants` を `true` にしたとき (`create_keystore` の既定は `false`) は見えます。1 回だけの観測でほかの participant が 1 つも
   見えなかったときは、その旨の注記が出ます。
 - `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの
   終了ステータスで終わります。
@@ -607,7 +612,8 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
   続行します。警告に続く注記が enclave の名前を示します。
 - `create_enclave` が書く permissions は、`--stats` を使わない限り、ツールに必要なものを許可しています。
   最小限必要なのは、`ros_discovery_info` の publish と、`ros_discovery_info` と `rt/parameter_events` の
-  subscribe です (ツール自身の ROS ノードが使います)。どれかが無いと、上と同じように終わります。
+  subscribe です (ツール自身の ROS ノードが使います)。`--publish` には
+  `rt/transport_viz/document` の publish も必要です。どれかが無いと、上と同じように終わります。
   例外は 2 つで、Humble では subscribe を拒否されるとクラッシュし (SIGSEGV)、Lyrical は
   `rt/parameter_events` が無くても動作します。
 - `--stats` には、ツールとノードの permissions に statistics topic が必要ですが、`create_enclave` は許可
