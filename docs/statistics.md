@@ -149,9 +149,11 @@ and subscribing. The nodes need to publish, the tool only to subscribe. Running
 
 Without these permissions:
 
-- **A node with `FASTDDS_STATISTICS` crashes at start on Jazzy and Lyrical** (segmentation fault in the
-  `demo_nodes_cpp` talker, Fast DDS 2.14.7 and 3.6.2). Extend the permissions first and set the
-  variable second. On Humble, whose Fast DDS has no statistics module, the node runs.
+- **A node with `FASTDDS_STATISTICS` crashes at start on Jazzy, and on Lyrical before Fast DDS 3.6.3**
+  (segmentation fault in the `demo_nodes_cpp` talker, Fast DDS 2.14.7, 2.14.8 and 3.6.2;
+  [#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657)). Extend the permissions first and set the
+  variable second. With 3.6.3 the node runs without statistics and logs `DataWriter creation has
+  failed` for each topic. On Humble, whose Fast DDS has no statistics module, the node runs.
 - The tool with `--stats` ends with exit status 1, `failed to create statistics reader for
   _fastdds_statistics_rtps_sent` and a note that names the topics.
 
