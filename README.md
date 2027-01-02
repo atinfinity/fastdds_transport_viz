@@ -143,7 +143,6 @@ is the source of truth; the full list is in the [Roadmap](https://atinfinity.git
 
 - Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)); the release repository is requested ([#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594)), then the first release ([#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)).
 - Upstream: reports of crashes of secured nodes in Fast DDS and `rmw_fastrtps` ([#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657), [#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658), [#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659)).
-- DDS Security (SROS2): not tested between two physical hosts ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)).
 
 ## Quality declaration
 

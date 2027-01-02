@@ -645,6 +645,11 @@ What to expect:
   another keystore are not seen, nor are nodes without security, unless, for the latter, the
   governance file sets `allow_unauthenticated_participants` to `true`, which `create_keystore` does
   not. When a one-shot run saw nobody at all, a note says so.
+- Over a slow or lossy link, give the run more time, such as `--quiet 45 --timeout 45`. A participant
+  is not reported to the tool before it has authenticated, so a run with the default `--quiet` can
+  end before that and leave out nodes, up to a whole host, sometimes without a warning. On a weak
+  Wi-Fi link most such runs showed no pair between the two hosts, while the nodes communicated
+  ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)).
 - With `ROS_SECURITY_STRATEGY=Enforce`, an enclave that is not in the keystore ends the run with a
   message and the exit status of a runtime failure.
 - With any other strategy, a run whose enclave is not in the keystore goes on without security, as

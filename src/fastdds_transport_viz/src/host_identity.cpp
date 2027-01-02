@@ -101,17 +101,6 @@ HostId resolve_hosts(
     add_addresses(e.unicast, it->second.addresses);
   }
 
-  HostId here = local_host;
-  for (const auto & kv : secured) {
-    if (kv.second.host && own_prefixes.count(kv.first)) {here = *kv.second.host;}
-  }
-  // the hosts that are known, by the addresses their participants announce
-  std::map<std::set<std::string>, HostId> known;
-  for (const auto * all : {&secured, &plain}) {
-    for (const auto & kv : *all) {
-      if (kv.second.host) {known.emplace(kv.second.addresses, *kv.second.host);}
-    }
-  }
   // All of them: Fast DDS 2.6 rewrites any address this host has too to loopback, so a
   // participant of another host with a docker0 shows one beside its own address.
   const auto is_here = [&local_addresses](const std::set<std::string> & addresses) {
@@ -120,6 +109,34 @@ HostId resolve_hosts(
           return is_loopback(a) || local_addresses.count(a) > 0;
         });
     };
+  // The tool's own participants know it best. Over a slow link the observer can end before it
+  // authenticated the tool's ROS node; then ask a node with no address but this host's (#651).
+  std::optional<HostId> own_host;
+  std::optional<HostId> neighbour_host;
+  bool own_secured = false;
+  for (const auto & kv : secured) {
+    const bool own = own_prefixes.count(kv.first) > 0;
+    own_secured = own_secured || own;
+    if (!kv.second.host) {continue;}
+    if (own) {
+      own_host = kv.second.host;
+    } else if (is_here(kv.second.addresses)) {
+      neighbour_host = kv.second.host;
+    }
+  }
+  HostId here = local_host;
+  if (own_host) {
+    here = *own_host;
+  } else if (own_secured && neighbour_host) {
+    here = *neighbour_host;
+  }
+  // the hosts that are known, by the addresses their participants announce
+  std::map<std::set<std::string>, HostId> known;
+  for (const auto * all : {&secured, &plain}) {
+    for (const auto & kv : *all) {
+      if (kv.second.host) {known.emplace(kv.second.addresses, *kv.second.host);}
+    }
+  }
   std::map<std::string, HostId> hosts;
   for (const auto & kv : secured) {
     const auto & addresses = kv.second.addresses;

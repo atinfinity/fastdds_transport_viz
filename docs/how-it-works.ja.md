@@ -606,6 +606,11 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
   セキュリティを使わないノードは見えません。ただし、セキュリティを使わないノードは、governance ファイルで
   `allow_unauthenticated_participants` を `true` にしたとき (`create_keystore` の既定は `false`) は見えます。1 回だけの観測でほかの participant が 1 つも
   見えなかったときは、その旨の注記が出ます。
+- 遅いリンクや損失のあるリンクでは、`--quiet 45 --timeout 45` のように観測時間を延ばしてください。participant は
+  認証が終わるまでツールに通知されないので、既定の `--quiet` ではその前に観測が終わり、ノードが、ときには
+  ホストごと、警告なしで抜けることがあります。弱い Wi-Fi では、ノード同士は通信できているのに、ほとんどの回で
+  ホスト間のペアが出ませんでした
+  ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651))。
 - `ROS_SECURITY_STRATEGY=Enforce` のとき、enclave が keystore に無いと、メッセージを出して実行時エラーの
   終了ステータスで終わります。
 - それ以外の strategy では、enclave が keystore に無いと、`rcl` がどのノードにもするように、セキュリティ無しで

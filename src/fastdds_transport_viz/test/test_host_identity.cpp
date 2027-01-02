@@ -269,6 +269,30 @@ TEST(HostIdentity, TheToolItselfSecured)
   EXPECT_NE(udp.endpoints[2].host_id, udp.local_host);   // the tool's enclave on another host
 }
 
+// #651: over a slow link the observer ended before it authenticated the tool's ROS node, so no
+// SHM locator of the tool's own is known, and the nodes beside it were shown on another host.
+TEST(HostIdentity, TheToolsHostFromANodeBesideIt)
+{
+  Graph g;
+  g.local_host = {0xf7, 0x1c, 0x47, 0x9d};
+  g.own = {A};
+  g.add(A, {});
+  g.participants.erase(A);
+  g.add(OTHER_ENCLAVE, {"10.0.0.1"}, TOOL_HOST);
+  EXPECT_EQ(g.resolve(), TOOL_HOST);
+  EXPECT_EQ(g.endpoints[0].host_id, TOOL_HOST);
+  EXPECT_TRUE(g.endpoints[1].on_tool_host);
+
+  // a node with an address this host does not have is elsewhere, and says nothing about it
+  Graph far;
+  far.local_host = g.local_host;
+  far.own = {A};
+  far.add(A, {});
+  far.add(OTHER_ENCLAVE, {"10.0.0.2", "172.17.0.1"}, OTHER_HOST);
+  EXPECT_EQ(far.resolve(), far.local_host);
+  EXPECT_FALSE(far.endpoints[1].on_tool_host);
+}
+
 TEST(HostIdentity, UnsecuredParticipantsKeepTheirHostId)
 {
   Graph g;

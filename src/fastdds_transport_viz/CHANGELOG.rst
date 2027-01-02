@@ -2,6 +2,13 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Under DDS Security, a run that ended before the tool had authenticated its own ROS node, as over a
+  slow link, showed the nodes of the tool's host on another host. Their shared-memory locator now
+  tells the tool's host. The docs say to give a run more time over such a link, and
+  ``docs/verification-log.md`` has a test between two physical hosts (#651).
+
 3.1.0 (2027-01-02)
 ------------------
 * Under DDS Security, a pair on other hosts whose endpoints share only some addresses is ``likely``
