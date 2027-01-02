@@ -141,9 +141,8 @@ unintended UDP ([Stack results](docs/verification-log.md#stack-results-v1)). Pre
 What is open, by theme. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
 is the source of truth; the full list is in the [Roadmap](https://atinfinity.github.io/fastdds_transport_viz/roadmap/).
 
-- Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)); the index entry is in review ([ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)), then the release repository ([#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594)) and the first release ([#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)).
-- Upstream: reports to Fast DDS and eProsima ([#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157), [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198), [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)).
-- Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` ([#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)).
+- Distribution: a bloom release into rosdistro ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50)); the release repository is requested ([#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594)), then the first release ([#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)).
+- Upstream: reports of crashes of secured nodes in Fast DDS and `rmw_fastrtps` ([#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657), [#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658), [#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659)).
 - DDS Security (SROS2): not tested between two physical hosts ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)).
 
 ## Quality declaration
