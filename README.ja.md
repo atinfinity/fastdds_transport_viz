@@ -144,7 +144,6 @@ participant 対 159 件がすべて一致し、1314 ペアは検証できませ�
 
 - 配布: rosdistro への bloom リリース ([#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50))。release リポジトリを申請中 ([#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594)) で、そのあと最初のリリース ([#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595))。
 - upstream への報告: セキュリティを有効にしたノードが Fast DDS と `rmw_fastrtps` で落ちる件 ([#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657)、[#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658)、[#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659))。
-- DDS Security (SROS2): 物理ホスト 2 台の間では未検証 ([#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651))。
 
 ## 品質宣言
 

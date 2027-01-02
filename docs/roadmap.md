@@ -148,6 +148,8 @@ Done:
   [#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648),
   [#649](https://github.com/atinfinity/fastdds_transport_viz/issues/649),
   [#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)
+- DDS Security between two physical hosts (x86_64 ↔ Jetson Orin NX over Wi-Fi) —
+  [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
 
 Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
@@ -159,5 +161,4 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
 `priority/3-low`:
 
-- DDS Security (SROS2) — [#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49): a test between two physical hosts — [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
 - Report the crashes of secured nodes upstream: `FASTDDS_STATISTICS` without permission on Fast DDS 2.14 — [#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657); on Humble, the exit with `rmw_fastrtps_dynamic_cpp` — [#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658) and a denied subscription — [#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659)
