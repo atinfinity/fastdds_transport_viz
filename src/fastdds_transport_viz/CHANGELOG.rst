@@ -25,7 +25,10 @@ Forthcoming
 * With DDS Security on, the host of a participant comes from its SHM locator or its addresses, not
   from the GUID prefix, which then is a hash of the certificate's subject name: two enclaves on one
   host were shown as two hosts, and one enclave on two hosts as one. A pair told apart by part of
-  its addresses only is ``likely`` with the new reason ``host-inferred-from-addresses`` (#648).
+  its addresses only is ``likely`` with the new reason ``host-inferred-from-addresses``.
+  ``transport_viz_hosts`` takes the host of a participant from the agent on that host (#648).
+* The README recording and the web viewer, rqt and Fast DDS Monitor screenshots in the docs (and
+  ``.ja.md``) have numbered marks, and the text says what to look at.
 * The transport benchmark results in ``docs/verification-log.md`` and
   ``docs/data/benchmark/jazzy.json.gz`` are from a re-run on a quiet host (2026-12-18, the other
   cores at most 0.23 in every repeat), so no cell is marked †. The p99 tails at 64 KiB and 1 MiB

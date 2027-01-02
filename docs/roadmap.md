@@ -2,7 +2,7 @@
 
 What is done and what is open; part of the [development guide](development.md).
 
-As of 2026-12-13. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
+As of 2027-01-02. The [issue tracker](https://github.com/atinfinity/fastdds_transport_viz/issues)
 is the source of truth; update this list when closing an issue.
 
 Done:
@@ -133,6 +133,21 @@ Done:
   (breaking) — [#606](https://github.com/atinfinity/fastdds_transport_viz/issues/606);
   `ros2 transport list` takes topic names —
   [#600](https://github.com/atinfinity/fastdds_transport_viz/issues/600)
+- The entry in the rosdistro index for Humble, Jazzy and Lyrical —
+  [ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)
+- Reports upstream: the built-in statistics writers pace delivery by their 3 s heartbeat —
+  [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157); the per-socket
+  statistics sequence stamping — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198);
+  Easy Mode hiding endpoints — [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100);
+  the empty `RTPS_SENT` counts of Fast DDS Monitor —
+  [#638](https://github.com/atinfinity/fastdds_transport_viz/issues/638)
+- Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` —
+  [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)
+- Release 3.1.0: a graph under DDS Security (SROS 2): the hosts of its participants, its
+  endpoints and transports with an enclave of the tool's own, and what `--stats` needs —
+  [#648](https://github.com/atinfinity/fastdds_transport_viz/issues/648),
+  [#649](https://github.com/atinfinity/fastdds_transport_viz/issues/649),
+  [#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)
 
 Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
@@ -140,15 +155,9 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
 `priority/2-medium`:
 
-- Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50); the index entry is in review ([ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)), then a release repository in ros2-gbp — [#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594) and the first bloom release — [#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)
-- Report the Fast DDS 3.6 statistics heartbeat stall upstream — [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157)
-- Report the per-socket statistics sequence stamping upstream — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198)
+- Distribution: bloom release for Jazzy/Humble/Lyrical — [#50](https://github.com/atinfinity/fastdds_transport_viz/issues/50); a release repository in ros2-gbp is requested — [#594](https://github.com/atinfinity/fastdds_transport_viz/issues/594), then the first bloom release — [#595](https://github.com/atinfinity/fastdds_transport_viz/issues/595)
 
 `priority/3-low`:
 
-- DDS Security (SROS2): a test between two physical hosts — [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
-- Report to eProsima: Easy Mode hides endpoints from a host without a node of their type — [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100)
-
-No priority label:
-
-- Rolling: `rmw_fastrtps` no longer reads `FASTRTPS_DEFAULT_PROFILES_FILE` — [#329](https://github.com/atinfinity/fastdds_transport_viz/issues/329)
+- DDS Security (SROS2) — [#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49): a test between two physical hosts — [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
+- Report the crashes of secured nodes upstream: `FASTDDS_STATISTICS` without permission on Fast DDS 2.14 — [#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657); on Humble, the exit with `rmw_fastrtps_dynamic_cpp` — [#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658) and a denied subscription — [#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659)
