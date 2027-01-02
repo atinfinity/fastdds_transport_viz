@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.1.1 (2027-01-02)
+------------------
 * Under DDS Security, a run that ended before the tool had authenticated its own ROS node, as over a
   slow link, showed the nodes of the tool's host on another host. Their shared-memory locator now
   tells the tool's host. The docs say to give a run more time over such a link, and
