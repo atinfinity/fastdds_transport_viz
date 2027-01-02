@@ -2,8 +2,8 @@
 Changelog for package fastdds_transport_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.1.0 (2027-01-02)
+------------------
 * Under DDS Security, a pair on other hosts whose endpoints share only some addresses is ``likely``
   with ``host-inferred-from-addresses`` also when the host of one of them is known, for example from
   a node without security; it was ``certain`` ``different-host``. The notes about a missing enclave
