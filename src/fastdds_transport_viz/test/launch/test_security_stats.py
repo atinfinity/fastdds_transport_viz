@@ -21,7 +21,7 @@ TOOL = ['ros2', 'run', 'fastdds_transport_viz', 'transport_viz', '--json', '--st
 
 def generate_test_description():
     create_keystore(KEYSTORE, '/talker', '/listener', '/viz', '/viz_default')
-    # the nodes too: without it Fast DDS 2.14 and 3.6 crash in a node with FASTDDS_STATISTICS
+    # the nodes too: without it Fast DDS 2.14 and 3.6.2 crash in a node with FASTDDS_STATISTICS
     allow_statistics(KEYSTORE, '/talker', '/listener', '/viz')
     return description([
         node_action('demo_nodes_cpp', name, name,

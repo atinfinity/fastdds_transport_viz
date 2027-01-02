@@ -617,7 +617,8 @@ ROS_SECURITY_ENCLAVE_OVERRIDE=/transport_viz ros2 transport list
   例外は 2 つで、Humble では subscribe を拒否されるとクラッシュし (SIGSEGV)、Lyrical は
   `rt/parameter_events` が無くても動作します。
 - `--stats` には、ツールとノードの permissions に statistics topic が必要ですが、`create_enclave` は許可
-  しません。許可が無いと、`FASTDDS_STATISTICS` を設定したノードは Jazzy と Lyrical でクラッシュします。
+  しません。許可が無いと、`FASTDDS_STATISTICS` を設定したノードは、Jazzy と、Fast DDS 3.6.3 より前の
+  Lyrical でクラッシュします。
   [DDS Security を使う場合](statistics.ja.md#under-dds-security) を参照してください
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650))。
 - Humble の `rmw_fastrtps_dynamic_cpp` では、セキュリティを有効にした相手とマッチしたプロセスが終了時に

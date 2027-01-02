@@ -145,10 +145,12 @@ done
 
 この許可が無いと次のようになります。
 
-- **Jazzy と Lyrical では、`FASTDDS_STATISTICS` を設定したノードが起動時にクラッシュします**
-  (`demo_nodes_cpp` の talker で segmentation fault、Fast DDS 2.14.7 と 3.6.2)。先に permissions を
-  変更し、その後で環境変数を設定してください。Humble の Fast DDS には statistics モジュールが無いので、
-  ノードは動作します。
+- **Jazzy と、Fast DDS 3.6.3 より前の Lyrical では、`FASTDDS_STATISTICS` を設定したノードが起動時に
+  クラッシュします** (`demo_nodes_cpp` の talker で segmentation fault、Fast DDS 2.14.7、2.14.8、3.6.2。
+  [#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657))。先に permissions を
+  変更し、その後で環境変数を設定してください。3.6.3 では、ノードは statistics 無しで動作し、topic ごとに
+  `DataWriter creation has failed` をログに出します。Humble の Fast DDS には statistics モジュールが
+  無いので、ノードは動作します。
 - `--stats` を付けたツールは、`failed to create statistics reader for
   _fastdds_statistics_rtps_sent` と、必要な topic を示す注記を出して終了ステータス 1 で終わります。
 

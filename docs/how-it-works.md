@@ -657,7 +657,7 @@ What to expect:
   works without `rt/parameter_events`.
 - `--stats` needs the statistics topics in the permissions of the tool and of the nodes, which
   `create_enclave` does not allow, and nodes with `FASTDDS_STATISTICS` crash without them
-  on Jazzy and Lyrical: see
+  on Jazzy, and on Lyrical before Fast DDS 3.6.3: see
   [Under DDS Security](statistics.md#under-dds-security)
   ([#650](https://github.com/atinfinity/fastdds_transport_viz/issues/650)).
 - On Humble with `rmw_fastrtps_dynamic_cpp`, a process that has matched a secured peer crashes at
