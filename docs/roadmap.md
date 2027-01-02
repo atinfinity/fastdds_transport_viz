@@ -135,7 +135,7 @@ Done:
   [#600](https://github.com/atinfinity/fastdds_transport_viz/issues/600)
 - The entry in the rosdistro index for Humble, Jazzy and Lyrical —
   [ros/rosdistro#56210](https://github.com/ros/rosdistro/pull/56210)
-- Reports upstream: the Fast DDS 3.6 statistics heartbeat stall —
+- Reports upstream: the built-in statistics writers pace delivery by their 3 s heartbeat —
   [#157](https://github.com/atinfinity/fastdds_transport_viz/issues/157); the per-socket
   statistics sequence stamping — [#198](https://github.com/atinfinity/fastdds_transport_viz/issues/198);
   Easy Mode hiding endpoints — [#100](https://github.com/atinfinity/fastdds_transport_viz/issues/100);
@@ -159,5 +159,5 @@ Open, by priority (labels `priority/1-high` … `priority/3-low` on the issues):
 
 `priority/3-low`:
 
-- DDS Security (SROS2): a test between two physical hosts — [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
+- DDS Security (SROS2) — [#49](https://github.com/atinfinity/fastdds_transport_viz/issues/49): a test between two physical hosts — [#651](https://github.com/atinfinity/fastdds_transport_viz/issues/651)
 - Report the crashes of secured nodes upstream: `FASTDDS_STATISTICS` without permission on Fast DDS 2.14 — [#657](https://github.com/atinfinity/fastdds_transport_viz/issues/657); on Humble, the exit with `rmw_fastrtps_dynamic_cpp` — [#658](https://github.com/atinfinity/fastdds_transport_viz/issues/658) and a denied subscription — [#659](https://github.com/atinfinity/fastdds_transport_viz/issues/659)
